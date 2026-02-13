@@ -2,9 +2,14 @@
 
 Supports: flat, slope, box (urban block), wall, corner.
 Fulfills SR-01.3.
+GPU path for dem_to_triangles and compute_triangle_normals_and_areas.
 """
 import numpy as np
 from typing import Tuple, List, Optional
+from ..cuda.gpu_backend import is_gpu_available
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def make_flat_dem(size: Tuple[int, int] = (512, 512),
@@ -125,32 +130,45 @@ def make_corner_dem(size: Tuple[int, int] = (512, 512),
 
 
 def dem_to_triangles(x_axis: np.ndarray, y_axis: np.ndarray,
-                     dem: np.ndarray) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+                     dem: np.ndarray,
+                     use_gpu: bool = True) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Convert DEM grid to triangle mesh.
 
     Each grid cell is split into 2 triangles.
+    GPU path vectorizes the (Ny-1)*(Nx-1) index generation.
 
     Returns:
         vertices: [Nv, 3] float64
         triangles: [Nt, 3] int — indices into vertices
         centroids: [Nt, 3] float64 — triangle centroids
     """
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.scene_kernels import dem_to_triangles_gpu
+            return dem_to_triangles_gpu(x_axis, y_axis, dem)
+        except Exception as e:
+            logger.warning(f"GPU dem_to_triangles failed ({e}), falling back to CPU")
+
     Ny, Nx = dem.shape
     xx, yy = np.meshgrid(x_axis, y_axis)
     vertices = np.column_stack([xx.ravel(), yy.ravel(), dem.ravel()])
 
-    # Index mapping: (iy, ix) -> iy * Nx + ix
-    tri_list = []
-    for iy in range(Ny - 1):
-        for ix in range(Nx - 1):
-            i00 = iy * Nx + ix
-            i10 = iy * Nx + (ix + 1)
-            i01 = (iy + 1) * Nx + ix
-            i11 = (iy + 1) * Nx + (ix + 1)
-            tri_list.append([i00, i10, i01])
-            tri_list.append([i10, i11, i01])
+    # Vectorized index generation (no Python double loop)
+    iy = np.arange(Ny - 1, dtype=np.int32)
+    ix = np.arange(Nx - 1, dtype=np.int32)
+    iy_grid, ix_grid = np.meshgrid(iy, ix, indexing='ij')
+    iy_flat = iy_grid.ravel()
+    ix_flat = ix_grid.ravel()
 
-    triangles = np.array(tri_list, dtype=np.int32)
+    i00 = iy_flat * Nx + ix_flat
+    i10 = iy_flat * Nx + (ix_flat + 1)
+    i01 = (iy_flat + 1) * Nx + ix_flat
+    i11 = (iy_flat + 1) * Nx + (ix_flat + 1)
+
+    tri1 = np.stack([i00, i10, i01], axis=1)
+    tri2 = np.stack([i10, i11, i01], axis=1)
+    triangles = np.concatenate([tri1, tri2], axis=0).astype(np.int32)
+
     v0 = vertices[triangles[:, 0]]
     v1 = vertices[triangles[:, 1]]
     v2 = vertices[triangles[:, 2]]
@@ -161,13 +179,23 @@ def dem_to_triangles(x_axis: np.ndarray, y_axis: np.ndarray,
 
 def compute_triangle_normals_and_areas(
         vertices: np.ndarray,
-        triangles: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+        triangles: np.ndarray,
+        use_gpu: bool = True) -> Tuple[np.ndarray, np.ndarray]:
     """Compute outward normals and areas for each triangle.
+
+    GPU path uses CuPy cross product and norm operations.
 
     Returns:
         normals: [Nt, 3] unit normals
         areas: [Nt] triangle areas
     """
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.scene_kernels import compute_normals_and_areas_gpu
+            return compute_normals_and_areas_gpu(vertices, triangles)
+        except Exception as e:
+            logger.warning(f"GPU normals failed ({e}), falling back to CPU")
+
     v0 = vertices[triangles[:, 0]]
     v1 = vertices[triangles[:, 1]]
     v2 = vertices[triangles[:, 2]]

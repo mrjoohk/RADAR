@@ -1,6 +1,7 @@
 """Texture loader for real urban imagery (GeoTIFF or plain TIF).
 
 Handles coordinate alignment between TIF pixel space and ENU coordinates.
+GPU path for Sobel edge detection and RCS conversion.
 
 KEY COORDINATE ALIGNMENT:
   TIF convention:  row 0 = top of image,  row increases downward
@@ -13,6 +14,7 @@ KEY COORDINATE ALIGNMENT:
 import numpy as np
 import logging
 from typing import Tuple, Optional
+from ..cuda.gpu_backend import is_gpu_available
 
 logger = logging.getLogger(__name__)
 
@@ -108,22 +110,35 @@ def load_texture_tif(path: str,
 def texture_to_rcs(texture_gray: np.ndarray,
                    rcs_min: float = 0.01,
                    rcs_max: float = 5.0,
-                   edge_boost: float = 2.0) -> np.ndarray:
+                   edge_boost: float = 2.0,
+                   use_gpu: bool = True) -> np.ndarray:
     """Convert grayscale texture to RCS values.
 
     Bright pixels → higher RCS (buildings, concrete).
     Dark pixels → lower RCS (vegetation, shadow).
     Edges → boosted RCS (building edges, structural features).
+    GPU path uses CuPy Sobel convolution.
 
     Args:
         texture_gray: [Ny, Nx] grayscale [0..1]
         rcs_min: Minimum RCS value.
         rcs_max: Maximum RCS value.
         edge_boost: Multiplier for edge regions.
+        use_gpu: If True, attempt GPU acceleration.
 
     Returns:
         rcs_map: [Ny, Nx] RCS values.
     """
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.scene_kernels import texture_to_rcs_gpu
+            rcs = texture_to_rcs_gpu(texture_gray, rcs_min, rcs_max, edge_boost)
+            logger.info(f"Texture→RCS (GPU): min={rcs.min():.3f}, max={rcs.max():.3f}, "
+                        f"mean={rcs.mean():.3f}")
+            return rcs
+        except Exception as e:
+            logger.warning(f"GPU texture_to_rcs failed ({e}), falling back to CPU")
+
     from scipy.ndimage import sobel
 
     # Base RCS from intensity (linear map)

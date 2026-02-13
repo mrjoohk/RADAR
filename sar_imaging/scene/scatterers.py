@@ -1,10 +1,15 @@
 """Scatterer generation from DEM mesh.
 
 Implements UF-19 (Facet/BRDF Scattering) and centroid model.
+GPU path uses CuPy for vectorized BRDF computation.
 """
 import numpy as np
 from typing import Tuple, Optional
 from ..data_contracts import Scatterers
+from ..cuda.gpu_backend import is_gpu_available
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def centroid_scatterers(x_axis: np.ndarray, y_axis: np.ndarray,
@@ -29,7 +34,8 @@ def facet_brdf_scatterers(vertices: np.ndarray, triangles: np.ndarray,
                           platform_pos: np.ndarray,
                           alpha: float = 0.7,
                           beta: float = 0.3,
-                          p: float = 10.0) -> Scatterers:
+                          p: float = 10.0,
+                          use_gpu: bool = True) -> Scatterers:
     """Generate scatterers with facet/BRDF model (UF-19).
 
     RCS formula: sigma = A * [alpha * cos(theta_i) + beta * |r_hat . s_hat|^p]
@@ -52,6 +58,26 @@ def facet_brdf_scatterers(vertices: np.ndarray, triangles: np.ndarray,
     """
     Nt = centroids.shape[0]
     platform_pos = np.asarray(platform_pos, dtype=np.float64)
+
+    # GPU path: compute BRDF RCS on GPU
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.scene_kernels import facet_brdf_scatterers_gpu
+            sigma = facet_brdf_scatterers_gpu(
+                centroids, normals, areas, platform_pos,
+                alpha=alpha, beta=beta, p=p)
+            return Scatterers(
+                sx=centroids[:, 0].astype(np.float32),
+                sy=centroids[:, 1].astype(np.float32),
+                sz=centroids[:, 2].astype(np.float32),
+                s_rcs=sigma,
+                snx=normals[:, 0].astype(np.float32),
+                sny=normals[:, 1].astype(np.float32),
+                snz=normals[:, 2].astype(np.float32),
+                s_area=areas.astype(np.float32),
+            )
+        except Exception as e:
+            logger.warning(f"GPU BRDF failed ({e}), falling back to CPU")
 
     # Incidence vector (from scatterer to platform)
     inc_vec = platform_pos[np.newaxis, :] - centroids  # [Nt, 3]

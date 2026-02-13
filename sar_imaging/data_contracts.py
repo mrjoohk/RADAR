@@ -42,6 +42,7 @@ class PlatformMeta:
     t_k: np.ndarray          # [K] Time tags [s], float64
     positions: np.ndarray     # [K, 3] Platform positions (x,y,z) in ENU [m], float64
     velocities: np.ndarray    # [K, 3] Platform velocities [m/s], float64
+    look_vectors: Optional[np.ndarray] = None  # [K, 3] Per-pulse boresight unit vectors, float64
 
     def validate(self):
         K = self.t_k.shape[0]
@@ -51,6 +52,9 @@ class PlatformMeta:
         assert self.velocities.shape == (K, 3), \
             f"velocities shape {self.velocities.shape} != ({K}, 3)"
         assert np.all(np.diff(self.t_k) > 0), "t_k must be strictly increasing"
+        if self.look_vectors is not None:
+            assert self.look_vectors.shape == (K, 3), \
+                f"look_vectors shape {self.look_vectors.shape} != ({K}, 3)"
 
     @property
     def K(self) -> int:

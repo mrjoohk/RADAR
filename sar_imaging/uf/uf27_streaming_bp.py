@@ -1,11 +1,13 @@
 """UF-27: Streaming Backprojection Imaging.
 
 Implements tiled BP with overlap+stitch for memory-bounded execution.
-NumPy-based with vectorized pulse batch processing.
+GPU path uses fused CUDA kernel (distance + interpolation + phase + accumulation).
+CPU fallback with vectorized pulse batch processing.
 """
 import numpy as np
 import time
 from ..data_contracts import PlatformMeta, RadarMeta, BPGrid
+from ..cuda.gpu_backend import is_gpu_available
 import logging
 
 logger = logging.getLogger(__name__)
@@ -62,10 +64,13 @@ def backproject_full(raw: np.ndarray,
                      tau_axis: np.ndarray,
                      platform: PlatformMeta,
                      radar: RadarMeta,
-                     bp_grid: BPGrid) -> np.ndarray:
+                     bp_grid: BPGrid,
+                     use_gpu: bool = True) -> np.ndarray:
     """Full (non-tiled) backprojection.
 
     I(x) = sum_k s(k, tau(x,k)) * exp(+j * 4*pi*fc * R(x,k) / c)
+
+    Uses GPU when available, falls back to CPU.
 
     Returns:
         image: [Ny, Nx] complex64 SLC image.
@@ -85,11 +90,27 @@ def backproject_full(raw: np.ndarray,
     Nr = len(tau_axis)
     dtau = (tau_axis[-1] - tau_axis[0]) / (Nr - 1) if Nr > 1 else 1.0
 
+    # GPU path
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.bp_kernel import bp_full_gpu
+            logger.info("BP: using GPU (fused CUDA kernel)")
+            image = bp_full_gpu(raw, tau_axis, platform.positions,
+                                grid_xyz, fc, Ny, Nx)
+            elapsed = time.time() - t_start
+            logger.info(f"BP full (GPU) completed: {elapsed:.2f}s, "
+                        f"{M*K/elapsed/1e6:.1f} Mpixel-pulses/s")
+            return image
+        except Exception as e:
+            logger.warning(f"GPU BP failed ({e}), falling back to CPU")
+
+    # CPU path
+    logger.info("BP: using CPU")
     image_flat = _bp_kernel_batch(raw, platform.positions, grid_xyz,
                                   tau_min, dtau, Nr, fc)
 
     elapsed = time.time() - t_start
-    logger.info(f"BP full completed: {elapsed:.2f}s, "
+    logger.info(f"BP full (CPU) completed: {elapsed:.2f}s, "
                 f"{M*K/elapsed/1e6:.1f} Mpixel-pulses/s")
 
     return image_flat.reshape(Ny, Nx).astype(np.complex64)
@@ -103,8 +124,11 @@ def backproject_tiled(raw: np.ndarray,
                       tile_size: tuple = (128, 128),
                       k_batch: int = 64,
                       overlap: int = 16,
-                      stitch_method: str = 'linear_blend') -> np.ndarray:
+                      stitch_method: str = 'linear_blend',
+                      use_gpu: bool = True) -> np.ndarray:
     """Tiled backprojection with overlap and stitching.
+
+    Uses GPU kernel per tile when available.
 
     Args:
         raw: [K, Nr] range-compressed echo.
@@ -113,9 +137,10 @@ def backproject_tiled(raw: np.ndarray,
         radar: Radar parameters.
         bp_grid: Output grid.
         tile_size: (tile_nx, tile_ny) in pixels.
-        k_batch: Pulses per batch.
+        k_batch: Pulses per batch (CPU only).
         overlap: Overlap in pixels between tiles.
         stitch_method: 'linear_blend' or 'replace'.
+        use_gpu: If True, attempt GPU acceleration.
 
     Returns:
         image: [Ny, Nx] complex64 SLC image.
@@ -137,6 +162,16 @@ def backproject_tiled(raw: np.ndarray,
 
     logger.info(f"BP tiled: {Nx}x{Ny} image, tile={tile_nx}x{tile_ny}, "
                 f"overlap={overlap}, k_batch={k_batch}, total_tiles={total_tiles}")
+
+    # Check for GPU
+    bp_gpu_kernel = None
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.bp_kernel import bp_kernel_gpu
+            bp_gpu_kernel = bp_kernel_gpu
+            logger.info("BP tiled: using GPU kernel per tile")
+        except Exception as e:
+            logger.warning(f"GPU BP kernel not available ({e}), using CPU")
 
     # Output image and weight map for blending
     image = np.zeros((Ny, Nx), dtype=np.complex128)
@@ -161,16 +196,21 @@ def backproject_tiled(raw: np.ndarray,
             tile_z = np.full_like(txx, bp_grid.z_val)
             tile_xyz = np.column_stack([
                 txx.ravel(), tyy.ravel(), tile_z.ravel()
-            ])  # [Mt, 3]
+            ]).astype(np.float32)
 
-            tile_image = np.zeros(tile_xyz.shape[0], dtype=np.complex128)
-
-            # Process in K batches
-            for kb_start in range(0, K, k_batch):
-                kb_end = min(kb_start + k_batch, K)
-                tile_image += _bp_kernel_batch(
-                    raw[kb_start:kb_end], platform.positions[kb_start:kb_end],
-                    tile_xyz, tau_min, dtau, Nr, fc)
+            if bp_gpu_kernel is not None:
+                # GPU: process all pulses at once per tile
+                tile_image = bp_gpu_kernel(
+                    raw, platform.positions, tile_xyz,
+                    tau_min, dtau, Nr, fc)
+            else:
+                # CPU: process in K batches
+                tile_image = np.zeros(tile_xyz.shape[0], dtype=np.complex128)
+                for kb_start in range(0, K, k_batch):
+                    kb_end = min(kb_start + k_batch, K)
+                    tile_image += _bp_kernel_batch(
+                        raw[kb_start:kb_end], platform.positions[kb_start:kb_end],
+                        tile_xyz, tau_min, dtau, Nr, fc)
 
             tile_img_2d = tile_image.reshape(ty_end - ty_start, tx_end - tx_start)
 
@@ -194,7 +234,8 @@ def backproject_tiled(raw: np.ndarray,
 
     elapsed = time.time() - t_start
     total_mpps = Nx * Ny * K / elapsed / 1e6
-    logger.info(f"BP tiled completed: {n_done} tiles, {elapsed:.2f}s, "
+    backend = "GPU" if bp_gpu_kernel is not None else "CPU"
+    logger.info(f"BP tiled ({backend}) completed: {n_done} tiles, {elapsed:.2f}s, "
                 f"{total_mpps:.1f} Mpixel-pulses/s")
 
     return image.astype(np.complex64)

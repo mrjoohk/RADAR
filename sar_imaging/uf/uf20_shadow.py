@@ -2,9 +2,11 @@
 
 Implements height-profile test for shadow detection.
 Uses ground-projected LOS sampling for correct near-field behavior.
+GPU path uses per-scatterer ray-march CUDA kernel with early exit.
 """
 import numpy as np
 from ..data_contracts import Scatterers
+from ..cuda.gpu_backend import is_gpu_available
 import logging
 
 logger = logging.getLogger(__name__)
@@ -15,7 +17,8 @@ def compute_shadow_mask(scatterers: Scatterers,
                         dem_x: np.ndarray,
                         dem_y: np.ndarray,
                         dem: np.ndarray,
-                        num_steps: int = 100) -> np.ndarray:
+                        num_steps: int = 100,
+                        use_gpu: bool = True) -> np.ndarray:
     """Compute shadow visibility mask using ground-projected height-profile test.
 
     Algorithm (improved):
@@ -40,7 +43,6 @@ def compute_shadow_mask(scatterers: Scatterers,
         vis_mask: [N] array, 1.0 = visible, 0.0 = shadowed.
     """
     N = scatterers.N
-    vis_mask = np.ones(N, dtype=np.float32)
     platform_pos = np.asarray(platform_pos, dtype=np.float64)
 
     scat_pos = np.column_stack([
@@ -48,6 +50,24 @@ def compute_shadow_mask(scatterers: Scatterers,
         scatterers.sy.astype(np.float64),
         scatterers.sz.astype(np.float64),
     ])  # [N, 3]
+
+    # GPU path
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.shadow_kernel import compute_shadow_mask_gpu
+            logger.info("Shadow mask: using GPU (ray-march CUDA kernel)")
+            vis_mask = compute_shadow_mask_gpu(
+                scat_pos, platform_pos,
+                dem_x, dem_y, dem, num_steps)
+            n_shadowed = np.sum(vis_mask < 0.5)
+            logger.info(f"Shadow mask (GPU): {n_shadowed}/{N} scatterers shadowed "
+                        f"({100*n_shadowed/max(N,1):.1f}%)")
+            return vis_mask
+        except Exception as e:
+            logger.warning(f"GPU shadow mask failed ({e}), falling back to CPU")
+
+    # CPU path
+    vis_mask = np.ones(N, dtype=np.float32)
 
     # DEM grid bounds and spacing
     x_min, x_max = dem_x[0], dem_x[-1]

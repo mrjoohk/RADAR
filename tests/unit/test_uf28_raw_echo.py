@@ -96,7 +96,53 @@ def test_uf28_t02_two_targets_range_separation():
           f"expected={expected_bin_sep:.1f} bins, error={error_bins:.1f}")
 
 
+def test_uf28_spotlight_beam_gain_concentration():
+    """Spotlight beam gain should concentrate energy near boresight."""
+    from sar_imaging.scene.platform import generate_spotlight_trajectory
+    from sar_imaging.uf.uf28_raw_echo import generate_raw_echo_spotlight
+
+    target = np.array([0.0, 0.0, 0.0])
+
+    # Two scatterers: one on-target, one far off-target
+    scat = Scatterers(
+        sx=np.array([0.0, 50.0], dtype=np.float32),
+        sy=np.array([0.0, 50.0], dtype=np.float32),
+        sz=np.array([0.0, 0.0], dtype=np.float32),
+        s_rcs=np.array([1.0, 1.0], dtype=np.float32),
+    )
+
+    radar = RadarMeta(fc=9.65e9, bandwidth=300e6, prf=500.0, tp=10e-6)
+    platform = generate_spotlight_trajectory(
+        altitude=5000.0, velocity=100.0, look_angle_deg=45.0,
+        num_pulses=64, prf=radar.prf, target_enu=target,
+    )
+
+    # Spotlight (narrow beam) -- CPU path for deterministic comparison
+    raw_spot, _ = generate_raw_echo_spotlight(
+        scat, platform, radar,
+        beamwidth_az_deg=1.0, beamwidth_el_deg=1.0,
+        use_gpu=False,
+    )
+
+    # Stripmap (no beam gain) for comparison
+    raw_strip, _ = generate_raw_echo(scat, platform, radar, use_gpu=False)
+
+    energy_spot = np.sum(np.abs(raw_spot)**2)
+    energy_strip = np.sum(np.abs(raw_strip)**2)
+
+    # Spotlight should have less total energy (off-target scatterer attenuated)
+    assert energy_spot < energy_strip, (
+        f"Spotlight energy {energy_spot:.4e} >= stripmap {energy_strip:.4e}"
+    )
+    assert energy_spot > 0, "Spotlight energy should not be zero"
+
+    print(f"  PASS: UF28-SPOT beam gain concentration: "
+          f"spotlight={energy_spot:.4e} < stripmap={energy_strip:.4e} "
+          f"(ratio={energy_spot/energy_strip:.3f})")
+
+
 if __name__ == '__main__':
     test_uf28_t01_energy_conservation()
     test_uf28_t02_two_targets_range_separation()
+    test_uf28_spotlight_beam_gain_concentration()
     print("All UF-28 tests passed.")

@@ -18,7 +18,7 @@ from ..scene.synthetic_dem import (
     dem_to_triangles, compute_triangle_normals_and_areas,
 )
 from ..scene.scatterers import facet_brdf_scatterers, centroid_scatterers, add_point_targets
-from ..scene.platform import generate_stripmap_trajectory
+from ..scene.platform import generate_stripmap_trajectory, generate_spotlight_trajectory
 from ..uf.uf20_shadow import compute_shadow_mask, apply_shadow_mask
 from ..uf.uf21_layover import compute_layover_flag, apply_layover_flag
 from ..uf.uf22_enu import create_bp_grid_from_dem
@@ -248,16 +248,45 @@ def run_pipeline(config_path: str = None, config_override: dict = None) -> Dict[
     )
     radar.validate()
 
-    platform = generate_stripmap_trajectory(
-        altitude=plat_cfg.get('altitude_m', 5000.0),
-        velocity=plat_cfg.get('velocity_m_s', 100.0),
-        look_angle_deg=plat_cfg.get('look_angle_deg', 45.0),
-        azimuth_deg=plat_cfg.get('azimuth_deg', 0.0),
-        num_pulses=plat_cfg.get('num_pulses', 256),
-        prf=radar.prf,
-    )
+    platform_mode = plat_cfg.get('mode', 'stripmap')
+    logger.info(f"Platform mode: {platform_mode}")
 
-    raw, tau_axis = generate_raw_echo(scatterers, platform, radar)
+    if platform_mode == 'spotlight':
+        spotlight_cfg = plat_cfg.get('spotlight', {})
+        target_enu = spotlight_cfg.get('target_enu', [0.0, 0.0, 0.0])
+        aperture_time_s = spotlight_cfg.get('aperture_time_s', None)
+        platform = generate_spotlight_trajectory(
+            altitude=plat_cfg.get('altitude_m', 5000.0),
+            velocity=plat_cfg.get('velocity_m_s', 100.0),
+            look_angle_deg=plat_cfg.get('look_angle_deg', 45.0),
+            azimuth_deg=plat_cfg.get('azimuth_deg', 0.0),
+            num_pulses=plat_cfg.get('num_pulses', 256),
+            prf=radar.prf,
+            target_enu=np.array(target_enu, dtype=np.float64),
+            aperture_time_s=aperture_time_s,
+        )
+        # For spotlight, use mid-aperture position as representative
+        k_mid = platform.K // 2
+        repr_platform_pos = platform.positions[k_mid, :].copy()
+    else:
+        platform = generate_stripmap_trajectory(
+            altitude=plat_cfg.get('altitude_m', 5000.0),
+            velocity=plat_cfg.get('velocity_m_s', 100.0),
+            look_angle_deg=plat_cfg.get('look_angle_deg', 45.0),
+            azimuth_deg=plat_cfg.get('azimuth_deg', 0.0),
+            num_pulses=plat_cfg.get('num_pulses', 256),
+            prf=radar.prf,
+        )
+
+    if platform_mode == 'spotlight' and spotlight_cfg.get('enable_beam_gain', True):
+        from ..uf.uf28_raw_echo import generate_raw_echo_spotlight
+        raw, tau_axis = generate_raw_echo_spotlight(
+            scatterers, platform, radar,
+            beamwidth_az_deg=spotlight_cfg.get('beamwidth_az_deg', 3.0),
+            beamwidth_el_deg=spotlight_cfg.get('beamwidth_el_deg', 3.0),
+        )
+    else:
+        raw, tau_axis = generate_raw_echo(scatterers, platform, radar)
     t_raw_end = time.time()
     results['raw_time_s'] = t_raw_end - t_raw_start
 

@@ -50,6 +50,13 @@ DEFAULTS = {
     'platform.look_angle_deg': 45.0,
     'platform.azimuth_deg': 0.0,
     'platform.num_pulses': 256,
+    'platform.mode': 'stripmap',
+    'platform.scene_center_enu': [0.0, 0.0, 0.0],
+    'platform.spotlight.target_enu': [0.0, 0.0, 0.0],
+    'platform.spotlight.aperture_time_s': None,
+    'platform.spotlight.beamwidth_az_deg': 3.0,
+    'platform.spotlight.beamwidth_el_deg': 3.0,
+    'platform.spotlight.enable_beam_gain': True,
 
     # Imaging
     'imaging.method': 'bp',
@@ -173,6 +180,17 @@ def validate_config(cfg: dict):
     model = _get_nested(cfg, 'scatter.model')
     if model not in ('centroid', 'facet_brdf'):
         errors.append(f"scatter.model must be centroid/facet_brdf, got '{model}'")
+
+    # Validate platform mode
+    mode = _get_nested(cfg, 'platform.mode')
+    if mode is not None and mode not in ('stripmap', 'spotlight'):
+        errors.append(f"platform.mode must be stripmap/spotlight, got '{mode}'")
+    if mode == 'spotlight':
+        target = _get_nested(cfg, 'platform.spotlight.target_enu')
+        if target is None:
+            errors.append("spotlight mode requires platform.spotlight.target_enu")
+        elif not isinstance(target, list) or len(target) != 3:
+            errors.append(f"platform.spotlight.target_enu must be [x,y,z], got {target}")
 
     if errors:
         raise ValueError("Config validation failed:\n" + "\n".join(f"  - {e}" for e in errors))

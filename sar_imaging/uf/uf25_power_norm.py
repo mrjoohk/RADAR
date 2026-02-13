@@ -1,9 +1,11 @@
 """UF-25: Beam/Power Normalization.
 
 Corrects range-dependent amplitude falloff to prevent signal collapse.
+GPU path uses CuPy vectorized operations.
 """
 import numpy as np
 from ..data_contracts import Scatterers
+from ..cuda.gpu_backend import is_gpu_available
 import logging
 
 logger = logging.getLogger(__name__)
@@ -11,7 +13,8 @@ logger = logging.getLogger(__name__)
 
 def apply_power_normalization(scatterers: Scatterers,
                               platform_pos: np.ndarray,
-                              exponent: float = 2.0) -> Scatterers:
+                              exponent: float = 2.0,
+                              use_gpu: bool = True) -> Scatterers:
     """Apply range-dependent power normalization to scatterer RCS.
 
     gain = (R / R_ref)^exponent
@@ -25,8 +28,22 @@ def apply_power_normalization(scatterers: Scatterers,
     Returns:
         Modified scatterers with normalized s_rcs.
     """
-    scat_pos = scatterers.positions.astype(np.float64)
     platform_pos = np.asarray(platform_pos, dtype=np.float64)
+
+    # GPU path
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.scene_kernels import apply_power_normalization_gpu
+            scat_pos = scatterers.positions.astype(np.float64)
+            new_rcs = apply_power_normalization_gpu(
+                scat_pos, scatterers.s_rcs, platform_pos, exponent)
+            scatterers.s_rcs = new_rcs
+            logger.info("Power normalization (GPU) applied")
+            return scatterers
+        except Exception as e:
+            logger.warning(f"GPU power norm failed ({e}), falling back to CPU")
+
+    scat_pos = scatterers.positions.astype(np.float64)
 
     ranges = np.linalg.norm(scat_pos - platform_pos[np.newaxis, :], axis=1)
     R_ref = np.median(ranges)

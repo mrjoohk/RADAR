@@ -1,16 +1,19 @@
 """UF-21: Layover Approximation.
 
 Computes layover flags based on local slope vs incidence angle.
+GPU path uses CuPy vectorized operations.
 """
 import numpy as np
 from ..data_contracts import Scatterers
+from ..cuda.gpu_backend import is_gpu_available
 import logging
 
 logger = logging.getLogger(__name__)
 
 
 def compute_layover_flag(scatterers: Scatterers,
-                         platform_pos: np.ndarray) -> np.ndarray:
+                         platform_pos: np.ndarray,
+                         use_gpu: bool = True) -> np.ndarray:
     """Compute layover flags for scatterers.
 
     Layover condition: local slope angle > incidence angle
@@ -29,6 +32,28 @@ def compute_layover_flag(scatterers: Scatterers,
         return np.zeros(N, dtype=np.float32)
 
     platform_pos = np.asarray(platform_pos, dtype=np.float64)
+
+    # GPU path
+    if use_gpu and is_gpu_available():
+        try:
+            from ..cuda.kernels.scene_kernels import compute_layover_flag_gpu
+            scat_pos = np.column_stack([
+                scatterers.sx.astype(np.float64),
+                scatterers.sy.astype(np.float64),
+                scatterers.sz.astype(np.float64),
+            ])
+            normals = np.column_stack([
+                scatterers.snx.astype(np.float64),
+                scatterers.sny.astype(np.float64),
+                scatterers.snz.astype(np.float64),
+            ])
+            layover_flag = compute_layover_flag_gpu(scat_pos, normals, platform_pos)
+            n_layover = np.sum(layover_flag > 0.5)
+            logger.info(f"Layover (GPU): {n_layover}/{N} scatterers flagged "
+                        f"({100*n_layover/max(N,1):.1f}%)")
+            return layover_flag
+        except Exception as e:
+            logger.warning(f"GPU layover failed ({e}), falling back to CPU")
 
     normals = np.column_stack([
         scatterers.snx.astype(np.float64),
