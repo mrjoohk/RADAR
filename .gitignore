@@ -1,1 +1,25 @@
+# Data files
 dataset/*.tif
+
+# Results (generated at runtime)
+results/
+
+# Python artifacts
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Generated outputs
+*.npy
+
+# IDE
+.vscode/
+.idea/
+
+# Benchmark results (JSON preserved in docs/benchmarks/)

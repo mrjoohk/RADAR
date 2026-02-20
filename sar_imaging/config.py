@@ -57,6 +57,11 @@ DEFAULTS = {
     'platform.spotlight.beamwidth_az_deg': 3.0,
     'platform.spotlight.beamwidth_el_deg': 3.0,
     'platform.spotlight.enable_beam_gain': True,
+    'platform.stripmap.beamwidth_az_deg': 3.0,
+    'platform.stripmap.beamwidth_el_deg': 3.0,
+    'platform.stripmap.enable_beam_gain': False,
+    'platform.stripmap.auto_aperture': False,
+    'platform.stripmap.subaperture_pulses': 512,
 
     # Imaging
     'imaging.method': 'bp',
@@ -79,6 +84,8 @@ DEFAULTS = {
     'bp.k_batch': 64,
     'bp.overlap': 16,
     'bp.stitch_method': 'linear_blend',
+    'bp.window': 'uniform',
+    'bp.kaiser_beta': 6.0,
 
     # Coordinate
     'geo.enable_unified_enu': True,

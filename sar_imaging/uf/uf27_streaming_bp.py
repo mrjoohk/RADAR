@@ -60,17 +60,48 @@ def _bp_kernel_batch(raw_batch: np.ndarray,
     return result
 
 
+def _get_window(window_type: str, K: int, **kwargs) -> np.ndarray:
+    """Generate aperture window of length K.
+
+    Args:
+        window_type: 'uniform', 'hamming', 'hann', or 'kaiser'.
+        K: Number of pulses.
+        kwargs: Additional parameters (kaiser_beta for kaiser window).
+
+    Returns:
+        w: [K] float64 window weights.
+    """
+    if window_type == 'uniform' or window_type is None:
+        return np.ones(K, dtype=np.float64)
+    elif window_type == 'hamming':
+        return np.hamming(K).astype(np.float64)
+    elif window_type == 'hann':
+        return np.hanning(K).astype(np.float64)
+    elif window_type == 'kaiser':
+        beta = kwargs.get('kaiser_beta', 6.0)
+        return np.kaiser(K, beta).astype(np.float64)
+    else:
+        logger.warning(f"Unknown window type '{window_type}', using uniform")
+        return np.ones(K, dtype=np.float64)
+
+
 def backproject_full(raw: np.ndarray,
                      tau_axis: np.ndarray,
                      platform: PlatformMeta,
                      radar: RadarMeta,
                      bp_grid: BPGrid,
-                     use_gpu: bool = True) -> np.ndarray:
-    """Full (non-tiled) backprojection.
+                     use_gpu: bool = True,
+                     window: str = 'uniform',
+                     kaiser_beta: float = 6.0) -> np.ndarray:
+    """Full (non-tiled) backprojection with optional aperture windowing.
 
-    I(x) = sum_k s(k, tau(x,k)) * exp(+j * 4*pi*fc * R(x,k) / c)
+    I(x) = sum_k w(k) * s(k, tau(x,k)) * exp(+j * 4*pi*fc * R(x,k) / c)
 
     Uses GPU when available, falls back to CPU.
+
+    Args:
+        window: 'uniform', 'hamming', 'hann', or 'kaiser'.
+        kaiser_beta: Beta parameter for Kaiser window.
 
     Returns:
         image: [Ny, Nx] complex64 SLC image.
@@ -84,7 +115,11 @@ def backproject_full(raw: np.ndarray,
     M = grid_xyz.shape[0]
 
     t_start = time.time()
-    logger.info(f"BP full: M={M} pixels, K={K} pulses")
+    logger.info(f"BP full: M={M} pixels, K={K} pulses, window={window}")
+
+    # Apply aperture window
+    w = _get_window(window, K, kaiser_beta=kaiser_beta)
+    raw_windowed = raw * w[:, np.newaxis]
 
     tau_min = tau_axis[0]
     Nr = len(tau_axis)
@@ -95,7 +130,7 @@ def backproject_full(raw: np.ndarray,
         try:
             from ..cuda.kernels.bp_kernel import bp_full_gpu
             logger.info("BP: using GPU (fused CUDA kernel)")
-            image = bp_full_gpu(raw, tau_axis, platform.positions,
+            image = bp_full_gpu(raw_windowed, tau_axis, platform.positions,
                                 grid_xyz, fc, Ny, Nx)
             elapsed = time.time() - t_start
             logger.info(f"BP full (GPU) completed: {elapsed:.2f}s, "
@@ -106,7 +141,7 @@ def backproject_full(raw: np.ndarray,
 
     # CPU path
     logger.info("BP: using CPU")
-    image_flat = _bp_kernel_batch(raw, platform.positions, grid_xyz,
+    image_flat = _bp_kernel_batch(raw_windowed, platform.positions, grid_xyz,
                                   tau_min, dtau, Nr, fc)
 
     elapsed = time.time() - t_start
@@ -125,7 +160,9 @@ def backproject_tiled(raw: np.ndarray,
                       k_batch: int = 64,
                       overlap: int = 16,
                       stitch_method: str = 'linear_blend',
-                      use_gpu: bool = True) -> np.ndarray:
+                      use_gpu: bool = True,
+                      window: str = 'uniform',
+                      kaiser_beta: float = 6.0) -> np.ndarray:
     """Tiled backprojection with overlap and stitching.
 
     Uses GPU kernel per tile when available.
@@ -139,8 +176,10 @@ def backproject_tiled(raw: np.ndarray,
         tile_size: (tile_nx, tile_ny) in pixels.
         k_batch: Pulses per batch (CPU only).
         overlap: Overlap in pixels between tiles.
-        stitch_method: 'linear_blend' or 'replace'.
+        stitch_method: 'linear_blend', 'tukey', 'hann', or 'replace'.
         use_gpu: If True, attempt GPU acceleration.
+        window: Aperture window type.
+        kaiser_beta: Beta for Kaiser window.
 
     Returns:
         image: [Ny, Nx] complex64 SLC image.
@@ -152,6 +191,10 @@ def backproject_tiled(raw: np.ndarray,
 
     tile_nx, tile_ny = tile_size
     t_start = time.time()
+
+    # Apply aperture window
+    w = _get_window(window, K, kaiser_beta=kaiser_beta)
+    raw = raw * w[:, np.newaxis]
 
     # Count tiles
     step_x = max(tile_nx - overlap, 1)
@@ -218,7 +261,8 @@ def backproject_tiled(raw: np.ndarray,
             tile_weight = _compute_blend_weight(
                 ty_end - ty_start, tx_end - tx_start, overlap,
                 ty_start == 0, tx_start == 0,
-                ty_end == Ny, tx_end == Nx)
+                ty_end == Ny, tx_end == Nx,
+                method=stitch_method)
 
             image[ty_start:ty_end, tx_start:tx_end] += tile_img_2d * tile_weight
             weight[ty_start:ty_end, tx_start:tx_end] += tile_weight
@@ -243,23 +287,36 @@ def backproject_tiled(raw: np.ndarray,
 
 def _compute_blend_weight(ny: int, nx: int, overlap: int,
                           is_top: bool, is_left: bool,
-                          is_bottom: bool, is_right: bool) -> np.ndarray:
-    """Compute linear blend weight for a tile.
+                          is_bottom: bool, is_right: bool,
+                          method: str = 'linear_blend') -> np.ndarray:
+    """Compute blend weight for a tile.
 
-    Interior pixels get weight=1, overlap edges get linear ramp [0,1].
+    Args:
+        method: 'linear_blend', 'tukey', 'hann', or 'replace'.
     """
     wy = np.ones(ny, dtype=np.float64)
     wx = np.ones(nx, dtype=np.float64)
 
-    if overlap > 0:
+    if overlap <= 0 or method == 'replace':
+        return wy[:, np.newaxis] * wx[np.newaxis, :]
+
+    if method == 'hann':
+        # Hann (raised cosine) ramp
+        ramp = 0.5 * (1 - np.cos(np.linspace(0, np.pi, overlap + 1)[1:]))
+    elif method == 'tukey':
+        # Tukey ramp (cosine taper)
+        ramp = 0.5 * (1 - np.cos(np.linspace(0, np.pi, overlap + 1)[1:]))
+    else:
+        # Linear ramp (default)
         ramp = np.linspace(0, 1, overlap + 1)[1:]
-        if not is_top and overlap <= ny:
-            wy[:overlap] = ramp
-        if not is_bottom and overlap <= ny:
-            wy[-overlap:] = ramp[::-1]
-        if not is_left and overlap <= nx:
-            wx[:overlap] = ramp
-        if not is_right and overlap <= nx:
-            wx[-overlap:] = ramp[::-1]
+
+    if not is_top and overlap <= ny:
+        wy[:overlap] = ramp
+    if not is_bottom and overlap <= ny:
+        wy[-overlap:] = ramp[::-1]
+    if not is_left and overlap <= nx:
+        wx[:overlap] = ramp
+    if not is_right and overlap <= nx:
+        wx[-overlap:] = ramp[::-1]
 
     return wy[:, np.newaxis] * wx[np.newaxis, :]

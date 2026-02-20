@@ -23,8 +23,8 @@ from ..uf.uf20_shadow import compute_shadow_mask, apply_shadow_mask
 from ..uf.uf21_layover import compute_layover_flag, apply_layover_flag
 from ..uf.uf22_enu import create_bp_grid_from_dem
 from ..uf.uf25_power_norm import apply_power_normalization
-from ..uf.uf28_raw_echo import generate_raw_echo
-from ..uf.uf27_streaming_bp import backproject_full, backproject_tiled
+from ..uf.uf28_raw_echo import generate_raw_echo, generate_raw_echo_spotlight, generate_raw_echo_stripmap_beam
+from ..uf.uf27_streaming_bp import backproject_full, backproject_tiled, _get_window
 from ..metrics.uf17_metrics import compute_all_metrics
 from ..metrics.uf29_visual import run_visual_verification
 
@@ -216,16 +216,11 @@ def run_pipeline(config_path: str = None, config_override: dict = None) -> Dict[
 
     logger.info(f"Scatterers: N={scatterers.N}, model={model}")
 
-    # Shadow mask
-    if scatter_cfg.get('enable_shadow', True):
-        vis_mask = compute_shadow_mask(
-            scatterers, repr_platform_pos, x_axis, y_axis, dem)
-        scatterers = apply_shadow_mask(scatterers, vis_mask)
-
-    # Layover flag
-    if scatter_cfg.get('enable_layover', True) and scatterers.snx is not None:
-        layover_flag = compute_layover_flag(scatterers, repr_platform_pos)
-        scatterers = apply_layover_flag(scatterers, layover_flag)
+    # Shadow mask & Layover flag (multi-strip for large scenes)
+    azimuth_deg_scatter = plat_cfg.get('azimuth_deg', 0.0)
+    scatterers = _compute_scatter_effects_multistrip(
+        scatterers, x_axis, y_axis, dem, scatter_cfg,
+        altitude, ground_range, azimuth_deg_scatter)
 
     # Power normalization
     if scatter_cfg.get('enable_power_norm', True):
@@ -251,6 +246,10 @@ def run_pipeline(config_path: str = None, config_override: dict = None) -> Dict[
     platform_mode = plat_cfg.get('mode', 'stripmap')
     logger.info(f"Platform mode: {platform_mode}")
 
+    stripmap_cfg = plat_cfg.get('stripmap', {})
+    use_subaperture = False
+    enable_beam = False
+
     if platform_mode == 'spotlight':
         spotlight_cfg = plat_cfg.get('spotlight', {})
         target_enu = spotlight_cfg.get('target_enu', [0.0, 0.0, 0.0])
@@ -269,46 +268,109 @@ def run_pipeline(config_path: str = None, config_override: dict = None) -> Dict[
         k_mid = platform.K // 2
         repr_platform_pos = platform.positions[k_mid, :].copy()
     else:
+        # --- Stripmap: auto-aperture for large texture scenes ---
+        velocity = plat_cfg.get('velocity_m_s', 100.0)
+        azimuth_deg = plat_cfg.get('azimuth_deg', 0.0)
+        num_pulses = plat_cfg.get('num_pulses', 256)
+
+        auto_aperture = stripmap_cfg.get('auto_aperture', False)
+        enable_beam = stripmap_cfg.get('enable_beam_gain', False)
+
+        if auto_aperture and texture_path:
+            num_pulses = _compute_auto_aperture(
+                x_axis, y_axis, azimuth_deg, velocity, radar.prf)
+            logger.info(f"Auto-aperture: num_pulses={num_pulses} "
+                        f"(scene-adaptive)")
+
         platform = generate_stripmap_trajectory(
             altitude=plat_cfg.get('altitude_m', 5000.0),
-            velocity=plat_cfg.get('velocity_m_s', 100.0),
+            velocity=velocity,
             look_angle_deg=plat_cfg.get('look_angle_deg', 45.0),
-            azimuth_deg=plat_cfg.get('azimuth_deg', 0.0),
-            num_pulses=plat_cfg.get('num_pulses', 256),
+            azimuth_deg=azimuth_deg,
+            num_pulses=num_pulses,
             prf=radar.prf,
         )
 
-    if platform_mode == 'spotlight' and spotlight_cfg.get('enable_beam_gain', True):
-        from ..uf.uf28_raw_echo import generate_raw_echo_spotlight
-        raw, tau_axis = generate_raw_echo_spotlight(
-            scatterers, platform, radar,
-            beamwidth_az_deg=spotlight_cfg.get('beamwidth_az_deg', 3.0),
-            beamwidth_el_deg=spotlight_cfg.get('beamwidth_el_deg', 3.0),
+        # Compute flight direction and broadside look vectors for beam gain
+        if enable_beam:
+            flight_dir = _compute_flight_direction(azimuth_deg)
+            look_vectors = _compute_broadside_look_vectors(
+                platform, plat_cfg.get('look_angle_deg', 45.0), azimuth_deg)
+            platform = PlatformMeta(
+                t_k=platform.t_k,
+                positions=platform.positions,
+                velocities=platform.velocities,
+                look_vectors=look_vectors,
+            )
+            platform.validate()
+            use_subaperture = (platform.K > 1024)
+            logger.info(f"Stripmap beam gain enabled: beamwidth_az="
+                        f"{stripmap_cfg.get('beamwidth_az_deg', 3.0)} deg "
+                        f"(azimuth-only), "
+                        f"sub-aperture={'yes' if use_subaperture else 'no'}")
+
+    # --- Generate raw echo + BP ---
+    if use_subaperture:
+        # Sub-aperture streaming: interleave raw echo + BP
+        bp_cfg = cfg.get('bp', {})
+        bp_window = bp_cfg.get('window', 'uniform')
+        bp_kaiser_beta = bp_cfg.get('kaiser_beta', 6.0)
+
+        image = _run_subaperture_pipeline(
+            scatterers, platform, radar, bp_grid,
+            flight_dir=flight_dir,
+            beamwidth_az_deg=stripmap_cfg.get('beamwidth_az_deg', 3.0),
+            subaperture_pulses=stripmap_cfg.get('subaperture_pulses', 512),
+            window=bp_window, kaiser_beta=bp_kaiser_beta,
         )
+
+        t_raw_end = time.time()
+        results['raw_time_s'] = t_raw_end - t_raw_start
+        results['bp_time_s'] = 0.0  # included in raw_time_s for subaperture
+        logger.info(f"BP image: shape={image.shape}, dtype={image.dtype}")
     else:
-        raw, tau_axis = generate_raw_echo(scatterers, platform, radar)
-    t_raw_end = time.time()
-    results['raw_time_s'] = t_raw_end - t_raw_start
+        # Standard single-pass processing
+        if platform_mode == 'spotlight' and spotlight_cfg.get('enable_beam_gain', True):
+            raw, tau_axis = generate_raw_echo_spotlight(
+                scatterers, platform, radar,
+                beamwidth_az_deg=spotlight_cfg.get('beamwidth_az_deg', 3.0),
+                beamwidth_el_deg=spotlight_cfg.get('beamwidth_el_deg', 3.0),
+            )
+        elif platform_mode == 'stripmap' and enable_beam:
+            flight_dir = _compute_flight_direction(azimuth_deg)
+            raw, tau_axis = generate_raw_echo_stripmap_beam(
+                scatterers, platform, radar,
+                flight_dir=flight_dir,
+                beamwidth_az_deg=stripmap_cfg.get('beamwidth_az_deg', 3.0),
+            )
+        else:
+            raw, tau_axis = generate_raw_echo(scatterers, platform, radar)
+        t_raw_end = time.time()
+        results['raw_time_s'] = t_raw_end - t_raw_start
 
-    # --- Stage 3: Imaging (BP) ---
-    logger.info("--- Stage 3: Imaging (BP) ---")
-    t_bp_start = time.time()
+        # --- Stage 3: Imaging (BP) ---
+        logger.info("--- Stage 3: Imaging (BP) ---")
+        t_bp_start = time.time()
 
-    bp_cfg = cfg.get('bp', {})
-    if bp_cfg.get('enable_streaming', False):
-        tile_size = tuple(bp_cfg.get('tile_size', [128, 128]))
-        k_batch = bp_cfg.get('k_batch', 64)
-        overlap = bp_cfg.get('overlap', 16)
-        stitch = bp_cfg.get('stitch_method', 'linear_blend')
-        image = backproject_tiled(raw, tau_axis, platform, radar, bp_grid,
-                                  tile_size=tile_size, k_batch=k_batch,
-                                  overlap=overlap, stitch_method=stitch)
-    else:
-        image = backproject_full(raw, tau_axis, platform, radar, bp_grid)
+        bp_cfg = cfg.get('bp', {})
+        bp_window = bp_cfg.get('window', 'uniform')
+        bp_kaiser_beta = bp_cfg.get('kaiser_beta', 6.0)
+        if bp_cfg.get('enable_streaming', False):
+            tile_size = tuple(bp_cfg.get('tile_size', [128, 128]))
+            k_batch = bp_cfg.get('k_batch', 64)
+            overlap = bp_cfg.get('overlap', 16)
+            stitch = bp_cfg.get('stitch_method', 'linear_blend')
+            image = backproject_tiled(raw, tau_axis, platform, radar, bp_grid,
+                                      tile_size=tile_size, k_batch=k_batch,
+                                      overlap=overlap, stitch_method=stitch,
+                                      window=bp_window, kaiser_beta=bp_kaiser_beta)
+        else:
+            image = backproject_full(raw, tau_axis, platform, radar, bp_grid,
+                                     window=bp_window, kaiser_beta=bp_kaiser_beta)
 
-    t_bp_end = time.time()
-    results['bp_time_s'] = t_bp_end - t_bp_start
-    logger.info(f"BP image: shape={image.shape}, dtype={image.dtype}")
+        t_bp_end = time.time()
+        results['bp_time_s'] = t_bp_end - t_bp_start
+        logger.info(f"BP image: shape={image.shape}, dtype={image.dtype}")
 
     # --- Stage 3.5: Speckle Noise (optional) ---
     speckle_cfg = cfg.get('speckle', {})
@@ -385,6 +447,314 @@ def run_pipeline(config_path: str = None, config_override: dict = None) -> Dict[
     logger.info(f"Results: {output_dir}")
 
     return results
+
+
+def _compute_scatter_effects_multistrip(
+        scatterers, x_axis, y_axis, dem, scatter_cfg,
+        altitude, ground_range, azimuth_deg,
+        strip_width_m=500.0, auto_threshold_m=1000.0):
+    """Compute shadow/layover with multi-strip platform positions for large scenes.
+
+    For large scenes, a single repr_platform_pos at scene center creates
+    incorrect shadow ray directions for scatterers far from center. A 5km scene
+    with azimuth=0 has ~27 deg shadow direction error at scene edges, reducing
+    shadow detection from ~29% (crop) to ~10% (full).
+
+    This function divides scatterers into strips along the flight direction,
+    computes shadow/layover per strip with strip-local platform positions,
+    then merges results. If scene extent is below auto_threshold_m, falls back
+    to single-pass (original behavior).
+
+    Args:
+        scatterers: Full scatterer set (after BRDF).
+        x_axis, y_axis: DEM axes.
+        dem: [Ny, Nx] DEM heights.
+        scatter_cfg: Scatter config dict.
+        altitude: Platform altitude [m].
+        ground_range: Horizontal distance to scene center [m].
+        azimuth_deg: Flight azimuth [deg] (0=north).
+        strip_width_m: Width of each strip along flight direction [m].
+        auto_threshold_m: Scene extent threshold for multi-strip [m].
+
+    Returns:
+        scatterers: Modified with shadow/layover applied.
+    """
+    az_rad = np.radians(azimuth_deg)
+    flight_dir_2d = np.array([np.sin(az_rad), np.cos(az_rad)])
+    # Direction from scene toward platform (for azimuth=0: (-1, 0) -> platform at -X)
+    look_dir_2d = np.array([-np.cos(az_rad), np.sin(az_rad)])
+
+    enable_shadow = scatter_cfg.get('enable_shadow', True)
+    enable_layover = (scatter_cfg.get('enable_layover', True)
+                      and scatterers.snx is not None)
+
+    # Project scatterer positions onto flight direction
+    scat_xy = np.column_stack([
+        scatterers.sx.astype(np.float64),
+        scatterers.sy.astype(np.float64),
+    ])
+    along_track = scat_xy @ flight_dir_2d
+
+    at_min, at_max = along_track.min(), along_track.max()
+    scene_extent = at_max - at_min
+
+    if scene_extent < auto_threshold_m:
+        # Small scene: single-pass (original behavior)
+        repr_plat = np.array([
+            look_dir_2d[0] * ground_range,
+            look_dir_2d[1] * ground_range,
+            altitude,
+        ], dtype=np.float64)
+
+        if enable_shadow:
+            vis_mask = compute_shadow_mask(
+                scatterers, repr_plat, x_axis, y_axis, dem)
+            scatterers = apply_shadow_mask(scatterers, vis_mask)
+
+        if enable_layover:
+            layover_flag = compute_layover_flag(scatterers, repr_plat)
+            scatterers = apply_layover_flag(scatterers, layover_flag)
+
+        return scatterers
+
+    # Large scene: multi-strip
+    n_strips = max(1, int(np.ceil(scene_extent / strip_width_m)))
+    logger.info(f"Multi-strip scatter: extent={scene_extent:.0f}m along flight, "
+                f"n_strips={n_strips}, strip_width={strip_width_m:.0f}m")
+
+    vis_mask = np.ones(scatterers.N, dtype=np.float32)
+    layover_flag = np.zeros(scatterers.N, dtype=np.float32)
+
+    strip_edges = np.linspace(at_min - 0.1, at_max + 0.1, n_strips + 1)
+
+    for i in range(n_strips):
+        # Find scatterers in this strip
+        if i < n_strips - 1:
+            in_strip = ((along_track >= strip_edges[i])
+                        & (along_track < strip_edges[i + 1]))
+        else:
+            in_strip = ((along_track >= strip_edges[i])
+                        & (along_track <= strip_edges[i + 1]))
+
+        strip_idx = np.where(in_strip)[0]
+        if len(strip_idx) == 0:
+            continue
+
+        at_center = (strip_edges[i] + strip_edges[i + 1]) / 2.0
+
+        # Platform position when broadside to this strip center
+        strip_plat_pos = np.array([
+            flight_dir_2d[0] * at_center + look_dir_2d[0] * ground_range,
+            flight_dir_2d[1] * at_center + look_dir_2d[1] * ground_range,
+            altitude,
+        ], dtype=np.float64)
+
+        # Create sub-scatterers for this strip
+        sub_scat = Scatterers(
+            sx=scatterers.sx[strip_idx].copy(),
+            sy=scatterers.sy[strip_idx].copy(),
+            sz=scatterers.sz[strip_idx].copy(),
+            s_rcs=scatterers.s_rcs[strip_idx].copy(),
+            snx=(scatterers.snx[strip_idx].copy()
+                 if scatterers.snx is not None else None),
+            sny=(scatterers.sny[strip_idx].copy()
+                 if scatterers.sny is not None else None),
+            snz=(scatterers.snz[strip_idx].copy()
+                 if scatterers.snz is not None else None),
+            s_area=(scatterers.s_area[strip_idx].copy()
+                    if scatterers.s_area is not None else None),
+        )
+
+        # Shadow for this strip (uses full DEM for obstruction check)
+        if enable_shadow:
+            strip_vis = compute_shadow_mask(
+                sub_scat, strip_plat_pos, x_axis, y_axis, dem)
+            vis_mask[strip_idx] = strip_vis
+
+        # Layover for this strip
+        if enable_layover:
+            strip_lay = compute_layover_flag(sub_scat, strip_plat_pos)
+            layover_flag[strip_idx] = strip_lay
+
+        n_in = len(strip_idx)
+        n_sh = int(np.sum(vis_mask[strip_idx] < 0.5))
+        n_lo = int(np.sum(layover_flag[strip_idx] > 0.5))
+        logger.info(f"  Strip {i+1}/{n_strips}: N={n_in}, "
+                    f"shadow={n_sh} ({100*n_sh/max(n_in,1):.1f}%), "
+                    f"layover={n_lo} ({100*n_lo/max(n_in,1):.1f}%), "
+                    f"plat_pos=({strip_plat_pos[0]:.0f}, "
+                    f"{strip_plat_pos[1]:.0f}, {strip_plat_pos[2]:.0f})")
+
+    # Apply merged masks
+    if enable_shadow:
+        n_shadowed = int(np.sum(vis_mask < 0.5))
+        logger.info(f"Shadow mask (multi-strip total): {n_shadowed}/{scatterers.N} "
+                    f"shadowed ({100*n_shadowed/max(scatterers.N,1):.1f}%)")
+        scatterers = apply_shadow_mask(scatterers, vis_mask)
+
+    if enable_layover:
+        n_layover = int(np.sum(layover_flag > 0.5))
+        logger.info(f"Layover (multi-strip total): {n_layover}/{scatterers.N} "
+                    f"flagged ({100*n_layover/max(scatterers.N,1):.1f}%)")
+        scatterers = apply_layover_flag(scatterers, layover_flag)
+
+    return scatterers
+
+
+def _compute_auto_aperture(x_axis, y_axis, azimuth_deg, velocity, prf):
+    """Compute num_pulses to cover the scene extent along the flight direction.
+
+    The platform must fly the full scene length so that the beam
+    illuminates all areas in the along-track direction.
+
+    Returns:
+        num_pulses: int, automatically computed.
+    """
+    az_rad = np.radians(azimuth_deg)
+    flight_dir = np.array([np.sin(az_rad), np.cos(az_rad)])
+
+    # Scene extent in ENU
+    scene_extent_x = x_axis[-1] - x_axis[0]
+    scene_extent_y = y_axis[-1] - y_axis[0]
+
+    # Project scene extent onto flight direction
+    # Use bounding box corners to find max along-track extent
+    corners = np.array([
+        [scene_extent_x / 2, scene_extent_y / 2],
+        [-scene_extent_x / 2, scene_extent_y / 2],
+        [scene_extent_x / 2, -scene_extent_y / 2],
+        [-scene_extent_x / 2, -scene_extent_y / 2],
+    ])
+    along_track = np.abs(corners @ flight_dir)
+    extent_along = np.max(along_track) * 2
+
+    # Flight time = extent / velocity, with 10% margin for beam overlap
+    flight_time = extent_along * 1.1 / velocity
+    num_pulses = max(int(flight_time * prf), 128)
+
+    logger.info(f"Auto-aperture: scene_along_track={extent_along:.0f}m, "
+                f"flight_time={flight_time:.1f}s, K={num_pulses}")
+    return num_pulses
+
+
+def _compute_flight_direction(azimuth_deg):
+    """Compute unit flight direction vector from azimuth angle.
+
+    Args:
+        azimuth_deg: flight azimuth from north (0=north, 90=east).
+
+    Returns:
+        flight_dir: [3] unit vector along flight direction.
+    """
+    az_rad = np.radians(azimuth_deg)
+    # Flight direction in ENU: azimuth 0=north(+Y), 90=east(+X)
+    flight_dir = np.array([np.sin(az_rad), np.cos(az_rad), 0.0])
+    return flight_dir.astype(np.float64)
+
+
+def _compute_broadside_look_vectors(platform, look_angle_deg, azimuth_deg):
+    """Compute broadside look vectors for stripmap beam gain.
+
+    In stripmap mode, the antenna always points broadside (perpendicular
+    to the flight path) at the configured look angle from nadir.
+
+    Returns:
+        look_vectors: [K, 3] unit vectors from platform toward ground.
+    """
+    K = platform.K
+    altitude = platform.positions[0, 2]
+
+    az_rad = np.radians(azimuth_deg)
+    # Horizontal look direction (perpendicular to flight, toward scene)
+    look_horiz = np.array([np.cos(az_rad), -np.sin(az_rad), 0.0])
+
+    ground_range = altitude * np.tan(np.radians(look_angle_deg))
+
+    # 3D look vector: from platform toward broadside ground point
+    look_3d = np.array([
+        look_horiz[0] * ground_range,
+        look_horiz[1] * ground_range,
+        -altitude,
+    ])
+    look_3d = look_3d / np.linalg.norm(look_3d)
+
+    look_vectors = np.tile(look_3d, (K, 1))
+    return look_vectors.astype(np.float64)
+
+
+def _run_subaperture_pipeline(scatterers, platform, radar, bp_grid,
+                               flight_dir, beamwidth_az_deg=3.0,
+                               subaperture_pulses=512,
+                               window='uniform', kaiser_beta=6.0):
+    """Sub-aperture streaming pipeline for large stripmap scenes.
+
+    Uses azimuth-only beam gain: narrow beam in along-track direction,
+    unconstrained in elevation/range — matching real stripmap SAR.
+
+    Instead of generating the full raw[K, Nr] matrix at once:
+    1. Divide K pulses into sub-apertures of K_sub each
+    2. For each sub-aperture, generate raw echo with azimuth beam gain
+    3. BP accumulate each sub-aperture's contribution into the image
+    4. Discard raw, process next sub-aperture
+
+    This reduces peak memory from O(K*Nr) to O(K_sub*Nr) and enables
+    processing of scenes requiring thousands of pulses.
+    """
+    K = platform.K
+    K_sub = min(subaperture_pulses, K)
+    n_sub = (K + K_sub - 1) // K_sub
+
+    Ny, Nx = bp_grid.Ny, bp_grid.Nx
+    image = np.zeros((Ny, Nx), dtype=np.complex128)
+
+    # Full-aperture window (applied per sub-aperture slice)
+    w_full = _get_window(window, K, kaiser_beta=kaiser_beta)
+
+    logger.info(f"Sub-aperture pipeline: K={K}, K_sub={K_sub}, "
+                f"n_sub={n_sub}, grid={Nx}x{Ny}, beam=azimuth-only")
+
+    t0 = time.time()
+    for i_sub in range(n_sub):
+        k_start = i_sub * K_sub
+        k_end = min(k_start + K_sub, K)
+
+        # Extract sub-aperture platform
+        sub_platform = PlatformMeta(
+            t_k=platform.t_k[k_start:k_end].copy(),
+            positions=platform.positions[k_start:k_end].copy(),
+            velocities=platform.velocities[k_start:k_end].copy(),
+            look_vectors=(platform.look_vectors[k_start:k_end].copy()
+                          if platform.look_vectors is not None else None),
+        )
+
+        # Generate raw echo with azimuth-only beam gain
+        raw_sub, tau_sub = generate_raw_echo_stripmap_beam(
+            scatterers, sub_platform, radar,
+            flight_dir=flight_dir,
+            beamwidth_az_deg=beamwidth_az_deg,
+        )
+
+        # Apply full-aperture window slice
+        w_slice = w_full[k_start:k_end]
+        raw_sub = raw_sub * w_slice[:, np.newaxis]
+
+        # BP accumulate (window='uniform' since we already applied the window)
+        image_sub = backproject_full(
+            raw_sub, tau_sub, sub_platform, radar, bp_grid,
+            window='uniform')
+        image += image_sub
+
+        elapsed = time.time() - t0
+        logger.info(f"  Sub-aperture {i_sub+1}/{n_sub}: K=[{k_start},{k_end}], "
+                    f"raw_shape={raw_sub.shape}, {elapsed:.1f}s")
+
+        del raw_sub, tau_sub, image_sub
+
+    elapsed = time.time() - t0
+    logger.info(f"Sub-aperture pipeline complete: {n_sub} sub-apertures, "
+                f"{elapsed:.1f}s total")
+
+    return image.astype(np.complex64)
 
 
 def _grid_scatterer_mask(scatterers: Scatterers, mask_1d,

@@ -1,0 +1,10 @@
+numpy>=1.24,<2.0
+scipy>=1.10
+matplotlib>=3.7
+pyyaml>=6.0
+pillow>=9.0
+rasterio>=1.3
+pytest>=7.0
+
+# GPU (optional - install separately based on CUDA version)
+# cupy-cuda12x>=13.0

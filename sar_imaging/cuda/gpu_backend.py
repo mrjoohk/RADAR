@@ -72,3 +72,55 @@ def clear_gpu_cache():
     if _GPU_AVAILABLE:
         pool = _cp.get_default_memory_pool()
         pool.free_all_blocks()
+
+
+class DeviceArray:
+    """CPU/GPU array wrapper with explicit transfer boundary management.
+
+    Tracks whether data resides on CPU or GPU, making host-device
+    transfers visible and controllable.
+    """
+
+    def __init__(self, data, on_gpu: bool = False):
+        self._data = data
+        self._on_gpu = on_gpu
+
+    @property
+    def is_gpu(self) -> bool:
+        return self._on_gpu
+
+    @property
+    def shape(self):
+        return self._data.shape
+
+    @property
+    def dtype(self):
+        return self._data.dtype
+
+    @property
+    def data(self):
+        return self._data
+
+    def to_gpu(self) -> 'DeviceArray':
+        """Transfer to GPU (no-op if already there)."""
+        if self._on_gpu:
+            return self
+        if not _GPU_AVAILABLE:
+            return self
+        return DeviceArray(_cp.asarray(self._data), True)
+
+    def to_cpu(self) -> 'DeviceArray':
+        """Transfer to CPU (no-op if already there)."""
+        if not self._on_gpu:
+            return self
+        return DeviceArray(self._data.get(), False)
+
+    def numpy(self) -> np.ndarray:
+        """Get as numpy array (transfers from GPU if needed)."""
+        if self._on_gpu:
+            return self._data.get()
+        return np.asarray(self._data)
+
+    def __repr__(self):
+        loc = "GPU" if self._on_gpu else "CPU"
+        return f"DeviceArray({self.shape}, {self.dtype}, {loc})"
