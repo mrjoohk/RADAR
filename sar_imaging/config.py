@@ -62,6 +62,14 @@ DEFAULTS = {
     'platform.stripmap.enable_beam_gain': False,
     'platform.stripmap.auto_aperture': False,
     'platform.stripmap.subaperture_pulses': 512,
+    'platform.stripmap.tile_mosaic.enable': False,
+    'platform.stripmap.tile_mosaic.tile_width_m': 800.0,
+    'platform.stripmap.tile_mosaic.overlap_m': 100.0,
+    'platform.stripmap.tile_mosaic.aperture_time_s': 0.5,
+    'platform.stripmap.tile_mosaic.auto_prf': True,
+    'platform.stripmap.tile_mosaic.prf_nyquist_margin': 1.5,
+    'platform.stripmap.tile_mosaic.scatterer_margin_m': 50.0,
+    'platform.stripmap.tile_mosaic.blend_method': 'linear',
 
     # Imaging
     'imaging.method': 'bp',
@@ -198,6 +206,17 @@ def validate_config(cfg: dict):
             errors.append("spotlight mode requires platform.spotlight.target_enu")
         elif not isinstance(target, list) or len(target) != 3:
             errors.append(f"platform.spotlight.target_enu must be [x,y,z], got {target}")
+
+    # Validate tile_mosaic parameters
+    tile_mosaic = _get_nested(cfg, 'platform.stripmap.tile_mosaic') or {}
+    if tile_mosaic.get('enable', False):
+        tile_w = tile_mosaic.get('tile_width_m', 800.0)
+        overlap_m = tile_mosaic.get('overlap_m', 100.0)
+        aperture_t = tile_mosaic.get('aperture_time_s', 0.5)
+        if overlap_m >= tile_w:
+            errors.append(f"tile_mosaic.overlap_m ({overlap_m}) must be < tile_width_m ({tile_w})")
+        if aperture_t <= 0:
+            errors.append(f"tile_mosaic.aperture_time_s must be > 0, got {aperture_t}")
 
     if errors:
         raise ValueError("Config validation failed:\n" + "\n".join(f"  - {e}" for e in errors))

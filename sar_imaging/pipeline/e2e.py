@@ -309,8 +309,26 @@ def run_pipeline(config_path: str = None, config_override: dict = None) -> Dict[
                         f"(azimuth-only), "
                         f"sub-aperture={'yes' if use_subaperture else 'no'}")
 
+    # --- Check tiled mosaic mode ---
+    use_tiled_mosaic = False
+    if platform_mode == 'stripmap':
+        mosaic_cfg = stripmap_cfg.get('tile_mosaic', {})
+        if mosaic_cfg.get('enable', False):
+            use_tiled_mosaic = True
+
     # --- Generate raw echo + BP ---
-    if use_subaperture:
+    if use_tiled_mosaic:
+        # Tiled mosaic: per-tile trajectory + raw echo + BP, then mosaic
+        logger.info("--- Stage 2+3: Tiled Mosaic Processing ---")
+        image = _run_tiled_mosaic_pipeline(
+            scatterers, bp_grid, radar_cfg, plat_cfg, cfg)
+
+        t_raw_end = time.time()
+        results['raw_time_s'] = t_raw_end - t_raw_start
+        results['bp_time_s'] = 0.0  # included in raw_time_s for tiled mosaic
+        logger.info(f"BP image: shape={image.shape}, dtype={image.dtype}")
+
+    elif use_subaperture:
         # Sub-aperture streaming: interleave raw echo + BP
         bp_cfg = cfg.get('bp', {})
         bp_window = bp_cfg.get('window', 'uniform')
@@ -601,6 +619,119 @@ def _compute_scatter_effects_multistrip(
     return scatterers
 
 
+def _compute_tile_auto_prf(tile_width_m, velocity, wavelength, slant_range, margin=1.5):
+    """Compute PRF from Doppler Nyquist for given tile width.
+
+    PRF must satisfy: PRF >= 4*v*tile_half_width / (lambda*R)
+    We use tile_width (full) with margin.
+
+    Args:
+        tile_width_m: Along-track tile width [m].
+        velocity: Platform velocity [m/s].
+        wavelength: Radar wavelength [m].
+        slant_range: Slant range to scene center [m].
+        margin: Safety margin (>1.0).
+
+    Returns:
+        prf: Required PRF [Hz].
+    """
+    prf = margin * 4.0 * velocity * tile_width_m / (wavelength * slant_range)
+    return prf
+
+
+def _compute_tile_layout(y_axis, tile_width_m, overlap_m, scatterer_margin_m=50.0):
+    """Compute tile layout along the along-track (y) axis.
+
+    Args:
+        y_axis: BP grid y-axis [m].
+        tile_width_m: Tile width along track [m].
+        overlap_m: Overlap between adjacent tiles [m].
+        scatterer_margin_m: Extra margin for scatterer selection [m].
+
+    Returns:
+        List of tile dicts with keys:
+          center_y, y_min, y_max, scat_y_min, scat_y_max,
+          bp_idx_start, bp_idx_end, overlap_prev_px, overlap_next_px
+    """
+    y_min_scene = y_axis[0]
+    y_max_scene = y_axis[-1]
+    extent = y_max_scene - y_min_scene
+    dy = y_axis[1] - y_axis[0] if len(y_axis) > 1 else 1.0
+
+    step = tile_width_m - overlap_m
+    if step <= 0:
+        step = tile_width_m
+
+    n_tiles = max(1, int(np.ceil((extent - overlap_m) / step)))
+
+    tiles = []
+    for i in range(n_tiles):
+        y_start = y_min_scene + i * step
+        y_end = min(y_start + tile_width_m, y_max_scene)
+        if i == n_tiles - 1:
+            y_end = y_max_scene  # ensure last tile covers to end
+
+        center_y = (y_start + y_end) / 2.0
+
+        # BP grid indices
+        bp_idx_start = max(0, int(np.round((y_start - y_min_scene) / dy)))
+        bp_idx_end = min(len(y_axis), int(np.round((y_end - y_min_scene) / dy)))
+        if i == n_tiles - 1:
+            bp_idx_end = len(y_axis)
+
+        # Overlap in pixels
+        overlap_px = max(0, int(np.round(overlap_m / dy)))
+        overlap_prev_px = overlap_px if i > 0 else 0
+        overlap_next_px = overlap_px if i < n_tiles - 1 else 0
+
+        # Scatterer selection bounds (wider than BP tile for edge quality)
+        scat_y_min = y_start - scatterer_margin_m
+        scat_y_max = y_end + scatterer_margin_m
+
+        tiles.append({
+            'index': i,
+            'center_y': center_y,
+            'y_min': y_start,
+            'y_max': y_end,
+            'scat_y_min': scat_y_min,
+            'scat_y_max': scat_y_max,
+            'bp_idx_start': bp_idx_start,
+            'bp_idx_end': bp_idx_end,
+            'overlap_prev_px': overlap_prev_px,
+            'overlap_next_px': overlap_next_px,
+        })
+
+    return tiles
+
+
+def _compute_mosaic_blend_weight_1d(ny, overlap_prev, overlap_next,
+                                     method='linear'):
+    """Compute 1D blend weight for a tile along the y (along-track) axis.
+
+    Args:
+        ny: Number of pixels in this tile's y dimension.
+        overlap_prev: Overlap pixels at the start (from previous tile).
+        overlap_next: Overlap pixels at the end (toward next tile).
+        method: 'linear' or 'hann'.
+
+    Returns:
+        weight: [ny] float64 blend weight.
+    """
+    w = np.ones(ny, dtype=np.float64)
+
+    if method == 'hann':
+        ramp_fn = lambda n: 0.5 * (1 - np.cos(np.linspace(0, np.pi, n)))
+    else:
+        ramp_fn = lambda n: np.linspace(0, 1, n)
+
+    if overlap_prev > 0 and overlap_prev <= ny:
+        w[:overlap_prev] = ramp_fn(overlap_prev)
+    if overlap_next > 0 and overlap_next <= ny:
+        w[-overlap_next:] = ramp_fn(overlap_next)[::-1]
+
+    return w
+
+
 def _compute_auto_aperture(x_axis, y_axis, azimuth_deg, velocity, prf):
     """Compute num_pulses to cover the scene extent along the flight direction.
 
@@ -753,6 +884,185 @@ def _run_subaperture_pipeline(scatterers, platform, radar, bp_grid,
     elapsed = time.time() - t0
     logger.info(f"Sub-aperture pipeline complete: {n_sub} sub-apertures, "
                 f"{elapsed:.1f}s total")
+
+    return image.astype(np.complex64)
+
+
+def _run_tiled_mosaic_pipeline(scatterers, bp_grid, radar_cfg, plat_cfg, cfg):
+    """Tiled mosaic pipeline: divide scene into along-track tiles, process each
+    with its own trajectory and scatterer subset, mosaic with overlap blending.
+
+    This solves the azimuth aliasing problem for large scenes: each tile is small
+    enough that a moderate PRF satisfies the Doppler Nyquist criterion.
+
+    Args:
+        scatterers: Full scene scatterers (after shadow/layover/power norm).
+        bp_grid: Full scene BP grid.
+        radar_cfg: Radar config dict.
+        plat_cfg: Platform config dict.
+        cfg: Full config dict (for BP settings).
+
+    Returns:
+        image: [Ny, Nx] complex64 mosaic SLC image.
+    """
+    C = 299792458.0
+
+    stripmap_cfg = plat_cfg.get('stripmap', {})
+    mosaic_cfg = stripmap_cfg.get('tile_mosaic', {})
+
+    tile_width_m = mosaic_cfg.get('tile_width_m', 800.0)
+    overlap_m = mosaic_cfg.get('overlap_m', 100.0)
+    aperture_time_s = mosaic_cfg.get('aperture_time_s', 0.5)
+    auto_prf = mosaic_cfg.get('auto_prf', True)
+    prf_margin = mosaic_cfg.get('prf_nyquist_margin', 1.5)
+    scatterer_margin_m = mosaic_cfg.get('scatterer_margin_m', 50.0)
+    blend_method = mosaic_cfg.get('blend_method', 'linear')
+
+    altitude = plat_cfg.get('altitude_m', 5000.0)
+    velocity = plat_cfg.get('velocity_m_s', 100.0)
+    look_angle_deg = plat_cfg.get('look_angle_deg', 45.0)
+    azimuth_deg = plat_cfg.get('azimuth_deg', 0.0)
+
+    fc = radar_cfg.get('fc_hz', 9.65e9)
+    wavelength = C / fc
+    ground_range = altitude * np.tan(np.radians(look_angle_deg))
+    slant_range = np.sqrt(ground_range**2 + altitude**2)
+
+    # Compute PRF
+    if auto_prf:
+        tile_prf = _compute_tile_auto_prf(
+            tile_width_m, velocity, wavelength, slant_range, prf_margin)
+        # Round to nice number
+        tile_prf = float(np.ceil(tile_prf))
+    else:
+        tile_prf = radar_cfg.get('prf_hz', 500.0)
+
+    # Compute K per tile
+    K_tile = max(int(tile_prf * aperture_time_s), 64)
+
+    # Create tile-local radar with tile PRF
+    tile_radar = RadarMeta(
+        fc=fc,
+        bandwidth=radar_cfg.get('bandwidth_hz', 300e6),
+        prf=tile_prf,
+        tp=radar_cfg.get('tp_s', 10e-6),
+    )
+
+    # Compute tile layout
+    tiles = _compute_tile_layout(bp_grid.y_axis, tile_width_m, overlap_m,
+                                  scatterer_margin_m)
+    n_tiles = len(tiles)
+
+    # Azimuth resolution
+    az_res = wavelength * slant_range / (2 * velocity * aperture_time_s)
+    unambiguous_zone = tile_prf * wavelength * slant_range / (4 * velocity)
+
+    logger.info(f"=== Tiled Mosaic Pipeline ===")
+    logger.info(f"  Tiles: {n_tiles}, width={tile_width_m:.0f}m, "
+                f"overlap={overlap_m:.0f}m, blend={blend_method}")
+    logger.info(f"  PRF={tile_prf:.0f} Hz (auto={auto_prf}), K={K_tile}, "
+                f"aperture_time={aperture_time_s:.2f}s")
+    logger.info(f"  Azimuth resolution: {az_res:.2f}m, "
+                f"unambiguous zone: +/-{unambiguous_zone:.0f}m")
+
+    # BP config
+    bp_cfg = cfg.get('bp', {})
+    bp_window = bp_cfg.get('window', 'uniform')
+    bp_kaiser_beta = bp_cfg.get('kaiser_beta', 6.0)
+
+    # Output image and weight accumulator
+    Ny, Nx = bp_grid.Ny, bp_grid.Nx
+    image = np.zeros((Ny, Nx), dtype=np.complex128)
+    weight = np.zeros((Ny, 1), dtype=np.float64)
+
+    t0 = time.time()
+    for tile in tiles:
+        i = tile['index']
+        center_y = tile['center_y']
+        bp_start = tile['bp_idx_start']
+        bp_end = tile['bp_idx_end']
+        tile_ny = bp_end - bp_start
+
+        if tile_ny <= 0:
+            continue
+
+        # 1) Select scatterers within tile bounds (with margin)
+        in_tile = ((scatterers.sy >= tile['scat_y_min']) &
+                   (scatterers.sy <= tile['scat_y_max']))
+        tile_idx = np.where(in_tile)[0]
+
+        if len(tile_idx) == 0:
+            logger.warning(f"  Tile {i+1}/{n_tiles}: no scatterers, skipping")
+            continue
+
+        sub_scat = Scatterers(
+            sx=scatterers.sx[tile_idx].copy(),
+            sy=scatterers.sy[tile_idx].copy(),
+            sz=scatterers.sz[tile_idx].copy(),
+            s_rcs=scatterers.s_rcs[tile_idx].copy(),
+            snx=(scatterers.snx[tile_idx].copy()
+                 if scatterers.snx is not None else None),
+            sny=(scatterers.sny[tile_idx].copy()
+                 if scatterers.sny is not None else None),
+            snz=(scatterers.snz[tile_idx].copy()
+                 if scatterers.snz is not None else None),
+            s_area=(scatterers.s_area[tile_idx].copy()
+                    if scatterers.s_area is not None else None),
+        )
+        # Copy effective RCS masks
+        if scatterers.vis_mask is not None:
+            sub_scat.vis_mask = scatterers.vis_mask[tile_idx].copy()
+        if scatterers.layover_flag is not None:
+            sub_scat.layover_flag = scatterers.layover_flag[tile_idx].copy()
+
+        # 2) Generate per-tile trajectory centered on tile
+        scene_center = np.array([0.0, center_y, 0.0])
+        tile_platform = generate_stripmap_trajectory(
+            altitude=altitude,
+            velocity=velocity,
+            look_angle_deg=look_angle_deg,
+            azimuth_deg=azimuth_deg,
+            num_pulses=K_tile,
+            prf=tile_prf,
+            scene_center=scene_center,
+        )
+
+        # 3) Generate raw echo (no beam gain — spatial selection handles aliasing)
+        raw_tile, tau_tile = generate_raw_echo(sub_scat, tile_platform, tile_radar)
+
+        # 4) BP on tile sub-grid
+        tile_bp_grid = BPGrid(
+            x_axis=bp_grid.x_axis,
+            y_axis=bp_grid.y_axis[bp_start:bp_end],
+            z_val=bp_grid.z_val,
+        )
+        tile_img = backproject_full(
+            raw_tile, tau_tile, tile_platform, tile_radar, tile_bp_grid,
+            window=bp_window, kaiser_beta=bp_kaiser_beta)
+
+        # 5) Blend weight and accumulate
+        blend_w = _compute_mosaic_blend_weight_1d(
+            tile_ny,
+            tile['overlap_prev_px'],
+            tile['overlap_next_px'],
+            method=blend_method)
+
+        image[bp_start:bp_end, :] += tile_img * blend_w[:, np.newaxis]
+        weight[bp_start:bp_end, 0] += blend_w
+
+        elapsed = time.time() - t0
+        logger.info(f"  Tile {i+1}/{n_tiles}: y=[{tile['y_min']:.0f}, "
+                    f"{tile['y_max']:.0f}]m, N_scat={len(tile_idx)}, "
+                    f"BP=[{bp_start}:{bp_end}], {elapsed:.1f}s")
+
+        del raw_tile, tau_tile, tile_img, sub_scat
+
+    # Normalize by accumulated weight
+    nonzero = weight[:, 0] > 1e-12
+    image[nonzero, :] /= weight[nonzero, :]
+
+    elapsed = time.time() - t0
+    logger.info(f"Tiled mosaic complete: {n_tiles} tiles, {elapsed:.1f}s total")
 
     return image.astype(np.complex64)
 
