@@ -1,0 +1,22 @@
+# Local reference material (large datasets, archived legacy repos) — kept on disk only
+reference/
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Generated outputs
+results/
+*.npy
+
+# Local-only settings
+.claude/settings.local.json
+.env
+
+# IDE / OS
+.vscode/
+.idea/
+.ipynb_checkpoints/
+Thumbs.db

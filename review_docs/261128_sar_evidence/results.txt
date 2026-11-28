@@ -1,0 +1,22 @@
+# exp_bp_fidelity.py — 2026-11-28 실행 결과 (CPU 경로, use_gpu=False)
+# 실행: python exp_bp_fidelity.py <sar_generator 경로> <anchor_m>   (hw 변경판은 sinc_halfwidth 인자 추가)
+# 조건: X-band 9.65 GHz, B=300 MHz, 고도 5 km, look 45 deg, K=256, PRF 500 Hz, v=100 m/s
+
+## anchor=0 (장면 범위가 작음: 단일 점표적 / 16 m 분포표적)
+chain: range PSLR=-inf ISLR=-inf IRW=0.150 m | az PSLR=-13.28 ISLR=-10.75 IRW=1.900 m | peak=255.98
+exact: range PSLR=-13.27 ISLR=-10.24 IRW=0.650 m | az PSLR=-13.28 ISLR=-10.75 IRW=1.900 m | peak=256.00
+chain-vs-exact error energy: -1.5 dB
+1 m grid: range PSLR=-inf ISLR=-inf IRW=1.00 m
+clutter chain-vs-exact error energy: -14.0 dB
+
+## anchor=150 m (장면 거리범위를 현실적으로 확장 → tau 간격 ≈ res/2)
+chain: range PSLR=-13.60 ISLR=-12.18 IRW=0.650 m | az PSLR=-13.62 ISLR=-11.14 IRW=1.900 m | peak=250.78
+exact: range PSLR=-13.27 ISLR=-10.24 IRW=0.650 m | az PSLR=-13.28 ISLR=-10.75 IRW=1.900 m | peak=256.00
+chain-vs-exact error energy: -16.9 dB
+1 m grid: range PSLR=-inf ISLR=-inf IRW=1.00 m
+clutter chain-vs-exact error energy: -16.8 dB
+
+## anchor=150 m, sinc_halfwidth=128 (절단 영향 제거 → 남는 것은 2배 오버샘플 선형보간 오차)
+chain: range PSLR=-13.60 ISLR=-11.47 IRW=0.650 m | peak=250.78
+chain-vs-exact error energy: -21.6 dB
+clutter chain-vs-exact error energy: -20.9 dB
