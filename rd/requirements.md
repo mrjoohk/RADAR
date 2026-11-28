@@ -23,9 +23,9 @@
     Given BANDSET의 각 대역과 GEOM0로 구성한 유효 config,
     When  검증을 실행하면,
     Then  ConfigError 없이 validated_config와 64자리 16진 config_hash가 반환되고, 같은 입력에서 해시가 같다.
-    Given 다음 위반을 하나씩 넣은 config 8종 — B > 0.15·f_c, f_c가 L/C/X 대역 밖, f_s < 1.2·B, 영상 격자 간격 > 지상 해상도/2, PRF < 1.2·(2v·θ_az/λ), tp > 0.5/PRF, 고도 ∉ [0.5, 15] km, 미등록 키,
+    Given 다음 위반을 하나씩 넣은 config 9종 — B > 0.15·f_c, f_c가 L/C/X 대역 밖, f_s < 1.2·B, 영상 격자 간격 > 지상 해상도/2, PRF < 1.2·(2v·θ_az/λ), tp > 0.5/PRF, 고도 ∉ [0.5, 15] km, 2·R_max/c + tp > 1/PRF(에코가 한 PRI 안에 들어오지 않음 — 1단계는 거리 모호성을 모의하지 않고 거부), 미등록 키,
     When  검증을 실행하면,
-    Then  8건 모두 ConfigError가 발생하고, 오류의 key와 violated_rule이 넣은 위반과 일치한다.
+    Then  9건 모두 ConfigError가 발생하고, 오류의 key와 violated_rule이 넣은 위반과 일치한다.
 - Tests:
     Unit:        tests/unit/test_config_validation.py
     Integration: tests/integration/test_config_to_pipeline_integration.py
@@ -56,7 +56,7 @@
     Then  주파수가 −B/2에서 +B/2까지 선형이고 선형 적합 잔차의 최대값 ≤ 0.01·B이다.
     Given BANDSET의 대역폭과 tp ∈ {2, 10, 40} µs,
     When  replica의 자기상관을 계산하면,
-    Then  주엽 −3 dB 폭이 0.886/B 대비 ±2% 이내이고, 에너지 Σ|replica|²/f_s가 tp 대비 ±0.1% 이내이다.
+    Then  주엽 −3 dB 폭이 0.886/B 대비 ±2% 이내이고, 에너지 Σ|replica|²/f_s가 N_rep/f_s(N_rep = replica 길이) 대비 ±0.1% 이내이며, |N_rep/f_s − tp| ≤ 1/f_s이다.
 - Tests:
     Unit:        tests/unit/test_waveform_lfm.py
     Integration: tests/integration/test_waveform_matched_filter_integration.py
@@ -88,7 +88,7 @@
     Given GEOM0, X-band, σ=1 m² 점표적 1개, 잡음 off,
     When  raw를 합성하고 REQ-005로 압축하면,
     Then  압축 피크의 시각이 2R/c 대비 ≤ 0.01 표본 오차이고, 피크 위상이 −4π·f_c·R/c (mod 2π) 대비 ≤ 0.01 rad이며, 피크 전력이 레이더 방정식 수신전력에 정합필터 정규화 규약(메타데이터에 기재)의 피크 이득을 곱한 예측값 대비 ±0.1 dB이다.
-    Given 같은 점표적을 경사거리 R과 2R에 두고,
+    Given 같은 점표적을 안테나 boresight 선상의 경사거리 R과 2R에 두고 (두 위치의 안테나 이득이 같도록),
     When  두 raw의 압축 피크 전력을 비교하면,
     Then  차이가 −12.04 ± 0.05 dB이다.
     Given 점표적을 방위각 θ_az/2(단방향 3 dB 반폭)에 두고,
@@ -117,7 +117,7 @@
     raw_noisy: ndarray complex64, √W, [K, N_fast]
     noise_power_per_sample: float, W
 - Constraints:
-    seed와 백엔드가 같으면 비트 단위로 같은 결과여야 합니다. enable=false이면 입력과 바이트 단위로 같아야 합니다.
+    난수 표본(잡음, REQ-009 부산란체 위상)은 백엔드와 무관하게 호스트의 단일 난수 생성기에서 만듭니다. 그래서 seed가 같으면 CPU·GPU가 같은 표본을 쓰고, REQ-023 등가시험이 잡음 on에서도 성립합니다(레퍼런스 F-023 재발 방지). enable=false이면 입력과 바이트 단위로 같아야 합니다.
 - Acceptance Criteria:
     Given 0으로 채운 raw [1000, 1000], F=3 dB, f_s=96 MHz, seed=1,
     When  잡음을 주입하면,
@@ -142,15 +142,15 @@
 - Inputs:
     raw: ndarray complex64, √W, [K, N_fast]
     replica: REQ-002 출력
-    window: enum {uniform, hamming, taylor(nbar: int ≥ 2, sll_db: float ∈ [−60, −20])}
+    window: enum {uniform, hamming, taylor(nbar: int ≥ 2, sll_db: float ∈ [−60, −20])}; nbar < 2A²+0.5(A = acosh(10^(−sll_db/20))/π)이면 경고
 - Outputs:
     rc: ndarray complex64, [K, N_rc], 압축 신호
     rc_range_axis: float64 s, 압축 지연 축
 - Constraints:
-    순환 컨볼루션 겹침을 막도록 N_fft ≥ N_fast + len(replica) − 1로 영채움합니다. 압축 이득과 윈도우 손실을 메타데이터에 기록합니다.
+    순환 컨볼루션 겹침을 막도록 N_fft ≥ N_fast + len(replica) − 1로 영채움합니다. 윈도우는 주파수 영역에서 대역 B 위에 적용합니다. 압축 이득과 윈도우 손실을 메타데이터에 기록합니다.
 - Acceptance Criteria:
-    Given BANDSET 각 대역의 점표적 raw(잡음 off),
-    When  window ∈ {uniform, hamming, taylor(4, −35)}로 압축하면,
+    Given BANDSET 각 대역, tp = 10 µs(TBP ≥ 800)의 점표적 raw(잡음 off),
+    When  window ∈ {uniform, hamming, taylor(5, −35)}로 압축하면,
     Then  range PSLR이 이론값(−13.26 / −42.7 / −35 dB) 대비 ±0.3 dB이고, IRW가 이론 확폭 계수 반영값 대비 ±2%이다.
     Given 수신창 마지막 표본 근처에 놓인 점표적,
     When  압축하면,
@@ -212,12 +212,12 @@
 - Constraints:
     K_cal은 해석적으로 도출해야 합니다. 시험 결과에 맞춰 조정한 경험 상수는 금지합니다.
 - Acceptance Criteria:
-    Given BANDSET × GEOM0, σ⁰ = −10 dB 균일 분포면(REQ-009, 셀당 부산란체 ≥ 10), 잡음 off,
+    Given X-band × GEOM0, σ⁰ = −10 dB 균일 분포면(REQ-009, 셀당 부산란체 ≥ 10), 잡음 off,
     When  σ⁰ 영상을 만들고 ≥ 1000개 독립 해상도 셀의 선형 평균을 dB로 바꾸면,
     Then  결과가 −10.0 ± 0.5 dB이다.
-    Given σ = 10 m² 점표적,
-    When  σ⁰ 영상에서 적분 에너지법으로 RCS를 추출하면,
-    Then  10.0 ± 0.5 dBsm이다.
+    Given X-band × GEOM0, σ = 10 m² 점표적,
+    When  보정 영상에서 적분 에너지법(배경 차감, 화소 면적 환산 규약은 메타데이터에 기재)으로 RCS를 추출하면,
+    Then  10.0 ± 0.5 dBsm이다. (전 대역 수락은 REQ-021)
 - Tests:
     Unit:        tests/unit/test_radiometric_calibration.py
     Integration: tests/integration/test_slc_to_sigma0_integration.py
@@ -357,11 +357,11 @@
 - Outputs:
     metrics.json: 표적별 range/azimuth 축 라벨이 붙은 IRW(m), PSLR(dB), ISLR(dB), 위치 오차(px), 피크 RCS(dBsm); noise_enabled일 때만 NESZ(dB)
 - Constraints:
-    점표적 칩(±16 해상도 셀)을 ≥ 8배 FFT 보간한 뒤 계산합니다. ISLR 주엽 경계는 첫 영점으로 정의합니다.
+    점표적 칩(±16 해상도 셀)을 ≥ 8배 FFT 보간한 뒤 range·azimuth 축별 1D 절단으로 계산합니다. ISLR 주엽 경계는 첫 영점, 적분 범위는 칩 전체(±16 셀)로 정의합니다. 이 규약에서 uniform의 이론 ISLR은 −9.97 dB입니다(무한 적분이면 −9.68 dB).
 - Acceptance Criteria:
     Given 해석적으로 생성한 2D sinc 칩 (uniform, 격자 간격 = 해상도/2),
     When  지표를 계산하면,
-    Then  IRW 0.886 셀 ±1%, PSLR −13.26 ± 0.1 dB, ISLR −10.2 ± 0.2 dB이다.
+    Then  IRW 0.886 셀 ±1%, PSLR −13.26 ± 0.1 dB, ISLR −9.97 ± 0.1 dB이다.
     Given noise_enabled=false인 실행,
     When  metrics.json을 생성하면,
     Then  NESZ 키가 존재하지 않는다.
@@ -372,6 +372,36 @@
 - Evidence:
     reports/quality_metrics/
     evidence_pack/quality_metrics/
+
+---
+
+### REQ-013 — 플랫폼 궤적 입력 (내장 생성 + 외부 상태벡터)
+- ID: REQ-013
+- Title: 직선 등속 궤적을 생성하거나, 모의 환경이 준 시각 태그 상태벡터를 펄스 시각으로 보간해 PlatformState를 만든다
+- Context: 이 모델은 사용자 모의 환경 안에서 쓰이므로 항공기 궤적은 외부 모델이 줄 수 있습니다. 레퍼런스는 내장 직선 궤적만 지원했습니다(L-06).
+- Inputs:
+    mode: enum {straight_line, external}
+    straight_line: 시작 위치 float64 m [3], 속도 m/s ∈ [50, 300], 방위각 deg, 고도 m ∈ [500, 15000]
+    external: t float64 s [M] (단조 증가, 표본율 ≥ 50 Hz), 위치 float64 m [M,3] ENU, 속도 float64 m/s [M,3]
+    PRF: float Hz, 펄스 수 K: int ≥ 2
+- Outputs:
+    PlatformState: t_k float64 s [K], 위치 float64 m [K,3], 속도 float64 m/s [K,3]
+- Constraints:
+    외부 상태벡터는 위치·속도를 함께 쓰는 3차 Hermite 보간을 사용합니다. 펄스 시각이 입력 시간 범위 밖이면 외삽하지 않고 오류를 냅니다.
+- Acceptance Criteria:
+    Given 가속도 ≤ 1 g, 저크 ≤ 1 g/s인 해석적 곡선 궤적을 50 Hz로 표본화한 외부 상태벡터,
+    When  PRF 500 Hz 펄스 시각으로 보간하면,
+    Then  해석 궤적 대비 최대 위치 오차 ≤ 0.1 mm이다 (X-band 왕복 위상 약 0.04 rad, π/8 예산의 약 1/10).
+    Given 펄스 시각 일부가 외부 입력 시간 범위를 벗어난 config,
+    When  PlatformState를 만들면,
+    Then  범위를 벗어난 첫 펄스 시각을 담은 오류가 발생하고 산출물은 생성되지 않는다.
+- Tests:
+    Unit:        tests/unit/test_platform_trajectory.py
+    Integration: tests/integration/test_external_trajectory_integration.py
+    E2E:         tests/e2e/test_curved_trajectory_focus_e2e.py
+- Evidence:
+    reports/platform_trajectory/
+    evidence_pack/platform_trajectory/
 
 ---
 
@@ -388,9 +418,12 @@
 - Constraints:
     방위 이론 IRW는 유효 합성개구 L_eff = min(처리 개구, λR/L_a)로 계산합니다.
 - Acceptance Criteria:
-    Given 12개 조합 전부 (truth 모드, 잡음 off),
+    Given 점표적 단독 장면의 6개 조합(BANDSET × window, truth 모드, 잡음 off),
     When  REQ-012 규약으로 지표를 계산하면,
-    Then  range·azimuth IRW가 이론값 ±2%, PSLR·ISLR가 이론값 ±0.3 dB, 기준 BP 대비 오차 에너지 ≤ −40 dB를 12개 조합 모두 만족한다.
+    Then  range·azimuth IRW가 이론값 ±2%, PSLR·ISLR가 이론값 ±0.3 dB를 6개 조합 모두 만족한다.
+    Given 12개 조합 전부 (분포면이 포함된 장면은 클러터가 사이드로브를 가리므로 PSF 지표 대신 오차 에너지만 판정),
+    When  보간 없이 직접 평가한 기준 BP와 비교하면,
+    Then  영상 오차 에너지 ≤ −40 dB를 12개 조합 모두 만족한다.
 - Tests:
     Unit:        N/A — 개별 모듈 단위 정확도는 REQ-002/005/006 unit 시험이 담당
     Integration: tests/integration/test_rc_to_bp_integration.py
@@ -445,7 +478,10 @@
     Then  range·azimuth 측위 오차가 모두 ≤ 0.1 화소이다.
     Given 파라미터 극한 조합,
     When  펄스 내·왕복 중 이동을 포함한 정밀 지연 모델과 stop-and-go 모델의 위상 이력 차를 계산하면,
-    Then  최대 위상 차 ≤ π/8 rad이거나, 넘는 조건에서 보정이 적용되어 보정 후 잔차 ≤ π/8 rad이다.
+    Then  상수·선형 성분을 뺀 잔차의 최대값 ≤ π/8 rad이고, 선형 성분이 만드는 방위 이동 ≤ 0.1 화소이다. 어느 하나라도 넘는 조건에서는 보정이 적용되어 보정 후 같은 기준을 만족한다.
+    Given 원점에서 수평 50 km 이내, 고도 0~15 km의 점 10⁴개,
+    When  ENU → WGS84 → ENU 왕복 변환을 하면,
+    Then  최대 왕복 오차 ≤ 1 mm이다 (장면은 원점 접평면 ENU에서 정의하고, 지리좌표 변환은 근사 없는 정확 변환으로 수행).
 - Tests:
     Unit:        tests/unit/test_stop_and_go_budget.py
     Integration: tests/integration/test_geolocation_integration.py
@@ -465,7 +501,7 @@
 - Outputs:
     metadata.backend_used, 등가시험 결과 json
 - Constraints:
-    GPU 실패 시 폴백은 허용하되 backend_used에 기록합니다. 등가시험은 backend_used == "gpu"를 단언해야 합니다.
+    GPU 실패 시 폴백은 허용하되 backend_used에 기록합니다. 등가시험은 backend_used == "gpu"를 단언해야 합니다. GPU가 없는 환경에서 GPU 시험은 skip으로 보고하며 통과로 집계하지 않습니다(레퍼런스 F-010 재발 방지).
 - Acceptance Criteria:
     Given 같은 config와 seed로 CPU 2회 실행,
     When  raw·slc를 비교하면,
@@ -525,7 +561,7 @@
     Then  정의만 있고 읽히지 않는 키가 0건, 단위가 선언되지 않은 truth 모드 키가 0건이다.
     Given truth 모드 실행,
     When  모듈 호출 기록을 확인하면,
-    Then  밝기→RCS 변환, R^n 거리 이득, 영상 영역 곱셈 스페클 함수가 한 번도 호출되지 않는다.
+    Then  밝기→RCS 변환, R^n 거리 정규화 이득, 영상 영역 곱셈 스페클 함수가 한 번도 호출되지 않는다.
 - Tests:
     Unit:        tests/unit/test_config_schema_units.py
     Integration: tests/integration/test_truth_mode_call_trace_integration.py
