@@ -1,0 +1,29 @@
+.................s...................................................... [ 37%]
+........................................................................ [ 74%]
+........s........................................                        [100%]
+============================== warnings summary ===============================
+tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
+  K:\01.workspace\AI_workspace\RADAR\tests\integration\test_aspect_coupling_integration.py:35: RuntimeWarning: divide by zero encountered in log10
+    assert 10 * np.log10(max(p_minus, 1e-300) / p_ref) <= -60.0
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+============================ slowest 15 durations =============================
+137.38s call     tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
+118.53s call     tests/e2e/test_radiometry_bandset_e2e.py::test_point_rcs_and_sigma0_within_0p5db_all_bands
+78.49s call     tests/e2e/test_psf_bandset_e2e.py::test_psf_all_bands_within_tolerance
+66.31s call     tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
+54.41s call     tests/e2e/test_nesz_bandset_e2e.py::test_nesz_matches_prediction_within_0p5db
+41.71s call     tests/integration/test_fast_vs_truth_integration.py::test_fast_vs_truth_irw_rcs_differences_reported
+20.33s call     tests/e2e/test_point_target_chain_e2e.py::test_point_target_timing_phase_power_and_geolocation
+20.23s call     tests/integration/test_slc_to_sigma0_integration.py::test_uniform_surface_sigma0_minus10db
+14.21s call     tests/integration/test_metrics_on_chain_integration.py::test_metrics_json_on_chain_products
+7.42s call     tests/e2e/test_curved_trajectory_focus_e2e.py::test_curved_external_trajectory_focuses_point_target
+6.14s call     tests/integration/test_noise_nesz_integration.py::test_noise_only_scene_nesz_matches_prediction
+5.47s call     tests/integration/test_rc_to_bp_integration.py::test_bp_vs_direct_reference_minus40db
+5.40s call     tests/conformance/test_raw_synthesizer.py::test_registered_synthesizer_conforms_to_direct[impulse_fft]
+3.66s call     tests/integration/test_geolocation_integration.py::test_delay_model_selection_matches_reference_budget
+2.00s call     tests/e2e/test_benchmark_e2e.py::test_benchmark_json_fields_complete
+=========================== short test summary info ===========================
+SKIPPED [1] tests\integration\test_gpu_cpu_equivalence_integration.py:15: no CuPy GPU device: GPU equivalence not exercised (not counted as a pass)
+SKIPPED [1] tests\unit\test_raw_synthesizer_impulse_fft.py:37: finufft not installed (optional engine; installation needs approval)
+191 passed, 2 skipped, 1 warning in 600.74s (0:10:00)

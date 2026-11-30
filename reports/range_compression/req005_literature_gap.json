@@ -1,0 +1,26 @@
+[
+ {
+  "band": "L",
+  "window": "hamming",
+  "tbp": 800.0000000000001,
+  "pslr_db": -42.00626587508506,
+  "literature_db": -42.7,
+  "lfm_theory_db": -42.00095860319252
+ },
+ {
+  "band": "L",
+  "window": "taylor",
+  "tbp": 800.0000000000001,
+  "pslr_db": -34.03550436931301,
+  "literature_db": -35.0,
+  "lfm_theory_db": -34.0214822154035
+ },
+ {
+  "band": "C",
+  "window": "taylor",
+  "tbp": 3000.0000000000005,
+  "pslr_db": -34.63347617545584,
+  "literature_db": -35.0,
+  "lfm_theory_db": -34.63180320773356
+ }
+]

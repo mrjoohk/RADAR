@@ -1,0 +1,9 @@
+{
+ "density": 10,
+ "mean_db": -10.022113237519568,
+ "enl": 0.9704692575250978,
+ "ks_p": 0.177,
+ "n_cells": 10300,
+ "n_floored_excluded": 0,
+ "noise_included": false
+}

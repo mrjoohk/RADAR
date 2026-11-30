@@ -1,0 +1,115 @@
+"""UF-05-08 form_slc: IF-05 public entry point (range compression -> upsample -> BP)."""
+from __future__ import annotations
+
+import numpy as np
+
+from ..constants import C0
+from ..errors import ImagingError, RunLog
+from ..trace import traced
+from ..types import BackendHandle, EchoData, PlatformState, SLCImage, ValidatedConfig
+from ..signal.fast import mf_fft_length
+from ..signal.geometry import antenna_frame, two_way_delay
+from .bp import azimuth_weights, backproject_block
+from .compression import compress_range, make_range_window
+from .delay_model import select_processing_delay_model
+from .grid import make_bp_grid
+from .interp import half_taps, upsample_rc
+
+
+def _flags(slc, *a, **k):
+    return {"processing_delay_model": slc.processing_delay_model,
+            "range_window": slc.range_gain.window.as_dict(),
+            "range_compression": "matched_filter" if slc.range_gain.convention == "matched_filter_fft_rx"
+            else "ideal_sinc",
+            "az_window": slc.az_window.as_dict()}
+
+
+@traced("IF-05.form_slc", flags=_flags)
+def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: ValidatedConfig,
+             backend: BackendHandle, array_store=None, log: RunLog | None = None,
+             pulse_block: int | None = None) -> SLCImage:
+    from ..config import az_window_spec, range_window_spec
+    from ..config.validate import grid_spacing_limits
+    vc = validated_config
+    d = vc.derived
+    ps = platform_state
+    if echo.kind == "raw" and echo.waveform is None:
+        raise ImagingError("raw echo without waveform")
+    if echo.kind == "rc" and echo.rc_gain is None:
+        raise ImagingError("rc echo without rc_gain")
+    if echo.kind not in ("raw", "rc"):
+        raise ImagingError(f"unknown echo kind {echo.kind!r}")
+    K = ps.n_pulses
+    if echo.data.shape[0] != K:
+        raise ImagingError("echo pulse count does not match platform state")
+    B = vc["radar.bandwidth_hz"]
+    f_s = vc["radar.f_s_hz"]
+    f_c = vc["radar.f_c_hz"]
+    up = vc["processing.upsample"]
+    grid_spec = {"origin_m": vc["grid.origin_m"], "spacing_m": vc["grid.spacing_m"], "size": vc["grid.size"],
+                 "z_m": vc["grid.z_m"]}
+    grid, tiles = make_bp_grid(grid_spec, ps.frame, vc["processing.tile_pixels"], grid_spacing_limits(vc.values, d))
+    rw = range_window_spec(vc.values)
+    aw = az_window_spec(vc.values)
+    kappa = echo.waveform.chirp_rate_hz_per_s if (echo.kind == "raw" and echo.waveform is not None) else None
+    model, budget = select_processing_delay_model(ps, grid, d, f_c, kappa, vc["radar.look_side"],
+                                                  vc["radar.look_angle_rad"], vc["processing.delay_model"], log)
+    if echo.kind == "raw":
+        wf = echo.waveform
+        n_rep = wf.n_rep
+        n_fft = mf_fft_length(echo.data.shape[1], n_rep)
+        S_rx = wf.spectrum(n_fft)
+        W_f, _br, _loss, _cg = make_range_window(rw, B, f_s, n_fft)
+        _, rc_ax, gain = compress_range(np.zeros((1, echo.data.shape[1]), np.complex64), S_rx, n_rep, W_f,
+                                        echo.t0_s, f_s, rw, B)
+    else:
+        gain = echo.rc_gain
+        rc_ax = (echo.t0_s, f_s, echo.data.shape[1])
+    # coverage check: all pixel delays inside the rc axis
+    corners = grid.tile_xyz((slice(0, grid.y_m.size, max(1, grid.y_m.size - 1)),
+                             slice(0, grid.x_m.size, max(1, grid.x_m.size - 1))))
+    tau_c, _ = two_way_delay(ps.pos_m[[0, K // 2, K - 1]], ps.vel_mps[[0, K // 2, K - 1]], corners, "stop_and_go")
+    lo, hi = rc_ax[0], rc_ax[0] + (rc_ax[2] - 1) / rc_ax[1]
+    if tau_c.min() < lo or tau_c.max() > hi:
+        raise ImagingError(f"grid outside receive-window coverage: slant range "
+                           f"[{tau_c.min() * C0 / 2:.3f}, {tau_c.max() * C0 / 2:.3f}] m vs "
+                           f"[{lo * C0 / 2:.3f}, {hi * C0 / 2:.3f}] m")
+    h = half_taps(vc["processing.interp_half_width_cells"], up * f_s, B)
+    ny, nx = grid.shape
+    acc = np.zeros((ny, nx), np.complex128)
+    pix_tiles = [grid.tile_xyz(t) for t in tiles]
+    u_along_all = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])[0]
+    pb = pulse_block or vc["processing.pulse_block"]
+    psi = d.processed_aperture_rad
+    rc_store = None
+    if echo.kind == "raw" and array_store is not None and "rc" in vc["output.products"]:
+        rc_store = array_store.allocate("rc", (K, rc_ax[2]), np.complex64)  # truth rc product (optional)
+    for k0 in range(0, K, pb):
+        k1 = min(K, k0 + pb)
+        blk = np.asarray(echo.data[k0:k1])
+        if echo.kind == "raw":
+            rc, _, _ = compress_range(blk, S_rx, n_rep, W_f, echo.t0_s, f_s)
+            if rc_store is not None:
+                rc_store[k0:k1] = rc.astype(np.complex64)
+        else:
+            rc = blk.astype(np.complex128)
+        rc_up, up_ax = upsample_rc(rc, rc_ax, up)
+        for tile, pix in zip(tiles, pix_tiles):
+            w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
+            if not np.any(w):
+                continue
+            a = np.zeros(pix.shape[0], np.complex128)
+            backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
+            acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
+    if rc_store is not None:
+        rc_store.flush()
+        del rc_store
+    if not np.all(np.isfinite(acc)):
+        raise ImagingError("non-finite SLC pixels")
+    if array_store is not None:
+        slc = array_store.allocate("slc", (ny, nx), np.complex64)
+        slc[...] = acc.astype(np.complex64)
+        slc.flush()
+    else:
+        slc = acc.astype(np.complex64)
+    return SLCImage(slc, grid, gain, aw, int(up), model, budget, float(vc["processing.interp_half_width_cells"]))

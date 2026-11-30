@@ -1,0 +1,35 @@
+"""IF-08 independence rule: oracles do not import IF-04/05/06 (or the shared window module)."""
+import ast
+import subprocess
+import sys
+from pathlib import Path
+
+PKG = Path(__file__).resolve().parents[2] / "src" / "radarsim"
+ORACLES = [PKG / "evaluation" / "_physics.py", PKG / "evaluation" / "oracles.py"]
+BANNED = ("radarsim.signal", "radarsim.imaging", "radarsim.calibration", "radarsim.windows")
+
+
+def _imports(path: Path) -> set:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    out = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            out |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:  # relative: resolve against radarsim.evaluation
+                parts = ["radarsim", "evaluation"][: 2 - (node.level - 1)]
+                base = ".".join(parts + ([base] if base else []))
+            out.add(base)
+            out |= {f"{base}.{a.name}" for a in node.names}
+    return out
+
+
+def test_oracles_do_not_import_chain():
+    for f in ORACLES:
+        bad = {m for m in _imports(f) if m.startswith(BANNED) or m in ("radarsim.windows",)}
+        assert not bad, (f.name, bad)
+    code = ("import sys; sys.path.insert(0, %r); import radarsim.evaluation.oracles, radarsim.evaluation._physics; "
+            "print(sorted(m for m in sys.modules if m.startswith(%r)))" % (str(PKG.parent), BANNED))
+    loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert loaded == "[]", loaded

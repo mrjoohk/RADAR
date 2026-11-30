@@ -1,0 +1,115 @@
+# exp_cost_breakdown.py / exp_taylor_order.py results — 2026-11-28
+# env: Windows 11, Python 3.14.3, numpy 2.4.3, scipy 1.17.1, 16 logical CPUs (numpy single-threaded), GPU RTX 5080 present but unused (no CuPy/FINUFFT installed)
+# project code: src/radarsim as of 23:15 (impulse_fft with tabulated kernel radarsim.kernels, n_frac 1024).
+# Notes: part B timing rows and part B2 use the replica with the pre-23:14 i0 kernel; B2 ran concurrently with an earlier part-A run.
+#        B accuracy rows call the project synthesizer (kernel shape taps/beta; table interpolation error < 1e-7).
+#        Timings are single wall-clock runs; repeat runs differed by up to ~15 %.
+
+=== A. stage timing, medium scene (X, GEOM0, N=40000, K=64, x +-150 m, y +-40 m) ===
+  n_fast=1753, n_rep=1440, tp=2 us, f_s=720 MHz, pulse_block=64
+  pairs K*N = 2,560,000, kept (inside window, amp > 0) = 2,560,000 (100.0 %)
+  contributions (replica, gate off): total    0.70 s,    274.9 ns/pair
+    exact_delay         0.24 s   34.4 %      94.7 ns/pair
+    block_sort          0.18 s   25.8 %      71.0 ns/pair
+    geometry(R,los)     0.11 s   15.0 %      41.3 ns/pair
+    antenna_gain        0.07 s   10.0 %      27.4 ns/pair
+    window_select       0.07 s    9.8 %      27.0 ns/pair
+    radar_eq_amp        0.03 s    4.4 %      12.1 ns/pair
+    aspect_sigma        0.00 s    0.4 %       1.2 ns/pair
+    frame               0.00 s    0.1 %       0.3 ns/pair
+  project iter_blocks(): 0.70 s for 2,560,000 pairs (274.6 ns/pair)
+  synthesis (replica, taps 32, beta 8, i0 kernel per tap (code before 23:14)): total    9.36 s,   3654.6 ns/pair
+    kernel_eval         6.28 s   67.1 %    2451.4 ns/pair
+    accumulate          2.78 s   29.7 %    1085.5 ns/pair
+    taylor_weights      0.14 s    1.5 %      53.7 ns/pair
+    weights             0.08 s    0.8 %      31.0 ns/pair
+    doppler_bins        0.04 s    0.4 %      15.8 ns/pair
+    fft_grid            0.03 s    0.3 %      11.7 ns/pair
+    moments             0.01 s    0.1 %       2.8 ns/pair
+    ifft_out            0.01 s    0.1 %       2.6 ns/pair
+  synthesis (replica, taps 32, beta 8, tabulated kernel (current code)): total    4.29 s,   1675.5 ns/pair
+    accumulate          2.74 s   63.8 %    1068.4 ns/pair
+    kernel_eval         1.26 s   29.4 %     493.1 ns/pair
+    taylor_weights      0.13 s    3.1 %      51.7 ns/pair
+    weights             0.08 s    1.8 %      29.8 ns/pair
+    doppler_bins        0.04 s    0.9 %      15.6 ns/pair
+    fft_grid            0.03 s    0.7 %      11.6 ns/pair
+    moments             0.01 s    0.2 %       2.7 ns/pair
+    ifft_out            0.01 s    0.2 %       2.5 ns/pair
+  frame n2=4704, spreading grid M=9408, doppler bins (max per pulse)=1
+  project ImpulseFftSynthesizer.synthesize (incl. contributions): 5.46 s; last replica bit-identical to project: True (diff -inf dB)
+  kaiser_sinc micro: 0.73 s vs plain np.sinc 0.17 s on 10,240,000 taps (window i0 share ~77 %)
+  => total 5.0 s; contributions 14 %, synthesis 86 %
+
+
+=== B. kernel taps / beta vs accuracy (REQ-003 X conformance scene, 401 scatterers, 6 pulses) ===
+  taps   8: best beta   8.0 -> raw   -71.0 dB, in-band   -73.9 dB (criteria raw <= -60, in-band <= -70)
+  taps  12: best beta  10.0 -> raw   -92.1 dB, in-band   -93.8 dB (criteria raw <= -60, in-band <= -70)
+  taps  16: best beta  14.0 -> raw   -92.5 dB, in-band   -94.4 dB (criteria raw <= -60, in-band <= -70)
+  taps  24: best beta  24.0 -> raw   -92.5 dB, in-band   -94.4 dB (criteria raw <= -60, in-band <= -70)
+  default taps 32 beta 8: raw   -91.5 dB, in-band   -93.0 dB
+  taps  32: best beta  34.0 -> raw   -92.5 dB, in-band   -94.4 dB (criteria raw <= -60, in-band <= -70)
+  taps  64: best beta  20.0 -> raw   -92.5 dB, in-band   -94.4 dB (criteria raw <= -60, in-band <= -70)
+  spreading time on medium scene (kernel_eval + accumulate), N=40000, K=64:
+    taps   8: spreading   1.63 s ( 636.3 ns/pair), synthesis total   1.84 s
+    taps  12: spreading   2.37 s ( 924.7 ns/pair), synthesis total   2.57 s
+    taps  16: spreading   3.19 s (1245.2 ns/pair), synthesis total   3.38 s
+    taps  24: spreading   4.76 s (1860.9 ns/pair), synthesis total   4.96 s
+    taps  32: spreading   6.42 s (2508.4 ns/pair), synthesis total   6.61 s
+    taps  64: spreading  12.87 s (5025.8 ns/pair), synthesis total  13.08 s
+
+
+=== B2. amplitude-tiered kernels, wide scene (X, N=20000, K=32, x +-1000 m = +-8 deg) ===
+  reference = taps 64 beta 20.0; default (32, 8) vs reference: raw   -98.0 dB, in-band   -98.0 dB, synthesis 2.23 s
+  tier: |a|/max <   -20 dB -> taps  8: pairs in low tier  89.3 %, raw   -84.0 dB, in-band   -84.1 dB, synthesis   0.82 s (2.72x)
+  tier: |a|/max <   -20 dB -> taps 12: pairs in low tier  89.3 %, raw   -98.0 dB, in-band   -98.1 dB, synthesis   1.05 s (2.13x)
+  tier: |a|/max <   -30 dB -> taps  8: pairs in low tier  84.7 %, raw   -90.9 dB, in-band   -91.0 dB, synthesis   0.97 s (2.29x)
+  tier: |a|/max <   -30 dB -> taps 12: pairs in low tier  84.7 %, raw   -98.0 dB, in-band   -98.0 dB, synthesis   1.22 s (1.82x)
+  tier: |a|/max <   -40 dB -> taps  8: pairs in low tier  75.1 %, raw   -95.4 dB, in-band   -95.5 dB, synthesis   1.13 s (1.97x)
+  tier: |a|/max <   -40 dB -> taps 12: pairs in low tier  75.1 %, raw   -98.0 dB, in-band   -98.0 dB, synthesis   1.33 s (1.68x)
+
+
+=== E. project tabulated kernel (radarsim.kernels, n_frac 1024) x taps x amplitude tier ===
+  conformance X, current project code, taps 32 beta  8.0: raw   -91.5 dB, in-band   -93.0 dB
+  conformance X, current project code, taps 12 beta 10.0: raw   -92.1 dB, in-band   -93.8 dB
+  conformance X, current project code, taps  8 beta  8.0: raw   -71.0 dB, in-band   -73.9 dB
+  medium scene taps 32 i0   : kernel_eval  6.29 s, accumulate  2.84 s, synthesis  9.44 s (1.00x vs default)
+  medium scene taps 32 table: kernel_eval  1.23 s, accumulate  2.73 s, synthesis  4.25 s (2.22x vs default)
+  medium scene taps 12 i0   : kernel_eval  2.37 s, accumulate  1.05 s, synthesis  3.71 s (2.54x vs default)
+  medium scene taps 12 table: kernel_eval  0.53 s, accumulate  1.06 s, synthesis  1.88 s (5.02x vs default)
+  medium scene taps  8 table: kernel_eval  0.40 s, accumulate  0.70 s, synthesis  1.38 s (6.83x vs default)
+  wide scene taps 12 table, no tier               : in-band  -102.3 dB, synthesis  0.50 s (4.56x vs default 2.27 s)
+  wide scene taps 12 table, tier < -30 dB -> taps 8: in-band   -96.9 dB, synthesis  0.34 s (6.62x vs default 2.27 s)
+  wide scene taps 12 table, tier < -20 dB -> taps 8: in-band   -90.5 dB, synthesis  0.35 s (6.41x vs default 2.27 s)
+
+=== F. Taylor order of intra-pulse Doppler (exp_taylor_order.py; medium scene N=40000, K=64; current table kernel) ===
+order 2 taps 32: conformance X raw   -91.5 dB, in-band   -93.0 dB | medium scene vs order 2/taps 32 in-band    -inf dB, synthesis  3.93 s (accumulate 2.50 s)
+order 2 taps 12: conformance X raw   -92.1 dB, in-band   -93.8 dB | medium scene vs order 2/taps 32 in-band   -97.1 dB, synthesis  1.70 s (accumulate 0.93 s)
+order 1 taps 32: conformance X raw   -91.5 dB, in-band   -93.0 dB | medium scene vs order 2/taps 32 in-band  -107.3 dB, synthesis  3.10 s (accumulate 1.72 s)
+order 1 taps 12: conformance X raw   -92.1 dB, in-band   -93.9 dB | medium scene vs order 2/taps 32 in-band   -96.7 dB, synthesis  1.31 s (accumulate 0.61 s)
+order 0 taps 32: conformance X raw   -86.8 dB, in-band   -87.3 dB | medium scene vs order 2/taps 32 in-band   -74.9 dB, synthesis  2.07 s (accumulate 0.80 s)
+order 0 taps 12: conformance X raw   -87.4 dB, in-band   -87.9 dB | medium scene vs order 2/taps 32 in-band   -74.8 dB, synthesis  0.96 s (accumulate 0.31 s)
+
+=== E2. wide scene (N=20000, K=32, x +-1000 m), current table kernel, two repeats: synthesis seconds ===
+  taps 32: 0.90 / 1.03 s | taps 12: 0.41 / 0.41 s | taps 12 + tier(<-30 dB -> taps 8): 0.44 / 0.42 s  (tier adds nothing once taps = 12)
+
+
+=== C. fp32 range with tile-local fp64 reference (X 9.65 GHz, R0 = 50 km, scene +-2.5 km) ===
+  naive fp32 |p-x|               : max phase err   2.3168 rad, max delay err   0.0275 samples
+  tile   5000 m, fp32 dR          : max phase err   0.2109 rad, max delay err  0.00231 samples (max |dR|  1995.4 m)
+  tile   1000 m, fp32 dR          : max phase err   0.0457 rad, max delay err  0.00046 samples (max |dR|   412.1 m)
+  tile    200 m, fp32 dR          : max phase err   0.0078 rad, max delay err  0.00009 samples (max |dR|    81.8 m)
+  tile     50 m, fp32 dR          : max phase err   0.0019 rad, max delay err  0.00002 samples (max |dR|    20.5 m)
+  limits: BP phase <= pi/8 = 0.393 rad; conformance peak phase <= 0.01 rad, time <= 0.01 sample
+
+=== D. pulses per scatterer vs illumination gate (two-way sinc^4 in azimuth, X, L_a = 1 m) ===
+  R = 7071 m, v = 100 m/s, PRF = 300 Hz: 3 dB footprint ->     584 pulses
+    gate  -40 dB: |sin phi| <= 0.099 (phi   5.7 deg) ->      4216 pulses (   7.2x the 3 dB count)
+    gate  -60 dB: |sin phi| <= 0.313 (phi  18.2 deg) ->     13968 pulses (  23.9x the 3 dB count)
+    gate  -80 dB: |sin phi| <= 0.989 (phi  81.4 deg) ->    282108 pulses ( 483.1x the 3 dB count)
+    gate off (default): every recorded pulse -> pairs = N x K
+  R = 8000 m, v = 100 m/s, PRF = 250 Hz: 3 dB footprint ->     551 pulses
+    gate  -40 dB: |sin phi| <= 0.099 (phi   5.7 deg) ->      3975 pulses (   7.2x the 3 dB count)
+    gate  -60 dB: |sin phi| <= 0.313 (phi  18.2 deg) ->     13169 pulses (  23.9x the 3 dB count)
+    gate  -80 dB: |sin phi| <= 0.989 (phi  81.4 deg) ->    265977 pulses ( 483.1x the 3 dB count)
+    gate off (default): every recorded pulse -> pairs = N x K

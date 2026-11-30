@@ -2,6 +2,7 @@
 
 > 근거: `rd/problem_statement.md`, `rd/clarification_log.md`, `review_docs/261128_sar_reference_review.md`.
 > 1단계 = 항공기 SAR, L/C/X 다중 대역, 산출물 raw·SLC·σ⁰, 오프라인 배치.
+> Accuracy·Sampling 수치와 거리 모호성 거부 규칙은 사용자 확정값입니다(clarification_log Q-10, Q-11, 2026-11-28).
 
 ## Constraints
 
@@ -62,3 +63,5 @@
 | A6 | 산출물 컨테이너는 형식 독립 스키마 + 기본 npy/json, HDF5는 선택 | 사용자 확인(Q-08) | Unvalidated |
 | A7 | 1단계 산란체는 점산란체(σ 지정)와 분포면(σ⁰ 지정)만 다룸. 형상 기반 전자기 산란(PO/SBR, 편파)은 2단계 | 범위 합의(검토 문서 §5.2 P1) | Unvalidated |
 | A8 | 분포 표적의 스페클은 해상도 셀당 ≥ 10개의 부산란체를 무작위 위상으로 배치해 자연 발생시킴 | REQ-009 시험에서 단일 look 강도의 지수분포 적합(K-S p ≥ 0.05) 확인 | Unvalidated |
+| A9 | 안테나 좌표계는 플랫폼 속도 벡터를 따름(broadside, 자세·크랩·요 미모의). 외부 곡선 궤적에서도 빔은 속도 방향 기준으로 지향 | IF-02·IF-04 계약에 고정. 자세 입력은 P2에서 상태벡터에 선택 필드로 추가 | Unvalidated |
+| A10 | 수신기는 선형·시불변 대역 필터 H_rx(기본: 이상적 Nyquist 차단)와 이상적 ADC로 모형화. 아날로그 단의 위상 왜곡·I/Q 불균형·양자화는 1단계 범위 밖(P2 수신기 사슬) | REQ-003 방식 적합성 시험에서 대역 제한 기준(direct, os_factor 16)과 대조 | Unvalidated |

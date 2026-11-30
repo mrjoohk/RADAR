@@ -1,0 +1,57 @@
+"""UF-04-05 two_way_delay (shared by IF-04 and IF-05)."""
+import math
+
+import numpy as np
+import pytest
+
+from radarsim.constants import C0
+from radarsim.errors import RadarSimError
+from radarsim.signal.geometry import two_way_delay
+
+
+def test_exact_delay_matches_closed_form_for_constant_velocity():
+    # radar moves along x at v; scatterer at x0 = (0, -d, -h) relative to p_k at t_k.
+    # receive position p_k + v·tau: closed form from |p_k + v tau - x| = c tau - R  (solve quadratic)
+    p = np.array([[0.0, 0.0, 0.0]])
+    v = np.array([[250.0, 0.0, 0.0]])
+    x = np.array([[1000.0, -7000.0, -5000.0]])
+    R = np.linalg.norm(p - x)
+    w = (p - x)[0]
+    vv = v[0]
+    # (w + vv tau)^2 = (c tau - R)^2  ->  (vv·vv - c^2) tau^2 + 2 (w·vv + c R) tau + (w·w - R^2) = 0
+    a = vv @ vv - C0 ** 2
+    b = 2 * (w @ vv + C0 * R)
+    c = w @ w - R ** 2
+    tau_ref = (-b - math.sqrt(b * b - 4 * a * c)) / (2 * a)
+    tau, rate = two_way_delay(p, v, x, "exact")
+    assert tau[0, 0] == pytest.approx(tau_ref, abs=1e-16)
+    assert tau[0, 0] != 2 * R / C0
+
+
+def test_stop_and_go_equals_exact_when_stationary():
+    p = np.array([[0.0, 5000.0, 5000.0], [1.0, 5000.0, 5000.0]])
+    v = np.zeros((2, 3))
+    x = np.random.default_rng(1).uniform(-50, 50, (7, 3))
+    te, re = two_way_delay(p, v, x, "exact")
+    ts, rs = two_way_delay(p, v, x, "stop_and_go")
+    assert np.array_equal(te, ts) and np.all(re == 0) and np.all(rs == 0)
+    with pytest.raises(RadarSimError) as ei:
+        two_way_delay(p, v, x, "approximately")
+    assert ei.value.code == "invalid_delay_model"
+
+
+def test_tau_rate_sign_and_magnitude():
+    p = np.array([[0.0, 5000.0, 5000.0]])
+    v = np.array([[100.0, 0.0, 0.0]])
+    x = np.array([[200.0, 0.0, 0.0], [-200.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    tau, rate = two_way_delay(p, v, x, "exact")
+    R = np.linalg.norm(p - x, axis=1)
+    expected = -2 * 100.0 * x[:, 0] / R / C0  # approaching target -> range decreasing -> negative rate
+    assert rate[0, 0] < 0 < rate[0, 1]
+    assert np.allclose(rate[0, :2], expected[:2], rtol=1e-5)
+    assert abs(rate[0, 2]) < 1e-9 and np.all(np.abs(rate) < 1e-5)
+    # numerical derivative of tau w.r.t. transmit time offset u
+    du = 1e-4
+    tp, _ = two_way_delay(p + v * du, v, x, "exact")
+    tm, _ = two_way_delay(p - v * du, v, x, "exact")
+    assert np.allclose(rate, (tp - tm) / (2 * du), rtol=1e-6, atol=1e-15)

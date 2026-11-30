@@ -1,0 +1,150 @@
+"""ConfigSchema: static registry of config keys (IF-01, REQ-001/REQ-025).
+
+Every key declares type, SI unit, range, default and consuming modules. Keys ending in
+``_deg`` are converted to radians during normalisation and stored under the ``_rad`` name.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+REQUIRED = object()
+
+
+@dataclass(frozen=True)
+class KeySpec:
+    key: str
+    type: str                      # float|int|bool|str|enum|vec2|vec3|int2|list|dict
+    unit: str                      # SI unit, "1" for dimensionless, "deg" converted to rad
+    default: Any = REQUIRED
+    lo: float | None = None
+    hi: float | None = None
+    lo_open: bool = False
+    hi_open: bool = False
+    choices: tuple = ()
+    nullable: bool = False
+    consumers: tuple = ()
+    truth: bool = True             # used by truth-mode path
+    doc: str = ""
+
+    @property
+    def required(self) -> bool:
+        return self.default is REQUIRED
+
+
+@dataclass(frozen=True)
+class ConfigSchema:
+    keys: dict = field(default_factory=dict)
+
+    def __contains__(self, key: str) -> bool:
+        return key in self.keys
+
+    def get(self, key: str) -> KeySpec | None:
+        return self.keys.get(key)
+
+    def leaf_prefixes(self) -> set:
+        return {k for k, s in self.keys.items() if s.type in ("dict", "list")}
+
+
+def _k(*args, **kw) -> KeySpec:
+    return KeySpec(*args, **kw)
+
+
+_SPECS = [
+    # run
+    _k("run.mode", "enum", "1", "truth", choices=("truth", "fast"), consumers=("IF-04", "IF-05", "IF-07")),
+    _k("run.seed", "int", "1", 0, lo=0, hi=2 ** 63 - 1, consumers=("IF-09",)),
+    _k("run.backend", "enum", "1", "auto", choices=("auto", "cpu", "gpu"), consumers=("IF-09",)),
+    _k("run.gpu_fallback", "enum", "1", "allow", choices=("allow", "forbid"), consumers=("IF-09",)),
+    # radar
+    _k("radar.f_c_hz", "float", "Hz", lo=0.0, lo_open=True, consumers=("IF-04", "IF-05", "IF-06")),
+    _k("radar.bandwidth_hz", "float", "Hz", lo=0.0, lo_open=True, consumers=("IF-04", "IF-05")),
+    _k("radar.f_s_hz", "float", "Hz", lo=0.0, lo_open=True, consumers=("IF-04", "IF-05")),
+    _k("radar.pulse_width_s", "float", "s", lo=1e-6, consumers=("IF-04",)),
+    _k("radar.prf_hz", "float", "Hz", lo=0.0, lo_open=True, consumers=("IF-02",)),
+    _k("radar.pt_w", "float", "W", lo=0.0, lo_open=True, consumers=("IF-04", "IF-06")),
+    _k("radar.antenna_length_m", "float", "m", lo=0.0, lo_open=True, consumers=("IF-04", "IF-06")),
+    _k("radar.antenna_height_m", "float", "m", lo=0.0, lo_open=True, consumers=("IF-04", "IF-06")),
+    _k("radar.loss_db", "float", "dB", 0.0, lo=0.0, consumers=("IF-04", "IF-06")),
+    _k("radar.noise_figure_db", "float", "dB", 3.0, lo=0.0, hi=15.0, consumers=("IF-04",)),
+    _k("radar.look_angle_deg", "float", "deg", lo=15.0, hi=75.0, consumers=("IF-04",)),
+    _k("radar.look_side", "enum", "1", "right", choices=("right", "left"), consumers=("IF-04",)),
+    # receiver
+    _k("receiver.filter.kind", "enum", "1", "ideal_nyquist", choices=("ideal_nyquist", "raised_cosine"),
+       consumers=("IF-04", "IF-05")),
+    _k("receiver.filter.rolloff", "float", "1", None, lo=0.0, hi=0.2, lo_open=True, nullable=True,
+       consumers=("IF-04",)),
+    # platform
+    _k("platform.mode", "enum", "1", "straight_line", choices=("straight_line", "external"), consumers=("IF-02",)),
+    _k("platform.position_m", "vec3", "m", consumers=("IF-02",),
+       doc="nominal platform ENU position at t = 0 (aperture centre); z = altitude"),
+    _k("platform.speed_mps", "float", "m/s", lo=50.0, hi=300.0, consumers=("IF-02",)),
+    _k("platform.heading_deg", "float", "deg", 0.0, consumers=("IF-02",),
+       doc="flight direction, counter-clockwise from +x (East)"),
+    _k("platform.n_pulses", "int", "1", None, lo=2, nullable=True, consumers=("IF-02",)),
+    _k("platform.t0_s", "float", "s", None, nullable=True, consumers=("IF-02",),
+       doc="first pulse time; default centres the aperture on t = 0"),
+    _k("platform.external.source", "str", "1", None, nullable=True, consumers=("IF-02",),
+       doc="npz file with t_s, pos_m, vel_mps"),
+    # frame
+    _k("frame.lat0_deg", "float", "deg", 0.0, lo=-90.0, hi=90.0, consumers=("IF-06",)),
+    _k("frame.lon0_deg", "float", "deg", 0.0, lo=-180.0, hi=360.0, consumers=("IF-06",)),
+    _k("frame.h0_m", "float", "m", 0.0, consumers=("IF-06",)),
+    # scene
+    _k("scene.targets", "list", "1", (), consumers=("IF-03",),
+       doc="list of target dicts; field units are carried in the field names"),
+    _k("scene.patterns", "list", "1", (), consumers=("IF-03",)),
+    # grid
+    _k("grid.origin_m", "vec2", "m", consumers=("IF-05",)),
+    _k("grid.spacing_m", "vec2", "m", consumers=("IF-05",)),
+    _k("grid.size", "int2", "1", consumers=("IF-05",)),
+    _k("grid.z_m", "float", "m", 0.0, consumers=("IF-05",)),
+    # processing
+    _k("processing.range_window.kind", "enum", "1", "uniform", choices=("uniform", "hamming", "taylor"),
+       consumers=("IF-05",)),
+    _k("processing.range_window.nbar", "int", "1", 5, lo=2, hi=64, consumers=("IF-05",)),
+    _k("processing.range_window.sll_db", "float", "dB", -35.0, lo=-60.0, hi=-20.0, consumers=("IF-05",)),
+    _k("processing.az_window.kind", "enum", "1", "uniform", choices=("uniform", "hamming", "taylor"),
+       consumers=("IF-05",)),
+    _k("processing.az_window.nbar", "int", "1", 5, lo=2, hi=64, consumers=("IF-05",)),
+    _k("processing.az_window.sll_db", "float", "dB", -35.0, lo=-60.0, hi=-20.0, consumers=("IF-05",)),
+    _k("processing.upsample", "int", "1", 8, lo=8, hi=64, consumers=("IF-05",)),
+    _k("processing.interp_half_width_cells", "float", "resolution_cell", 1.0, lo=0.5, hi=8.0,
+       consumers=("IF-05",)),
+    _k("processing.processed_aperture_deg", "float", "deg", None, lo=0.0, hi=90.0, lo_open=True,
+       hi_open=True, nullable=True, consumers=("IF-05",)),
+    _k("processing.delay_model", "enum", "1", "auto", choices=("auto", "stop_and_go", "exact"),
+       consumers=("IF-05",)),
+    _k("processing.on_all_outside", "enum", "1", "error", choices=("error", "continue"), consumers=("IF-04",)),
+    _k("processing.pulse_block", "int", "1", 64, lo=1, hi=1_000_000, consumers=("IF-04", "IF-05")),
+    _k("processing.tile_pixels", "int", "1", 4096, lo=1024, hi=1 << 26, consumers=("IF-05",)),
+    _k("processing.scatterer_chunk", "int", "1", 65536, lo=1024, hi=1 << 20, consumers=("IF-04",)),
+    # noise
+    _k("noise.enable", "bool", "1", True, consumers=("IF-04",)),
+    # synthesis
+    _k("synthesis.method", "str", "1", "impulse_fft", consumers=("IF-04",)),
+    _k("synthesis.params", "dict", "1", {}, consumers=("IF-04",),
+       doc="validated against the selected RawSynthesizer params_schema"),
+    _k("synthesis.gate_db", "float", "dB", None, hi=0.0, nullable=True, consumers=("IF-04",)),
+    # calibration
+    _k("calibration.tie_step_px", "int", "1", 32, lo=2, hi=4096, consumers=("IF-06",)),
+    # output
+    _k("output.products", "list", "1", ("raw", "slc", "beta0_db", "sigma0_db"), consumers=("IF-07",)),
+    _k("output.format", "enum", "1", "npy", choices=("npy", "hdf5"), consumers=("IF-07",)),
+]
+
+DEFAULT_SCHEMA = ConfigSchema({s.key: s for s in _SPECS})
+
+PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db")
+
+# Per-kind target field schema: field -> (type, unit, required)
+TARGET_FIELDS = {
+    "point": {"id": ("str", "1", True), "kind": ("str", "1", True), "position_m": ("vec3", "m", True),
+              "sigma_m2": ("float", "m^2", True), "pattern": ("str", "1", False)},
+    "canonical": {"id": ("str", "1", True), "kind": ("str", "1", True), "position_m": ("vec3", "m", True),
+                  "shape": ("str", "1", True), "dims_m": ("list", "m", True), "pattern": ("str", "1", False)},
+    "surface": {"id": ("str", "1", True), "kind": ("str", "1", True), "polygon_m": ("list", "m", True),
+                "z_m": ("float", "m", False), "sigma0_db": ("float", "dB", True),
+                "density": ("int", "1", False), "pattern": ("str", "1", False)},
+}
+PATTERN_FIELDS = {"name": ("str", "1", True), "kind": ("str", "1", True), "normal": ("vec3", "1", False)}

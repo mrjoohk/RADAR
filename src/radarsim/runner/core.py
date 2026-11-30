@@ -1,0 +1,371 @@
+"""IF-09 — run orchestration (public API).
+
+UF-09-01 make_rng_streams   UF-09-02 select_backend   UF-09-04 profile_stage
+UF-09-05 run_scenario       UF-09-06 run_benchmark    (UF-09-03 in radarsim.trace, UF-09-07 in array_store.py)
+"""
+from __future__ import annotations
+
+import ctypes
+import dataclasses
+import gc
+import hashlib
+import json
+import os
+import platform
+import shutil
+import statistics
+import subprocess
+import sys
+import time
+import tracemalloc
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+
+from .. import __version__
+from ..errors import BackendError, ConfigError, ProductError, RadarSimError, RunLog
+from ..trace import current_trace, set_flag, trace_context
+from ..types import BackendHandle, RunResult, StageRecord, StateVectors
+from .array_store import ArrayStore
+
+
+# ------------------------------------------------------------------ UF-09-01
+def make_rng_streams(seed: int):
+    if not isinstance(seed, (int, np.integer)) or isinstance(seed, bool) or not (0 <= int(seed) < 2 ** 63):
+        raise ConfigError("run.seed", "invalid_seed", f"{seed!r}", seed)
+    s_scene, s_noise = np.random.SeedSequence(int(seed)).spawn(2)
+    return np.random.Generator(np.random.PCG64(s_scene)), np.random.Generator(np.random.PCG64(s_noise))
+
+
+# ------------------------------------------------------------------ UF-09-02
+def probe_gpu() -> bool:
+    """CuPy import, device count and one real kernel execution."""
+    try:
+        import cupy as cp
+        if cp.cuda.runtime.getDeviceCount() < 1:
+            return False
+        return int(cp.arange(8, dtype=cp.int32).sum().get()) == 28
+    except Exception:
+        return False
+
+
+def select_backend(requested: str, gpu_fallback: str = "allow", device_probe: Callable[[], bool] = probe_gpu,
+                   method_backends: frozenset = frozenset({"cpu", "gpu"})):
+    """Returns (BackendHandle, backend_used, fallback_reason | None)."""
+    if requested not in ("auto", "cpu", "gpu"):
+        raise ConfigError("run.backend", "invalid_choice", requested, requested)
+    if requested == "cpu":
+        return BackendHandle("cpu", np), "cpu", None
+    if "gpu" not in method_backends:
+        reason = "synthesis method supports cpu only"
+        if requested == "gpu" and gpu_fallback == "forbid":
+            raise BackendError("gpu", reason)
+        return BackendHandle("cpu", np), "cpu", reason
+    ok = bool(device_probe())
+    if ok:
+        import cupy as cp  # pragma: no cover - requires a GPU
+        return BackendHandle("gpu", cp), "gpu", None
+    reason = "GPU probe failed (CuPy import, device or kernel)"
+    if requested == "gpu" and gpu_fallback == "forbid":
+        raise BackendError("gpu", reason)
+    return BackendHandle("cpu", np), "cpu", reason
+
+
+# ------------------------------------------------------------------ UF-09-04
+def _peak_rss() -> int:
+    try:
+        if sys.platform == "win32":
+            class PMC(ctypes.Structure):
+                _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
+                            ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
+                            ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                            ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                            ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+            pmc = PMC()
+            pmc.cb = ctypes.sizeof(PMC)
+            h = ctypes.windll.kernel32.GetCurrentProcess()
+            ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb)
+            return int(pmc.PeakWorkingSetSize)
+        import resource
+        return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
+    except Exception:
+        return 0
+
+
+def profile_stage(stage: str, fn: Callable[[], Any], backend: BackendHandle, enabled: bool = True,
+                  records: list | None = None):
+    """Run fn, measuring wall time and peak memory. Returns (result, StageRecord | None)."""
+    if not enabled:
+        return fn(), None
+    started = not tracemalloc.is_tracing()
+    if started:
+        tracemalloc.start()
+    tracemalloc.reset_peak()
+    if backend.kind == "gpu":  # pragma: no cover
+        backend.xp.cuda.Device().synchronize()
+    t0 = time.perf_counter()
+    status = "ok"
+    try:
+        result = fn()
+    except Exception:
+        status = "error"
+        raise
+    finally:
+        if backend.kind == "gpu":  # pragma: no cover
+            backend.xp.cuda.Device().synchronize()
+        wall = time.perf_counter() - t0
+        _, peak = tracemalloc.get_traced_memory()
+        if started:
+            tracemalloc.stop()
+        dev = None
+        if backend.kind == "gpu":  # pragma: no cover
+            dev = int(backend.xp.get_default_memory_pool().total_bytes())
+        rec = StageRecord(stage, float(wall), int(max(peak, 0)), dev, backend.kind, status)
+        if records is not None:
+            records.append(rec)
+    return result, rec
+
+
+# ------------------------------------------------------------------ helpers
+def code_version() -> str:
+    v = __version__
+    try:
+        sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, timeout=5,
+                             cwd=Path(__file__).resolve().parent).stdout.strip()
+        if sha:
+            v += f"+g{sha}"
+    except Exception:
+        pass
+    return v
+
+
+def input_hash(config_hash: str, state_vectors: StateVectors | None) -> str:
+    if state_vectors is None:
+        return config_hash
+    h = hashlib.sha256()
+    h.update(config_hash.encode("ascii"))
+    h.update(state_vectors.to_bytes())
+    return h.hexdigest()
+
+
+def _check_output_dir(out: Path) -> None:
+    if out.exists() and any(out.iterdir()):
+        raise ProductError("output_dir not empty", str(out))
+
+
+def _cleanup_outputs(out: Path, store: ArrayStore | None, pre_existing: bool) -> None:
+    if store is not None:
+        store.discard_all()
+    for name in ("raw", "rc", "slc", "beta0_db", "sigma0_db", "platform_state"):
+        p = out / f"{name}.npy"
+        if p.exists():
+            try:
+                p.unlink()
+            except OSError:
+                pass
+    for p in (out / "metadata.json",):
+        if p.exists():
+            p.unlink()
+    shutil.rmtree(out / ".partial", ignore_errors=True)
+    if not pre_existing:
+        try:
+            out.rmdir()
+        except OSError:
+            pass
+
+
+def _stub(a):
+    a = a if hasattr(a, "shape") else np.asarray(a)
+    return np.lib.stride_tricks.as_strided(np.zeros(1, a.dtype), shape=a.shape, strides=(0,) * len(a.shape))
+
+
+def _shape_only(obj, *fields):
+    """Copy of a frozen product object whose store-backed arrays are replaced by zero-stride stubs."""
+    if obj is None:
+        return None
+    rep = {f: _stub(getattr(obj, f)) for f in fields if isinstance(getattr(obj, f), np.memmap)}
+    return dataclasses.replace(obj, **rep) if rep else obj
+
+
+# ------------------------------------------------------------------ UF-09-05
+def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, records: list) -> RunResult:
+    from ..config import run_log_from, validate_config, range_window_spec
+    from ..trajectory import build_platform_state
+    from ..scene import build_scene
+    from ..signal import synthesize_echo
+    from ..signal.registry import lookup_synthesizer
+    from ..imaging import form_slc
+    from ..calibration import calibrate_slc
+    from ..products import write_products
+    prof = bool(opts.get("profile", False))
+    cpu = BackendHandle("cpu", np)
+    vc, _ = profile_stage("config", lambda: validate_config(config, backend=backend_req), cpu, prof, records)
+    log = run_log_from(vc)
+    fallback = opts.get("gpu_fallback", vc["run.gpu_fallback"])
+    synth = lookup_synthesizer(vc["synthesis.method"]) if vc["run.mode"] == "truth" else None
+    method_backends = synth.supported_backends if synth is not None else frozenset({"cpu"})
+    backend, used, reason = select_backend(backend_req, fallback, opts.get("device_probe", probe_gpu), method_backends)
+    if reason and backend_req == "gpu":
+        log.warn("GPU_FALLBACK", reason)
+    rng_scene, rng_noise = make_rng_streams(vc["run.seed"])
+    set_flag("mode", vc["run.mode"])
+    ps, _ = profile_stage("trajectory", lambda: build_platform_state(vc, state_vectors), cpu, prof, records)
+    sc, _ = profile_stage("scene", lambda: build_scene(vc, rng_scene, log), cpu, prof, records)
+    store = ArrayStore(out)
+    try:
+        echo, _ = profile_stage("raw", lambda: synthesize_echo(vc, ps, sc, rng_noise, backend, store, log),
+                                backend, prof, records)
+        products = set(vc["output.products"])
+        slc = cal = None
+        if products & {"slc", "beta0_db", "sigma0_db"} or opts.get("evaluate"):
+            slc, _ = profile_stage("bp", lambda: form_slc(echo, ps, vc, backend, store, log), backend, prof, records)
+        if products & {"beta0_db", "sigma0_db"} or opts.get("evaluate"):
+            cal, _ = profile_stage("calibration", lambda: calibrate_slc(slc, ps, vc, store, log), cpu, prof, records)
+        tr = current_trace()
+        if slc is None and tr is not None:
+            tr.flags.setdefault("processing_delay_model", "not imaged")
+            tr.flags.setdefault("range_window", range_window_spec(vc.values).as_dict())
+            tr.flags.setdefault("range_compression", "matched_filter")
+        ih = input_hash(vc.config_hash, state_vectors)
+        run_info = {"config_hash": vc.config_hash, "input_hash": ih, "seed": vc["run.seed"], "backend_used": used,
+                    "code_version": code_version(), "warnings": list(log.entries)}
+        # release memmap views so ArrayStore.finalize can rename (Windows); metadata needs shapes only
+        prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc"),
+                 "calibrated": _shape_only(cal, "beta0_db", "sigma0_db")}
+        del echo, slc, cal
+        gc.collect()
+        bundle, _ = profile_stage("products", lambda: write_products(
+            prods, tr, run_info, out, vc["output.format"], store, vc, ps, sc), cpu, prof, records)
+        metrics_path = None
+        if opts.get("evaluate"):
+            from ..evaluation import evaluate_products
+            paths, _ = profile_stage("evaluation", lambda: evaluate_products(
+                bundle, sc, ps, vc, opts.get("eval_spec", {"metrics": ["psf", "position", "point_rcs",
+                                                                       "distributed", "nesz"]})), cpu, prof, records)
+            metrics_path = paths.get("metrics")
+    except BaseException:
+        store.discard_all()
+        raise
+    return RunResult(bundle, ih, used, list(log.entries), metrics_path, None, tuple(records))
+
+
+def run_scenario(config, state_vectors: StateVectors | None = None, output_dir: Path | str = "run_output",
+                 options: dict | None = None) -> RunResult:
+    """IF-09 public API: config -> products (+ optional evaluation)."""
+    opts = dict(options or {})
+    out = Path(output_dir)
+    _check_output_dir(out)
+    pre_existing = out.exists()
+    out.mkdir(parents=True, exist_ok=True)
+    backend_req = opts.get("backend")
+    if backend_req is None:
+        try:
+            backend_req = (config.get("run", {}) or {}).get("backend", "auto") if isinstance(config, dict) else "auto"
+        except AttributeError:
+            backend_req = "auto"
+    records: list = []
+    try:
+        with trace_context() as tr:
+            try:
+                res = _run_once(config, state_vectors, out, opts, backend_req, records)
+            except BackendError as first:
+                if opts.get("gpu_fallback", "allow") != "allow" or backend_req == "cpu":
+                    raise
+                _cleanup_outputs(out, None, True)
+                try:
+                    res = _run_once(config, state_vectors, out, opts, "cpu", records)
+                except RadarSimError as second:
+                    raise RadarSimError("gpu_rerun_failed", None, f"gpu: {first}; cpu rerun: {second}") from second
+                res = RunResult(res.bundle, res.input_hash, "cpu", res.warnings + [("GPU_FALLBACK", str(first))],
+                                res.metrics_path, None, res.stage_records)
+            _LAST_TRACE["trace"] = tr
+            return res
+    except RadarSimError:
+        _cleanup_outputs(out, None, pre_existing)
+        raise
+    except Exception as exc:
+        _cleanup_outputs(out, None, pre_existing)
+        raise RadarSimError("internal", None, f"{exc.__class__.__name__}: {exc}") from exc
+
+
+_LAST_TRACE: dict = {}
+
+
+def last_trace():
+    """ExecutionTrace of the most recent run_scenario call (test/debug aid)."""
+    return _LAST_TRACE.get("trace")
+
+
+# ------------------------------------------------------------------ UF-09-06
+def hardware_spec() -> dict:
+    spec = {"cpu_model": platform.processor() or "unknown", "cpu_cores": os.cpu_count() or "unknown",
+            "ram_bytes": "unknown", "gpu_model": "unknown", "gpu_vram_mib": "unknown", "gpu_driver": "unknown",
+            "python": sys.version.split()[0], "numpy": np.__version__, "platform": platform.platform()}
+    try:
+        import scipy
+        spec["scipy"] = scipy.__version__
+    except Exception:
+        pass
+    try:
+        if sys.platform == "win32":
+            class MS(ctypes.Structure):
+                _fields_ = [("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                            ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                            ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                            ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                            ("ullAvailExtendedVirtual", ctypes.c_ulonglong)]
+            ms = MS()
+            ms.dwLength = ctypes.sizeof(MS)
+            ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(ms))
+            spec["ram_bytes"] = int(ms.ullTotalPhys)
+        else:
+            spec["ram_bytes"] = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    except Exception:
+        pass
+    try:
+        r = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            name, mem, drv = [x.strip() for x in r.stdout.strip().splitlines()[0].split(",")]
+            spec.update({"gpu_model": name, "gpu_vram_mib": int(float(mem)), "gpu_driver": drv})
+    except Exception:
+        pass
+    spec["evidence_complete"] = all(v != "unknown" for v in spec.values())
+    return spec
+
+
+def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: int = 5,
+                  options: dict | None = None) -> Path:
+    if n_repeat < 5:
+        raise ConfigError("benchmark.n_repeat", "min_repeat_5", f"n_repeat={n_repeat}", n_repeat)
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    opts = dict(options or {})
+    opts["profile"] = True
+    used = []
+    stages: dict[str, list] = {}
+    mem: dict[str, list] = {}
+    for i in range(n_warmup + n_repeat):
+        sub = out / (f"warmup_{i}" if i < n_warmup else f"repeat_{i - n_warmup}")
+        res = run_scenario(config, None, sub, opts)
+        if i < n_warmup:
+            continue
+        used.append(res.backend_used)
+        for rec in res.stage_records:
+            stages.setdefault(rec.stage, []).append(rec.wall_s)
+            mem.setdefault(rec.stage, []).append(rec.peak_host_mem_b)
+    bench = {
+        "stages_median_s": {k: statistics.median(v) for k, v in stages.items()},
+        "stages_all_s": stages,
+        "peak_host_mem_b": {k: int(max(v)) for k, v in mem.items()},
+        "peak_process_rss_b": _peak_rss(),
+        "backend_used": used[0] if used else "unknown",
+        "n_repeat": n_repeat, "n_warmup": n_warmup, "warmup": n_warmup >= 1,
+        "valid": len(set(used)) == 1,
+        "hardware": hardware_spec(),
+        "time_limit": "GATE-BLOCKED: Q-05, Q-06 (no limit evaluated)",
+    }
+    path = out / "benchmark.json"
+    path.write_text(json.dumps(bench, indent=1), encoding="utf-8")
+    return path

@@ -1,0 +1,355 @@
+"""IF-07 — products and metadata.
+
+UF-07-01 build_model_assumptions   UF-07-02 collect_metadata   UF-07-03 validate_metadata
+UF-07-04 write_arrays              UF-07-05 write_products (entry point)
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from ..errors import ProductError
+from ..trace import ExecutionTrace, traced
+from ..types import FileEntry, ProductBundle
+
+SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "metadata.schema.json"
+SCHEMA_VERSION = "1.0"
+REQUIRED_FLAGS = ("mode", "noise_enabled", "range_window", "range_compression", "receiver_filter",
+                  "synthesis_method", "synthesis_engine", "processing_delay_model")
+ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "platform_state")
+
+
+# ------------------------------------------------------------------ UF-07-01
+def _win_text(w: dict) -> str:
+    if w.get("kind") == "taylor":
+        return f"taylor (nbar={w['nbar']}, sll={w['sll_db']} dB)"
+    return str(w.get("kind"))
+
+
+def build_model_assumptions(execution_trace: ExecutionTrace) -> dict:
+    """Sentences generated only from executed-module flags and declared assumptions."""
+    fl = execution_trace.flags
+    for name in REQUIRED_FLAGS:
+        if name not in fl:
+            raise ProductError(f"trace missing flag {name}")
+    rf = fl["receiver_filter"] or {}
+    out = {
+        "mode": ("truth: physical raw synthesis, matched-filter range compression, backprojection"
+                 if fl["mode"] == "truth" else "fast: ideal compressed range response synthesized directly (no raw)"),
+        "noise": ("thermal noise k*T0*F*f_s, circular complex Gaussian from the host noise RNG"
+                  if fl["noise_enabled"] else "noise disabled"),
+        "range_window": _win_text(fl["range_window"]),
+        "range_compression": ("matched filter conj(S(f)*H_rx(f))*W(f) by FFT" if fl["range_compression"] == "matched_filter"
+                              else "ideal sinc compressed response (fast mode)"),
+        "receiver_filter": (f"raised_cosine (rolloff={rf.get('rolloff')}), passband (1-r)*f_s/2"
+                            if rf.get("kind") == "raised_cosine" else "ideal_nyquist (|f| < f_s/2)"),
+        "synthesis_method": str(fl["synthesis_method"]),
+        "synthesis_engine": str(fl["synthesis_engine"]),
+        "processing_delay_model": str(fl["processing_delay_model"]),
+    }
+    for mid in execution_trace.module_ids:  # only modules that actually ran
+        for a in execution_trace.declared_assumptions.get(mid, ()):
+            key, _, text = a.partition(":")
+            key = key.strip()
+            text = text.strip() or key
+            if key in out and out[key] != text:
+                raise ProductError(f"conflicting assumption {key!r}: {out[key]!r} vs {text!r} ({mid})")
+            out[key] = text
+    return dict(sorted(out.items()))
+
+
+# ------------------------------------------------------------------ UF-07-02
+def _check_finite(obj: Any, path: str = "$") -> None:
+    if isinstance(obj, float):
+        if not math.isfinite(obj):
+            raise ProductError(f"non-finite metadata value at {path}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            _check_finite(v, f"{path}.{k}")
+    elif isinstance(obj, (list, tuple)):
+        for i, v in enumerate(obj):
+            _check_finite(v, f"{path}[{i}]")
+
+
+def _jsonable(obj: Any) -> Any:
+    if isinstance(obj, dict):
+        return {str(k): _jsonable(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_jsonable(v) for v in obj]
+    if isinstance(obj, np.ndarray):
+        if obj.size > 10_000:
+            raise ProductError("large array in metadata; use a file reference")
+        return _jsonable(obj.tolist())
+    if isinstance(obj, (np.floating,)):
+        return float(obj)
+    if isinstance(obj, (np.integer,)):
+        return int(obj)
+    if isinstance(obj, (np.bool_,)):
+        return bool(obj)
+    if isinstance(obj, Path):
+        return obj.name
+    return obj
+
+
+def collect_metadata(validated_config, platform_state, echo, slc_image, calibrated, scatterers, run_info: dict,
+                     model_assumptions: dict, files: list, platform_entry: FileEntry) -> dict:
+    vc = validated_config
+    d = vc.derived
+    md: dict = {
+        "schema_version": SCHEMA_VERSION,
+        "code_version": run_info["code_version"],
+        "mode": vc["run.mode"],
+        "backend_used": run_info["backend_used"],
+        "seed": int(run_info["seed"]),
+        "config_hash": run_info["config_hash"],
+        "input_hash": run_info["input_hash"],
+        "radar": {"f_c_hz": vc["radar.f_c_hz"], "bandwidth_hz": vc["radar.bandwidth_hz"], "f_s_hz": vc["radar.f_s_hz"],
+                  "pulse_width_s": vc["radar.pulse_width_s"], "prf_hz": vc["radar.prf_hz"], "pt_w": vc["radar.pt_w"],
+                  "antenna_length_m": vc["radar.antenna_length_m"], "antenna_height_m": vc["radar.antenna_height_m"],
+                  "loss_db": vc["radar.loss_db"], "noise_figure_db": vc["radar.noise_figure_db"],
+                  "look_angle_rad": vc["radar.look_angle_rad"], "look_side": vc["radar.look_side"],
+                  "wavelength_m": d.wavelength_m},
+        "platform": {"source": platform_state.source, "n_pulses": platform_state.n_pulses,
+                     "file": platform_entry.path.name, "sha256": platform_entry.sha256,
+                     "columns": ["t_s", "x_m", "y_m", "z_m", "vx_mps", "vy_mps", "vz_mps"],
+                     "frame": {"lat0_deg": platform_state.frame.lat0_deg, "lon0_deg": platform_state.frame.lon0_deg,
+                               "h0_m": platform_state.frame.h0_m}},
+        "fast_time": {"kind": echo.kind, "t0_s": echo.t0_s, "f_s_hz": echo.f_s_hz, "n_samples": int(echo.data.shape[1])},
+        "receiver_filter": echo.receiver_filter.as_dict(),
+        "noise": {"enabled": bool(echo.noise_enabled), "power_per_sample_w": float(echo.noise_power_w)},
+        "echo_stats": {"n_outside_window": echo.stats.n_outside_window, "n_gated_pairs": echo.stats.n_gated_pairs,
+                       "pulse_peak_amp_max": float(np.max(echo.stats.pulse_peak_amp)) if echo.stats.pulse_peak_amp.size else 0.0},
+        "model_assumptions": model_assumptions,
+        "scene_truth": [r.summary() for r in scatterers.targets],
+        "products": {f.name: {"file": f.path.name, "shape": list(f.shape), "dtype": f.dtype, "sha256": f.sha256}
+                     for f in files if f.name != "platform_state"},
+        "warnings": [[c, dd] for c, dd in run_info["warnings"]],
+        "config_values": {k: _jsonable(v.value) for k, v in vc.values.items()},
+    }
+    if echo.synthesis is not None:
+        md["synthesis"] = echo.synthesis.as_dict()
+    rg = slc_image.range_gain if slc_image is not None else echo.rc_gain
+    if rg is None and echo.waveform is not None:
+        from ..signal.fast import compute_range_gain, mf_fft_length
+        from ..config import range_window_spec
+        from .. import windows as win
+        n_fft = mf_fft_length(echo.data.shape[1], echo.waveform.n_rep)
+        rw = range_window_spec(vc.values)
+        rg = compute_range_gain(echo.waveform.spectrum(n_fft), win.band_window(rw, vc["radar.bandwidth_hz"],
+                                vc["radar.f_s_hz"], n_fft), vc["radar.f_s_hz"], rw, "matched_filter_fft_rx",
+                                vc["radar.bandwidth_hz"])
+    md["range_compression"] = rg.as_dict()
+    if slc_image is not None:
+        md["imaging"] = {"grid": slc_image.grid.as_dict(), "az_window": slc_image.az_window.as_dict(),
+                         "upsample": int(slc_image.upsample), "processing_delay_model": slc_image.processing_delay_model,
+                         "delay_budget": slc_image.delay_budget.as_dict(),
+                         "interp_half_width_cells": slc_image.interp_half_width_cells}
+    if calibrated is not None:
+        md["calibration"] = calibrated.cal_derivation
+        g = calibrated.geo
+        md["geo"] = {"tie_step_px": int(g.tie_step_px), "rows": g.rows, "cols": g.cols,
+                     "lat_deg": g.lat_deg, "lon_deg": g.lon_deg, "h_m": g.h_m}
+    md = _jsonable(md)
+    _check_finite(md)
+    return md
+
+
+# ------------------------------------------------------------------ UF-07-03
+def _type_ok(v, t) -> bool:
+    if isinstance(t, list):
+        return any(_type_ok(v, x) for x in t)
+    return {"object": isinstance(v, dict), "array": isinstance(v, list), "string": isinstance(v, str),
+            "boolean": isinstance(v, bool), "null": v is None,
+            "integer": isinstance(v, int) and not isinstance(v, bool),
+            "number": isinstance(v, (int, float)) and not isinstance(v, bool)}.get(t, False)
+
+
+def _mini_validate(v, s: dict, path: str, errs: list) -> None:
+    """Subset of JSON Schema 2020-12: type, enum, required, properties, additionalProperties, items,
+    minimum, maximum, pattern."""
+    if "type" in s and not _type_ok(v, s["type"]):
+        errs.append((path, f"expected {s['type']}"))
+        return
+    if "enum" in s and v not in s["enum"]:
+        errs.append((path, f"{v!r} not in enum"))
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        if "minimum" in s and v < s["minimum"]:
+            errs.append((path, f"{v} < minimum {s['minimum']}"))
+        if "maximum" in s and v > s["maximum"]:
+            errs.append((path, f"{v} > maximum {s['maximum']}"))
+    if isinstance(v, str) and "pattern" in s and not re.search(s["pattern"], v):
+        errs.append((path, f"does not match {s['pattern']}"))
+    if isinstance(v, dict):
+        for r in s.get("required", []):
+            if r not in v:
+                errs.append((f"{path}.{r}", "required property missing"))
+        props = s.get("properties", {})
+        for k, x in v.items():
+            if k in props:
+                _mini_validate(x, props[k], f"{path}.{k}", errs)
+            else:
+                ap = s.get("additionalProperties", True)
+                if ap is False:
+                    errs.append((f"{path}.{k}", "additional property not allowed"))
+                elif isinstance(ap, dict):
+                    _mini_validate(x, ap, f"{path}.{k}", errs)
+    if isinstance(v, list) and isinstance(s.get("items"), dict):
+        for i, x in enumerate(v):
+            _mini_validate(x, s["items"], f"{path}[{i}]", errs)
+
+
+def validate_metadata(metadata: dict, schema_path: Path | str = SCHEMA_PATH) -> bool:
+    try:
+        schema = json.loads(Path(schema_path).read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ProductError(f"schema unreadable: {exc}", str(schema_path)) from exc
+    try:
+        import jsonschema  # optional dependency
+        v = jsonschema.Draft202012Validator(schema)
+        errs = sorted(((".".join(str(p) for p in e.absolute_path) or "$", e.message) for e in v.iter_errors(metadata)))
+    except ImportError:
+        errs = []
+        _mini_validate(metadata, schema, "$", errs)
+        errs.sort()
+    if errs:
+        raise ProductError(f"metadata schema: {len(errs)} error(s); first at {errs[0][0]}: {errs[0][1]}",
+                           "metadata.json")
+    return True
+
+
+# ------------------------------------------------------------------ UF-07-04
+def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        while True:
+            b = f.read(chunk)
+            if not b:
+                break
+            h.update(b)
+    return h.hexdigest()
+
+
+def write_arrays(arrays: dict, output_dir: Path | str, format: str = "npy", array_store=None) -> list:
+    """arrays: name -> ndarray, or the string "store" to finalize the ArrayStore array of that name."""
+    out_dir = Path(output_dir)
+    if format == "hdf5":
+        try:
+            import h5py  # noqa: F401
+        except ImportError as exc:
+            raise ProductError("h5py not installed", str(out_dir)) from exc
+        raise ProductError("hdf5 output not implemented in phase 1 build (h5py present)", str(out_dir))
+    if format != "npy":
+        raise ProductError(f"unknown format {format!r}", str(out_dir))
+    partial = out_dir / ".partial"
+    partial.mkdir(parents=True, exist_ok=True)
+    created: list[Path] = []
+    entries = []
+    try:
+        for name, arr in arrays.items():
+            if name not in ARRAY_NAMES:
+                raise ProductError(f"unknown product {name!r}", str(out_dir))
+            dst = out_dir / f"{name}.npy"
+            if dst.exists():
+                raise ProductError("output exists", str(dst))
+            if isinstance(arr, str) and arr == "store":
+                path = array_store.finalize(name, dst)
+                created.append(path)
+            else:
+                tmp = partial / f"{name}.npy"
+                np.save(tmp, np.asarray(arr))
+                os.replace(tmp, dst)
+                path = dst
+                created.append(path)
+            mm = np.load(path, mmap_mode="r")
+            entries.append(FileEntry(name, path, tuple(int(s) for s in mm.shape), str(mm.dtype), sha256_file(path)))
+            del mm
+    except ProductError:
+        _cleanup(created, partial)
+        raise
+    except OSError as exc:
+        _cleanup(created, partial)
+        raise ProductError(f"write failed: {exc}", str(out_dir)) from exc
+    return entries
+
+
+def _cleanup(created: list, partial: Path) -> None:
+    for p in created:
+        try:
+            Path(p).unlink()
+        except OSError:
+            pass
+    for p in partial.glob("*.npy"):
+        if p.name.startswith(tuple(ARRAY_NAMES)) and p.stat().st_size >= 0:
+            pass
+
+
+# ------------------------------------------------------------------ UF-07-05
+@traced("IF-07.write_products")
+def write_products(products: dict, execution_trace: ExecutionTrace, run_info: dict, output_dir: Path | str,
+                   format: str = "npy", array_store=None, validated_config=None, platform_state=None,
+                   scatterers=None) -> ProductBundle:
+    """products: {"echo", "slc_image", "calibrated"} objects; requested names from output.products."""
+    out_dir = Path(output_dir)
+    vc = validated_config
+    echo = products.get("echo")
+    slc_image = products.get("slc_image")
+    cal = products.get("calibrated")
+    requested = list(vc["output.products"])
+    if vc["run.mode"] == "fast" and (echo is not None and echo.kind == "raw" or "raw" in requested):
+        raise ProductError("internal invariant: raw in fast mode", str(out_dir))
+    arrays: dict = {}
+    for name in requested:
+        in_store = array_store is not None and name in array_store
+        src = {"raw": echo if echo is not None and echo.kind == "raw" else None,
+               "rc": echo if echo is not None and (echo.kind == "rc" or in_store) else None,
+               "slc": slc_image, "beta0_db": cal, "sigma0_db": cal}[name]
+        if src is None:
+            raise ProductError(f"requested product {name!r} not available", str(out_dir))
+        if in_store:
+            arrays[name] = "store"
+        else:
+            arrays[name] = {"raw": lambda: echo.data, "rc": lambda: echo.data, "slc": lambda: slc_image.slc,
+                            "beta0_db": lambda: cal.beta0_db, "sigma0_db": lambda: cal.sigma0_db}[name]()
+    ps = platform_state
+    arrays["platform_state"] = np.column_stack([ps.t_s, ps.pos_m, ps.vel_mps]).astype(np.float64)
+    files = write_arrays(arrays, out_dir, format, array_store)
+    try:
+        assumptions = build_model_assumptions(execution_trace)
+        pe = next(f for f in files if f.name == "platform_state")
+        md = collect_metadata(vc, ps, echo, slc_image, cal, scatterers, run_info, assumptions, files, pe)
+        validate_metadata(md)
+    except ProductError:
+        for f in files:
+            if array_store is not None and f.name in getattr(array_store, "_final", {}):
+                array_store.restore(f.name)
+            else:
+                try:
+                    f.path.unlink()
+                except OSError:
+                    pass
+        raise
+    meta_path = out_dir / "metadata.json"
+    tmp = out_dir / ".partial" / "metadata.json"
+    tmp.write_text(json.dumps(md, indent=1, sort_keys=True), encoding="utf-8")
+    os.replace(tmp, meta_path)
+    for f in files:
+        mm = np.load(f.path, mmap_mode="r")
+        ok = tuple(mm.shape) == tuple(f.shape) and str(mm.dtype) == f.dtype
+        del mm
+        if f.name != "platform_state":
+            m = md["products"][f.name]
+            ok = ok and tuple(m["shape"]) == tuple(f.shape) and m["dtype"] == f.dtype
+        if not ok:
+            raise ProductError(f"shape/dtype mismatch: {f.name}", str(f.path))
+    try:
+        (out_dir / ".partial").rmdir()
+    except OSError:
+        pass
+    return ProductBundle(out_dir, tuple(files), meta_path)

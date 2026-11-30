@@ -1,0 +1,41 @@
+{
+ "L": {
+  "req003": {
+   "timing_err_samples": 3.437362894320728e-05,
+   "phase_err_rad": 2.8080025666609934e-06,
+   "power_err_db": -0.0007602137878295935,
+   "peak_gain_convention": "matched_filter_fft_rx",
+   "r_2r_ratio_db": -12.04125921308176,
+   "half_beam_two_way_db": -6.02006690761685,
+   "pass": true
+  },
+  "worst_offset_px": 0.017798490541586973,
+  "delay_model": "stop_and_go"
+ },
+ "C": {
+  "req003": {
+   "timing_err_samples": 2.3033579438311996e-05,
+   "phase_err_rad": 2.2800535781791686e-07,
+   "power_err_db": -0.0009032465963580758,
+   "peak_gain_convention": "matched_filter_fft_rx",
+   "r_2r_ratio_db": -12.040724126341154,
+   "half_beam_two_way_db": -6.020979512462956,
+   "pass": true
+  },
+  "worst_offset_px": 0.008085623393095485,
+  "delay_model": "stop_and_go"
+ },
+ "X": {
+  "req003": {
+   "timing_err_samples": 0.0003726587105307849,
+   "phase_err_rad": 2.457235565027112e-07,
+   "power_err_db": 0.006565590983799781,
+   "peak_gain_convention": "matched_filter_fft_rx",
+   "r_2r_ratio_db": -12.04141471082194,
+   "half_beam_two_way_db": -6.022199363289133,
+   "pass": true
+  },
+  "worst_offset_px": 0.022294410883142643,
+  "delay_model": "stop_and_go"
+ }
+}

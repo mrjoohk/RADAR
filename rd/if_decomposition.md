@@ -1,0 +1,567 @@
+# IF Decomposition — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
+
+> 입력: `rd/if_list.md` (IF-01 ~ IF-09). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
+> Verification Owner 범주: `UF-local`(단독 판정 가능), `guard-rail + IF-chain`(조립·합성 노드, 로컬은 방어 시험만), `IF-acceptance`(정확성이 IF 전 구간에서만 드러남).
+
+## 실행 순서 (IF 수준)
+
+```
+IF-09 run_scenario
+  → IF-01 validate_config
+  → [IF-02 build_platform_state ‖ IF-03 assemble_scatterers]
+  → IF-04 synthesize_echo_data     (펄스 블록 단위 스트리밍 가능)
+  → IF-05 form_slc_image           (펄스 블록 누적)
+  → IF-06 assemble_calibrated_image
+  → IF-07 write_product_bundle
+  → (evaluate=true) IF-08 evaluate_run
+```
+
+공유 UF: `UF-04-05 compute_two_way_delay`는 IF-04(에코 합성)와 IF-05(BP 위상 보상)가 같은 구현을 호출합니다(복제 금지). IF-04는 항상 exact로 호출하고, IF-05는 근사 예산(UF-05-09)에 따라 stop_and_go 또는 exact로 호출합니다. 따라서 결상 근사 오차는 의도한 stop-and-go 선택에서만 생깁니다. `UF-05-05 compute_azimuth_weights`는 IF-06의 보정 지도 도출에서도 재사용합니다.
+
+---
+
+## IF-01: 시나리오 config 검증과 파생량 산출
+
+Input:  config (dict | YAML/JSON 경로), schema (ConfigSchema)
+Output: validated_config (ValidatedConfig), config_usage.json (개발 도구)
+
+[→ sequential]
+
+├── UF-01-01: load_config_source
+│     Input:  config (dict | Path) → Output: raw_config (dict)
+│     Note: 경로면 YAML/JSON 파싱, dict면 깊은 복사. 구문 오류는 ConfigError(parse_error).
+│     Verification Owner: UF-local
+│
+├── UF-01-02: normalize_with_schema          [depends on UF-01-01]
+│     Input:  raw_config, schema → Output: normalized (Mapping[str, ConfigValue])
+│     Note: 점 표기 키로 펼치고 미등록 키는 ConfigError, 빠진 키는 기본값 + defaulted=true, deg→rad 등 단위 변환.
+│     Verification Owner: UF-local
+│
+├── UF-01-03: derive_radar_quantities        [depends on UF-01-02]
+│     Input:  normalized → Output: derived (DerivedQuantities)
+│     Note: λ, 3 dB 빔폭(0.886λ/L_a, 0.886λ/H_a), 도플러 대역, 해상도(윈도우 확폭 포함), R_min/R_max(PSF 여유 ±16 셀), 수신창 t_win·n_fast, n_rep, 해상도 셀 면적.
+│     Verification Owner: UF-local
+│
+├── UF-01-04: check_config_rules             [depends on UF-01-03]
+│     Input:  normalized, derived → Output: None | ConfigError, warnings (list)
+│     Note: REQ-001의 9종 + fast 모드 raw 금지(REQ-010) 판정, Taylor nbar 부족은 경고.
+│     Verification Owner: UF-local
+│
+├── UF-01-05: hash_config                    [depends on UF-01-02]
+│     Input:  normalized → Output: config_hash (str, 64 hex)
+│     Note: 정렬 키·고정 부동소수 표기 JSON 직렬화의 SHA-256.
+│     Verification Owner: UF-local
+│
+├── UF-01-06: validate_config                [depends on UF-01-04, UF-01-05]
+│     Input:  config, schema → Output: validated_config (ValidatedConfig)
+│     Note: UF-01-01~05를 조립하는 공개 진입점.
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-01-07: audit_config_usage             [개발 도구, 실행 사슬 밖]
+      Input:  schema, source_tree (Path) → Output: config_usage.json (키별 정의·읽기 위치, 단위 선언 여부)
+      Note: AST 정적 분석으로 키 문자열 읽기 지점을 수집해 사문 키·단위 누락 키를 보고(REQ-025).
+      Verification Owner: UF-local
+
+---
+
+## IF-02: 플랫폼 궤적 생성·보간
+
+Input:  validated_config (ValidatedConfig), state_vectors (StateVectors | None)
+Output: platform_state (PlatformState)
+
+[→ sequential, 단 UF-02-02와 UF-02-03·04는 mode에 따라 택일]
+
+├── UF-02-01: generate_pulse_times
+│     Input:  PRF (Hz), n_pulses (int), t0 (s) → Output: t_s (float64 [K])
+│     Note: t_k = t0 + k/PRF, float64로 직접 계산(누적합 금지).
+│     Verification Owner: UF-local
+│
+├── UF-02-02: generate_straight_trajectory   [depends on UF-02-01] (mode=straight_line)
+│     Input:  start_pos_m [3], speed_mps, heading_rad, t_s → Output: pos_m [K,3], vel_mps [K,3]
+│     Note: 등속 수평 직선, 해석식.
+│     Verification Owner: UF-local
+│
+├── UF-02-03: check_state_vectors            (mode=external)
+│     Input:  state_vectors → Output: state_vectors (검증본) | TrajectoryError
+│     Note: 단조 증가, 표본율 ≥ 50 Hz, 유한값, 속도 [50, 300] m/s, 고도 [500, 15000] m.
+│     Verification Owner: UF-local
+│
+├── UF-02-04: interpolate_hermite_states     [depends on UF-02-01, UF-02-03]
+│     Input:  state_vectors, t_s → Output: pos_m [K,3], vel_mps [K,3] | TrajectoryError
+│     Note: 구간별 3차 Hermite(위치·속도 사용), 속도는 다항식 미분. 범위 밖 첫 펄스 시각으로 TrajectoryError.
+│     Verification Owner: UF-local
+│
+├── UF-02-05: check_trajectory_geometry      [depends on UF-02-02 | UF-02-04]
+│     Input:  pos_m, vel_mps, validated_config → Output: None | ConfigError
+│     Note: 실궤적의 최대 속도·최대 경사거리로 PRF ≥ 1.2·도플러 대역, 2R_max/c + tp ≤ 1/PRF를 재판정(IF-01과 같은 규칙 이름), 모든 펄스에서 장면·격자 경사거리 범위가 고정 수신창 안에 드는지 검사.
+│     Verification Owner: UF-local
+│
+└── UF-02-06: build_platform_state           [depends on UF-02-05]
+      Input:  validated_config, state_vectors → Output: platform_state (PlatformState)
+      Note: mode 분기와 UF-02-01~05 조립, frame 부착, 입력 출처 모호성 검사.
+      Verification Owner: guard-rail + IF-chain
+
+---
+
+## IF-03: 장면·표적 구성
+
+Input:  validated_config (scene.targets, derived.resolution_cell_area_m2), rng_scene (Generator)
+Output: scatterers (Scatterers)
+
+[‖ parallel: 표적 종류별 생성은 독립. 단 rng_scene 소비 순서는 targets 목록 순서로 고정]
+
+├── UF-03-01: compute_canonical_rcs
+│     Input:  kind ∈ {plate, dihedral, trihedral, sphere}, dims_m, f_c_hz → Output: sigma_m2 (float64) | SceneError
+│     Note: 4πA²/λ², 8πa²b²/λ², 4πa⁴/(3λ²), πr²; 최소 치수 < 10λ이면 SceneError.
+│     Verification Owner: UF-local
+│
+├── UF-03-02: build_point_targets            [canonical은 UF-03-01 결과 사용]
+│     Input:  point/canonical target specs → Output: partial Scatterers (pos, sigma, phase0=0, pattern_id)
+│     Note: 위치·σ 검증, canonical은 피크 RCS를 σ로 쓰는 점산란체로 변환.
+│     Verification Owner: UF-local
+│
+├── UF-03-03: sample_surface_scatterers
+│     Input:  polygon_m [P,2], z_m, sigma0_db, density, cell_area_m2, rng_scene → Output: partial Scatterers
+│     Note: N = ceil(density·면적/셀 면적), 다각형 안 균일 위치, σ_i = σ⁰·면적/N, phase0 균일 [0, 2π).
+│     Verification Owner: UF-local
+│
+├── UF-03-04: build_aspect_patterns
+│     Input:  pattern specs (isotropic | halfspace(normal, sigma)) → Output: tuple[AspectPattern], pattern_id 매핑
+│     Note: halfspace는 los·normal > 0일 때 σ, 아니면 0.
+│     Verification Owner: UF-local
+│
+└── UF-03-05: assemble_scatterers            [depends on UF-03-02, UF-03-03, UF-03-04]
+      Input:  partial Scatterers 목록, patterns → Output: scatterers (Scatterers, targets 기록 포함)
+      Note: 연결·TargetRecord 인덱스 부여, 0개면 EMPTY_SCENE 경고.
+      Verification Owner: guard-rail + IF-chain
+
+---
+
+## IF-04: 신호 합성 (파형 → 에코 → 잡음)
+
+Input:  validated_config, platform_state, scatterers, rng_noise, backend, array_store
+Output: echo (EchoData)
+
+[→ sequential: UF-04-01·02는 1회 → 합성 방식(UF-04-09 | UF-04-15 | 등록된 새 방식)이 raw 전체를 기록 → UF-04-11 잡음을 펄스 블록 순서로 추가]
+[교체 경계: UF-04-02가 고른 `RawSynthesizer`만 바뀝니다. UF-04-03~08·13·14(공통 기여 계산)는 방식이 선택해 쓰는 도우미이고, UF-04-11 잡음과 UF-04-12 조립은 방식과 무관합니다.]
+[UF-04-03~08은 CPU 기준 구현입니다. GPU 방식은 이 식들을 커널 안에 융합할 수 있으며, CPU 결과와 등가시험으로 묶습니다. 반복은 펄스 블록(k) × 산란체 청크(n_c ≤ 2²⁰) 단위입니다.]
+
+├── UF-04-01: generate_lfm_waveform
+│     Input:  B_hz, tp_s, f_s_hz, receiver_filter → Output: waveform (WaveformSpec + evaluate(t: float64[]) → complex128[] + spectrum(n_fft) → S(f)·H_rx(f))
+│     Note: s(t) = rect(t/tp)·exp(jπ·(B/tp)·t²)의 해석 평가, replica = f_s 표본화본(길이 ceil(tp·f_s)), 수신기 필터를 곱한 스펙트럼 제공.
+│     Verification Owner: UF-local
+│
+├── UF-04-02: resolve_raw_synthesizer
+│     Input:  synthesis.method (str), synthesis.params (dict), backend → Output: synthesizer (RawSynthesizer), params (검증본)
+│     Note: 레지스트리 조회, params_schema 검증(direct os_factor, impulse_fft engine·taps·oversample·kaiser_beta·nufft_tol·max_intrapulse_phase_rad, 단위 포함), supported_backends·엔진 가용성 확인. 레지스트리는 이름 → 구현 사상만 갖고 사슬의 다른 부분은 이름을 모름.
+│     Verification Owner: UF-local
+│
+├── UF-04-03: compute_antenna_frame
+│     Input:  vel_mps [k,3], look_side, look_angle_rad → Output: u_along, u_cross, u_bore (float64 [k,3])
+│     Note: 속도 방향 기준 broadside, boresight off-nadir = look angle.
+│     Verification Owner: UF-local
+│
+├── UF-04-04: compute_pulse_geometry         [depends on UF-04-03]
+│     Input:  pos_m [k,3], antenna frame, scat_pos_m [n_c,3] → Output: R_m [k,n_c], los_unit [k,n_c,3], phi_rad·theta_rad [k,n_c]
+│     Note: 시선 벡터와 boresight 기준 방위·고각 이탈각, 펄스별 실제 위치 사용.
+│     Verification Owner: UF-local
+│
+├── UF-04-05: compute_two_way_delay          [입력은 PlatformState·산란체 좌표, UF-04-04와 독립] (IF-05와 공유)
+│     Input:  pos_m, vel_mps, t_s, scat_pos_m, delay_model (IF-04는 항상 exact) → Output: tau0_s, tau_rate (float64 [k,n_c])
+│     Note: stop_and_go는 τ0 = 2R/c, τ̇ = 0. exact는 송신·수신 시각의 플랫폼 위치로 고정점 반복(수렴 ≤ 1e-15 s)한 τ0와 펄스 내 이동에 의한 τ̇ = dτ/dt.
+│     Verification Owner: UF-local
+│
+├── UF-04-06: compute_antenna_gain           [depends on UF-04-04]
+│     Input:  phi_rad, theta_rad, L_a, H_a, λ → Output: G (float64 [k,n_c], 단방향 선형)
+│     Note: G0·sinc²(L_a·sinφ/λ)·sinc²(H_a·sinθ'/λ), G0 = 4π·L_a·H_a/λ².
+│     Verification Owner: UF-local
+│
+├── UF-04-07: evaluate_aspect_sigma          [depends on UF-04-04]
+│     Input:  scatterers, los_unit → Output: sigma_eff_m2 (float64 [k,n_c])
+│     Note: pattern_id별 AspectPattern.evaluate, 등방은 sigma 그대로.
+│     Verification Owner: UF-local
+│
+├── UF-04-08: compute_echo_amplitude         [depends on UF-04-06, UF-04-07]
+│     Input:  Pt_w, G, λ, sigma_eff, R_m, L_db → Output: A (float64 [k,n_c], √W)
+│     Note: √(Pt·G²·λ²·σ/((4π)³·R⁴·L)).
+│     Verification Owner: UF-local
+│
+├── UF-04-13: gate_illumination              [depends on UF-04-06]
+│     Input:  G (float64 [k,n_c]), G0, gate_db (float ≤ 0 | None) → Output: keep_mask (bool [k,n_c]), n_gated (int)
+│     Note: 양방향 이득 G²/G0² < 10^(gate_db/10)인 쌍 제외, None이면 전부 유지.
+│     Verification Owner: UF-local
+│
+├── UF-04-14: build_pulse_contributions      [depends on UF-04-03 ~ UF-04-08, UF-04-13]
+│     Input:  platform_state, scatterers, radar, t_axis, gate_db → Output: contributions (PulseContributionSource)
+│     Note: 펄스 블록 × 산란체 청크마다 기하·exact 지연·이득·aspect·진폭·게이트·수신창 판정을 묶어 PulseContributions를 순서대로 내보냄. 방식들이 공유하는 공통 도우미.
+│     Verification Owner: guard-rail + IF-chain
+│
+├── UF-04-09: synthesize_raw_direct          [depends on UF-04-01, UF-04-14] (방식 "direct", 기준)
+│     Input:  SynthesisRequest, out (complex64 [K, n_fast]) → Output: SynthesisReport
+│     Note: 쌍마다 Σ A·s(t−τ(t))·exp(−j2πf_cτ(t) + j·phase0)를 os_factor(≥ 16)·f_s 격자에서 해석식으로 직접 평가 → H_rx 적용 → 데시메이션, τ(t) = τ0 + τ̇·(t − t_k − τ0), 청크 순서 고정 누적. 비용이 커서 적합성 시험·소규모 교차검증 전용. CPU 기준 + GPU 융합 커널.
+│     Verification Owner: UF-local
+│
+├── UF-04-15: synthesize_raw_impulse_fft     [depends on UF-04-01, UF-04-14] (방식 "impulse_fft", 기본)
+│     Input:  SynthesisRequest, out (complex64 [K, n_fast]) → Output: SynthesisReport
+│     Note: 쌍마다 복소 가중 A·exp(−j2πf_cτ0 + j·phase0)를 대역 제한 분수 지연 커널(params: 탭 수, 과표본 배율)로 과표본 격자에 배치 → 펄스별 FFT로 파형 스펙트럼 S(f)·H_rx(f) 곱 → 다운샘플(type-1 NUFFT와 같은 계산, params.engine ∈ {builtin, finufft}). τ̇에 의한 펄스 내 도플러는 params에 정한 방식으로 반영. 적합성 기준(대역 제한 direct 대비 raw ≤ −60 dB, 대역 내 ≤ −70 dB).
+│     Verification Owner: UF-local
+│
+├── UF-04-10: synthesize_ideal_rc           [depends on UF-04-14] (mode=fast)
+│     Input:  A, tau0_s, phase0, B, f_s, range_window, t_axis, f_c → Output: rc_block (complex128 [k, N_rc]), rc_gain (RangeGain)
+│     Note: 윈도우 반영 이상적 압축 응답(지지 폭 ≥ ±16 해상도 셀)을 직접 합성.
+│     Verification Owner: UF-local
+│
+├── UF-04-11: inject_thermal_noise           [depends on UF-04-09 | UF-04-15 | 등록 방식 | UF-04-10]
+│     Input:  block (raw 또는 rc), kind, F_db, f_s, rng_noise, enable, (rc일 때) S(f)·W(f) → Output: block_noisy (complex128), noise_power_w (float64)
+│     Note: 분산 k·T0·F·f_s 원형 복소 가우시안, 펄스 행 순서로 호스트 생성(합성 방식과 무관하게 같은 표본). rc(fast)면 같은 백색 잡음을 |S(f)·W(f)|로 정형해 더함. enable=false면 입력 그대로.
+│     Verification Owner: UF-local
+│
+├── UF-04-12: synthesize_echo_data           [depends on UF-04-01, UF-04-02, UF-04-10, UF-04-11, 선택된 방식]
+│     Input:  validated_config, platform_state, scatterers, rng_noise, backend, array_store → Output: echo (EchoData)
+│     Note: mode 분기, SynthesisRequest 구성 → synthesizer.synthesize(out=ArrayStore raw) → 방식 불변식 검사 → 잡음 블록 패스 → SynthesisInfo·stats·경고 조립.
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-04-16: check_synthesizer_conformance  [시험 자산, 등록 방식 전체로 매개변수화]
+      Input:  synthesizer (RawSynthesizer), reference = direct, 적합성 장면(BANDSET × GEOM0, 점표적 + 분포 산란체 400개) → Output: conformance report (json)
+      Note: REQ-003의 방식 적합성 기준(direct os_factor 16 대비 raw 오차 에너지 ≤ −60 dB, 대역 내 ≤ −70 dB, 피크 위상 ≤ 0.01 rad, 시각 ≤ 0.01 표본, 레이더 방정식 3개 Acceptance)과 불변식(CPU 비트 재현, 난수 미사용, GPU 등가 1e-4)을 판정. 새 방식은 이것을 통과해야 레지스트리에 기본값 후보로 오름.
+      Verification Owner: IF-acceptance — 방식의 정확성은 같은 입력에서 기준 방식과의 대조로만 판정
+
+---
+
+## IF-05: SAR 결상 (거리 압축 → 백프로젝션)
+
+Input:  echo (EchoData), platform_state, validated_config, backend
+Output: slc_image (SLCImage)
+
+[→ sequential: UF-05-01·02는 펄스 행마다(kind=raw일 때만), UF-05-03 → UF-05-07은 펄스 블록 × 화소 타일]
+
+├── UF-05-01: build_range_window
+│     Input:  kind ∈ {uniform, hamming, taylor(nbar, sll_db)}, B_hz, f_s_hz, n_fft → Output: W_f (float64 [n_fft]), broadening, loss_db
+│     Note: 대역 B 위 주파수 영역 윈도우, 밖은 0.
+│     Verification Owner: UF-local
+│
+├── UF-05-02: compress_range                 [depends on UF-05-01] (kind=raw)
+│     Input:  raw_block (complex64 [k, n_fast]), replica, W_f → Output: rc_block (complex128 [k, N_rc]), range_gain (RangeGain)
+│     Note: n_fft ≥ n_fast + N_rep − 1 영채움, IFFT(FFT(raw)·conj(S(f)·H_rx(f))·W_f), 압축 지연 축 정렬.
+│     Verification Owner: UF-local
+│
+├── UF-05-03: upsample_range_lines           [depends on UF-05-02 | echo kind=rc]
+│     Input:  rc_block, factor (int ≥ 8) → Output: rc_up (complex128 [k, factor·N_rc]), axis (t0, f_s·factor)
+│     Note: FFT 영채움 대역 제한 업샘플(주파수 중심 정렬 유지).
+│     Verification Owner: UF-local
+│
+├── UF-05-04: build_bp_grid
+│     Input:  grid spec (origin, spacing ≤ 해상도/2, size, z), frame → Output: grid (BPGrid), tiles (list[slice])
+│     Note: 등간격 float64 축 생성과 메모리 상한 기반 타일 분할.
+│     Verification Owner: UF-local
+│
+├── UF-05-05: compute_azimuth_weights        [depends on UF-05-04] (IF-06 재사용)
+│     Input:  platform_state, tile 화소 좌표, az_window, processed_aperture_rad → Output: w (float64 [k, n_pix])
+│     Note: 펄스-화소 aspect 각을 처리 개구 각으로 정규화해 윈도우 값 산출, 개구 밖 0.
+│     Verification Owner: UF-local
+│
+├── UF-05-06: interpolate_range_samples      [depends on UF-05-03]
+│     Input:  rc_up line, query_tau_s (float64 [n_pix]), kernel spec (지지 폭 = 해상도 셀 수) → Output: values (complex128 [n_pix])
+│     Note: 업샘플 격자에서 윈도우 sinc 보간, 지지 폭은 해상도 셀 단위로 환산.
+│     Verification Owner: UF-local
+│
+├── UF-05-09: select_processing_delay_model  [depends on UF-05-04]
+│     Input:  platform_state, grid, derived (R_max), band → Output: processing_delay_model ∈ {stop_and_go, exact}, delay_budget (residual_rad, shift_px)
+│     Note: stop-and-go로 결상할 때의 위상 잔차(상수·선형 제거 후)와 방위 이동을 해석 추정, π/8 또는 0.1 px 초과 시 exact + DELAY_MODEL_EXACT 경고.
+│     Verification Owner: IF-acceptance — 추정의 타당성은 IF-08 지연 예산 기준모델(UF-08-04)과의 대조로만 판정(REQ-022)
+│
+├── UF-05-07: backproject_tile               [depends on UF-04-05, UF-05-05, UF-05-06, UF-05-09]
+│     Input:  rc_up block, axis, platform_state block, tile 좌표, delay_model, f_c, w, backend → Output: tile_acc (complex128 [n_pix]) 누적
+│     Note: 화소마다 τ0 계산(UF-04-05) → 보간 → exp(+j2πf_cτ0)·w 누적, 펄스 오름차순. exact 모델이면 τ̇에 의한 거리-도플러 결합 지연 이동도 보상. CPU 기준 + GPU 커널.
+│     Verification Owner: UF-local
+│
+└── UF-05-08: form_slc_image                 [depends on UF-05-01 ~ UF-05-07, UF-05-09]
+      Input:  echo, platform_state, validated_config, backend → Output: slc_image (SLCImage)
+      Note: kind 분기, 펄스 블록 × 타일 스트리밍 조립, complex64 변환, 이득 기록.
+      Verification Owner: guard-rail + IF-chain
+
+---
+
+## IF-06: 방사 보정과 지리좌표 부여
+
+Input:  slc_image, platform_state, validated_config
+Output: calibrated (CalibratedImage)
+
+[→ sequential, 단 UF-06-01·UF-06-02·UF-06-04는 서로 독립(‖)]
+
+├── UF-06-01: compute_incidence_angle
+│     Input:  grid (BPGrid), platform_state (개구 중심) → Output: incidence_rad (float32 [Ny,Nx])
+│     Note: 평면 지면 법선과 개구 중심 시선 사이 각.
+│     Verification Owner: UF-local
+│
+├── UF-06-02: derive_calibration_map         [UF-05-05 재사용]
+│     Input:  validated_config (Pt, L_a, H_a, L, λ), platform_state, grid, range_gain, az_window → Output: cal_map (float64 [Ny,Nx]), cal_derivation (dict)
+│     Note: 화소별 Σ_k w_k²·(레이더 방정식 단위 σ 수신전력)·정합필터 이득·화소 면적 환산을 해석적으로 계산, 타일 단위, 결합점 보간 시 오차 ≤ 0.01 dB, 항별 수치 기록.
+│     Verification Owner: IF-acceptance — 보정 정확성은 점표적 RCS·분포면 σ⁰ ±0.5 dB 재현(REQ-007, REQ-021)으로만 판정
+│
+├── UF-06-03: apply_radiometric_calibration  [depends on UF-06-01, UF-06-02]
+│     Input:  slc (complex64), cal_map, incidence_rad → Output: beta0_db, sigma0_db (float32 [Ny,Nx]), n_floored (int)
+│     Note: β⁰ = |slc|²/cal_map, σ⁰ = β⁰·sinθ_i, dB 변환, 0 전력은 −200 dB 하한.
+│     Verification Owner: UF-local
+│
+├── UF-06-04: convert_enu_geodetic
+│     Input:  enu_m (float64 [n,3]) 또는 llh, frame (EnuFrame), direction ∈ {to_geodetic, to_enu} → Output: llh (lat_deg, lon_deg, h_m) 또는 enu_m
+│     Note: ENU ↔ ECEF(회전) ↔ WGS84 측지좌표(반복법, 수렴 ≤ 1e-6 m).
+│     Verification Owner: UF-local
+│
+└── UF-06-05: assemble_calibrated_image      [depends on UF-06-03, UF-06-04]
+      Input:  slc_image, platform_state, validated_config → Output: calibrated (CalibratedImage)
+      Note: 결합점 격자(기본 32 화소 간격) 지리 변환(UF-06-04), 결과 조립, DB_FLOOR_APPLIED 경고.
+      Verification Owner: guard-rail + IF-chain
+
+---
+
+## IF-07: 산출물과 메타데이터 기록
+
+Input:  products, execution_trace, run_info, output_dir, format
+Output: bundle (ProductBundle), metadata.json
+
+[→ sequential]
+
+├── UF-07-01: build_model_assumptions
+│     Input:  execution_trace (ExecutionTrace) → Output: model_assumptions (dict[str, str])
+│     Note: 호출된 모듈 id·mode·noise·window·range_compression·delay_model에서 항목을 규칙 테이블로 생성.
+│     Verification Owner: UF-local
+│
+├── UF-07-02: build_run_metadata             [depends on UF-07-01]
+│     Input:  validated_config, platform_state, echo 메타, slc_image 메타, calibrated.cal_derivation, scatterers.targets, run_info → Output: metadata (dict)
+│     Note: 스키마 필드 채우기와 산출물 shape·dtype 기재.
+│     Verification Owner: guard-rail + IF-chain
+│
+├── UF-07-03: validate_metadata_schema       [depends on UF-07-02]
+│     Input:  metadata, schema (schemas/metadata.schema.json) → Output: None | ProductError
+│     Note: JSON Schema draft 2020-12 검증, 첫 오류 경로 보고.
+│     Verification Owner: UF-local
+│
+├── UF-07-04: write_product_arrays
+│     Input:  arrays (dict[name, ndarray | memmap]), output_dir, format ∈ {npy, hdf5} → Output: files (list[FileEntry])
+│     Note: 임시 파일에 쓴 뒤 원자적 이름 변경, sha256 계산, 실패 시 부분 파일 삭제.
+│     Verification Owner: UF-local
+│
+└── UF-07-05: write_product_bundle           [depends on UF-07-03, UF-07-04]
+      Input:  products, execution_trace, run_info, output_dir, format → Output: bundle (ProductBundle)
+      Note: 배열 기록 → 메타데이터 생성·검증 → metadata.json 기록, 파일 shape·dtype과 메타데이터 대조.
+      Verification Owner: IF-acceptance — shape·dtype·스키마 일치와 model_assumptions 정확성은 실제 조합 실행(REQ-011 E2E)으로 판정
+
+---
+
+## IF-08: 영상 품질 평가와 독립 기준모델
+
+Input:  bundle, scatterers, platform_state, validated_config, eval_spec
+Output: metrics.json, comparison.json, approximation_budget.json
+
+[‖ parallel: 기준모델 UF-08-01~04와 지표 UF-08-05~10은 서로 독립, UF-08-11·12가 합류]
+
+├── UF-08-01: compute_theoretical_psf
+│     Input:  validated_config, derived, range_window, az_window → Output: theory (IRW_m·PSLR_db·ISLR_db, 축별)
+│     Note: IRW = 0.886·확폭계수·c/(2B)(지상 환산), 방위는 L_eff = min(처리 개구, λR/L_a), 윈도우 이론 PSLR·ISLR(±16 셀 규약).
+│     Verification Owner: UF-local
+│
+├── UF-08-02: reference_backprojection_direct
+│     Input:  raw (산출물, N ≤ 10³ 장면), platform_state, validated_config, grid (≤ 256×256) → Output: slc_ref (complex128 [Ny,Nx])
+│     Note: 펄스마다 압축 스펙트럼 RAW(f)·conj(S(f)·H_rx(f))·W(f)를 만들고, 화소의 연속 지연 τ_p에서 역 DFT를 직접 합산(무한 업샘플과 동등, 보간 없음). LFM·윈도우는 자체 구현, 결상 사슬 모듈 import 금지.
+│     Verification Owner: UF-local
+│
+├── UF-08-03: predict_nesz
+│     Input:  validated_config (Pt, F, L, 안테나, 기하), grid → Output: nesz_db (float64 [Ny,Nx]), derivation (str)
+│     Note: 레이더 방정식으로 독립 유도한 NESZ, 결상 사슬 모듈 import 금지.
+│     Verification Owner: UF-local
+│
+├── UF-08-04: compute_delay_budget
+│     Input:  parameter extremes (고도·속도·look·R·BANDSET) → Output: approximation_budget.json
+│     Note: 정밀 지연(펄스 내·왕복 중 이동)과 stop-and-go 위상 이력 차, 상수·선형 성분 제거 잔차와 선형 성분의 방위 이동.
+│     Verification Owner: UF-local
+│
+├── UF-08-05: extract_target_chip
+│     Input:  slc (complex64), grid, target_pos_m, resolution_m → Output: chip (complex128, ≥ 8배 보간, ±16 셀), chip_axes
+│     Note: 피크 주변 칩 절단 후 2D FFT 영채움 보간, 격자 밖이면 EvaluationError.
+│     Verification Owner: UF-local
+│
+├── UF-08-06: measure_psf_cuts               [depends on UF-08-05]
+│     Input:  chip, chip_axes → Output: IRW_m, PSLR_db, ISLR_db (range·azimuth 각각)
+│     Note: 피크를 지나는 축별 1D 절단, −3 dB 폭, 첫 영점 경계 주엽, 칩 전체 적분.
+│     Verification Owner: UF-local
+│
+├── UF-08-07: measure_peak_position          [depends on UF-08-05]
+│     Input:  chip, chip_axes, target_pos_m, grid → Output: offset_px (range, azimuth)
+│     Note: 보간 칩 최대점과 진실 위치의 격자 투영 차.
+│     Verification Owner: UF-local
+│
+├── UF-08-08: measure_point_rcs
+│     Input:  beta0 선형 칩, 배경 영역, pixel_area_m2 → Output: rcs_dbsm
+│     Note: 적분 에너지법(칩 에너지 − 배경 평균 × 화소 수) × 화소 면적.
+│     Verification Owner: UF-local
+│
+├── UF-08-09: measure_distributed_stats
+│     Input:  sigma0 선형 영상, polygon, resolution cell spacing → Output: mean_db, ENL, ks_p, n_cells
+│     Note: 해상도 셀 간격 추출로 독립 표본 확보(≥ 1000), 지수분포 K-S.
+│     Verification Owner: UF-local
+│
+├── UF-08-10: measure_nesz
+│     Input:  sigma0 선형 영상 (표적 없는 영역), noise_enabled → Output: nesz_db | skipped
+│     Note: ≥ 10⁴ 화소 선형 평균, noise_enabled=false면 키 생략.
+│     Verification Owner: UF-local
+│
+├── UF-08-11: compare_images                 [depends on UF-08-02]
+│     Input:  slc, slc_ref, target 위치 → Output: error_energy_db, peak_loss_db
+│     Note: 10·log10(‖slc − slc_ref‖²/‖slc_ref‖²), 점표적 피크 비.
+│     Verification Owner: UF-local
+│
+└── UF-08-12: evaluate_run                   [depends on UF-08-01 ~ UF-08-11]
+      Input:  bundle, scatterers, platform_state, validated_config, eval_spec → Output: metrics.json, comparison.json, approximation_budget.json
+      Note: eval_spec에 따른 지표 선택, 성립 조건 판정·skipped 기록, 보고서 기록.
+      Verification Owner: IF-acceptance — 전 대역 PSF·방사·기하 수락(REQ-020, REQ-021, REQ-022)과 fast/truth 차이 보고(REQ-010)는 사슬 전체 실행에서만 판정
+
+---
+
+## IF-09: 실행 조정 (공개 API)
+
+Input:  config, state_vectors, output_dir, options
+Output: result (RunResult), benchmark.json (profile=true)
+
+[→ sequential]
+
+├── UF-09-01: derive_rng_streams
+│     Input:  seed (int ≥ 0) → Output: rng_scene, rng_noise (numpy.random.Generator, PCG64)
+│     Note: SeedSequence(seed).spawn(2), 백엔드와 무관.
+│     Verification Owner: UF-local
+│
+├── UF-09-02: select_backend
+│     Input:  options.backend, options.gpu_fallback, 장치 탐지 결과 → Output: BackendHandle, backend_used, fallback_reason | BackendError
+│     Note: auto는 GPU 가용 시 gpu, 실패 시 정책에 따라 CPU 재실행 또는 오류, 폴백은 경고로 기록.
+│     Verification Owner: UF-local
+│
+├── UF-09-03: record_execution_trace
+│     Input:  (컨텍스트 관리자) 모듈 호출 이벤트 → Output: execution_trace (ExecutionTrace)
+│     Note: 공개 UF에 데코레이터로 모듈 id 기록, mode·noise·window·delay_model 등 플래그 수집.
+│     Verification Owner: UF-local
+│
+├── UF-09-04: profile_stage
+│     Input:  stage name, 호출 대상 → Output: StageRecord (wall_s, peak_mem_b, backend_used)
+│     Note: 단계별 시간(GPU는 동기화 후 측정)과 피크 메모리 수집.
+│     Verification Owner: UF-local
+│
+├── UF-09-07: allocate_array_store
+│     Input:  output_dir, 배열 명세 (name, shape, dtype) → Output: array_store (ArrayStore, np.memmap 핸들)
+│     Note: output_dir/.partial/에 1회 할당, 디스크 여유 사전 확인, IF-07이 이름 변경으로 확정, 실패 시 일괄 삭제.
+│     Verification Owner: UF-local
+│
+├── UF-09-05: run_scenario                   [depends on UF-09-01 ~ UF-09-04, UF-09-07, IF-01 ~ IF-08]
+│     Input:  config, state_vectors, output_dir, options → Output: result (RunResult)
+│     Note: IF-01 → (IF-02 ‖ IF-03) → IF-04 → IF-05 → IF-06 → IF-07 → (IF-08) 조립, input_hash 계산, 오류 시 .partial 정리.
+│     Verification Owner: IF-acceptance — CPU 비트 재현성과 CPU/GPU 등가(REQ-023), truth 모드 금지 함수 부재(REQ-025)는 전체 실행으로 판정
+│
+└── UF-09-06: run_benchmark                  [depends on UF-09-05]
+      Input:  config, output_dir, n_warmup=1, n_repeat ≥ 5 → Output: benchmark.json
+      Note: 반복 실행 중앙값과 측정 조건·HW 사양 기록. 시간 상한 판정은 GATE-BLOCKED(Q-05, Q-06).
+      Verification Owner: IF-acceptance — 성능은 실제 기준 HW·장면에서만 의미가 있음(REQ-024)
+
+---
+
+## UF Candidate Summary
+
+| UF-ID | Parent IF | Verb-Noun Name | Input Type | Output Type | Verification Owner |
+|-------|-----------|---------------|------------|-------------|--------------------|
+| UF-01-01 | IF-01 | load_config_source | dict \| Path | dict | UF-local |
+| UF-01-02 | IF-01 | normalize_with_schema | dict, ConfigSchema | Mapping[str, ConfigValue] | UF-local |
+| UF-01-03 | IF-01 | derive_radar_quantities | Mapping | DerivedQuantities | UF-local |
+| UF-01-04 | IF-01 | check_config_rules | Mapping, DerivedQuantities | None \| ConfigError | UF-local |
+| UF-01-05 | IF-01 | hash_config | Mapping | str (64 hex) | UF-local |
+| UF-01-06 | IF-01 | validate_config | dict \| Path | ValidatedConfig | guard-rail + IF-chain |
+| UF-01-07 | IF-01 | audit_config_usage | ConfigSchema, Path | config_usage.json | UF-local |
+| UF-02-01 | IF-02 | generate_pulse_times | float, int, float | float64 [K] | UF-local |
+| UF-02-02 | IF-02 | generate_straight_trajectory | float64 [3], float, float, float64 [K] | float64 [K,3] ×2 | UF-local |
+| UF-02-03 | IF-02 | check_state_vectors | StateVectors | StateVectors | UF-local |
+| UF-02-04 | IF-02 | interpolate_hermite_states | StateVectors, float64 [K] | float64 [K,3] ×2 | UF-local |
+| UF-02-05 | IF-02 | check_trajectory_geometry | float64 [K,3] ×2, ValidatedConfig | None \| ConfigError | UF-local |
+| UF-02-06 | IF-02 | build_platform_state | ValidatedConfig, StateVectors \| None | PlatformState | guard-rail + IF-chain |
+| UF-03-01 | IF-03 | compute_canonical_rcs | str, float64[], float | float64 m² | UF-local |
+| UF-03-02 | IF-03 | build_point_targets | target specs | partial Scatterers | UF-local |
+| UF-03-03 | IF-03 | sample_surface_scatterers | polygon, σ⁰, density, Generator | partial Scatterers | UF-local |
+| UF-03-04 | IF-03 | build_aspect_patterns | pattern specs | tuple[AspectPattern] | UF-local |
+| UF-03-05 | IF-03 | assemble_scatterers | partial Scatterers 목록 | Scatterers | guard-rail + IF-chain |
+| UF-04-01 | IF-04 | generate_lfm_waveform | float ×3 | WaveformSpec | UF-local |
+| UF-04-02 | IF-04 | resolve_raw_synthesizer | str, dict, BackendHandle | RawSynthesizer, params | UF-local |
+| UF-04-03 | IF-04 | compute_antenna_frame | float64 [k,3], enum, float | float64 [k,3] ×3 | UF-local |
+| UF-04-04 | IF-04 | compute_pulse_geometry | float64 [k,3], frame, float64 [n_c,3] | R, los, φ, θ' | UF-local |
+| UF-04-05 | IF-04 | compute_two_way_delay | 위치·속도·시각, float64 [n_c,3], enum | τ0, τ̇ float64 [k,n_c] | UF-local |
+| UF-04-06 | IF-04 | compute_antenna_gain | φ, θ', L_a, H_a, λ | float64 [k,n_c] | UF-local |
+| UF-04-07 | IF-04 | evaluate_aspect_sigma | Scatterers, los | float64 [k,n_c] m² | UF-local |
+| UF-04-08 | IF-04 | compute_echo_amplitude | Pt, G, λ, σ, R, L | float64 [k,n_c] √W | UF-local |
+| UF-04-09 | IF-04 | synthesize_raw_direct | SynthesisRequest, out | SynthesisReport (+ raw 기록) | UF-local |
+| UF-04-10 | IF-04 | synthesize_ideal_rc | A, τ, phase0, B, window, t_axis | complex128 [k, N_rc], RangeGain | UF-local |
+| UF-04-11 | IF-04 | inject_thermal_noise | complex128 raw·rc block, F, Generator | complex128 block, float | UF-local |
+| UF-04-12 | IF-04 | synthesize_echo_data | ValidatedConfig, PlatformState, Scatterers | EchoData | guard-rail + IF-chain |
+| UF-04-13 | IF-04 | gate_illumination | float64 [k,n_c], float, float \| None | bool [k,n_c], int | UF-local |
+| UF-04-14 | IF-04 | build_pulse_contributions | PlatformState, Scatterers, radar, t_axis | PulseContributionSource | guard-rail + IF-chain |
+| UF-04-15 | IF-04 | synthesize_raw_impulse_fft | SynthesisRequest, out | SynthesisReport (+ raw 기록) | UF-local |
+| UF-04-16 | IF-04 | check_synthesizer_conformance | RawSynthesizer, 적합성 장면 | conformance report | IF-acceptance |
+| UF-05-01 | IF-05 | build_range_window | enum, B, f_s, n_fft | float64 [n_fft] | UF-local |
+| UF-05-02 | IF-05 | compress_range | complex64 [k, n_fast], replica, W | complex128 [k, N_rc], RangeGain | UF-local |
+| UF-05-03 | IF-05 | upsample_range_lines | complex128 [k, N_rc], int | complex128 [k, 8·N_rc+] | UF-local |
+| UF-05-04 | IF-05 | build_bp_grid | grid spec, EnuFrame | BPGrid, tiles | UF-local |
+| UF-05-05 | IF-05 | compute_azimuth_weights | PlatformState, 화소 좌표, window | float64 [k, n_pix] | UF-local |
+| UF-05-06 | IF-05 | interpolate_range_samples | complex128 line, float64 τ | complex128 [n_pix] | UF-local |
+| UF-05-07 | IF-05 | backproject_tile | rc_up, PlatformState, tile, w | complex128 [n_pix] | UF-local |
+| UF-05-08 | IF-05 | form_slc_image | EchoData, PlatformState, ValidatedConfig | SLCImage | guard-rail + IF-chain |
+| UF-05-09 | IF-05 | select_processing_delay_model | PlatformState, BPGrid, DerivedQuantities | enum, budget | IF-acceptance |
+| UF-06-01 | IF-06 | compute_incidence_angle | BPGrid, PlatformState | float32 [Ny,Nx] rad | UF-local |
+| UF-06-02 | IF-06 | derive_calibration_map | ValidatedConfig, PlatformState, BPGrid, RangeGain | float64 [Ny,Nx], dict | IF-acceptance |
+| UF-06-03 | IF-06 | apply_radiometric_calibration | complex64, float64, float32 [Ny,Nx] | float32 [Ny,Nx] ×2 | UF-local |
+| UF-06-04 | IF-06 | convert_enu_geodetic | float64 [n,3], EnuFrame | float64 [n,3] | UF-local |
+| UF-06-05 | IF-06 | assemble_calibrated_image | SLCImage, PlatformState, ValidatedConfig | CalibratedImage | guard-rail + IF-chain |
+| UF-07-01 | IF-07 | build_model_assumptions | ExecutionTrace | dict[str, str] | UF-local |
+| UF-07-02 | IF-07 | build_run_metadata | 각 IF 메타 | dict | guard-rail + IF-chain |
+| UF-07-03 | IF-07 | validate_metadata_schema | dict, JSON Schema | None \| ProductError | UF-local |
+| UF-07-04 | IF-07 | write_product_arrays | dict[name, array], Path | list[FileEntry] | UF-local |
+| UF-07-05 | IF-07 | write_product_bundle | products, trace, run_info | ProductBundle | IF-acceptance |
+| UF-08-01 | IF-08 | compute_theoretical_psf | ValidatedConfig, windows | theory dict | UF-local |
+| UF-08-02 | IF-08 | reference_backprojection_direct | raw, PlatformState, BPGrid | complex128 [Ny,Nx] | UF-local |
+| UF-08-03 | IF-08 | predict_nesz | ValidatedConfig, BPGrid | float64 [Ny,Nx] dB | UF-local |
+| UF-08-04 | IF-08 | compute_delay_budget | parameter extremes | approximation_budget.json | UF-local |
+| UF-08-05 | IF-08 | extract_target_chip | complex64, BPGrid, float64 [3] | complex128 chip | UF-local |
+| UF-08-06 | IF-08 | measure_psf_cuts | chip | IRW, PSLR, ISLR | UF-local |
+| UF-08-07 | IF-08 | measure_peak_position | chip, target_pos | offset px | UF-local |
+| UF-08-08 | IF-08 | measure_point_rcs | β⁰ chip, 배경 | dBsm | UF-local |
+| UF-08-09 | IF-08 | measure_distributed_stats | σ⁰ image, polygon | mean_db, ENL, ks_p | UF-local |
+| UF-08-10 | IF-08 | measure_nesz | σ⁰ image, bool | dB \| skipped | UF-local |
+| UF-08-11 | IF-08 | compare_images | complex64, complex128 | dB ×2 | UF-local |
+| UF-08-12 | IF-08 | evaluate_run | ProductBundle, Scatterers, eval_spec | json ×3 | IF-acceptance |
+| UF-09-01 | IF-09 | derive_rng_streams | int | Generator ×2 | UF-local |
+| UF-09-02 | IF-09 | select_backend | options, 장치 정보 | BackendHandle | UF-local |
+| UF-09-03 | IF-09 | record_execution_trace | 호출 이벤트 | ExecutionTrace | UF-local |
+| UF-09-04 | IF-09 | profile_stage | stage, callable | StageRecord | UF-local |
+| UF-09-05 | IF-09 | run_scenario | config, StateVectors, Path, options | RunResult | IF-acceptance |
+| UF-09-06 | IF-09 | run_benchmark | config, Path, int ×2 | benchmark.json | IF-acceptance |
+| UF-09-07 | IF-09 | allocate_array_store | Path, 배열 명세 | ArrayStore | UF-local |
+
+**Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
+
+## REQ → UF 추적 (요약)
+
+| REQ | 주 UF |
+|---|---|
+| REQ-001 | UF-01-02, UF-01-04, UF-02-05 |
+| REQ-002 | UF-04-01 |
+| REQ-003 | UF-04-02 ~ UF-04-09, UF-04-13 ~ UF-04-16 |
+| REQ-004 | UF-04-11, UF-09-01 |
+| REQ-005 | UF-05-01, UF-05-02 |
+| REQ-006 | UF-05-03 ~ UF-05-08 |
+| REQ-007 | UF-06-01 ~ UF-06-03, UF-08-08 |
+| REQ-008 | UF-03-04, UF-04-04, UF-04-07 |
+| REQ-009 | UF-03-01 ~ UF-03-03, UF-08-09 |
+| REQ-010 | UF-01-04, UF-04-10, UF-08-12 |
+| REQ-011 | UF-07-01 ~ UF-07-05 |
+| REQ-012 | UF-08-05 ~ UF-08-07, UF-08-10 |
+| REQ-013 | UF-02-01 ~ UF-02-06 |
+| REQ-020 | UF-08-01, UF-08-02, UF-08-11, UF-08-12 |
+| REQ-021 | UF-06-02, UF-08-03, UF-08-08 ~ UF-08-10 |
+| REQ-022 | UF-04-05, UF-05-09, UF-06-04, UF-08-04, UF-08-07 |
+| REQ-023 | UF-09-01, UF-09-02, UF-09-05 |
+| REQ-024 | UF-09-04, UF-09-06 (상한 GATE-BLOCKED) |
+| REQ-025 | UF-01-07, UF-09-03 |

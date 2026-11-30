@@ -49,7 +49,7 @@
     s(t): ndarray complex128, 단위 진폭(√W 정규화 전), s(t) = rect(t/tp)·exp(jπ·(B/tp)·t²)
     replica: ndarray complex128, shape [ceil(tp·f_s)], f_s로 표본화한 정합필터 기준 신호
 - Constraints:
-    지연 평가는 표본 보간이 아니라 해석식 직접 평가여야 합니다. 파형 인터페이스는 NLFM·위상부호를 같은 시그니처로 추가할 수 있어야 합니다.
+    파형은 임의 시각에서 해석식으로 평가할 수 있어야 합니다(기준 합성 방식 `direct`가 이를 씁니다). 다른 합성 방식이 쓰는 표본·스펙트럼 표현은 이 해석식에서 유도하며, 정확도는 REQ-003의 방식 적합성 기준으로 판정합니다. 파형 모듈은 수신기 대역 필터를 곱한 스펙트럼 S(f)·H_rx(f)도 제공합니다(REQ-003). 파형 인터페이스는 NLFM·위상부호를 같은 시그니처로 추가할 수 있어야 합니다.
 - Acceptance Criteria:
     Given B=80 MHz, tp=10 µs, f_s=96 MHz,
     When  replica의 순시 주파수를 위상 미분으로 계산하면,
@@ -75,15 +75,22 @@
     scatterers: Scatterers (REQ-008 계약), 위치 float64 m, σ float m² ≥ 0
     platform: PlatformState, t_k float64 s [K], 위치·속도 float64 m, m/s [K,3]
     radar: Pt W > 0, L_a m > 0, H_a m > 0, 손실 L dB ≥ 0, f_c Hz, 수신창 시작 t_win s, 길이 N_fast int ≥ 1
-    antenna_pointing: 방위 0°(broadside), depression = look angle, deg
+    receiver_filter: H_rx, kind ∈ {ideal_nyquist, raised_cosine}, 기본 ideal_nyquist(|f| < f_s/2 통과, 밖 차단); raised_cosine은 rolloff ∈ (0, 0.2]이고 통과 대역 ≥ B/2를 만족해야 함
+    antenna_pointing: 방위 0°(broadside, 속도 방향 기준), 고각 boresight의 off-nadir 각 = look angle, look_side ∈ {right, left}, deg
+    synthesis: method: str (등록된 합성 방식 이름, 기본 "impulse_fft", 기준 "direct"), params: dict (방식별 스키마, 단위 명시), gate_db: float ≤ 0 또는 null (양방향 조사 게이트, 기본 null = 게이트 없음)
 - Outputs:
     raw: ndarray complex64, √W, shape [K, N_fast]
     fast_time_axis: t_win + n/f_s, float64 s
-    stats: dict (창 밖 산란체 수: int, 펄스별 최대 진폭: float)
+    stats: dict (창 밖 산란체 수: int, 게이트로 제외한 산란체-펄스 쌍 수: int, 펄스별 최대 진폭: float)
+    synthesis_info: 사용한 방식 이름·버전·params·gate_db·방식이 선언한 근사 목록
 - Constraints:
     진폭 A_i(k) = √(Pt·G(θ,φ)²·λ²·σ_i / ((4π)³·R_i(k)⁴·L)). 단방향 이득 G = G0·sinc²(L_a·sinφ/λ)·sinc²(H_a·sinθ'/λ), G0 = 4π·L_a·H_a/λ², sinc(x) = sin(πx)/(πx), φ·θ'는 boresight 기준 방위·고각 이탈각.
-    신호 = Σ_i A_i(k)·s(t − τ_i(k))·exp(−j2π·f_c·τ_i(k)), τ_i(k) = 2R_i(k)/c. stop-and-go 가정이며 오차는 REQ-022에서 정량합니다.
+    신호 = Σ_i A_i(k)·s(t − τ_i(k,t))·exp(−j2π·f_c·τ_i(k,t)). raw 합성의 지연은 합성 방식과 무관하게 항상 exact입니다. 송신·수신 시각의 플랫폼 위치(왕복 중 이동)와 펄스 내 이동을 포함하며, τ(t) = τ0 + τ̇·(t − t_k − τ0)로 평가합니다. stop-and-go는 결상 단계에서만 고를 수 있는 근사이고, 그 오차는 REQ-022에서 정량합니다.
+    raw는 수신기 대역 필터 H_rx를 거친 대역 제한 신호입니다(raw = 표본화(H_rx ⊛ 에코)). 필터 없이 해석식을 표본 시각에서 바로 평가하면 대역 밖 chirp 성분이 접혀 raw에 약 −36 dB의 앨리어싱이 생기므로 truth로 쓰지 않습니다(근거: review_docs/261128_raw_synthesis_acceleration_survey.md §3.2).
+    기준 방식 direct는 해석식을 os_factor·f_s(os_factor ≥ 16, 기본 16)로 평가한 뒤 H_rx를 적용하고 데시메이션합니다.
     수신창 밖 산란체는 제외하되 개수를 stats에 기록합니다.
+    양방향 안테나 이득이 boresight 대비 gate_db 미만인 산란체-펄스 쌍은 제외할 수 있습니다. 제외한 쌍의 수와 gate_db를 메타데이터에 기록합니다. 기본값은 게이트 없음입니다. −60 dB 게이트는 raw 에너지의 약 −54 dB를 버리므로 raw 적합성 기준(−60 dB)보다 크고, 주파수 영역 방식에서는 절감 효과도 작기 때문입니다.
+    합성 방식은 교체 가능한 플러그인입니다. 모든 방식은 같은 입력(장면·궤적·파형·수신창)을 받아 잡음 없는 raw를 반환하는 공통 인터페이스를 구현합니다. 방식별 params는 단위가 있는 스키마로 선언합니다(REQ-025). 잡음 주입(REQ-004)은 방식 밖에서 공통으로 수행합니다. 새 방식은 아래 방식 적합성 기준을 통과해야 등록됩니다.
 - Acceptance Criteria:
     Given GEOM0, X-band, σ=1 m² 점표적 1개, 잡음 off,
     When  raw를 합성하고 REQ-005로 압축하면,
@@ -94,8 +101,15 @@
     Given 점표적을 방위각 θ_az/2(단방향 3 dB 반폭)에 두고,
     When  해당 펄스의 압축 피크 전력을 boresight 표적과 비교하면,
     Then  양방향 패턴 감쇠가 −6.0 ± 0.1 dB이다.
+    Given 등록된 합성 방식 각각(direct 제외)과 BANDSET × GEOM0의 점표적 1개 + 무작위 분포 산란체 400개 장면, gate_db = null, 잡음 off,
+    When  같은 입력으로 해당 방식과 direct(os_factor = 16)로 raw를 합성해 비교하면 (방식 적합성 기준),
+    Then  raw 오차 에너지 ‖Δ‖²/‖raw_direct‖² ≤ −60 dB, 정합필터 후 대역 내(|f| ≤ B/2) 오차 에너지 ≤ −70 dB이고, 점표적 압축 피크의 위상 차 ≤ 0.01 rad, 시각 차 ≤ 0.01 표본이며, 위 세 Acceptance(타이밍·위상·전력, R/2R, 3 dB 반폭)를 그 방식으로도 만족한다.
+    Given 같은 장면을 gate_db = −60 dB와 null로 각각 합성하면,
+    When  두 raw를 비교하면,
+    Then  게이트로 인한 raw 오차 에너지 ≤ −45 dB이고, 측정값이 reports/raw_echo/에 기록된다.
 - Tests:
     Unit:        tests/unit/test_raw_echo_radar_equation.py
+    Conformance: tests/conformance/test_raw_synthesizer.py (등록 방식 전체로 매개변수화)
     Integration: tests/integration/test_raw_to_range_compression_integration.py
     E2E:         tests/e2e/test_point_target_chain_e2e.py
 - Evidence:
@@ -141,7 +155,7 @@
 - Context: 레퍼런스에는 정합필터가 없었고 거리 사이드로브 지표는 가정한 sinc의 성질이었습니다(L-01).
 - Inputs:
     raw: ndarray complex64, √W, [K, N_fast]
-    replica: REQ-002 출력
+    replica: REQ-002 출력. 정합 기준 스펙트럼은 수신기 필터를 곱한 S(f)·H_rx(f)를 씁니다(REQ-003; f_s로 바로 표본화한 replica의 FFT는 대역 밖 chirp 성분이 접혀 있어 쓰지 않음)
     window: enum {uniform, hamming, taylor(nbar: int ≥ 2, sll_db: float ∈ [−60, −20])}; nbar < 2A²+0.5(A = acosh(10^(−sll_db/20))/π)이면 경고
 - Outputs:
     rc: ndarray complex64, [K, N_rc], 압축 신호
@@ -151,7 +165,7 @@
 - Acceptance Criteria:
     Given BANDSET 각 대역, tp = 10 µs(TBP ≥ 800)의 점표적 raw(잡음 off),
     When  window ∈ {uniform, hamming, taylor(5, −35)}로 압축하면,
-    Then  range PSLR이 이론값(−13.26 / −42.7 / −35 dB) 대비 ±0.3 dB이고, IRW가 이론 확폭 계수 반영값 대비 ±2%이다.
+    Then  range PSLR·IRW가 LFM 이론값 대비 각각 ±0.3 dB, ±2%이다. LFM 이론값은 윈도우 W(f)에 LFM 스펙트럼 |S(f)|²(Fresnel 리플)를 곱한 응답에서 구하며, IF-08 독립 기준모델(UF-08-01)이 계산합니다. 평탄 스펙트럼 문헌값(−13.26 / −42.7 / −35 dB)과의 차이는 reports/range_compression/에 기록만 합니다(Q-15).
     Given 수신창 마지막 표본 근처에 놓인 점표적,
     When  압축하면,
     Then  창 반대쪽 끝 10% 구간의 최대 전력이 피크 대비 ≤ −80 dB이다 (순환 겹침 없음).
@@ -203,7 +217,7 @@
 - Context: σ⁰ 산출(Q-02)이 필수입니다. 레퍼런스의 R² 이득·밝기 변조는 폐기합니다(M-04).
 - Inputs:
     slc: REQ-006 출력
-    calibration_constant K_cal: float, 레이더 방정식·압축 이득·BP 누적 이득·윈도우 손실에서 해석적으로 도출
+    calibration map K_cal: ndarray float64, [Ny, Nx], > 0, β⁰ = |slc|²/K_cal. 레이더 방정식·안테나 이득·압축 이득·BP 누적 이득·윈도우 손실에서 화소별로 해석 도출 (안테나 패턴과 R⁴가 화소마다 달라 스칼라 상수로는 보정할 수 없음)
     incidence_angle_map: ndarray float32, rad, [Ny, Nx], 국소 입사각 (1단계는 평면 지면)
 - Outputs:
     beta0_db: ndarray float32, dB, [Ny, Nx]
@@ -299,9 +313,9 @@
     rc (fast 모드에서는 raw 없음), slc, sigma0_db
     metadata.mode: "fast" | "truth"
 - Constraints:
-    fast 모드는 raw 산출물을 만들지 않으며, 요청하면 오류를 냅니다. sinc 지지 폭은 해상도 셀 단위(≥ ±16 셀)입니다.
+    fast 모드는 raw 산출물을 만들지 않으며, 요청하면 오류를 냅니다. sinc 지지 폭은 해상도 셀 단위(≥ ±16 셀)입니다. fast 응답은 LFM 스펙트럼 리플이 없는 이상적 응답이라 TBP가 작을수록 truth와 IRW가 벌어집니다(TBP 160에서 2.2%). 그래서 IRW 수락은 TBP ≥ 800에서 판정합니다(Q-15).
 - Acceptance Criteria:
-    Given BANDSET × GEOM0 점표적, uniform 윈도우,
+    Given BANDSET × GEOM0 점표적, uniform 윈도우, TBP ≥ 800(tp = 10 µs),
     When  fast와 truth로 각각 결상하면,
     Then  두 IRW 차이 ≤ 2%, 피크 RCS 차이 ≤ 0.2 dB이고, 두 모드의 PSLR·ISLR 차이가 reports/fast_mode/에 기록된다.
     Given mode=fast에서 raw 산출물을 요청한 config,
@@ -326,7 +340,7 @@
     run_context: 실제 실행된 모듈·백엔드·모드
 - Outputs:
     산출물 파일: 기본 npy + json, 선택 HDF5 (A6)
-    metadata.json: 레이더 파라미터, 펄스별 t_k·위치·속도, fast-time 축(t_win, f_s), 윈도우, K_cal, mode, backend_used ∈ {cpu, gpu}, seed, config_hash, 코드 버전, model_assumptions
+    metadata.json: 레이더 파라미터, 펄스별 t_k·위치·속도, fast-time 축(t_win, f_s), 윈도우, 수신기 필터(kind·rolloff), K_cal, mode, synthesis(method·version·params·gate_db), 결상 지연 모델, backend_used ∈ {cpu, gpu}, seed, config_hash, 코드 버전, model_assumptions
 - Constraints:
     model_assumptions의 각 항목은 실행된 경로에서 자동 생성해야 하며, 수동 문자열은 금지합니다.
 - Acceptance Criteria:
@@ -335,7 +349,7 @@
     Then  스키마 오류 0건이고, 산출물 배열의 shape·dtype이 메타데이터 기재값과 일치한다.
     Given 잡음 on/off, 윈도우 uniform/hamming, mode truth/fast의 조합 실행,
     When  각 실행의 model_assumptions를 비교하면,
-    Then  해당 항목(noise, range_window, range_compression)이 실제 설정값과 100% 일치한다.
+    Then  해당 항목(noise, range_window, range_compression, receiver_filter, synthesis_method, processing_delay_model)이 실제 설정값과 100% 일치한다.
 - Tests:
     Unit:        tests/unit/test_product_metadata.py
     Integration: tests/integration/test_model_assumptions_integration.py
@@ -471,7 +485,7 @@
 - Outputs:
     reports/geometry/approximation_budget.json: 조건별 stop-and-go 위상 오차(rad), 평면 근사 거리 오차(m)
 - Constraints:
-    근사 오차가 한계를 넘는 조건에서는 보정을 적용하거나 config 단계에서 거부해야 합니다. 조용히 진행하지 않습니다.
+    raw는 항상 exact 지연으로 합성합니다(REQ-003). 아래 stop-and-go 예산은 결상(BP)이 stop-and-go를 쓸 때의 오차입니다. 근사 오차가 한계를 넘는 조건에서는 결상이 exact 지연 모델로 보정하거나 config 단계에서 거부해야 합니다. 조용히 진행하지 않습니다.
 - Acceptance Criteria:
     Given BANDSET × GEOM0, 장면 모서리를 포함한 점표적 9개,
     When  결상하고 피크 위치를 추출하면,

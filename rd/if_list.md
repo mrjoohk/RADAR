@@ -1,0 +1,375 @@
+# Integration Function List — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
+
+> 입력: `rd/requirements.md` (REQ 19개, Gate G1 PASS), `rd/assumptions_and_constraints.md`, `rd/clarification_log.md`
+> 신호 사슬: config 검증 → 궤적 ‖ 장면 → 신호 합성(raw) → 결상(SLC) → 방사 보정(β⁰/σ⁰) → 산출물 기록. 평가(지표·독립 기준모델)는 사슬 밖에서 산출물을 소비합니다.
+> REQ-024는 처리 시간 상한이 `[GATE-BLOCKED: Q-05, Q-06]`입니다. 이 설계는 측정 계측(benchmark.json 생성)까지만 다루고, 상한 수치는 Q-05·Q-06 확정 후 추가합니다.
+
+## 공통 규약 (모든 IF에 적용)
+
+- **단위:** SI. config의 각도는 deg로 받고 내부에서는 rad로 씁니다. 전력 W, 진폭 √W, RCS m², σ⁰·β⁰는 선형 m²/m²(산출물은 dB).
+- **좌표계:** 장면 원점 접평면 ENU(x = East, y = North, z = Up), `EnuFrame(lat0_deg, lon0_deg, h0_m)`, 타원체 WGS84. 1단계의 모든 기하 계산은 이 ENU 안에서 합니다(A3).
+- **수치 정밀도:** 위치·거리·지연·위상·누적기는 float64/complex128. 저장 산출물만 complex64/float32.
+- **오류 표현(통일):** 실패는 예외로만 알립니다. 반환 코드나 None으로 실패를 알리지 않습니다. 기반형은 `RadarSimError(code: str, key: str | None, detail: str)`이고, IF별 하위형은 다음과 같습니다.
+
+  | 하위형 | 발생 IF | 추가 필드 |
+  |---|---|---|
+  | `ConfigError` | IF-01, IF-02(실궤적 기반 재검증) | `value`, `violated_rule: str` (REQ-001) |
+  | `TrajectoryError` | IF-02 | `t_s: float` (문제가 된 첫 시각) |
+  | `SceneError` | IF-03 | `target_id: str` |
+  | `SignalError` | IF-04 | `pulse_index: int` |
+  | `ImagingError` | IF-05 | — |
+  | `CalibrationError` | IF-06 | — |
+  | `ProductError` | IF-07 | `path: str` |
+  | `EvaluationError` | IF-08 | `metric: str` |
+  | `BackendError` | IF-09 | `requested: str` |
+
+- **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`.
+- **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023).
+- **백엔드:** 계산 집약 UF는 `backend: BackendHandle(kind ∈ {cpu, gpu}, xp: numpy | cupy)`를 인자로 받습니다. CPU 경로가 기준 구현입니다.
+- **결정성:** 누적 순서는 펄스 인덱스 오름차순, 화소 타일 순서 고정입니다. 순서가 바뀌는 병렬 리덕션은 쓰지 않습니다. 펄스 블록 스트리밍 결과는 일괄 처리 결과와 상대오차 ≤ 1e-6입니다.
+- **대용량 배열:** raw·rc·slc처럼 장치 메모리를 넘을 수 있는 배열은 IF-09의 `ArrayStore`가 `output_dir/.partial/`에 한 번만 할당합니다(np.memmap). IF-04·IF-05·IF-06은 거기에 직접 쓰고, IF-07은 복사 없이 이름 변경과 sha256 계산만 합니다.
+- **산란체 청크:** 펄스별 기하·이득·진폭 계산은 산란체 축을 청크(기본 ≤ 2²⁰개)로 나눠 처리합니다. `[k, N]` 전체 중간 배열을 만들지 않습니다. GPU 경로는 같은 식을 하나의 커널로 융합하고, CPU UF가 그 기준 구현입니다(REQ-023 등가시험).
+
+## 공통 데이터형
+
+| 형 | 생산 IF | 필드 (형, 단위, shape, 범위) |
+|---|---|---|
+| `ValidatedConfig` | IF-01 | `values: Mapping[str, ConfigValue(value, unit: str, defaulted: bool)]`(점 표기 키); `derived: DerivedQuantities`; `config_hash: str`(64자리 16진) |
+| `DerivedQuantities` | IF-01 | `wavelength_m`; `theta_az_3db_rad = 0.886·λ/L_a`; `theta_el_3db_rad = 0.886·λ/H_a`; `doppler_bw_hz = 2v·θ_az/λ`; `slant_res_m`, `ground_res_range_m`, `az_res_m`(윈도우 확폭 반영); `r_min_m`, `r_max_m`(장면과 영상 격자의 합집합 외곽 + PSF 여유 ±16 해상도 셀, 공칭 궤적 전 구간 기준); `t_win_s`, `n_fast: int`, `n_rep: int`, `n_pulses: int`; `processed_aperture_rad`(방위 처리 개구 각, 기본 θ_az); `resolution_cell_area_m2` — 모두 float64 또는 int |
+| `PlatformState` | IF-02 | `t_s: float64 [K]`(단조 증가); `pos_m: float64 [K,3]` ENU; `vel_mps: float64 [K,3]`; `frame: EnuFrame`; `source ∈ {straight_line, external}` |
+| `Scatterers` | IF-03 | `pos_m: float64 [N,3]` ENU; `sigma_m2: float64 [N]` ≥ 0; `phase0_rad: float64 [N]` ∈ [0, 2π); `pattern_id: int32 [N]`(−1 = 등방); `patterns: tuple[AspectPattern]`; `targets: list[TargetRecord(id: str, kind ∈ {point, surface, canonical}, index: slice, nominal_pos_m: float64 [3], sigma_m2 \| sigma0_db, polygon_m \| None)]` |
+| `AspectPattern` | IF-03 | `evaluate(los_unit: float64 [n,3], sigma_m2: float64 [n]) → sigma_eff_m2: float64 [n]` ≥ 0. los는 산란체 → 레이더 단위벡터 |
+| `EchoData` | IF-04 | `kind ∈ {raw, rc}`; `data: complex64 [K, N]`(ndarray 또는 np.memmap, 펄스 블록 단위로 읽음), √W; `t0_s: float64`, `f_s_hz: float64`(fast-time 축 = t0 + n/f_s); `waveform: WaveformSpec \| None`(raw일 때 필수); `synthesis: SynthesisInfo \| None`(raw일 때 필수, raw 지연은 항상 exact); `receiver_filter: ReceiverFilterSpec \| None`(raw일 때 필수); `noise_enabled: bool`; `noise_power_w: float64` ≥ 0; `stats: EchoStats(n_outside_window: int, n_gated_pairs: int, pulse_peak_amp: float32 [K])`; `rc_gain: RangeGain \| None`(rc일 때 필수) |
+| `RawSynthesizer` | IF-04 (플러그인 경계) | 프로토콜. `name: str`; `version: str`; `params_schema: ConfigSchema 조각`(키·단위·범위·기본값); `declared_assumptions: tuple[str]`(model_assumptions에 자동 반영); `supported_backends: frozenset ⊆ {cpu, gpu}`; `synthesize(request: SynthesisRequest, out: complex64 [K, n_fast] 쓰기 뷰) → SynthesisReport`. 불변식: 잡음 없는 raw만 씀, 난수를 뽑지 않음, CPU에서 같은 입력 → 비트 단위 같은 출력, 펄스 오름차순 기록, `out` 밖 상태를 남기지 않음 |
+| `SynthesisRequest` | IF-04 | `platform_state`; `scatterers`; `waveform: WaveformSpec`(해석 평가 함수 포함); `t_axis(t_win_s, f_s_hz, n_fast)`; `radar(Pt_w, L_a_m, H_a_m, loss_db, f_c_hz, look_angle_rad, look_side)`; `receiver_filter: ReceiverFilterSpec`; `gate_db: float \| None`; `params: dict`(params_schema로 검증된 값); `backend: BackendHandle`; `contributions: PulseContributionSource`(공통 도우미, 사용은 선택) |
+| `PulseContributionSource` | IF-04 | `iter_blocks(pulse_block: int, chunk: int) → Iterator[PulseContributions]`. `PulseContributions`: `k: slice`; `scat_index: int64 [m]`; `pulse_index: int64 [m]`; `amp_sqrt_w: float64 [m]`; `tau0_s: float64 [m]`; `tau_rate: float64 [m]`; `phase0_rad: float64 [m]` — 게이트·수신창 적용 후 남은 산란체-펄스 쌍(exact 지연, 레이더 방정식 진폭) |
+| `SynthesisReport` / `SynthesisInfo` | IF-04 | Report: `n_outside_window: int`; `n_gated_pairs: int`; `pulse_peak_amp: float32 [K]`; `diagnostics: dict`. Info(EchoData·메타데이터용): `method`, `version`, `params`, `gate_db`, `n_gated_pairs`, `declared_assumptions` |
+| `WaveformSpec` | IF-04 | `kind = "lfm"`; `bandwidth_hz`, `pulse_width_s`, `chirp_rate_hz_per_s`, `f_s_hz`: float64; `replica: complex128 [N_rep]`; `receiver_filter: ReceiverFilterSpec(kind ∈ {ideal_nyquist, raised_cosine}, rolloff ∈ (0, 0.2] \| None)`; `spectrum(n_fft: int, oversample: int = 1) → complex128 [oversample·n_fft]` = S(f)·H_rx(f) (정합필터·fast 잡음·합성 방식이 공통으로 쓰는 대역 제한 스펙트럼) |
+| `RangeGain` | IF-04(fast), IF-05(truth) | `window: WindowSpec`; `peak_gain: float64`(정합필터 정규화 규약에서 점표적 피크 진폭 이득); `noise_gain: float64`(잡음 전력 이득); `broadening: float64` ≥ 1; `loss_db: float64` ≤ 0; `convention: str` |
+| `BPGrid` | IF-05 | `x_m: float64 [Nx]`, `y_m: float64 [Ny]`(등간격); `z_m: float64` 스칼라 또는 `[Ny,Nx]`; `frame: EnuFrame` |
+| `SLCImage` | IF-05 | `slc: complex64 [Ny,Nx]`; `grid: BPGrid`; `range_gain: RangeGain`; `az_window: WindowSpec`; `upsample: int` ≥ 8; `processing_delay_model ∈ {stop_and_go, exact}`; `delay_budget(residual_rad, shift_px)` |
+| `CalibratedImage` | IF-06 | `beta0_db: float32 [Ny,Nx]`; `sigma0_db: float32 [Ny,Nx]`; `incidence_rad: float32 [Ny,Nx]` ∈ (0, π/2); `cal_map: float64 [Ny,Nx]` > 0 (β⁰ = \|slc\|²/cal_map); `cal_derivation: dict`(식 문자열 + 항별 수치); `geo: GeoGrid(tie_step_px: int, lat_deg, lon_deg, h_m: float64 [⌈Ny/s⌉+1, ⌈Nx/s⌉+1])` — 기본 s = 32 화소 간격 결합점, 화소별 좌표는 `convert_enu_geodetic`로 정확 변환(8192² 영상에서 화소별 float64 3면은 1.6 GB라 기본 산출하지 않음) |
+| `ProductBundle` | IF-07 | `output_dir: Path`; `files: list[FileEntry(name, path, shape, dtype, sha256)]`; `metadata_path: Path` |
+| `RunResult` | IF-09 | `bundle: ProductBundle`; `input_hash: str`(SHA-256(config_hash ‖ state_vectors 바이트), 외부 궤적이 없으면 config_hash와 같음); `backend_used ∈ {cpu, gpu}`; `warnings: list[(code, detail)]`; `metrics_path: Path \| None`; `benchmark_path: Path \| None` |
+
+---
+
+## IF-01 — 시나리오 config 검증과 파생량 산출
+- IF-ID: IF-01
+- Title: 사용자 config를 SI 단위 스키마로 정규화하고, 물리 범위·표본화 조건을 실행 전에 검증해 파생량과 함께 넘긴다
+- Producer: 모의 환경 운용자 또는 상위 모의 모델(config YAML/JSON 또는 dict)
+- Consumer: IF-02 ~ IF-09 전부 (ValidatedConfig 단일 진입점)
+- Input Contract:
+    config: dict 또는 YAML/JSON 파일 경로, 키마다 SI 단위 명시, 값 범위는 assumptions_and_constraints.md §Physical parameter domain
+    schema: ConfigSchema (정적 레지스트리, 키별 type·unit·range·default·consumer_module)
+- Output Contract:
+    validated_config: ValidatedConfig (기본값을 채운 키는 defaulted=true, derived 포함)
+    config_hash: str, SHA-256 64자리 16진, 정규화본의 정렬 키 JSON 직렬화에서 계산
+    (개발 도구) config_usage.json: 키별 정의 위치·읽기 위치·단위 선언 여부 (REQ-025)
+- Constraints:
+    `receiver.filter`는 kind ∈ {ideal_nyquist, raised_cosine}이고, raised_cosine은 rolloff ∈ (0, 0.2]와 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 만족해야 합니다(위반 → ConfigError(key="receiver.filter", violated_rule="receiver_passband_below_band")).
+    기본 방식 params는 단위가 있는 스키마로 등록합니다. direct: os_factor("1", ≥ 16), impulse_fft: engine({builtin, finufft}), taps, oversample, kaiser_beta, nufft_tol("1"), max_intrapulse_phase_rad(rad). engine=finufft인데 라이브러리를 import할 수 없으면 violated_rule="engine_unavailable"로 거부하고 자동 설치하지 않습니다.
+    `synthesis.method`는 등록된 RawSynthesizer 이름이어야 하고, `synthesis.params`는 그 방식의 params_schema로 검증합니다(미등록 방식 → ConfigError(key="synthesis.method", violated_rule="unknown_synthesis_method"), backend가 방식의 supported_backends 밖 → violated_rule="backend_not_supported").
+    미등록 키는 오류입니다. 검증 규칙은 REQ-001의 9종에 REQ-010의 `raw unavailable in fast mode`를 더한 10종이고, Taylor nbar < 2A²+0.5는 경고(TAYLOR_NBAR_LOW)입니다.
+    외부 궤적처럼 실궤적이 있어야 판정되는 규칙(PRF·도플러 대역, 단일 PRI)은 여기서 공칭 기하로 1차 판정하고, IF-02가 실궤적으로 같은 규칙 이름으로 재판정합니다.
+    수신창은 장면과 영상 격자의 합집합에 해상도 셀 단위의 PSF 여유(±16 셀)를 더해 정합니다(레퍼런스 SAR-B01 재발 방지). 격자 밖 장면이나 장면 밖 격자도 창 안에 들어옵니다.
+    분포면 높이와 영상 격자 z가 0.1·지상 해상도 이상 다르면 GRID_SURFACE_HEIGHT_MISMATCH 경고를 남깁니다(높이 불일치는 측위 이동과 디포커스를 만듦).
+    I/O 없음(파일 읽기 제외), 수 ms 이내.
+- Failure Modes:
+    - 규칙 위반 → ConfigError(key, value, violated_rule) 발생, 이후 IF는 실행되지 않음
+    - YAML/JSON 구문 오류 → ConfigError(key=None, violated_rule="parse_error")
+    - 스키마에 단위가 빠진 키 → 개발 시 정적 검사(config_usage.json)에서 실패로 보고
+- Linked REQs: REQ-001, REQ-010, REQ-025
+
+---
+
+## IF-02 — 플랫폼 궤적 생성·보간
+- IF-ID: IF-02
+- Title: 직선 등속 궤적을 생성하거나 외부 상태벡터를 펄스 시각으로 3차 Hermite 보간해 PlatformState를 만든다
+- Producer: IF-01(ValidatedConfig.platform) + 상위 모의 모델(외부 상태벡터)
+- Consumer: IF-04, IF-05, IF-06, IF-08
+- Input Contract:
+    validated_config: ValidatedConfig (platform.mode ∈ {straight_line, external}, PRF Hz, n_pulses K ≥ 2)
+    state_vectors: StateVectors | None — t_s float64 [M] 단조 증가·표본율 ≥ 50 Hz, pos_m float64 [M,3] ENU, vel_mps float64 [M,3]; external 모드에서 필수. API 인자 또는 config의 npz 경로 중 하나로만 받음
+- Output Contract:
+    platform_state: PlatformState (K 펄스, float64)
+- Constraints:
+    외삽하지 않습니다. 보간 위치 오차 목표 ≤ 0.1 mm (가속도 ≤ 1 g, 저크 ≤ 1 g/s 궤적, 50 Hz 입력).
+    속도 크기는 모든 펄스에서 [50, 300] m/s, 고도는 [500, 15000] m여야 합니다.
+    수신창(t_win, n_fast)은 런 전체에서 고정입니다. 외부 궤적은 모든 펄스에서 장면·격자의 경사거리 범위가 수신창 안에 드는지 재검사합니다.
+    안테나 좌표계는 속도 벡터를 따릅니다(자세·크랩·요 미모의, 가정 A9). 외부 궤적에서 속도 방향이 바뀌면 빔 지향도 그대로 따라 돕니다.
+- Failure Modes:
+    - 펄스 시각이 입력 시간 범위 밖 → TrajectoryError(t_s = 범위를 벗어난 첫 펄스 시각), 산출물 미생성
+    - 비단조 시각, 표본율 < 50 Hz, 비유한 값 → TrajectoryError
+    - API 인자와 config 경로가 둘 다 주어짐 → ConfigError(key="platform.external.source", violated_rule="ambiguous_source")
+    - 실궤적 기준 PRF·단일 PRI 규칙 위반 → ConfigError(IF-01과 같은 violated_rule 이름)
+    - 실궤적에서 장면·격자가 수신창을 벗어나는 펄스 존재 → ConfigError(key="processing.receive_window", violated_rule="scene_outside_window", detail에 첫 펄스 번호)
+- Linked REQs: REQ-013, REQ-001
+
+---
+
+## IF-03 — 장면·표적 구성
+- IF-ID: IF-03
+- Title: 점표적, σ⁰ 지정 분포면(부산란체), 정준 형상 표적을 단위가 명시된 Scatterers 계약으로 만든다
+- Producer: IF-01(ValidatedConfig.scene, derived.resolution_cell_area_m2) + IF-09(rng_scene)
+- Consumer: IF-04, IF-08(평가 기준 진실), IF-07(scene_truth 메타데이터)
+- Input Contract:
+    validated_config: ValidatedConfig (scene.targets: list of {kind ∈ {point, surface, canonical}, 위치·치수 m, σ m² 또는 σ⁰ dB, density int ≥ 10 /해상도 셀, pattern spec})
+    rng_scene: numpy.random.Generator (PCG64)
+- Output Contract:
+    scatterers: Scatterers (N ≥ 0, float64)
+    canonical_rcs(kind, dims_m, f_c_hz) → float64 m² (공개 계산 함수, REQ-009)
+- Constraints:
+    분포면 부산란체의 σ 합은 σ⁰ × 면적과 상대오차 ≤ 1e-12로 같고, 위치는 다각형 안 균일, 위상은 [0, 2π) 균일입니다.
+    정준 형상은 광학 영역(최소 치수 ≥ 10λ)만 허용합니다. 1단계 aspect 패턴은 등방과 halfspace(법선, σ)이며, 새 패턴은 AspectPattern 인터페이스로만 추가합니다.
+    N ≤ 10⁷에서 메모리 ≤ 0.5 GB.
+- Failure Modes:
+    - 광학 영역 밖 정준 형상 → SceneError(target_id, detail="below optical region: min_dim < 10λ")
+    - 자기교차 다각형, 면적 0, density < 10, σ < 0 → SceneError
+    - 산란체 0개 → 오류 없이 빈 Scatterers 반환, EMPTY_SCENE 경고
+- Linked REQs: REQ-008, REQ-009
+
+---
+
+## IF-04 — 신호 합성 (파형 → 에코 → 잡음)
+- IF-ID: IF-04
+- Title: 펄스마다 산란체별 지연 파형을 레이더 방정식 진폭·2D 안테나 이득·반송파 위상으로 합성하고 열잡음을 더해 압축 전 raw를 만든다 (fast 모드는 이상적 압축 신호를 직접 만든다)
+- Producer: IF-01(radar·processing), IF-02(PlatformState), IF-03(Scatterers), IF-09(rng_noise, backend)
+- Consumer: IF-05(EchoData), IF-07(raw 산출물·메타데이터)
+- Input Contract:
+    validated_config: ValidatedConfig (Pt W > 0, L_a·H_a m > 0, 손실 L dB ≥ 0, F dB ∈ [0, 15], f_c·B·f_s Hz, tp s, look angle deg(boresight off-nadir), look_side ∈ {right, left}, mode ∈ {truth, fast}, noise.enable bool, synthesis.method str(등록 이름, 기본 impulse_fft, 기준 direct), synthesis.params dict, synthesis.gate_db float ≤ 0 | null(기본 null), receiver.filter ∈ {ideal_nyquist, raised_cosine(rolloff ∈ (0, 0.2])}(기본 ideal_nyquist))
+    platform_state: PlatformState
+    scatterers: Scatterers
+    rng_noise: numpy.random.Generator (PCG64)
+    backend: BackendHandle
+- Output Contract:
+    echo: EchoData — truth: kind=raw, data complex64 [K, n_fast] √W, waveform·synthesis 포함; fast: kind=rc, data complex64 [K, N_rc], rc_gain 포함, raw 없음
+- Constraints:
+    진폭 A = √(Pt·G²·λ²·σ_eff/((4π)³·R⁴·L)), G = G0·sinc²(L_a·sinφ/λ)·sinc²(H_a·sinθ'/λ), G0 = 4π·L_a·H_a/λ². 신호 = Σ A·s(t−τ)·exp(−j2π·f_c·τ + j·phase0).
+    raw는 수신기 대역 필터 H_rx를 거친 대역 제한 신호입니다(A10). 해석식을 표본 시각에서 바로 평가하면 대역 밖 chirp 성분이 접혀 약 −36 dB의 앨리어싱이 생기므로 truth로 쓰지 않습니다(review_docs/261128_raw_synthesis_acceleration_survey.md §3.2).
+    시선 벡터·σ_eff·안테나 각도는 그 펄스의 실제 플랫폼 위치에서 구합니다(대표 위치 하드코딩 경로 없음).
+    raw 지연은 합성 방식과 무관하게 항상 exact입니다. 왕복 중 이동(송신·수신 시각의 플랫폼 위치)과 펄스 내 이동을 함께 포함하고, 지연 함수는 τ0와 τ̇를 돌려주며 에코는 s(t − τ(t)), τ(t) = τ0 + τ̇·(t − t_k − τ0)로 평가합니다. stop-and-go 선택은 IF-05에만 있습니다.
+    **합성 방식 교체 경계:** raw 합성은 `RawSynthesizer` 플러그인이 수행합니다. 기본 제공 방식은 `direct`(파형 해석식을 os_factor ≥ 16배 과표본으로 직접 평가 → H_rx → 데시메이션, 기준)와 `impulse_fft`(대역 제한 분수 지연 커널로 복소 임펄스 배치 → 파형 스펙트럼 S(f)·H_rx(f) 곱, 기본값)입니다. impulse_fft의 임펄스 배치·FFT는 type-1 NUFFT와 같은 계산입니다. 내장 커널 외에 FINUFFT/cuFINUFFT를 엔진으로 고를 수 있습니다(params.engine). 둘 다 공통 `PulseContributionSource`(기하·지연·이득·aspect·진폭·게이트)를 씁니다. 새 방식(별도 연구 세션의 결과 등)은 이 도우미를 써도 되고 장면 수준에서 자체 계산해도 됩니다. 등록 조건은 레지스트리에 이름을 올리는 것과 방식 적합성 시험(`tests/conformance/test_raw_synthesizer.py`, REQ-003)을 통과하는 것입니다. 방식을 바꿔도 IF-01 스키마 골격, 잡음 주입, EchoData, IF-05 이후 계약은 바뀌지 않습니다.
+    양방향 이득이 boresight 대비 gate_db 미만인 쌍은 합성에서 제외하고 개수를 synthesis.n_gated_pairs에 기록합니다. 기본 gate_db = null(게이트 없음)입니다. −60 dB 게이트는 raw 에너지의 약 −54 dB를 버려 raw 적합성 기준보다 크고, 주파수 영역 방식에서는 절감 효과도 작기 때문입니다.
+    잡음 분산 = k·T0·F·f_s, 펄스 행 순서로 호스트 rng_noise에서 생성합니다. enable=false이면 raw는 잡음 없는 합성 결과와 바이트 단위로 같습니다.
+    fast 모드 잡음은 같은 분산의 백색 잡음을 정합필터·윈도우 스펙트럼 |S(f)·W(f)|로 정형해 rc 영역에 바로 더합니다. NESZ가 truth 모드와 같은 규약을 갖도록 rc_gain.noise_gain을 함께 기록하고, fast/truth NESZ 차이를 reports/fast_mode/에 남깁니다.
+    raw가 단일 장치 메모리를 넘으면 펄스 블록 단위로 합성해 np.memmap에 씁니다.
+- Failure Modes:
+    - 수신창 밖 산란체 → 제외하고 개수를 stats와 SCATTERERS_OUTSIDE_WINDOW 경고에 기록, 전부 밖이면 config의 on_all_outside ∈ {error, continue}에 따라 SignalError 또는 계속
+    - 진폭·위상에 비유한 값 → SignalError(pulse_index)
+    - 합성 방식이 불변식을 어김(out shape·dtype 불일치, 비유한 표본, 보고서 필드 누락) → SignalError(code="synthesizer_contract", detail에 방식 이름·버전)
+    - GPU 커널 실패 → IF-09의 백엔드 정책에 따라 CPU 재실행 또는 BackendError (조용한 폴백 없음)
+- Linked REQs: REQ-002, REQ-003, REQ-004, REQ-008, REQ-010, REQ-022, REQ-023
+
+---
+
+## IF-05 — SAR 결상 (거리 압축 → 백프로젝션)
+- IF-ID: IF-05
+- Title: raw를 정합필터로 거리 압축하고 ≥ 8배 업샘플한 뒤 3D 격자에 시간영역 백프로젝션해 SLC를 만든다
+- Producer: IF-04(EchoData), IF-02(PlatformState), IF-01(processing: grid, windows, upsample), IF-09(backend)
+- Consumer: IF-06, IF-07, IF-08
+- Input Contract:
+    echo: EchoData (kind=raw이면 압축 수행, kind=rc이면 압축 생략)
+    platform_state: PlatformState
+    validated_config: ValidatedConfig (range_window·az_window ∈ {uniform, hamming, taylor(nbar, sll_db)}, upsample int ≥ 8, grid 원점·간격 m(≤ 해상도/2)·크기, z m)
+    backend: BackendHandle
+- Output Contract:
+    slc_image: SLCImage (slc complex64 [Ny,Nx], grid, range_gain, az_window, upsample, delay_model)
+- Constraints:
+    정합필터는 N_fft ≥ N_fast + N_rep − 1 영채움, 정합 기준은 raw와 같은 수신기 필터를 거친 conj(S(f)·H_rx(f))(WaveformSpec.spectrum)이며, 윈도우는 주파수 영역에서 대역 B 위에 적용합니다. f_s로 바로 표본화한 replica는 대역 밖 chirp 성분이 접혀 있어 정합 기준으로 쓰지 않습니다.
+    보간 지원 폭은 해상도 셀 단위로 정의합니다(표본 수 단위 금지). 기하·위상·누적은 float64/complex128입니다.
+    BP 위상 보상은 exp(+j2π·f_c·τ)이고 τ는 IF-04와 같은 지연 함수(UF-04-05)로 계산합니다. 결상 지연 모델은 IF-05가 근사 예산으로 고릅니다. 기본은 stop-and-go이고, 예산이 π/8 rad 또는 0.1 화소를 넘으면 exact로 바꾸고 DELAY_MODEL_EXACT 경고를 남깁니다. exact를 고르면 결상 지연은 raw 합성 지연과 정확히 일치합니다.
+    펄스 블록·화소 타일 스트리밍 결과는 일괄 처리 대비 상대오차 ≤ 1e-6입니다.
+- Failure Modes:
+    - EchoData kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음 → ImagingError
+    - 격자가 수신창 커버 범위 밖 → ImagingError(detail에 벗어난 경사거리 범위)
+    - 비유한 SLC 화소 → ImagingError
+    - GPU 커널 실패 → IF-04와 같은 백엔드 정책
+- Linked REQs: REQ-005, REQ-006, REQ-010, REQ-020, REQ-023
+
+---
+
+## IF-06 — 방사 보정과 지리좌표 부여
+- IF-ID: IF-06
+- Title: 처리 사슬 이득에서 해석적으로 도출한 보정 지도로 SLC를 β⁰/σ⁰(dB)로 바꾸고, 격자에 WGS84 좌표를 부여한다
+- Producer: IF-05(SLCImage), IF-02(PlatformState), IF-01(radar 파라미터)
+- Consumer: IF-07, IF-08
+- Input Contract:
+    slc_image: SLCImage
+    platform_state: PlatformState
+    validated_config: ValidatedConfig (Pt, L_a, H_a, L, f_c, look 기하)
+- Output Contract:
+    calibrated: CalibratedImage (beta0_db·sigma0_db float32 [Ny,Nx], incidence_rad, cal_map float64 > 0, cal_derivation, geo)
+- Constraints:
+    cal_map은 레이더 방정식·안테나 이득·정합필터 이득·BP 누적 이득·윈도우 손실에서 해석적으로 도출합니다. 시험 결과에 맞춘 경험 상수는 금지합니다.
+    cal_map은 화소 타일 단위로 계산합니다. 화소 간 변화가 완만하므로 결합점 격자에서 계산하고 보간할 수 있으나, 보간 오차는 ≤ 0.01 dB여야 하며 결합점 간격을 cal_derivation에 기록합니다.
+    σ⁰ = β⁰·sin θ_i, 1단계 지면은 평면(z 상수 또는 지도)이고 θ_i는 합성개구 중심 기준입니다.
+    |slc|² = 0인 화소는 −200 dB로 하한을 두고 개수를 DB_FLOOR_APPLIED 경고에 기록합니다.
+    ENU↔WGS84는 근사 없는 변환이며 왕복 오차 ≤ 1 mm (수평 50 km, 고도 0~15 km).
+- Failure Modes:
+    - cal_map ≤ 0 또는 비유한 → CalibrationError
+    - 입사각이 (0, π/2) 밖인 화소 → CalibrationError(detail에 화소 범위)
+- Linked REQs: REQ-007, REQ-021, REQ-022
+
+---
+
+## IF-07 — 산출물과 메타데이터 기록
+- IF-ID: IF-07
+- Title: raw·rc·SLC·β⁰·σ⁰ 산출물과 실행 경로에서 자동 생성한 메타데이터를 형식 독립 스키마로 기록한다
+- Producer: IF-04(EchoData), IF-05(SLCImage), IF-06(CalibratedImage), IF-03(TargetRecord), IF-02(PlatformState), IF-09(ExecutionTrace, backend_used, RunLog)
+- Consumer: 모의 환경의 하위 모듈·분석 도구, IF-08
+- Input Contract:
+    products: {raw?, rc?, slc?, beta0_db?, sigma0_db?} — config output.products에 지정된 것만, 형은 각 공통 데이터형
+    execution_trace: ExecutionTrace (실제 호출된 모듈 id 목록, mode, noise_enabled, range_window, range_compression ∈ {matched_filter, ideal_sinc}, receiver_filter, synthesis_method, synthesis_engine, processing_delay_model)
+    run_info: config_hash str, input_hash str, seed int, backend_used ∈ {cpu, gpu}, code_version str, warnings list
+    output_dir: Path (쓰기 가능), format ∈ {npy, hdf5}
+- Output Contract:
+    bundle: ProductBundle (파일 목록과 각 sha256, metadata.json 경로)
+    metadata.json: JSON Schema(`schemas/metadata.schema.json`) 준수 — 레이더 파라미터, 펄스별 t_k·위치·속도, fast-time 축(t0, f_s), 윈도우, receiver_filter(kind·rolloff), synthesis(method·version·params·gate_db), cal_derivation, mode, backend_used, seed, config_hash, input_hash, code_version, model_assumptions, scene_truth(TargetRecord 요약), warnings
+- Constraints:
+    model_assumptions의 각 항목은 execution_trace에서 자동 생성합니다(수동 문자열 금지).
+    메타데이터에 기재한 shape·dtype은 실제 파일과 일치해야 합니다. 기본 형식은 npy + json이고 HDF5는 선택입니다(A6).
+    스키마 변경은 선택 필드 추가로만 합니다.
+- Failure Modes:
+    - 스키마 검증 실패 → ProductError(path=metadata.json, detail에 첫 오류 경로)
+    - 디스크 쓰기 실패·공간 부족 → ProductError(path), 일부만 쓰인 파일은 삭제하고 manifest에 남기지 않음
+    - fast 모드에서 raw 요청 → IF-01에서 이미 거부되므로 여기 도달하면 ProductError(내부 불변식 위반)
+- Linked REQs: REQ-011, REQ-023
+
+---
+
+## IF-08 — 영상 품질 평가와 독립 기준모델
+- IF-ID: IF-08
+- Title: 산출물에서 PSF·방사·기하 지표를 정의된 규약으로 계산하고, 결상 사슬과 독립인 기준모델(직접 BP, NESZ 예측, 지연 근사 예산)과 비교한다
+- Producer: IF-07(ProductBundle), IF-03(Scatterers·TargetRecord), IF-02(PlatformState), IF-01(ValidatedConfig)
+- Consumer: 시험(tests/integration, tests/e2e), reports/, evidence_pack/
+- Input Contract:
+    bundle: ProductBundle (slc, sigma0_db, metadata.json 필수; reference_bp를 쓰면 raw도 필수)
+    scatterers: Scatterers (진실 위치·σ·σ⁰)
+    platform_state: PlatformState
+    validated_config: ValidatedConfig
+    eval_spec: {metrics: set ⊆ {psf, position, point_rcs, distributed, nesz, reference_bp, delay_budget}, reference_bp_limits: N ≤ 10³, grid ≤ 256×256}
+- Output Contract:
+    metrics.json: 표적별 range/azimuth 축 라벨이 붙은 IRW(m), PSLR(dB), ISLR(dB), 위치 오차(px), 피크 RCS(dBsm); 분포면 σ⁰ 평균(dB)·ENL·K-S p; noise_enabled일 때만 NESZ(dB)
+    comparison.json: 기준 BP 대비 영상 오차 에너지(dB), 점표적 피크 손실(dB), 이론 PSF 값, NESZ 예측값(dB)
+    approximation_budget.json: 조건별 stop-and-go 잔차 위상(rad), 방위 이동(px), 평면 근사 거리 오차(m)
+- Constraints:
+    지표 규약: 점표적 칩 ±16 해상도 셀, ≥ 8배 FFT 보간, 축별 1D 절단, ISLR 주엽 경계는 첫 영점. 성립 조건이 안 되는 지표(잡음 off의 NESZ, 격자 > 해상도/2의 PSLR)는 산출하지 않습니다.
+    기준모델(직접 BP, NESZ 예측, 지연 예산)은 IF-04·IF-05·IF-06 모듈을 import하지 않습니다(import 그래프 검사). 공통 데이터형, IF-03 장면, 산출물 파일만 공유합니다.
+    직접 BP 기준은 산출된 raw를 입력으로 씁니다. 화소마다 압축 스펙트럼 RAW(f)·conj(S(f)·H_rx(f))·W(f)의 역 DFT를 연속 지연 τ_p에서 직접 합산해 평가합니다(무한 업샘플과 동등, 보간 없음). 해석 sinc 근사로 압축 응답을 대신하지 않습니다. LFM의 Fresnel 리플과 윈도우 영향이 −40 dB 판정을 오염시키기 때문입니다. raw 자체의 정확성은 REQ-003의 해석 대조가 따로 판정합니다.
+- Failure Modes:
+    - 표적 칩이 격자 밖으로 나감 → EvaluationError(metric="psf", detail에 target_id)
+    - 기준 BP 규모 상한 초과 → EvaluationError(metric="reference_bp")
+    - 지표 성립 조건 미충족 → 오류가 아니라 해당 키 생략 + metrics.json의 skipped 목록에 사유 기록
+- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022
+
+---
+
+## IF-09 — 실행 조정 (공개 API)
+- IF-ID: IF-09
+- Title: config 한 건을 받아 IF-01~IF-07(선택적으로 IF-08)을 순서대로 실행하고, 난수·백엔드·실행 추적·성능 계측을 관리한다
+- Producer: 모의 환경(상위 모의 모델 또는 운용자 스크립트)
+- Consumer: 모의 환경(RunResult), 시험·벤치마크
+- Input Contract:
+    config: dict 또는 파일 경로 (IF-01 입력과 같음)
+    state_vectors: StateVectors | None (IF-02 입력과 같음)
+    output_dir: Path
+    options: {backend ∈ {auto, cpu, gpu}, gpu_fallback ∈ {allow, forbid}, evaluate: bool, profile: bool}
+- Output Contract:
+    result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path?, benchmark_path?)
+    benchmark.json (profile=true일 때): 단계별 시간 s(raw·압축·BP·보정), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
+- Constraints:
+    같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4.
+    gpu_fallback=allow이면 GPU 실패 시 CPU로 재실행하고 backend_used="cpu"와 GPU_FALLBACK 경고를 남깁니다. forbid이면 BackendError입니다.
+    실행 추적은 호출된 모듈 id를 모두 기록하고, truth 모드에서 금지 함수(밝기→RCS, R^n 정규화 이득, 영상 영역 곱셈 스페클)가 새 코어에 존재하지 않음을 시험이 확인할 수 있게 합니다.
+    벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 처리 시간 상한은 `[GATE-BLOCKED: Q-05, Q-06]`.
+- Failure Modes:
+    - 하위 IF의 RadarSimError → 그대로 전파(재포장하지 않음), 그때까지 쓰인 부분 산출물은 삭제
+    - backend=gpu인데 GPU 없음, gpu_fallback=forbid → BackendError(requested="gpu")
+    - 예상하지 못한 예외 → RadarSimError(code="internal")로 감싸 원인 예외를 연결
+- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025
+
+---
+
+## REQ→IF Coverage Matrix
+
+| REQ ID | IF Coverage | Status |
+|--------|-------------|--------|
+| REQ-001 | IF-01, IF-02 | ✅ Covered |
+| REQ-002 | IF-04 | ✅ Covered |
+| REQ-003 | IF-04 | ✅ Covered |
+| REQ-004 | IF-04, IF-09 | ✅ Covered |
+| REQ-005 | IF-05 | ✅ Covered |
+| REQ-006 | IF-05 | ✅ Covered |
+| REQ-007 | IF-06 | ✅ Covered |
+| REQ-008 | IF-03, IF-04 | ✅ Covered |
+| REQ-009 | IF-03 | ✅ Covered |
+| REQ-010 | IF-01, IF-04, IF-05, IF-08 | ✅ Covered |
+| REQ-011 | IF-07 | ✅ Covered |
+| REQ-012 | IF-08 | ✅ Covered |
+| REQ-013 | IF-02 | ✅ Covered |
+| REQ-020 | IF-05, IF-08 | ✅ Covered |
+| REQ-021 | IF-06, IF-08 | ✅ Covered |
+| REQ-022 | IF-04, IF-06, IF-08 | ✅ Covered |
+| REQ-023 | IF-04, IF-05, IF-07, IF-09 | ✅ Covered |
+| REQ-024 | IF-09 | ⚠️ Covered (계측만; 시간 상한 GATE-BLOCKED: Q-05, Q-06) |
+| REQ-025 | IF-01, IF-09 | ✅ Covered |
+
+**IF→REQ 역방향:** 모든 IF가 REQ를 하나 이상 가집니다(ORPHAN 없음).
+**책임 중복 검사:** IF-04(신호 생성)와 IF-05(신호 처리)는 지연 모델 함수 하나를 공유하지만 책임은 다릅니다. IF-06(사슬 내 보정)과 IF-08(사슬 밖 검증)은 레이더 방정식을 각각 독립 구현합니다. 이 중복은 REQ-021의 독립 예측 요건 때문에 의도한 것입니다.
+
+---
+
+## 검토 이력
+
+### 2026-11-28 — IF 1차 검토
+
+**고친 결함**
+
+| # | 위치 | 문제 | 수정 |
+|---|---|---|---|
+| R-01 | IF-08 직접 BP 기준 | 산란체에서 해석 sinc 압축 응답으로 기준 영상을 만들면, LFM Fresnel 리플과 윈도우 효과 때문에 기준 자체가 −40 dB 판정을 만족하지 못할 수 있음 | 기준 입력을 산출된 raw로 바꾸고, 연속 지연에서 압축 스펙트럼의 역 DFT를 직접 합산(무한 업샘플과 동등) |
+| R-02 | IF-04 exact 지연 모델 | 왕복 중 이동만 있고 REQ-022가 요구한 펄스 내 이동이 없었음 | 지연 함수가 τ0와 τ̇를 반환, 에코는 s(t − τ(t))로 평가, BP는 거리-도플러 결합 이동 보상 |
+| R-03 | IF-04 UF-04-03~08 | `[k, N]` 중간 배열(N = 10⁷이면 R만 펄스당 80 MB, los는 240 MB)을 전제함 | 산란체 청크(≤ 2²⁰) 처리, GPU는 융합 커널 + CPU 기준 등가시험으로 명시 |
+| R-04 | IF-04 fast 모드 | rc 영역 잡음 생성 규칙이 없어 fast 모드 NESZ가 정의되지 않음 | 백색 잡음을 \|S(f)·W(f)\|로 정형, noise_gain 기록, fast/truth NESZ 차이 보고 |
+| R-05 | IF-01·IF-02 수신창 | 수신창을 장면 외곽만으로 정함. 격자가 장면보다 넓거나 외부 궤적의 고도·거리가 바뀌면 창 밖으로 벗어남 | 장면 ∪ 격자 기준으로 창 결정, 외부 궤적은 모든 펄스에서 재검사(scene_outside_window) |
+| R-06 | IF-09 재현성 식별자 | 외부 상태벡터가 config_hash에 들어가지 않아 같은 해시가 다른 입력을 가리킬 수 있음 | input_hash = SHA-256(config_hash ‖ state_vectors) 추가 |
+| R-07 | IF-06 지리좌표 | 화소별 lat/lon/h float64는 8192² 영상에서 1.6 GB | 32 화소 간격 결합점 + 정확 변환 함수 |
+| R-08 | IF-04→IF-07 대용량 배열 | IF-04가 memmap에 쓴 raw를 IF-07이 다시 복사함(수 GB 중복 쓰기) | IF-09 ArrayStore(.partial)에 1회 할당, IF-07은 이름 변경만 함 |
+| R-09 | IF-02 안테나 지향 | 속도 벡터 기준 지향이 암묵적 가정이었음 | 가정 A9로 기록 |
+| R-10 | IF-01 높이 불일치 | 분포면 z와 격자 z가 다르면 조용히 측위 이동·디포커스가 생김 | GRID_SURFACE_HEIGHT_MISMATCH 경고, DerivedQuantities에 processed_aperture_rad 추가 |
+
+**사용자 결정 (2026-11-28, Q-12·Q-13으로 확정)**
+
+- **D-1 truth 모드 raw 합성 비용.** REQ-002는 지연 평가를 해석식 직접 평가로 정했습니다. 이 경우 비용은 펄스 × 조사 산란체 × N_rep에 비례합니다. 예로 X-band GEOM0(R ≈ 7.1 km, L_a = 1 m 가정), 500 m × 500 m 분포면이면 해상도 셀이 약 0.35 m × 0.5 m라 셀당 10개 기준 약 1.4×10⁷ 부산란체가 됩니다. 산란체당 조사 펄스가 약 550(빔 자국 220 m, PRF 250 Hz), N_rep가 7200(10 µs × 720 MHz)이면 약 5.5×10¹³ 항입니다. 항마다 chirp 위상 sincos가 필요하므로 GPU로 10분 이상, CPU로는 수십 시간 규모입니다. 제안은 두 가지입니다.
+  (a) 합성 방식 `synthesis.method ∈ {direct, impulse_fft}`를 둡니다. direct는 기준 경로로 남기고, impulse_fft(대역 제한 분수 지연 커널로 복소 임펄스 배치 → 파형 스펙트럼 곱)는 direct 대비 raw 오차 에너지 ≤ −60 dB를 수락 기준으로 합니다. 비용은 약 100배 줄어듭니다.
+  (b) 조사 게이팅을 둡니다. 양방향 안테나 이득이 boresight 대비 `gate_db`(제안 당시 기본 −60 dB, Q-14에서 기본값 없음으로 변경) 미만인 산란체-펄스 쌍은 제외하고, 그 문턱값을 metadata에 기록합니다.
+  둘 다 REQ-002·REQ-003 제약을 바꾸는 사항입니다.
+- **D-2 raw의 지연 모델.** 현재는 합성과 결상이 같은 지연 모델을 씁니다(기본 stop-and-go). 이렇게 하면 영상은 자기 일관적이지만, 모의 환경에 넘기는 raw 자체에 stop-and-go 근사가 남습니다. 제안: raw 합성은 항상 exact로 합니다(추가 비용은 산란체·펄스당 고정점 반복 2~3회로 작음). 근사 예산에 따른 stop-and-go/exact 선택은 결상(IF-05)에만 둡니다. 이렇게 바꾸면 REQ-003 제약의 "stop-and-go 가정" 문구를 고쳐야 합니다.
+
+**결정 반영 결과:** D-1은 (a)·(b) 모두 반영했습니다. 합성 방식은 `RawSynthesizer` 플러그인 경계 뒤에 두었습니다. 별도 세션에서 연구 중인 비용 절감 방법은 같은 인터페이스로 등록하고, 적합성 시험을 통과하면 기본값으로 바꿀 수 있습니다. D-2도 반영했습니다. raw는 항상 exact 지연으로 합성하고, 지연 모델 선택은 IF-05로 옮겼습니다(REQ-002·003·011·022 개정).
+
+### 2026-11-28 — D-1 연구 결과 반영 (Q-14)
+
+근거: `review_docs/261128_raw_synthesis_acceleration_survey.md`, `review_docs/261128_raw_synthesis_evidence/results.txt`.
+
+| # | 변경 | 이유 |
+|---|---|---|
+| R-11 | 수신기 대역 필터 H_rx를 IF-04 입력에 추가하고, truth raw를 H_rx를 거친 대역 제한 신호로 정의 | 필터 없는 직접 평가는 대역 밖 chirp 성분이 접혀 raw −36 dB, 대역 내 −51 dB 앨리어싱. 주파수 영역 합성은 대역 제한 수신기 출력으로 수렴 |
+| R-12 | 기준 direct = os_factor ≥ 16 과표본 해석 평가 → H_rx → 데시메이션 | 기존 direct를 기준으로 두면 −60 dB 적합성 기준을 어떤 주파수 영역 방식도 통과할 수 없음. os 16에서 차이가 raw −64.5 dB, 대역 내 −75.4 dB |
+| R-13 | 적합성 기준에 대역 내(정합필터 후 \|f\| ≤ B/2) ≤ −70 dB 추가 | raw 기준만으로는 대역 밖 처리 차이와 영상에 보이는 오차가 구분되지 않음 |
+| R-14 | 조사 게이트 기본값 −60 dB → 없음 | −60 dB 게이트는 raw 에너지 −54 dB를 버림. NUFFT형 방식에서 쌍당 비용이 작아 절감 효과도 작음 |
+| R-15 | impulse_fft를 type-1 NUFFT와 같은 계산으로 명시하고 FINUFFT/cuFINUFFT 엔진 선택지 추가 | 실험에서 Gaussian gridding NUFFT 오차 −235 dB, 직접 평가 대비 315~1131배 빠름 |
+
+### 2026-11-28 — Q-14 반영 후 정합성 점검
+
+| # | 위치 | 어긋난 점 | 수정 |
+|---|---|---|---|
+| R-16 | 공통 데이터형 | WaveformSpec·SynthesisRequest·EchoData에 수신기 필터와 S·H_rx 스펙트럼이 없었음 | `ReceiverFilterSpec`, `spectrum()` 추가, EchoData에 receiver_filter 추가 |
+| R-17 | IF-01 | `receiver.filter`와 기본 방식 params(os_factor·engine·nufft_tol 등)의 검증·단위가 없었음 | 통과 대역 ≥ B/2 규칙(receiver_passband_below_band), params 스키마 단위, engine_unavailable 규칙 추가 |
+| R-18 | IF-05·IF-04 fast·IF-08 | 정합 기준이 f_s 직접 표본 replica의 FFT라 대역 제한 raw와 맞지 않음(앨리어싱 성분 포함) | 정합 기준·fast 잡음 필터·기준 BP를 conj(S(f)·H_rx(f))로 통일(REQ-005 문구 보강) |
+| R-19 | IF-07 | metadata·model_assumptions에 수신기 필터·합성 엔진 항목이 없었음 | metadata·ExecutionTrace flags에 receiver_filter·synthesis_engine 추가(REQ-011 개정) |
+| R-20 | 커버리지 검토 | 게이트 기본값 −60 dB, 적합성 기준에 대역 내 −70 dB가 빠짐 | uf_if_coverage_review.md 갱신 |
+
+FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 의존성은 아직 확정하지 않았고 설치하지 않았습니다.
+

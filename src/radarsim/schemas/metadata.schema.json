@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "radarsim/metadata.schema.json",
+  "title": "radarsim product metadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "code_version", "mode", "backend_used", "seed", "config_hash", "input_hash",
+               "radar", "platform", "fast_time", "receiver_filter", "noise", "echo_stats", "range_compression",
+               "model_assumptions", "scene_truth", "products", "warnings"],
+  "properties": {
+    "schema_version": {"type": "string"},
+    "code_version": {"type": "string"},
+    "mode": {"enum": ["truth", "fast"]},
+    "backend_used": {"enum": ["cpu", "gpu"]},
+    "seed": {"type": "integer", "minimum": 0},
+    "config_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "input_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "radar": {
+      "type": "object",
+      "required": ["f_c_hz", "bandwidth_hz", "f_s_hz", "pulse_width_s", "prf_hz", "pt_w", "antenna_length_m",
+                   "antenna_height_m", "loss_db", "noise_figure_db", "look_angle_rad", "look_side", "wavelength_m"],
+      "properties": {
+        "f_c_hz": {"type": "number", "minimum": 0}, "bandwidth_hz": {"type": "number", "minimum": 0},
+        "f_s_hz": {"type": "number", "minimum": 0}, "pulse_width_s": {"type": "number", "minimum": 0},
+        "prf_hz": {"type": "number", "minimum": 0}, "pt_w": {"type": "number", "minimum": 0},
+        "antenna_length_m": {"type": "number"}, "antenna_height_m": {"type": "number"},
+        "loss_db": {"type": "number"}, "noise_figure_db": {"type": "number"},
+        "look_angle_rad": {"type": "number"}, "look_side": {"enum": ["right", "left"]},
+        "wavelength_m": {"type": "number"}
+      }
+    },
+    "platform": {
+      "type": "object",
+      "required": ["source", "n_pulses", "file", "sha256", "frame", "columns"],
+      "properties": {
+        "source": {"enum": ["straight_line", "external"]},
+        "n_pulses": {"type": "integer", "minimum": 2},
+        "file": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "columns": {"type": "array", "items": {"type": "string"}},
+        "frame": {"type": "object", "required": ["lat0_deg", "lon0_deg", "h0_m"]}
+      }
+    },
+    "fast_time": {
+      "type": "object", "required": ["kind", "t0_s", "f_s_hz", "n_samples"],
+      "properties": {"kind": {"enum": ["raw", "rc"]}, "t0_s": {"type": "number"}, "f_s_hz": {"type": "number"},
+                     "n_samples": {"type": "integer", "minimum": 1}}
+    },
+    "receiver_filter": {"type": "object", "required": ["kind", "rolloff"],
+                        "properties": {"kind": {"enum": ["ideal_nyquist", "raised_cosine"]},
+                                       "rolloff": {"type": ["number", "null"]}}},
+    "synthesis": {"type": "object", "required": ["method", "version", "params", "gate_db", "n_gated_pairs"],
+                  "properties": {"method": {"type": "string"}, "version": {"type": "string"},
+                                 "params": {"type": "object"}, "gate_db": {"type": ["number", "null"]},
+                                 "n_gated_pairs": {"type": "integer", "minimum": 0},
+                                 "declared_assumptions": {"type": "array", "items": {"type": "string"}}}},
+    "noise": {"type": "object", "required": ["enabled", "power_per_sample_w"],
+              "properties": {"enabled": {"type": "boolean"}, "power_per_sample_w": {"type": "number", "minimum": 0}}},
+    "echo_stats": {"type": "object", "required": ["n_outside_window", "n_gated_pairs", "pulse_peak_amp_max"]},
+    "range_compression": {"type": "object",
+                          "required": ["window", "peak_gain", "noise_gain", "broadening", "loss_db", "convention"]},
+    "imaging": {"type": "object",
+                "required": ["grid", "az_window", "upsample", "processing_delay_model", "delay_budget"],
+                "properties": {"upsample": {"type": "integer", "minimum": 8},
+                               "processing_delay_model": {"enum": ["stop_and_go", "exact"]}}},
+    "calibration": {"type": "object", "required": ["formula"]},
+    "geo": {"type": "object", "required": ["tie_step_px", "rows", "cols", "lat_deg", "lon_deg", "h_m"]},
+    "model_assumptions": {"type": "object",
+                          "required": ["mode", "noise", "range_window", "range_compression", "receiver_filter",
+                                       "synthesis_method", "processing_delay_model"],
+                          "additionalProperties": {"type": "string"}},
+    "scene_truth": {"type": "array", "items": {"type": "object", "required": ["id", "kind", "index"]}},
+    "products": {"type": "object",
+                 "additionalProperties": {"type": "object", "required": ["file", "shape", "dtype", "sha256"],
+                                          "properties": {"shape": {"type": "array", "items": {"type": "integer"}},
+                                                         "dtype": {"type": "string"},
+                                                         "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}},
+    "warnings": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
+    "config_values": {"type": "object"}
+  }
+}

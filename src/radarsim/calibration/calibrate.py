@@ -1,0 +1,226 @@
+"""IF-06 — radiometric calibration and geolocation.
+
+UF-06-01 compute_incidence_map   UF-06-02 derive_calibration_map   UF-06-03 apply_calibration
+UF-06-05 calibrate_slc (entry point). UF-06-04 is in geodesy.py.
+
+Convention: K_g(x) = ∫|slc|² dA for a σ = 1 m² point target at x; E|slc|² = σ⁰·K_g for distributed
+targets; cal_map = K_g·sinθ_i; β⁰ = |slc|²/cal_map; σ⁰ = β⁰·sinθ_i = |slc|²/K_g.
+
+K_g from the ground-plane wavenumber Parseval relation (derivation in docs/calibration_derivation.md):
+  K_g(x) = Σ_k  w_k² P_k c² / (4 sin²θ_k Δψ_k) · ∫ G(f)² |H_i(f)|² / (f_c + f) df
+P_k = Pt G_k² λ² / ((4π)³ R_k⁴ L) (unit-σ received power), G(f) range-response spectral density
+(RangeGain.spectrum_density), H_i the BP range interpolator response, θ_k the pulse-pixel
+incidence, ψ_k the azimuth of the horizontal line of sight, w_k the azimuth weight (UF-05-05).
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+from scipy.interpolate import RectBivariateSpline
+
+from ..constants import C0
+from ..errors import CalibrationError, RunLog
+from ..trace import traced
+from ..types import BPGrid, CalibratedImage, GeoGrid, PlatformState, RangeGain, SLCImage, ValidatedConfig, WindowSpec
+from ..signal.geometry import antenna_frame, antenna_gain, pulse_scatterer_geometry, radar_equation_amplitude
+from ..imaging.bp import azimuth_weights
+from ..imaging.interp import half_taps, interp_power_response
+from .geodesy import convert_enu_geodetic
+
+DB_FLOOR = -200.0
+
+
+# ------------------------------------------------------------------ UF-06-01
+def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows: int = 64):
+    """θ_i per pixel at the closest-range pulse (flat normal ẑ). Returns (incidence float32, n_truncated)."""
+    ny, nx = grid.shape
+    out = np.zeros((ny, nx), np.float32)
+    pos = platform_state.pos_m
+    K = pos.shape[0]
+    n_trunc = 0
+    for r0 in range(0, ny, tile_rows):
+        rows = slice(r0, min(ny, r0 + tile_rows))
+        pix = grid.tile_xyz((rows, slice(0, nx)))
+        best = np.full(pix.shape[0], np.inf)
+        bidx = np.zeros(pix.shape[0], np.int64)
+        step = max(1, (1 << 21) // max(1, pix.shape[0]))
+        for k0 in range(0, K, step):
+            d = pos[k0:k0 + step, None, :] - pix[None, :, :]
+            R = np.sqrt(np.einsum("kni,kni->kn", d, d))
+            i = np.argmin(R, axis=0)
+            m = R[i, np.arange(pix.shape[0])]
+            better = m < best
+            best = np.where(better, m, best)
+            bidx = np.where(better, i + k0, bidx)
+        u = pos[bidx] - pix
+        cos_t = u[:, 2] / np.linalg.norm(u, axis=1)
+        th = np.arccos(np.clip(cos_t, -1.0, 1.0))
+        n_trunc += int(np.count_nonzero((bidx == 0) | (bidx == K - 1)))
+        if np.any(~((th > 0) & (th < math.pi / 2))):
+            raise CalibrationError(f"incidence outside (0, pi/2) in rows {rows.start}..{rows.stop - 1}")
+        out[rows] = th.reshape(-1, nx).astype(np.float32)
+    return out, n_trunc
+
+
+# ------------------------------------------------------------------ UF-06-02
+def range_response_integral(range_gain: RangeGain, f_c_hz: float, f_up_hz: float, h_taps: int) -> float:
+    f = range_gain.spectrum_f_hz
+    g = range_gain.spectrum_density
+    if f is None or g is None:
+        raise CalibrationError("range_gain has no spectral density")
+    hi = interp_power_response(f, f_up_hz, h_taps)
+    return float(np.trapezoid(g * g * hi / (f_c_hz + f), f))
+
+
+def kg_at_points(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedConfig, az_window: WindowSpec,
+                 processed_aperture_rad: float, I_r: float) -> np.ndarray:
+    ps = platform_state
+    f_c = vc["radar.f_c_hz"]
+    lam = C0 / f_c
+    frame = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])
+    R, los, dc, fwd = pulse_scatterer_geometry(ps.pos_m, frame, pts)
+    G, _ = antenna_gain(dc, fwd, vc["radar.antenna_length_m"], vc["radar.antenna_height_m"], lam)
+    A = radar_equation_amplitude(vc["radar.pt_w"], vc["radar.loss_db"], lam, G, np.ones_like(G), R)
+    w = azimuth_weights(ps.pos_m, frame[0], pts, az_window, processed_aperture_rad)
+    uh = los[..., :2]
+    sin_t = np.linalg.norm(uh, axis=-1)
+    psi = np.unwrap(np.arctan2(uh[..., 1], uh[..., 0]), axis=0)
+    dpsi = np.abs(np.gradient(psi, axis=0))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        term = np.where(w > 0, (w * A) ** 2 * C0 ** 2 / (4.0 * sin_t ** 2 * dpsi), 0.0)
+    return term.sum(axis=0) * I_r
+
+
+def _tie_axis(n: int, s: int) -> np.ndarray:
+    return np.array([min(s * i, n - 1) for i in range(int(math.ceil(n / s)) + 1)], dtype=np.int64)
+
+
+def derive_calibration_map(validated_config: ValidatedConfig, platform_state: PlatformState, grid: BPGrid,
+                           incidence_rad: np.ndarray, range_gain: RangeGain, az_window: WindowSpec,
+                           processed_aperture_rad: float, upsample: int, interp_half_width_cells: float,
+                           tie_step_px: int = 32):
+    vc = validated_config
+    f_s = vc["radar.f_s_hz"]
+    B = vc["radar.bandwidth_hz"]
+    f_up = upsample * f_s
+    h = half_taps(interp_half_width_cells, f_up, B)
+    I_r = range_response_integral(range_gain, vc["radar.f_c_hz"], f_up, h)
+    ny, nx = grid.shape
+    step = int(tie_step_px)
+    while True:
+        rows = np.unique(_tie_axis(ny, step))
+        cols = np.unique(_tie_axis(nx, step))
+        pts = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
+                        for r in rows for c in cols])
+        kg_t = kg_at_points(pts, platform_state, vc, az_window, processed_aperture_rad, I_r).reshape(rows.size, cols.size)
+        if np.any(~(kg_t > 0)) or not np.all(np.isfinite(kg_t)):
+            bad = np.argwhere(~(kg_t > 0) | ~np.isfinite(kg_t))[0]
+            raise CalibrationError(f"pixel outside processed aperture or invalid K_g near row {rows[bad[0]]}, "
+                                   f"col {cols[bad[1]]}")
+        if step <= 1 or (rows.size == ny and cols.size == nx):
+            kg = kg_t if (rows.size == ny and cols.size == nx) else None
+            interp_err_db = 0.0
+            break
+        ky = min(3, rows.size - 1)
+        kx = min(3, cols.size - 1)
+        spl = RectBivariateSpline(rows, cols, np.log(kg_t), kx=kx, ky=ky)
+        # check at mid points between ties
+        mr = np.unique(np.clip(((rows[:-1] + rows[1:]) // 2), 0, ny - 1))
+        mc = np.unique(np.clip(((cols[:-1] + cols[1:]) // 2), 0, nx - 1))
+        mid = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
+                        for r in mr for c in mc])
+        kg_mid = kg_at_points(mid, platform_state, vc, az_window, processed_aperture_rad, I_r).reshape(mr.size, mc.size)
+        err = 10.0 / math.log(10.0) * np.max(np.abs(spl(mr, mc) - np.log(kg_mid))) if kg_mid.size else 0.0
+        if err <= 0.01:
+            kg = np.exp(spl(np.arange(ny), np.arange(nx)))
+            interp_err_db = float(err)
+            break
+        if step <= 4:
+            step = 1
+            continue
+        step //= 2
+    if kg is None:
+        kg = kg_t
+    cal = kg * np.sin(np.asarray(incidence_rad, dtype=np.float64))
+    if np.any(~(cal > 0)) or not np.all(np.isfinite(cal)):
+        raise CalibrationError("cal_map <= 0 or non-finite")
+    lam = C0 / vc["radar.f_c_hz"]
+    deriv = {
+        "formula": "beta0 = |slc|^2 / cal_map; cal_map = K_g sin(theta_i); "
+                   "K_g = sum_k w_k^2 P_k c^2/(4 sin^2(theta_k) dpsi_k) * int G(f)^2 |H_i(f)|^2/(f_c+f) df; "
+                   "P_k = Pt G_k^2 lambda^2/((4 pi)^3 R_k^4 L)",
+        "Pt_w": vc["radar.pt_w"], "G0": 4 * math.pi * vc["radar.antenna_length_m"] * vc["radar.antenna_height_m"] / lam ** 2,
+        "wavelength_m": lam, "loss_db": vc["radar.loss_db"],
+        "range_peak_gain": range_gain.peak_gain, "range_noise_gain": range_gain.noise_gain,
+        "range_window_loss_db": range_gain.loss_db, "range_convention": range_gain.convention,
+        "range_response_integral": I_r, "interp_half_taps": int(h), "upsample": int(upsample),
+        "az_window": az_window.as_dict(), "processed_aperture_rad": processed_aperture_rad,
+        "tie_step_px": int(step), "tie_interp_error_db": interp_err_db,
+        "kg_min": float(np.min(kg)), "kg_max": float(np.max(kg)),
+    }
+    return cal, deriv, kg
+
+
+# ------------------------------------------------------------------ UF-06-03
+def apply_calibration(slc: np.ndarray, cal_map: np.ndarray, incidence_rad: np.ndarray):
+    s = np.asarray(slc)
+    if s.shape != cal_map.shape or s.shape != np.shape(incidence_rad):
+        raise CalibrationError("shape mismatch slc/cal_map/incidence")
+    p = np.abs(s.astype(np.complex128)) ** 2
+    if not np.all(np.isfinite(p)):
+        raise CalibrationError("non-finite slc")
+    beta = p / cal_map
+    sigma = beta * np.sin(np.asarray(incidence_rad, dtype=np.float64))
+    floor = 10.0 ** (DB_FLOOR / 10.0)
+    with np.errstate(divide="ignore"):
+        b_db = np.where(beta >= floor, 10.0 * np.log10(np.maximum(beta, floor)), DB_FLOOR)
+        s_db = np.where(sigma >= floor, 10.0 * np.log10(np.maximum(sigma, floor)), DB_FLOOR)
+    n_floor = int(np.count_nonzero((beta < floor) | (sigma < floor)))
+    return b_db.astype(np.float32), s_db.astype(np.float32), n_floor
+
+
+# ------------------------------------------------------------------ UF-06-05
+def geo_tie_points(grid: BPGrid, step: int = 32) -> GeoGrid:
+    ny, nx = grid.shape
+    rows = _tie_axis(ny, step)
+    cols = _tie_axis(nx, step)
+    pts = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
+                    for r in rows for c in cols])
+    g = convert_enu_geodetic(pts, grid.frame, "to_geodetic")
+    shp = (rows.size, cols.size)
+    return GeoGrid(step, g[:, 0].reshape(shp), g[:, 1].reshape(shp), g[:, 2].reshape(shp), rows, cols)
+
+
+def _flags(cal, *a, **k):
+    return {"calibration": cal.cal_derivation.get("range_convention")}
+
+
+@traced("IF-06.calibrate_slc", flags=_flags, assumptions=(
+    "earth_surface: flat local tangent plane (ENU), normal = z (A3)",
+))
+def calibrate_slc(slc_image: SLCImage, platform_state: PlatformState, validated_config: ValidatedConfig,
+                  array_store=None, log: RunLog | None = None) -> CalibratedImage:
+    vc = validated_config
+    grid = slc_image.grid
+    inc, n_trunc = compute_incidence_map(grid, platform_state)
+    cal, deriv, _kg = derive_calibration_map(vc, platform_state, grid, inc, slc_image.range_gain,
+                                             slc_image.az_window, vc.derived.processed_aperture_rad,
+                                             slc_image.upsample, slc_image.interp_half_width_cells,
+                                             vc["calibration.tie_step_px"])
+    deriv["truncated_aperture_pixels"] = int(n_trunc)
+    deriv["surface_normal"] = "flat_normal"
+    deriv["point_rcs_convention"] = "sigma = sum_chip (sigma0_lin - background) * pixel_area_m2"
+    b_db, s_db, n_floor = apply_calibration(slc_image.slc, cal, inc)
+    if n_floor > 0 and log is not None:
+        log.warn("DB_FLOOR_APPLIED", f"{n_floor} pixels floored at {DB_FLOOR} dB")
+    if array_store is not None:
+        bd = array_store.allocate("beta0_db", b_db.shape, np.float32)
+        sd = array_store.allocate("sigma0_db", s_db.shape, np.float32)
+        bd[...] = b_db
+        sd[...] = s_db
+        bd.flush()
+        sd.flush()
+        b_db, s_db = bd, sd
+    geo = geo_tie_points(grid, vc["calibration.tie_step_px"])
+    return CalibratedImage(b_db, s_db, inc, cal, deriv, geo)

@@ -1,0 +1,4 @@
+.....s....................                                               [100%]
+=========================== short test summary info ===========================
+SKIPPED [1] tests\integration\test_gpu_cpu_equivalence_integration.py:15: no CuPy GPU device: GPU equivalence not exercised (not counted as a pass)
+25 passed, 1 skipped in 452.48s (0:07:32)

@@ -1,0 +1,136 @@
+"""UF-07-01 .. UF-07-04 (IF-07 products and metadata)."""
+import copy
+import dataclasses
+import hashlib
+import json
+
+import numpy as np
+import pytest
+
+from radarsim.errors import ProductError
+from radarsim.products import build_model_assumptions, collect_metadata, validate_metadata, write_arrays
+from radarsim.runner import last_trace, run_scenario
+from radarsim.scenarios import geom0_config
+from radarsim.trace import ExecutionTrace
+
+FLAGS = {"mode": "truth", "noise_enabled": True, "range_window": {"kind": "hamming"},
+         "range_compression": "matched_filter", "receiver_filter": {"kind": "ideal_nyquist", "rolloff": None},
+         "synthesis_method": "impulse_fft", "synthesis_engine": "builtin", "processing_delay_model": "stop_and_go"}
+
+
+@pytest.fixture(scope="module")
+def full_run(tmp_path_factory):
+    out = tmp_path_factory.mktemp("prod") / "run"
+    cfg = geom0_config("X", grid_cells=(8, 8), noise=True, extra={"platform": {"n_pulses": 140}})
+    res = run_scenario(cfg, output_dir=out)
+    md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+    return res, md, last_trace()
+
+
+def test_assumptions_reflect_flags():
+    tr = ExecutionTrace(flags=dict(FLAGS))
+    a = build_model_assumptions(tr)
+    assert a["noise"].startswith("thermal noise") and a["range_window"] == "hamming"
+    assert a["range_compression"].startswith("matched filter") and a["processing_delay_model"] == "stop_and_go"
+    assert list(a) == sorted(a)
+    tr2 = ExecutionTrace(flags=dict(FLAGS, noise_enabled=False, mode="fast", range_compression="ideal_sinc",
+                                    receiver_filter={"kind": "raised_cosine", "rolloff": 0.1}))
+    b = build_model_assumptions(tr2)
+    assert b["noise"] == "noise disabled" and b["mode"].startswith("fast") and "raised_cosine" in b["receiver_filter"]
+    missing = dict(FLAGS)
+    del missing["synthesis_engine"]
+    with pytest.raises(ProductError) as ei:
+        build_model_assumptions(ExecutionTrace(flags=missing))
+    assert "synthesis_engine" in ei.value.detail
+
+
+def test_assumptions_exclude_unexecuted_modules():
+    tr = ExecutionTrace(flags=dict(FLAGS))
+    tr.record("A", ("antenna_pattern: sinc^2",))
+    tr.declared_assumptions["B"] = ("never_run: should not appear",)
+    a = build_model_assumptions(tr)
+    assert a["antenna_pattern"] == "sinc^2" and "never_run" not in a
+    tr.record("C", ("antenna_pattern: something else",))
+    with pytest.raises(ProductError) as ei:
+        build_model_assumptions(tr)
+    assert "conflicting assumption" in ei.value.detail
+
+
+def test_metadata_fields_present_for_full_run(full_run):
+    res, md, tr = full_run
+    for key in ("radar", "platform", "fast_time", "receiver_filter", "synthesis", "noise", "range_compression",
+                "imaging", "calibration", "geo", "model_assumptions", "scene_truth", "products", "warnings",
+                "config_hash", "input_hash", "seed", "backend_used", "code_version", "mode"):
+        assert key in md, key
+    assert md["synthesis"]["method"] == "impulse_fft" and md["noise"]["enabled"] is True
+    assert md["fast_time"]["t0_s"] > 0 and md["platform"]["n_pulses"] == 140
+    assert set(md["products"]) == {"raw", "slc", "beta0_db", "sigma0_db"}
+    ps = np.load(res.bundle.output_dir / md["platform"]["file"])
+    assert ps.shape == (140, 7)  # t_k, position, velocity per pulse in a referenced file (not inline)
+    assert md["model_assumptions"]["synthesis_method"] == "impulse_fft"
+    assert "raw_delay" in md["model_assumptions"] and "antenna_pattern" in md["model_assumptions"]
+
+
+def test_metadata_rejects_non_finite(full_run):
+    res, md, tr = full_run
+    bad = copy.deepcopy(md)
+    bad["noise"]["power_per_sample_w"] = float("nan")
+    from radarsim.products.metadata import _check_finite
+    with pytest.raises(ProductError) as ei:
+        _check_finite(bad)
+    assert "$.noise.power_per_sample_w" in ei.value.detail
+    from radarsim.products.metadata import _jsonable
+    with pytest.raises(ProductError):
+        _jsonable(np.zeros(20_000))  # large arrays must be file references
+
+
+def test_schema_accepts_valid_metadata(full_run):
+    res, md, tr = full_run
+    assert validate_metadata(md) is True
+
+
+def test_schema_reports_first_error_path(full_run, tmp_path):
+    res, md, tr = full_run
+    bad = copy.deepcopy(md)
+    del bad["radar"]
+    bad["mode"] = "turbo"
+    with pytest.raises(ProductError) as ei:
+        validate_metadata(bad)
+    assert "2 error(s)" in ei.value.detail and "$.mode" in ei.value.detail
+    extra = dict(md, unexpected_field=1)
+    with pytest.raises(ProductError) as ei:
+        validate_metadata(extra)
+    assert "unexpected_field" in ei.value.detail
+    with pytest.raises(ProductError):
+        validate_metadata({})
+    (tmp_path / "broken.json").write_text("{", encoding="utf-8")
+    with pytest.raises(ProductError) as ei:
+        validate_metadata(md, tmp_path / "broken.json")
+    assert "schema unreadable" in ei.value.detail
+
+
+def test_write_arrays_atomic_and_hashed(tmp_path):
+    a = np.arange(12, dtype=np.float32).reshape(3, 4)
+    files = write_arrays({"sigma0_db": a, "slc": (a + 1j).astype(np.complex64)}, tmp_path)
+    assert [f.name for f in files] == ["sigma0_db", "slc"]
+    for f in files:
+        assert f.sha256 == hashlib.sha256(f.path.read_bytes()).hexdigest()
+    assert files[1].dtype == "complex64" and files[1].shape == (3, 4)
+    assert not list((tmp_path / ".partial").glob("*"))
+
+
+def test_write_arrays_no_overwrite(tmp_path):
+    write_arrays({"slc": np.zeros((2, 2), np.complex64)}, tmp_path)
+    with pytest.raises(ProductError) as ei:
+        write_arrays({"slc": np.ones((2, 2), np.complex64)}, tmp_path)
+    assert "output exists" in ei.value.detail
+    assert np.all(np.load(tmp_path / "slc.npy") == 0)
+
+
+def test_write_arrays_cleanup_on_failure(tmp_path):
+    with pytest.raises(ProductError):
+        write_arrays({"slc": np.zeros((2, 2), np.complex64), "bogus": np.zeros(2)}, tmp_path)
+    assert not (tmp_path / "slc.npy").exists()
+    with pytest.raises(ProductError) as ei:
+        write_arrays({"slc": np.zeros((2, 2), np.complex64)}, tmp_path / "h", "hdf5")
+    assert "h5py" in ei.value.detail

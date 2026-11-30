@@ -1,0 +1,209 @@
+"""UF-08-12 evaluate_products: IF-08 public entry point (metrics.json, comparison.json,
+approximation_budget.json)."""
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from ..errors import EvaluationError
+from ..trace import traced
+from ..types import ProductBundle
+from . import _physics as ph
+from .metrics import (Skipped, compare_to_reference, distributed_stats, extract_point_chip, measure_nesz,
+                      measure_peak_offset, measure_psf_cuts, point_rcs_integral, subpixel_peak)
+from .oracles import predict_nesz, reference_bp, stop_and_go_budget_extremes, theoretical_psf
+
+DEFAULT_EXTREMES = [{"band": b, "alt_m": a, "speed_mps": v, "look_deg": l}
+                    for b in ("L", "C", "X") for a in (500.0, 15000.0) for v in (50.0, 300.0) for l in (15.0, 75.0)]
+
+
+def load_bundle(bundle: ProductBundle) -> tuple[dict, dict]:
+    md = json.loads(Path(bundle.metadata_path).read_text(encoding="utf-8"))
+    arrays = {}
+    for name, ent in md["products"].items():
+        arrays[name] = np.load(Path(bundle.output_dir) / ent["file"], mmap_mode="r")
+    pf = Path(bundle.output_dir) / md["platform"]["file"]
+    arrays["platform_state"] = np.load(pf, mmap_mode="r")
+    return md, arrays
+
+
+def _grid_axes(md: dict):
+    g = md["imaging"]["grid"]
+    nx, ny = g["size"]
+    x = g["origin_m"][0] + np.arange(nx) * g["spacing_m"][0]
+    y = g["origin_m"][1] + np.arange(ny) * g["spacing_m"][1]
+    return x, y, float(g["z_m"]) if not isinstance(g["z_m"], str) else 0.0
+
+
+def _axes_dirs(vel: np.ndarray, look_side: str):
+    vh = np.mean(vel[:, :2], axis=0)
+    a = vh / np.linalg.norm(vh)
+    r = np.array([a[1], -a[0]]) if look_side == "right" else np.array([-a[1], a[0]])
+    return r, a  # range direction points away from the radar track (increasing ground range)
+
+
+def _incidence(pos, x):
+    d = pos - x
+    R = np.linalg.norm(d, axis=1)
+    i = int(np.argmin(R))
+    return math.acos(d[i, 2] / R[i]), float(R[i])
+
+
+@traced("IF-08.evaluate_products")
+def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validated_config, eval_spec: dict,
+                      report_dir: Path | str | None = None) -> dict:
+    vc = validated_config
+    rep = Path(report_dir) if report_dir is not None else Path(bundle.output_dir) / "evaluation"
+    names = {"metrics": rep / "metrics.json", "comparison": rep / "comparison.json",
+             "approximation_budget": rep / "approximation_budget.json"}
+    for p in names.values():
+        if p.exists():
+            raise EvaluationError("report", f"exists: {p}")
+    rep.mkdir(parents=True, exist_ok=True)
+    md, arr = load_bundle(bundle)
+    want = set(eval_spec.get("metrics", []))
+    metrics: dict = {"targets": {}, "skipped": []}
+    comparison: dict = {"skipped": []}
+    budget: dict = {"skipped": []}
+    pos = np.asarray(platform_state.pos_m)
+    vel = np.asarray(platform_state.vel_mps)
+    lam = ph.C / vc["radar.f_c_hz"]
+    B = vc["radar.bandwidth_hz"]
+    psi_eff = min(vc.derived.processed_aperture_rad, lam / vc["radar.antenna_length_m"])
+    rdir, adir = _axes_dirs(vel, vc["radar.look_side"])
+    have_img = "imaging" in md and "slc" in arr
+    noise_on = bool(md["noise"]["enabled"])
+    rw = {"kind": vc["processing.range_window.kind"], "nbar": vc["processing.range_window.nbar"],
+          "sll_db": vc["processing.range_window.sll_db"]}
+    aw = {"kind": vc["processing.az_window.kind"], "nbar": vc["processing.az_window.nbar"],
+          "sll_db": vc["processing.az_window.sll_db"]}
+    points = [t for t in scatterers.targets if t.kind in ("point", "canonical")]
+    surfaces = [t for t in scatterers.targets if t.kind == "surface"]
+    if have_img:
+        x, y, z = _grid_axes(md)
+        slc = arr["slc"]
+        sig = 10.0 ** (np.asarray(arr["sigma0_db"], np.float64) / 10.0) if "sigma0_db" in arr else None
+        dx, dy = float(x[1] - x[0]), float(y[1] - y[0])
+        height_mm = any(c == "GRID_SURFACE_HEIGHT_MISMATCH" for c, _ in md["warnings"])
+        for t in points:
+            rec = {}
+            th, R = _incidence(pos, t.nominal_pos_m)
+            theory = theoretical_psf(vc, rw, aw, th)
+            units = (ph.C / (2 * B) / math.sin(th), lam / (2 * psi_eff))
+            near = [o for o in points if o is not t and np.linalg.norm(o.nominal_pos_m[:2] - t.nominal_pos_m[:2])
+                    < 16 * max(units)]
+            try:
+                chip, axes, raw_chip, off = extract_point_chip(slc, x, y, t.nominal_pos_m, units, 8, t.id)
+                pr, pc, _, _ = subpixel_peak(chip)
+                peak_rc = (pr / 8.0, pc / 8.0)
+                if want & {"psf"}:
+                    cuts = measure_psf_cuts(raw_chip, peak_rc, (rdir, adir), (dx, dy), (16 * units[0], 16 * units[1]))
+                    rec["psf"] = cuts
+                    rec["theory"] = theory
+                if "position" in want:
+                    try:
+                        o_r, o_a = measure_peak_offset(chip, axes, t.nominal_pos_m, (dx, dy), (rdir, adir), height_mm)
+                        rec["position_offset_px"] = {"range": o_r, "azimuth": o_a}
+                    except Skipped as s:
+                        metrics["skipped"].append({"target": t.id, "metric": "position", "reason": s.reason})
+                if "point_rcs" in want and sig is not None:
+                    if near:
+                        metrics["skipped"].append({"target": t.id, "metric": "point_rcs",
+                                                   "reason": "neighbor target in chip"})
+                    else:
+                        r0, c0 = off
+                        h, w = raw_chip.shape
+                        chip_s = sig[r0:r0 + h, c0:c0 + w]
+                        R0, R1 = max(0, r0 - h // 4), min(sig.shape[0], r0 + h + h // 4)
+                        C0_, C1 = max(0, c0 - w // 4), min(sig.shape[1], c0 + w + w // 4)
+                        ring = sig[R0:R1, C0_:C1].copy()
+                        mask = np.ones(ring.shape, bool)
+                        mask[r0 - R0:r0 - R0 + h, c0 - C0_:c0 - C0_ + w] = False
+                        bg = float(np.mean(ring[mask])) if np.any(mask) else 0.0
+                        if not noise_on and not surfaces:
+                            bg = 0.0
+                        rec["peak_rcs_dbsm"] = point_rcs_integral(chip_s, bg, dx * dy)
+                        rec["rcs_background_lin"] = bg
+            except Skipped as s:
+                metrics["skipped"].append({"target": t.id, "metric": "psf", "reason": s.reason})
+            metrics["targets"][t.id] = rec
+        if "distributed" in want and sig is not None:
+            for t in surfaces:
+                th, _ = _incidence(pos, t.nominal_pos_m)
+                theory = theoretical_psf(vc, rw, aw, th)
+                try:
+                    st = distributed_stats(sig, x, y, t.polygon_m,
+                                           (theory["range"]["irw_m"], theory["azimuth"]["irw_m"]),
+                                           noise_included=noise_on)
+                    metrics["targets"][t.id] = {"distributed": st}
+                except EvaluationError as e:
+                    metrics["skipped"].append({"target": t.id, "metric": "distributed", "reason": e.detail})
+        if "nesz" in want and sig is not None:
+            yy, xx = np.meshgrid(y, x, indexing="ij")
+            mask = np.ones(sig.shape, bool)
+            for t in points:
+                th, _ = _incidence(pos, t.nominal_pos_m)
+                rad = 16 * max(ph.C / (2 * B) / math.sin(th), lam / (2 * psi_eff))
+                mask &= np.hypot(xx - t.nominal_pos_m[0], yy - t.nominal_pos_m[1]) > rad
+            for t in surfaces:
+                from .metrics import _edge_dist, _inside
+                p = np.asarray(t.polygon_m)
+                mask &= ~(_inside(xx, yy, p) | (_edge_dist(xx, yy, p) < 2.0))
+            val, reason = measure_nesz(sig, mask, noise_on)
+            if val is None:
+                metrics["skipped"].append({"metric": "nesz", "reason": reason})
+            else:
+                metrics["nesz_db"] = val
+                pred, deriv = predict_nesz(vc, x, y, z, pos, vel)
+                comparison["nesz_predicted_db"] = float(10 * np.log10(np.nanmean(10 ** (pred[mask] / 10))))
+                comparison["nesz_derivation"] = deriv
+        if "reference_bp" in want:
+            if "raw" not in arr:
+                comparison["skipped"].append({"metric": "reference_bp", "reason": "raw required"})
+            elif x.size * y.size > 256 * 256 or scatterers.n > 1000:
+                comparison["skipped"].append({"metric": "reference_bp", "reason": "size limit"})
+            else:
+                ref = reference_bp(np.asarray(arr["raw"]), pos, vel, vc, x, y, z,
+                                   md["imaging"]["processing_delay_model"], md["fast_time"]["t0_s"], scatterers.n)
+                tpx = []
+                for t in points:
+                    a = np.abs(slc)
+                    ci = int(round((t.nominal_pos_m[0] - x[0]) / dx))
+                    ri = int(round((t.nominal_pos_m[1] - y[0]) / dy))
+                    if 0 <= ri < a.shape[0] and 0 <= ci < a.shape[1]:
+                        tpx.append((ri, ci))
+                comparison.update(compare_to_reference(np.asarray(slc), ref, tpx))
+    else:
+        metrics["skipped"].append({"metric": "image", "reason": "no slc product"})
+    if "delay_budget" in want:
+        budget.update(stop_and_go_budget_extremes(eval_spec.get("extremes", DEFAULT_EXTREMES)))
+    if not noise_on and "nesz_db" in metrics:
+        raise EvaluationError("nesz", "internal: NESZ reported with noise disabled")
+    for key, obj in (("metrics", metrics), ("comparison", comparison), ("approximation_budget", budget)):
+        names[key].write_text(json.dumps(obj, indent=1, default=float), encoding="utf-8")
+    return names
+
+
+def fast_vs_truth_report(truth_metrics: dict, fast_metrics: dict, path: Path | str) -> dict:
+    """reports/fast_mode/: per-target IRW/PSLR/ISLR/RCS differences (fast - truth)."""
+    out = {}
+    for tid, tm in truth_metrics["targets"].items():
+        fm = fast_metrics["targets"].get(tid, {})
+        if "psf" not in tm or "psf" not in fm:
+            continue
+        d = {}
+        for ax in ("range", "azimuth"):
+            a, b = tm["psf"][ax], fm["psf"][ax]
+            d[ax] = {"irw_rel_diff": (b["irw_m"] - a["irw_m"]) / a["irw_m"],
+                     "pslr_diff_db": b.get("pslr_db", math.nan) - a.get("pslr_db", math.nan),
+                     "islr_diff_db": b.get("islr_db", math.nan) - a.get("islr_db", math.nan)}
+        if "peak_rcs_dbsm" in tm and "peak_rcs_dbsm" in fm:
+            d["rcs_diff_db"] = fm["peak_rcs_dbsm"] - tm["peak_rcs_dbsm"]
+        out[tid] = d
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(out, indent=1), encoding="utf-8")
+    return out

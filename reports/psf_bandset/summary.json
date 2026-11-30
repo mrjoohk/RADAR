@@ -1,0 +1,194 @@
+[
+ {
+  "band": "L",
+  "window": "uniform",
+  "scene": "point",
+  "error_energy_db": -45.943073863900416,
+  "range": {
+   "irw_m": 2.4021820986910645,
+   "pslr_db": -13.054362368764114,
+   "islr_db": -9.533302477089624
+  },
+  "range_theory": {
+   "irw_m": 2.4035787179206705,
+   "pslr_db": -13.050862215555266,
+   "islr_db": -9.516208112305607
+  },
+  "azimuth": {
+   "irw_m": 6.035973933616695,
+   "pslr_db": -13.53639379042345,
+   "islr_db": -10.484705806311009
+  },
+  "azimuth_theory": {
+   "irw_m": 6.03299482289627,
+   "pslr_db": -13.526485182185269,
+   "islr_db": -10.446212296418054
+  }
+ },
+ {
+  "band": "L",
+  "window": "uniform",
+  "scene": "point+surface",
+  "error_energy_db": -44.37294181413627
+ },
+ {
+  "band": "L",
+  "window": "hamming",
+  "scene": "point",
+  "error_energy_db": -63.935848742793155,
+  "range": {
+   "irw_m": 3.4709734145439883,
+   "pslr_db": -40.171018983108375,
+   "islr_db": -32.55206370765616
+  },
+  "range_theory": {
+   "irw_m": 3.4719829923958327,
+   "pslr_db": -40.08612241062085,
+   "islr_db": -32.49465126703172
+  },
+  "azimuth": {
+   "irw_m": 8.867625631901806,
+   "pslr_db": -43.19258064790593,
+   "islr_db": -36.74161686021562
+  },
+  "azimuth_theory": {
+   "irw_m": 8.868690797368826,
+   "pslr_db": -43.1091095852895,
+   "islr_db": -36.527467475631944
+  }
+ },
+ {
+  "band": "L",
+  "window": "hamming",
+  "scene": "point+surface",
+  "error_energy_db": -63.303694771983636
+ },
+ {
+  "band": "C",
+  "window": "uniform",
+  "scene": "point",
+  "error_energy_db": -61.13847940809447,
+  "range": {
+   "irw_m": 0.6327829824787461,
+   "pslr_db": -13.187073300880417,
+   "islr_db": -9.680179822867498
+  },
+  "range_theory": {
+   "irw_m": 0.6329259087854938,
+   "pslr_db": -13.188981150894442,
+   "islr_db": -9.673694050824013
+  },
+  "azimuth": {
+   "irw_m": 3.0148501594597525,
+   "pslr_db": -13.534150330804371,
+   "islr_db": -10.45959748534573
+  },
+  "azimuth_theory": {
+   "irw_m": 3.0165374597122785,
+   "pslr_db": -13.522060990605008,
+   "islr_db": -10.416034877750178
+  }
+ },
+ {
+  "band": "C",
+  "window": "uniform",
+  "scene": "point+surface",
+  "error_energy_db": -60.82284614476997
+ },
+ {
+  "band": "C",
+  "window": "hamming",
+  "scene": "point",
+  "error_energy_db": -78.76931814937915,
+  "range": {
+   "irw_m": 0.9234844814467643,
+   "pslr_db": -41.82637483732038,
+   "islr_db": -34.49660373676838
+  },
+  "range_theory": {
+   "irw_m": 0.9235763657926228,
+   "pslr_db": -41.82269681519394,
+   "islr_db": -34.4650020701993
+  },
+  "azimuth": {
+   "irw_m": 4.432095870966313,
+   "pslr_db": -43.1598806021359,
+   "islr_db": -36.69136409525752
+  },
+  "azimuth_theory": {
+   "irw_m": 4.434369578146914,
+   "pslr_db": -43.08560761971182,
+   "islr_db": -36.45771049539101
+  }
+ },
+ {
+  "band": "C",
+  "window": "hamming",
+  "scene": "point+surface",
+  "error_energy_db": -78.57769129212426
+ },
+ {
+  "band": "X",
+  "window": "uniform",
+  "scene": "point",
+  "error_energy_db": -88.82670420336731,
+  "range": {
+   "irw_m": 0.3153374468120982,
+   "pslr_db": -13.218559301493048,
+   "islr_db": -9.778574065222998
+  },
+  "range_theory": {
+   "irw_m": 0.31534951010078915,
+   "pslr_db": -13.219981751053487,
+   "islr_db": -9.777556466969719
+  },
+  "azimuth": {
+   "irw_m": 2.0107525181303654,
+   "pslr_db": -13.537094061771302,
+   "islr_db": -10.470809912516865
+  },
+  "azimuth_theory": {
+   "irw_m": 2.010989767640718,
+   "pslr_db": -13.528014236234757,
+   "islr_db": -10.456602894686888
+  }
+ },
+ {
+  "band": "X",
+  "window": "uniform",
+  "scene": "point+surface",
+  "error_energy_db": -88.86229849650877
+ },
+ {
+  "band": "X",
+  "window": "hamming",
+  "scene": "point",
+  "error_energy_db": -93.67304943815697,
+  "range": {
+   "irw_m": 0.46137462752206526,
+   "pslr_db": -42.185401495367145,
+   "islr_db": -34.92699672035204
+  },
+  "range_theory": {
+   "irw_m": 0.4613850822192862,
+   "pslr_db": -42.191255871874056,
+   "islr_db": -34.92140875738758
+  },
+  "azimuth": {
+   "irw_m": 2.9553839368550694,
+   "pslr_db": -43.12121307272853,
+   "islr_db": -36.63345753678304
+  },
+  "azimuth_theory": {
+   "irw_m": 2.9562272955509132,
+   "pslr_db": -43.11365747667239,
+   "islr_db": -36.540791852710015
+  }
+ },
+ {
+  "band": "X",
+  "window": "hamming",
+  "scene": "point+surface",
+  "error_energy_db": -93.556133392901
+ }
+]

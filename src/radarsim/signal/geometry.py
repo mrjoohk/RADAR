@@ -1,0 +1,164 @@
+"""Per-pulse geometry helpers of IF-04 (shared by synthesis methods; UF-04-05 also by IF-05).
+
+UF-04-03 antenna_frame         UF-04-04 pulse_scatterer_geometry   UF-04-05 two_way_delay
+UF-04-06 antenna_gain          UF-04-07 aspect_sigma               UF-04-08 radar_equation_amplitude
+UF-04-13 illumination_gate
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from ..constants import C0
+from ..errors import ConfigError, RadarSimError, SignalError
+
+_Z = np.array([0.0, 0.0, 1.0])
+
+
+# ------------------------------------------------------------------ UF-04-03
+def antenna_frame(vel_mps: np.ndarray, look_side: str, look_angle_rad: float):
+    """Orthonormal right-handed (u_along, u_el, u_bore) per pulse, antenna follows velocity (A9)."""
+    v = np.atleast_2d(np.asarray(vel_mps, dtype=np.float64))
+    if v.shape[-1] != 3:
+        raise SignalError("velocity must be [k, 3]")
+    speed = np.linalg.norm(v, axis=1)
+    bad = ~np.isfinite(speed) | (speed == 0.0)
+    if np.any(bad):
+        raise SignalError("zero or non-finite velocity", int(np.argmax(bad)))
+    u_along = v / speed[:, None]
+    vh = np.linalg.norm(u_along[:, :2], axis=1)
+    if np.any(vh < 1e-3):
+        raise SignalError("velocity nearly vertical; side vector undefined", int(np.argmax(vh < 1e-3)))
+    if look_side not in ("right", "left"):
+        raise SignalError(f"invalid look_side {look_side!r}")
+    side = np.cross(u_along, _Z)
+    side /= np.linalg.norm(side, axis=1)[:, None]
+    if look_side == "left":
+        side = -side
+    zp = _Z[None, :] - (u_along @ _Z)[:, None] * u_along
+    zp /= np.linalg.norm(zp, axis=1)[:, None]
+    u_bore = -math.cos(look_angle_rad) * zp + math.sin(look_angle_rad) * side
+    u_el = np.cross(u_bore, u_along)
+    u_el /= np.linalg.norm(u_el, axis=1)[:, None]
+    return u_along, u_el, u_bore
+
+
+# ------------------------------------------------------------------ UF-04-04
+def pulse_scatterer_geometry(pos_m: np.ndarray, frame, scat_pos_m: np.ndarray):
+    """R [k,n], los [k,n,3] (scatterer -> radar), dir_cos [k,n,2] (u, v), forward [k,n]."""
+    p = np.atleast_2d(np.asarray(pos_m, dtype=np.float64))
+    x = np.asarray(scat_pos_m, dtype=np.float64).reshape(-1, 3)
+    u_along, u_el, u_bore = frame
+    delta = p[:, None, :] - x[None, :, :]
+    R = np.sqrt(np.einsum("kni,kni->kn", delta, delta))
+    if R.size and np.min(R) < 1.0:
+        raise SignalError("scatterer at radar position")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        los = delta / R[..., None] if R.size else delta
+    d = -los
+    u = np.einsum("kni,ki->kn", d, u_along)
+    v = np.einsum("kni,ki->kn", d, u_el)
+    fwd = np.einsum("kni,ki->kn", d, u_bore) > 0.0
+    return R, los, np.stack([u, v], axis=-1), fwd
+
+
+# ------------------------------------------------------------------ UF-04-05
+def two_way_delay(pos_m: np.ndarray, vel_mps: np.ndarray, scat_pos_m: np.ndarray,
+                  delay_model: str):
+    """tau0 [k,n] (centre-of-chirp two-way delay) and tau_rate = d tau/d u [k,n].
+
+    exact: transmit at p_k, receive at p_k + v_k tau; fixed point from 2R/c to |dtau| <= 1e-15 s.
+    tau_rate is the derivative w.r.t. the transmit time offset u within the pulse:
+    (rdot_tx + rdot_rx)/(c - rdot_rx), rdot = v·(p - x)/|p - x|.
+    """
+    if delay_model not in ("stop_and_go", "exact"):
+        raise RadarSimError("invalid_delay_model", None, repr(delay_model))
+    p = np.atleast_2d(np.asarray(pos_m, dtype=np.float64))
+    vel = np.atleast_2d(np.asarray(vel_mps, dtype=np.float64))
+    x = np.asarray(scat_pos_m, dtype=np.float64).reshape(-1, 3)
+    d_tx = p[:, None, :] - x[None, :, :]
+    r_tx = np.sqrt(np.einsum("kni,kni->kn", d_tx, d_tx))
+    if delay_model == "stop_and_go":
+        return 2.0 * r_tx / C0, np.zeros_like(r_tx)
+    tau = (r_tx + r_tx) / C0
+    for _ in range(8):
+        d_rx = d_tx + vel[:, None, :] * tau[..., None]
+        r_rx = np.sqrt(np.einsum("kni,kni->kn", d_rx, d_rx))
+        new = (r_tx + r_rx) / C0
+        diff = np.max(np.abs(new - tau)) if new.size else 0.0
+        tau = new
+        if diff <= 1e-15:
+            break
+    else:
+        raise SignalError("delay iteration did not converge")
+    d_rx = d_tx + vel[:, None, :] * tau[..., None]
+    r_rx = np.sqrt(np.einsum("kni,kni->kn", d_rx, d_rx))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rdot_tx = np.einsum("kni,ki->kn", d_tx, vel) / r_tx
+        rdot_rx = np.einsum("kni,ki->kn", d_rx, vel) / r_rx
+    tau_rate = (rdot_tx + rdot_rx) / (C0 - rdot_rx)
+    return tau, tau_rate
+
+
+# ------------------------------------------------------------------ UF-04-06
+def antenna_gain(dir_cos: np.ndarray, forward: np.ndarray, L_a_m: float, H_a_m: float,
+                 wavelength_m: float):
+    """One-way gain G = G0 sinc^2(L_a u/λ) sinc^2(H_a v/λ), 0 in the backward hemisphere."""
+    dc = np.asarray(dir_cos, dtype=np.float64)
+    fwd = np.asarray(forward, dtype=bool)
+    if dc.shape[:-1] != fwd.shape or dc.shape[-1] != 2:
+        raise SignalError("shape mismatch dir_cos/forward")
+    g0 = 4.0 * math.pi * L_a_m * H_a_m / wavelength_m ** 2
+    g = g0 * np.sinc(L_a_m * dc[..., 0] / wavelength_m) ** 2 * np.sinc(H_a_m * dc[..., 1] / wavelength_m) ** 2
+    return np.where(fwd, g, 0.0), g0
+
+
+# ------------------------------------------------------------------ UF-04-07
+def aspect_sigma(sigma_m2: np.ndarray, pattern_id: np.ndarray, patterns: tuple,
+                 los_unit: np.ndarray) -> np.ndarray:
+    """sigma_eff [k, n_c]: isotropic broadcast, otherwise one evaluate() call per pattern id."""
+    sig = np.asarray(sigma_m2, dtype=np.float64)
+    pid = np.asarray(pattern_id)
+    k = los_unit.shape[0]
+    out = np.broadcast_to(sig, (k, sig.shape[0])).copy()
+    for p in np.unique(pid[pid >= 0]) if pid.size else []:
+        if p >= len(patterns):
+            raise SignalError(f"unknown pattern_id {int(p)}")
+        sel = np.nonzero(pid == p)[0]
+        l = los_unit[:, sel, :].reshape(-1, 3)
+        s = np.broadcast_to(sig[sel], (k, sel.size)).reshape(-1)
+        val = np.asarray(patterns[int(p)].evaluate(l, s), dtype=np.float64)
+        if val.shape != s.shape or not np.all(np.isfinite(val)) or np.any(val < 0):
+            raise SignalError(f"aspect pattern returned invalid sigma (pattern_id={int(p)})")
+        out[:, sel] = val.reshape(k, sel.size)
+    if np.any(pid < -1):
+        raise SignalError("unknown pattern_id")
+    return out
+
+
+# ------------------------------------------------------------------ UF-04-08
+def radar_equation_amplitude(Pt_w: float, loss_db: float, wavelength_m: float, G: np.ndarray,
+                             sigma_eff_m2: np.ndarray, R_m: np.ndarray) -> np.ndarray:
+    """A = sqrt(Pt G^2 λ^2 σ / ((4π)^3 R^4 L)) = G (λ/(4πR)) sqrt(Pt σ/(4π L)) / R."""
+    L = 10.0 ** (loss_db / 10.0)
+    R = np.asarray(R_m, dtype=np.float64)
+    with np.errstate(invalid="ignore", over="ignore"):
+        a = (np.asarray(G, dtype=np.float64) * (wavelength_m / (4.0 * math.pi * R))
+             * np.sqrt(Pt_w * np.asarray(sigma_eff_m2, dtype=np.float64) / (4.0 * math.pi * L)) / R)
+    if not np.all(np.isfinite(a)):
+        raise SignalError("non-finite amplitude")
+    return a
+
+
+# ------------------------------------------------------------------ UF-04-13
+def illumination_gate(G: np.ndarray, G0: float, gate_db: float | None):
+    """keep = (G/G0)^2 >= 10^(gate_db/10); None or -inf keeps everything."""
+    if gate_db is not None and gate_db > 0:
+        raise ConfigError("synthesis.gate_db", "gate_must_be_nonpositive", f"{gate_db}", gate_db)
+    G = np.asarray(G, dtype=np.float64)
+    if gate_db is None or gate_db == -math.inf:
+        return np.ones(G.shape, bool), 0
+    keep = (G / G0) ** 2 >= 10.0 ** (gate_db / 10.0)
+    keep &= G > 0
+    return keep, int(np.count_nonzero(~keep))

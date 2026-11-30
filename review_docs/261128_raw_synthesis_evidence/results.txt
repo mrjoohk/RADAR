@@ -1,0 +1,39 @@
+N=2000, B=600 MHz, fs=720 MHz, tp=10 us, N_rep=7201, n_fast=8704, n_fft=16384, NUFFT msp=12
+[1] NUFFT vs exact freq sum        :   -234.8 dB
+[2] raw, direct vs freq (exact)    :    -35.9 dB
+    raw, direct vs freq (NUFFT)    :    -35.9 dB
+[3] matched-filter output, A vs B  :    -50.6 dB
+    in-band (|f|<=B/2), A vs B     :    -50.7 dB
+    in-band (|f|<=B/2), A vs C     :    -50.7 dB
+[4] time  direct    0.49 s | freq-exact    0.74 s | freq-NUFFT   0.002 s  -> speedup direct/NUFFT = 315x
+[6] band-limited receiver truth vs freq-NUFFT, raw    :    -52.2 dB
+    band-limited receiver truth vs freq-NUFFT, in-band:    -63.1 dB
+[5] gate  -40 dB two-way: |u| >   3.18 (beamwidth units lambda/L_a) tail energy =  -38.7 dB of total
+[5] gate  -60 dB two-way: |u| >  10.07 (beamwidth units lambda/L_a) tail energy =  -54.2 dB of total
+[5] gate  -80 dB two-way: |u| >  31.83 (beamwidth units lambda/L_a) tail energy =  -69.3 dB of total
+
+N=20000, B=600 MHz, fs=720 MHz, tp=10 us, N_rep=7201, n_fast=8704, n_fft=16384, NUFFT msp=12
+[1] NUFFT vs exact freq sum        :   -235.3 dB
+[2] raw, direct vs freq (exact)    :    -35.8 dB
+    raw, direct vs freq (NUFFT)    :    -35.8 dB
+[3] matched-filter output, A vs B  :    -50.9 dB
+    in-band (|f|<=B/2), A vs B     :    -51.0 dB
+    in-band (|f|<=B/2), A vs C     :    -51.0 dB
+[4] time  direct    4.65 s | freq-exact    7.09 s | freq-NUFFT   0.004 s  -> speedup direct/NUFFT = 1,131x
+[6] band-limited receiver truth vs freq-NUFFT, raw    :    -45.9 dB
+    band-limited receiver truth vs freq-NUFFT, in-band:    -57.1 dB
+[5] gate  -40 dB two-way: |u| >   3.18 (beamwidth units lambda/L_a) tail energy =  -38.7 dB of total
+[5] gate  -60 dB two-way: |u| >  10.07 (beamwidth units lambda/L_a) tail energy =  -54.2 dB of total
+[5] gate  -80 dB two-way: |u| >  31.83 (beamwidth units lambda/L_a) tail energy =  -69.3 dB of total
+
+[1] NUFFT vs exact freq sum        :   -122.1 dB
+    in-band (|f|<=B/2), A vs C     :    -50.7 dB
+
+# Convergence of the band-limited receiver truth (N=500, msp=12), oversampling OS of the analytic reference
+OS=2   raw -46.1 dB   in-band -57.1 dB
+OS=4   raw -52.3 dB   in-band -63.2 dB
+OS=8   raw -58.5 dB   in-band -69.3 dB
+OS=16  raw -64.5 dB   in-band -75.4 dB
+# -> difference falls ~6 dB per doubling: the residual is the reference's own aliasing,
+#    so freq-domain synthesis converges to the band-limited (anti-alias filtered) receiver output.
+# Runs: numpy, single process, Windows 11 PC (HW spec unrecorded, Q-05 open).

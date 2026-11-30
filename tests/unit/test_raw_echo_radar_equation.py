@@ -1,0 +1,130 @@
+"""UF-04-08 radar_equation_amplitude, UF-04-14 contributions, UF-04-12 synthesize_echo guard rails."""
+import math
+
+import numpy as np
+import pytest
+
+from radarsim.config import validate_config
+from radarsim.errors import RunLog, SignalError
+from radarsim.scenarios import geom0_config
+from radarsim.signal import synthesize_echo
+from radarsim.signal.contributions import make_pulse_contributions
+from radarsim.signal.echo import radar_params
+from radarsim.signal.geometry import radar_equation_amplitude
+from radarsim.signal.registry import RawSynthesizer, register_raw_synthesizer, unregister_raw_synthesizer
+from radarsim.testing import CPU, run_chain
+from radarsim.trajectory import build_platform_state
+from radarsim.types import Scatterers, SynthesisReport, TimeAxis
+
+
+def test_amplitude_matches_radar_equation():
+    Pt, L_db, lam, G, sig, R = 1500.0, 2.0, 0.031, 2500.0, 3.0, 7071.0
+    a = radar_equation_amplitude(Pt, L_db, lam, np.array([G]), np.array([sig]), np.array([R]))[0]
+    ref = math.sqrt(Pt * G ** 2 * lam ** 2 * sig / ((4 * math.pi) ** 3 * R ** 4 * 10 ** (L_db / 10)))
+    assert a == pytest.approx(ref, rel=1e-14)
+    tiny = radar_equation_amplitude(1e-12, 0.0, lam, np.array([G]), np.array([sig]), np.array([R]))[0]
+    assert tiny == pytest.approx(ref * math.sqrt(1e-12 / Pt / 10 ** (-L_db / 10)), rel=1e-12)
+    assert radar_equation_amplitude(Pt, 0.0, lam, np.array([0.0]), np.array([sig]), np.array([R]))[0] == 0.0
+
+
+def test_amplitude_r4_scaling_minus_12db():
+    a1, a2 = radar_equation_amplitude(1.0, 0.0, 0.03, np.array([10.0, 10.0]), np.ones(2), np.array([5e3, 1e4]))
+    assert 20 * math.log10(a2 / a1) == pytest.approx(-12.0412, abs=1e-4)
+
+
+def _src(cfg, scat=None, gate=None):
+    vc = validate_config(cfg)
+    ps = build_platform_state(vc)
+    if scat is None:
+        scat = run_chain(cfg, "scene")["sc"]
+    d = vc.derived
+    src = make_pulse_contributions(ps, scat, radar_params(vc), TimeAxis(d.t_win_s, vc["radar.f_s_hz"], d.n_fast),
+                                   vc["radar.pulse_width_s"], gate, 16, 4096)
+    return vc, ps, src
+
+
+def test_contributions_deterministic_order():
+    tg = [{"id": f"p{i}", "kind": "point", "position_m": [float(i - 2), float(i % 3), 0.0], "sigma_m2": 1.0}
+          for i in range(5)]
+    vc, ps, src = _src(geom0_config("X", targets=tg, extra={"platform": {"n_pulses": 40}}))
+    a = list(src.iter_blocks())
+    b = list(src.iter_blocks())
+    assert len(a) == 3  # 40 pulses in blocks of 16
+    for x, y in zip(a, b):
+        assert np.array_equal(x.pulse_index, y.pulse_index) and np.array_equal(x.tau0_s, y.tau0_s)
+        key = x.pulse_index * 10 + x.scat_index
+        assert np.all(np.diff(key) > 0)
+        assert np.all(x.amp_sqrt_w > 0) and np.all(np.abs(x.tau_rate) < 1e-5)
+    assert sum(x.m for x in a) == 40 * 5
+
+
+def test_contributions_window_and_gate_counts():
+    cfg = geom0_config("X", extra={"platform": {"n_pulses": 20}})
+    vc = validate_config(cfg)
+    far = Scatterers(np.array([[0.0, 0.0, 0.0], [0.0, -1000.0, 0.0]]), np.ones(2), np.zeros(2), np.full(2, -1, np.int32))
+    _, _, src = _src(cfg, far)
+    total = sum(x.m for x in src.iter_blocks())
+    assert total == 20 and src.n_outside_window == 20
+    side = Scatterers(np.array([[0.0, 0.0, 0.0], [300.0, 0.0, 0.0]]), np.ones(2), np.zeros(2), np.full(2, -1, np.int32))
+    _, _, gated = _src(cfg, side, gate=-20.0)  # 300 m along-track is far outside the main beam at -20 dB two-way
+    n = sum(x.m for x in gated.iter_blocks())
+    assert gated.n_gated_pairs == 40 - n and gated.n_gated_pairs >= 20
+    _, _, nogate = _src(cfg, side, gate=None)
+    assert sum(x.m for x in nogate.iter_blocks()) == 40 and nogate.n_gated_pairs == 0
+    assert vc.derived.n_pulses == 20
+
+
+class _NaNSynth(RawSynthesizer):
+    name = "test_nan_writer"
+    version = "0.0"
+    params_schema = {}
+    supported_backends = frozenset({"cpu"})
+
+    def synthesize(self, request, out):
+        out[...] = np.nan
+        return SynthesisReport(0, 0, np.zeros(out.shape[0], np.float32), {})
+
+
+class _NoReport(RawSynthesizer):
+    name = "test_no_report"
+    version = "0.0"
+    params_schema = {}
+    supported_backends = frozenset({"cpu"})
+
+    def synthesize(self, request, out):
+        return object()
+
+
+@pytest.fixture
+def bad_synths():
+    register_raw_synthesizer(_NaNSynth)
+    register_raw_synthesizer(_NoReport)
+    yield
+    unregister_raw_synthesizer("test_nan_writer")
+    unregister_raw_synthesizer("test_no_report")
+
+
+def test_synthesize_echo_rejects_contract_violation(bad_synths):
+    for method in ("test_nan_writer", "test_no_report"):
+        cfg = geom0_config("X", method=method, extra={"platform": {"n_pulses": 4}})
+        ch = run_chain(cfg, "scene")
+        with pytest.raises(SignalError) as ei:
+            synthesize_echo(ch["vc"], ch["ps"], ch["sc"], np.random.default_rng(0), CPU)
+        assert ei.value.code == "synthesizer_contract" and method in ei.value.detail
+
+
+def test_synthesize_echo_all_outside_policy():
+    far = Scatterers(np.array([[0.0, -1000.0, 0.0]]), np.ones(1), np.zeros(1), np.full(1, -1, np.int32))
+    cfg = geom0_config("X", extra={"platform": {"n_pulses": 4}})
+    vc = validate_config(cfg)
+    ps = build_platform_state(vc)
+    with pytest.raises(SignalError) as ei:
+        synthesize_echo(vc, ps, far, np.random.default_rng(0), CPU)
+    assert "all scatterers outside" in ei.value.detail
+    cfg["processing"]["on_all_outside"] = "continue"
+    vc2 = validate_config(cfg)
+    log = RunLog()
+    echo = synthesize_echo(vc2, ps, far, np.random.default_rng(0), CPU, None, log)
+    assert np.all(echo.data == 0) and log.has("SCATTERERS_OUTSIDE_WINDOW")
+    empty = synthesize_echo(vc2, ps, Scatterers.empty(), np.random.default_rng(0), CPU, None, log)
+    assert np.all(empty.data == 0) and log.has("EMPTY_SCENE")

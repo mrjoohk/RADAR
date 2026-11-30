@@ -1,0 +1,280 @@
+"""IF-03 — scene and target construction.
+
+UF-03-01 canonical_rcs           UF-03-02 point_targets_to_scatterers  UF-03-03 sample_surface
+UF-03-04 build_aspect_patterns   UF-03-05 assemble_scatterers (entry point), build_scene (wrapper)
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+import numpy as np
+
+from .constants import C0
+from .errors import RunLog, SceneError
+from .trace import traced
+from .types import Scatterers, TargetRecord, ValidatedConfig, _ro
+
+MAX_SUB_SCATTERERS = 10_000_000
+
+
+# ------------------------------------------------------------------ UF-03-01
+def canonical_rcs(kind: str, dims_m, f_c_hz: float, target_id: str | None = None) -> float:
+    """Peak (specular) optical-region RCS of canonical shapes [m^2]."""
+    lam = C0 / f_c_hz
+    expected = {"plate": 2, "dihedral": 2, "trihedral": 1, "sphere": 1}
+    if kind not in expected:
+        raise SceneError("unknown canonical kind", target_id)
+    dims = tuple(float(d) for d in dims_m)
+    if len(dims) != expected[kind] or not all(math.isfinite(d) and d > 0 for d in dims):
+        raise SceneError("invalid dims", target_id)
+    if min(dims) < 10.0 * lam:
+        raise SceneError("below optical region: min_dim < 10λ", target_id)
+    if kind == "plate":
+        a, b = dims
+        return 4.0 * math.pi * (a * b) ** 2 / lam ** 2
+    if kind == "dihedral":
+        a, b = dims
+        return 8.0 * math.pi * a * a * b * b / lam ** 2
+    if kind == "trihedral":
+        (a,) = dims
+        return 4.0 * math.pi * a ** 4 / (3.0 * lam ** 2)
+    (r,) = dims
+    return math.pi * r * r
+
+
+# ------------------------------------------------------------------ UF-03-02
+def point_targets_to_scatterers(target_specs: list, f_c_hz: float | None = None) -> Scatterers:
+    pos, sig, recs, refs = [], [], [], []
+    seen = set()
+    for i, t in enumerate(target_specs):
+        tid = str(t.get("id", f"target{i}"))
+        if tid in seen:
+            raise SceneError("duplicate target id", tid)
+        seen.add(tid)
+        p = np.asarray(t["position_m"], dtype=np.float64)
+        if p.shape != (3,) or not np.all(np.isfinite(p)):
+            raise SceneError("non-finite position", tid)
+        if t["kind"] == "point":
+            s = float(t["sigma_m2"])
+        elif t["kind"] == "canonical":
+            if f_c_hz is None:
+                raise SceneError("canonical target needs f_c", tid)
+            s = canonical_rcs(t["shape"], t["dims_m"], f_c_hz, tid)
+        else:
+            raise SceneError(f"kind {t['kind']} is not a point target", tid)
+        if not math.isfinite(s) or s < 0:
+            raise SceneError("sigma must be >= 0", tid)
+        recs.append(TargetRecord(tid, t["kind"], slice(i, i + 1), p.copy(), sigma_m2=s,
+                                 pattern=t.get("pattern")))
+        refs.append(t.get("pattern"))
+        pos.append(p)
+        sig.append(s)
+    n = len(pos)
+    return Scatterers(np.asarray(pos, dtype=np.float64).reshape(n, 3), np.asarray(sig, dtype=np.float64),
+                      np.zeros(n), np.full(n, -1, np.int32), (), tuple(recs), tuple(refs))
+
+
+# ------------------------------------------------------------------ UF-03-03
+def _signed_area(poly: np.ndarray) -> float:
+    x, y = poly[:, 0], poly[:, 1]
+    return 0.5 * float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
+
+
+def _segments_intersect(p1, p2, p3, p4) -> bool:
+    def orient(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    d1, d2 = orient(p3, p4, p1), orient(p3, p4, p2)
+    d3, d4 = orient(p1, p2, p3), orient(p1, p2, p4)
+    return (d1 * d2 < 0) and (d3 * d4 < 0)
+
+
+def _is_simple(poly: np.ndarray) -> bool:
+    n = len(poly)
+    for i in range(n):
+        a1, a2 = poly[i], poly[(i + 1) % n]
+        for j in range(i + 1, n):
+            if j == i or (j + 1) % n == i or j == (i + 1) % n:
+                continue
+            if _segments_intersect(a1, a2, poly[j], poly[(j + 1) % n]):
+                return False
+    return True
+
+
+def _ear_clip(poly: np.ndarray) -> list[tuple[int, int, int]]:
+    idx = list(range(len(poly)))
+    tris = []
+
+    def cross(o, a, b):
+        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+
+    guard = 0
+    while len(idx) > 3 and guard < 10 * len(poly) ** 2:
+        guard += 1
+        for k in range(len(idx)):
+            i0, i1, i2 = idx[k - 1], idx[k], idx[(k + 1) % len(idx)]
+            a, b, c = poly[i0], poly[i1], poly[i2]
+            if cross(a, b, c) <= 0:
+                continue
+            ear = True
+            for j in idx:
+                if j in (i0, i1, i2):
+                    continue
+                p = poly[j]
+                if cross(a, b, p) >= 0 and cross(b, c, p) >= 0 and cross(c, a, p) >= 0:
+                    ear = False
+                    break
+            if ear:
+                tris.append((i0, i1, i2))
+                idx.pop(k)
+                break
+        else:
+            raise SceneError("invalid polygon")
+    tris.append((idx[0], idx[1], idx[2]))
+    return tris
+
+
+def sample_surface(polygon_m, z_m: float, sigma0_db: float, density: int, cell_area_m2: float,
+                   rng: np.random.Generator, target_id: str = "surface") -> Scatterers:
+    """Uniform random sub-scatterers in a simple polygon; sum(sigma) = sigma0·A.
+
+    RNG order: triangle selection (N) -> barycentric (2N) -> phase (N).
+    """
+    poly = np.asarray(polygon_m, dtype=np.float64)
+    if poly.ndim != 2 or poly.shape[1] != 2 or poly.shape[0] < 3 or not np.all(np.isfinite(poly)):
+        raise SceneError("invalid polygon", target_id)
+    area = _signed_area(poly)
+    if area == 0.0 or not _is_simple(poly):
+        raise SceneError("invalid polygon", target_id)
+    if area < 0:
+        poly = poly[::-1].copy()
+        area = -area
+    if not isinstance(density, (int, np.integer)) or density < 10:
+        raise SceneError("density below 10 per resolution cell", target_id)
+    if not (-60.0 <= sigma0_db <= 10.0):
+        raise SceneError("sigma0_db outside [-60, 10]", target_id)
+    if not cell_area_m2 > 0:
+        raise SceneError("cell area must be > 0", target_id)
+    n = int(math.ceil(density * area / cell_area_m2))
+    if n > MAX_SUB_SCATTERERS:
+        raise SceneError(f"too many sub-scatterers: {n} (~{n * 64 / 1e9:.2f} GB)", target_id)
+    tris = np.array(_ear_clip(poly))
+    a, b, c = poly[tris[:, 0]], poly[tris[:, 1]], poly[tris[:, 2]]
+    tri_area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
+    cdf = np.cumsum(tri_area / tri_area.sum())
+    cdf[-1] = 1.0
+    sel = np.searchsorted(cdf, rng.random(n), side="right")
+    sel = np.minimum(sel, len(tris) - 1)
+    r = rng.random(2 * n).reshape(2, n)
+    r1, r2 = r[0], r[1]
+    fold = r1 + r2 > 1.0
+    r1 = np.where(fold, 1.0 - r1, r1)
+    r2 = np.where(fold, 1.0 - r2, r2)
+    xy = a[sel] + r1[:, None] * (b[sel] - a[sel]) + r2[:, None] * (c[sel] - a[sel])
+    phase = 2.0 * math.pi * rng.random(n)
+    phase = np.where(phase >= 2.0 * math.pi, 0.0, phase)
+    sigma_each = 10.0 ** (sigma0_db / 10.0) * area / n
+    pos = np.column_stack([xy, np.full(n, float(z_m))])
+    centroid = np.array([xy[:, 0].mean(), xy[:, 1].mean(), float(z_m)]) if n else np.zeros(3)
+    rec = TargetRecord(target_id, "surface", slice(0, n), centroid, sigma0_db=float(sigma0_db),
+                       polygon_m=poly.copy())
+    return Scatterers(pos, np.full(n, sigma_each), phase, np.full(n, -1, np.int32), (), (rec,), (None,))
+
+
+# ------------------------------------------------------------------ UF-03-04
+@dataclass(frozen=True)
+class IsotropicPattern:
+    name: str = "isotropic"
+
+    def evaluate(self, los_unit: np.ndarray, sigma_m2: np.ndarray) -> np.ndarray:
+        return np.asarray(sigma_m2, dtype=np.float64).copy()
+
+
+@dataclass(frozen=True)
+class HalfspacePattern:
+    name: str
+    normal: tuple
+
+    def evaluate(self, los_unit: np.ndarray, sigma_m2: np.ndarray) -> np.ndarray:
+        n = np.asarray(self.normal, dtype=np.float64)
+        return np.where(np.asarray(los_unit) @ n > 0.0, np.asarray(sigma_m2, dtype=np.float64), 0.0)
+
+
+def build_aspect_patterns(pattern_specs: list) -> tuple[tuple, dict]:
+    patterns, name_to_id = [], {}
+    for spec in pattern_specs:
+        name = spec.get("name")
+        kind = spec.get("kind")
+        if kind == "isotropic":
+            name_to_id[name] = -1
+            continue
+        if kind != "halfspace":
+            raise SceneError("unknown pattern kind", name)
+        n = np.asarray(spec.get("normal", [0, 0, 0]), dtype=np.float64)
+        nn = np.linalg.norm(n)
+        if n.shape != (3,) or not np.all(np.isfinite(n)) or nn == 0.0:
+            raise SceneError("invalid pattern normal", name)
+        name_to_id[name] = len(patterns)
+        patterns.append(HalfspacePattern(name, tuple((n / nn).tolist())))
+    return tuple(patterns), name_to_id
+
+
+# ------------------------------------------------------------------ UF-03-05
+@traced("IF-03.assemble_scatterers", assumptions=(
+    "scatterer_model: point scatterers (sigma) and sigma0 surfaces of random-phase sub-scatterers (A7, A8)",
+))
+def assemble_scatterers(partials: list, patterns: tuple, name_to_id: dict,
+                        log: RunLog | None = None) -> Scatterers:
+    pos, sig, ph, pid, recs = [], [], [], [], []
+    off = 0
+    for part in partials:
+        for arr in (part.pos_m, part.sigma_m2, part.phase0_rad):
+            if np.asarray(arr).dtype != np.float64:
+                raise SceneError("dtype must be float64")
+        ids = np.asarray(part.pattern_id, dtype=np.int32).copy()
+        refs = part.pattern_refs or (None,) * len(part.targets)
+        for rec, ref in zip(part.targets, refs):
+            sl = slice(rec.index.start + off, rec.index.stop + off)
+            if ref is not None:
+                if ref not in name_to_id:
+                    raise SceneError("unknown pattern name", rec.id)
+                ids[rec.index] = name_to_id[ref]
+            recs.append(TargetRecord(rec.id, rec.kind, sl, rec.nominal_pos_m, rec.sigma_m2, rec.sigma0_db,
+                                     rec.polygon_m, rec.pattern))
+        pos.append(part.pos_m)
+        sig.append(part.sigma_m2)
+        ph.append(part.phase0_rad)
+        pid.append(ids)
+        off += part.n
+    if off == 0:
+        if log is not None and not log.has("EMPTY_SCENE"):
+            log.warn("EMPTY_SCENE", "scene has no scatterers")
+        e = Scatterers.empty()
+        return Scatterers(_ro(e.pos_m), _ro(e.sigma_m2), _ro(e.phase0_rad), _ro(e.pattern_id), patterns,
+                          tuple(recs))
+    ids = np.concatenate(pid).astype(np.int32)
+    if np.any(ids >= len(patterns)):
+        raise SceneError("unknown pattern id")
+    return Scatterers(_ro(np.concatenate(pos)), _ro(np.concatenate(sig)), _ro(np.concatenate(ph)), _ro(ids),
+                      patterns, tuple(recs))
+
+
+def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None) -> Scatterers:
+    """IF-03 wrapper: config targets -> partials (targets list order) -> assembled Scatterers."""
+    patterns, name_to_id = build_aspect_patterns(vc["scene.patterns"])
+    partials = []
+    f_c = vc["radar.f_c_hz"]
+    for t in vc["scene.targets"]:
+        if t["kind"] in ("point", "canonical"):
+            partials.append(point_targets_to_scatterers([t], f_c))
+        else:
+            part = sample_surface(t["polygon_m"], t["z_m"], t["sigma0_db"], t["density"],
+                                  vc.derived.resolution_cell_area_m2, rng_scene, t["id"])
+            if t.get("pattern") is not None:
+                part = Scatterers(part.pos_m, part.sigma_m2, part.phase0_rad, part.pattern_id, (),
+                                  part.targets, (t["pattern"],))
+            partials.append(part)
+    ids = [r.id for p in partials for r in p.targets]
+    if len(ids) != len(set(ids)):
+        raise SceneError("duplicate target id")
+    return assemble_scatterers(partials, patterns, name_to_id, log)
