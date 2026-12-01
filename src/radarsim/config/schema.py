@@ -118,7 +118,10 @@ _SPECS = [
     _k("processing.on_all_outside", "enum", "1", "error", choices=("error", "continue"), consumers=("IF-04",)),
     _k("processing.pulse_block", "int", "1", 64, lo=1, hi=1_000_000, consumers=("IF-04", "IF-05")),
     _k("processing.tile_pixels", "int", "1", 4096, lo=1024, hi=1 << 26, consumers=("IF-05",)),
-    _k("processing.scatterer_chunk", "int", "1", 65536, lo=1024, hi=1 << 20, consumers=("IF-04",)),
+    _k("processing.scatterer_chunk", "int", "1", 4096, lo=1024, hi=1 << 20, consumers=("IF-04",)),
+    # None = min(os.cpu_count(), 8); the raw output is bit-identical for every value (REQ-023, REQ-024)
+    _k("processing.workers", "int", "1", None, lo=1, hi=256, nullable=True, consumers=("IF-04",)),
+    _k("processing.memory_budget_gb", "float", "GB", 8.0, lo=0.0, lo_open=True, consumers=("IF-04",)),
     # noise
     _k("noise.enable", "bool", "1", True, consumers=("IF-04",)),
     # synthesis

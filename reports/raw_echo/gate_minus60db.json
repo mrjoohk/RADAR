@@ -1,13 +1,13 @@
 {
- "raw_error_db": -55.24096109504734,
+ "raw_error_db": -55.24096114227052,
  "n_gated_pairs": 4674,
  "req003": {
-  "timing_err_samples": 0.0003726587105307849,
-  "phase_err_rad": 2.457235565027112e-07,
-  "power_err_db": 0.006565590983799781,
+  "timing_err_samples": 0.00037265870077296537,
+  "phase_err_rad": 2.462250705126173e-07,
+  "power_err_db": 0.006565591939398798,
   "peak_gain_convention": "matched_filter_fft_rx",
-  "r_2r_ratio_db": -12.04141471082194,
-  "half_beam_two_way_db": -6.022199363289133,
+  "r_2r_ratio_db": -12.041414710789338,
+  "half_beam_two_way_db": -6.02219936514981,
   "pass": true
  }
 }

@@ -70,7 +70,7 @@ def wide_azimuth_scene(rng: np.random.Generator, n_pulses: int = 64, n_scat: int
 
 
 def _synth(name: str, params: dict, scene: ConformanceScene, scat: Scatterers | None = None,
-           ps: PlatformState | None = None):
+           ps: PlatformState | None = None, backend: BackendHandle | None = None):
     from .contributions import make_pulse_contributions
     from .echo import radar_params, receiver_filter_spec, waveform_from_config
     from .registry import resolve_raw_synthesizer
@@ -83,9 +83,10 @@ def _synth(name: str, params: dict, scene: ConformanceScene, scat: Scatterers | 
     ta = TimeAxis(d.t_win_s, vc["radar.f_s_hz"], d.n_fast)
     wf = waveform_from_config(vc)
     src = make_pulse_contributions(ps, sc, radar_params(vc), ta, vc["radar.pulse_width_s"], None)
-    synth, p = resolve_raw_synthesizer(name, params, CPU)
+    be = backend or CPU
+    synth, p = resolve_raw_synthesizer(name, params, be)
     out = np.zeros((ps.n_pulses, ta.n_fast), np.complex64)
-    synth.synthesize(SynthesisRequest(ps, sc, wf, ta, radar_params(vc), receiver_filter_spec(vc), None, p, CPU, src), out)
+    synth.synthesize(SynthesisRequest(ps, sc, wf, ta, radar_params(vc), receiver_filter_spec(vc), None, p, be, src), out)
     return out, wf, src
 
 
@@ -174,6 +175,17 @@ def req003_acceptances(name: str, params: dict, band: str = "X") -> dict:
     return out
 
 
+def _gpu_check(name: str, params: dict, scene: ConformanceScene, cpu_raw: np.ndarray):
+    """GPU raw vs CPU raw (REQ-023 ‖Δ‖/‖ref‖ ≤ 1e-4) when the method declares the GPU backend."""
+    from .registry import lookup_synthesizer
+    if "gpu" not in lookup_synthesizer(name).supported_backends:
+        return "not supported by method"
+    import cupy
+    g, _, _ = _synth(name, params, scene, backend=BackendHandle("gpu", cupy))
+    rel = float(np.linalg.norm(g.astype(np.complex128) - cpu_raw) / np.linalg.norm(cpu_raw))
+    return {"backend_used": "gpu", "rel_err": rel}
+
+
 def check_synthesizer_conformance(name: str, params: dict | None = None, scene_set: list | None = None,
                                   gpu_available: bool = False) -> dict:
     params = dict(params or {})
@@ -209,9 +221,11 @@ def check_synthesizer_conformance(name: str, params: dict | None = None, scene_s
                    "peak_phase_diff_rad": abs(float(np.angle(va / vr))),
                    "peak_time_diff_samples": abs(ta_ - tr_) * vc["radar.f_s_hz"],
                    "bit_identical_repeat": a.tobytes() == a2.tobytes(), "no_global_rng_use": rng_ok,
-                   "gpu": "skip (no GPU)" if not gpu_available else "not implemented"}
+                   "gpu": _gpu_check(name, params, sc, a) if gpu_available else "skip (no GPU)"}
+            gpu_ok = not isinstance(rec["gpu"], dict) or rec["gpu"]["rel_err"] <= 1e-4
             rec["pass"] = bool(raw_db <= -60 and inband_db <= -70 and rec["peak_phase_diff_rad"] <= 0.01
-                               and rec["peak_time_diff_samples"] <= 0.01 and rec["bit_identical_repeat"] and rng_ok)
+                               and rec["peak_time_diff_samples"] <= 0.01 and rec["bit_identical_repeat"] and rng_ok
+                               and gpu_ok)
             ok &= rec["pass"]
             report["scenes"].append(rec)
         acc = req003_acceptances(name, params)

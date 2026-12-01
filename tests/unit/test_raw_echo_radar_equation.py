@@ -148,3 +148,31 @@ def test_contributions_identical_for_any_chunking():
             assert np.array_equal(getattr(x, f), getattr(y, f)), f
         assert np.all(np.diff(y.pulse_index * scat.n + y.scat_index) > 0)
     assert many.n_outside_window == one.n_outside_window
+
+
+def test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budget():
+    from radarsim.signal.contributions import TASK_PULSES, resolve_workers, worker_memory_bytes
+    tg = [{"id": f"p{i}", "kind": "point", "position_m": [float(4 * i - 20), float(i % 3 - 1), 0.0], "sigma_m2": 1.0}
+          for i in range(11)]
+    cfg = geom0_config("X", targets=tg, extra={"platform": {"n_pulses": 3 * TASK_PULSES + 5}})
+    vc, ps, src = _src(cfg)
+    one = src.map_blocks(lambda pc: pc, workers=1)
+    n1 = (src.n_outside_window, src.n_gated_pairs)
+    many = src.map_blocks(lambda pc: pc, workers=4)
+    assert (src.n_outside_window, src.n_gated_pairs) == n1
+    assert [pc.k for pc in one] == [pc.k for pc in many] and len(one) == 4  # tasks of TASK_PULSES pulses
+    for x, y in zip(one, many):
+        for f in ("pulse_index", "scat_index", "amp_sqrt_w", "tau0_s", "tau_rate", "phase0_rad"):
+            assert np.array_equal(getattr(x, f), getattr(y, f)), f
+    with pytest.raises(SignalError):
+        src.map_blocks(lambda pc: pc, workers=0)
+    # None -> min(cpu, 8); the count is lowered to fit the memory budget, never below 1
+    import os
+    assert resolve_workers(None, 1000, 8.0) == (min(os.cpu_count(), 8),) * 2
+    assert resolve_workers(4, 1000, 8.0) == (4, 4)
+    big = 3_000_000
+    used, wanted = resolve_workers(8, big, 8.0)
+    assert wanted == 8 and 1 <= used < 8 and (1 << 30) + used * worker_memory_bytes(big) <= 8 * (1 << 30)
+    assert resolve_workers(8, big, 0.5) == (1, 8)
+    with pytest.raises(SignalError):
+        resolve_workers(0, 10, 8.0)

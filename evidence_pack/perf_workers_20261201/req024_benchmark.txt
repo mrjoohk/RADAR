@@ -1,0 +1,6 @@
+N 45140, K 128, pairs 5777920; raw bit-identical across workers True; valid True; peak within 8.0 GB True
+workers   raw s   bp s total s  ns/pair ms/pulse speedup   eff  peak MB
+      1   1.738  0.248   2.111    300.8    13.58    1.00  1.00      157
+      2   1.365  0.242   1.731    236.3    10.67    1.27  0.64      157
+      4   0.912  0.242   1.277    157.9     7.13    1.91  0.48      157
+      8   0.946  0.248   1.318    163.7     7.39    1.84  0.23      230

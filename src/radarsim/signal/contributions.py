@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Iterator
+import os
+from concurrent.futures import ThreadPoolExecutor
+from typing import Callable, Iterator, TypeVar
 
 import numpy as np
 
@@ -15,6 +17,12 @@ from .geometry import (_exact_delay_from_offsets, _geometry_from_offsets, _pair_
                        antenna_gain, aspect_sigma, illumination_gate, radar_equation_amplitude)
 
 MAX_PAIRS_PER_BLOCK = 1 << 23
+TASK_PULSES = 8  # pulses per parallel task (fixed: task boundaries never depend on the worker count)
+T = TypeVar("T")
+DEFAULT_MAX_WORKERS = 8           # reference hardware: 8 CPU cores (Q-05)
+WORKER_BYTES_PER_SCATTERER = 800  # measured ~660 B per extra worker and scatterer (N 400k, K 64), +20% margin
+WORKER_BYTES_FIXED = 64 << 20
+BASE_RESERVE_BYTES = 1 << 30      # process, scene and raw buffer outside the per-worker share
 
 
 @dataclass
@@ -26,9 +34,10 @@ class PulseContributionSource:
     pulse_width_s: float
     gate_db: float | None = None
     pulse_block: int = 64
-    chunk: int = 65536
+    chunk: int = 4096
     n_outside_window: int = 0
     n_gated_pairs: int = 0
+    workers: int = 1
     _complete: bool = field(default=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -36,6 +45,8 @@ class PulseContributionSource:
             raise SignalError("pulse_block must be >= 1")
         if self.chunk > (1 << 20) or self.chunk < 1:
             raise SignalError("chunk must be in [1, 2^20]")
+        if self.workers < 1:
+            raise SignalError("workers must be >= 1")
 
     @property
     def n_pulses(self) -> int:
@@ -68,6 +79,28 @@ class PulseContributionSource:
         kk, nn = np.nonzero(sel)
         return kk, nn, amp[kk, nn], tau0[kk, nn], rate[kk, nn], n_out, n_gated
 
+    def _block(self, k0: int, k1: int, ch: int):
+        """Contributions of pulses [k0, k1): (PulseContributions, n_outside_window, n_gated_pairs)."""
+        ks = slice(k0, k1)
+        nk = k1 - k0
+        N = self.scatterers.n
+        eff = max(1, min(ch, MAX_PAIRS_PER_BLOCK // max(nk, 1) // 8))
+        parts = []
+        n_out_total = n_gated_total = 0
+        for lo in range(0, N, eff):
+            hi = min(N, lo + eff)
+            kk, nn, a, t0, rt, n_out, n_g = self._chunk_pairs(ks, lo, hi)
+            n_out_total += n_out
+            n_gated_total += n_g
+            parts.append((kk + k0, nn + lo, a, t0, rt))
+        if parts:
+            pk, sn, a, t0, rt = _merge_by_pulse(parts, k0, nk)
+            ph = np.asarray(self.scatterers.phase0_rad, dtype=np.float64)[sn]
+        else:
+            pk = sn = np.zeros(0, np.int64)
+            a = t0 = rt = ph = np.zeros(0)
+        return PulseContributions(ks, sn, pk, a, t0, rt, ph), n_out_total, n_gated_total
+
     def iter_blocks(self, pulse_block: int | None = None, chunk: int | None = None) -> Iterator[PulseContributions]:
         """Yield PulseContributions in pulse-block -> chunk ascending order (deterministic, re-iterable).
 
@@ -75,30 +108,42 @@ class PulseContributionSource:
         pb = pulse_block or self.pulse_block
         ch = chunk or self.chunk
         K = self.n_pulses
-        N = self.scatterers.n
         n_out_total = 0
         n_gated_total = 0
         for k0 in range(0, K, pb):
-            ks = slice(k0, min(K, k0 + pb))
-            nk = ks.stop - ks.start
-            eff = max(1, min(ch, MAX_PAIRS_PER_BLOCK // max(nk, 1) // 8))
-            parts = []
-            for lo in range(0, N, eff):
-                hi = min(N, lo + eff)
-                kk, nn, a, t0, rt, n_out, n_g = self._chunk_pairs(ks, lo, hi)
-                n_out_total += n_out
-                n_gated_total += n_g
-                parts.append((kk + k0, nn + lo, a, t0, rt))
-            if parts:
-                pk, sn, a, t0, rt = _merge_by_pulse(parts, k0, nk)
-                ph = np.asarray(self.scatterers.phase0_rad, dtype=np.float64)[sn]
-            else:
-                pk = sn = np.zeros(0, np.int64)
-                a = t0 = rt = ph = np.zeros(0)
-            yield PulseContributions(ks, sn, pk, a, t0, rt, ph)
+            pc, n_out, n_g = self._block(k0, min(K, k0 + pb), ch)
+            n_out_total += n_out
+            n_gated_total += n_g
+            yield pc
         self.n_outside_window = n_out_total
         self.n_gated_pairs = n_gated_total
         self._complete = True
+
+    def map_blocks(self, fn: Callable[[PulseContributions], T], workers: int | None = None) -> list[T]:
+        """Apply fn to the contributions of fixed TASK_PULSES-pulse tasks, up to `workers` tasks at once.
+
+        Task boundaries depend only on the pulse count, never on `workers`, and fn must only write state
+        that belongs to its own pulses, so the result is bit-identical for any worker count. Results and
+        the n_outside_window / n_gated_pairs totals are combined in ascending pulse order."""
+        w = self.workers if workers is None else workers
+        if w < 1:
+            raise SignalError("workers must be >= 1")
+        K = self.n_pulses
+        bounds = [(k0, min(K, k0 + TASK_PULSES)) for k0 in range(0, K, TASK_PULSES)]
+
+        def task(b):
+            pc, n_out, n_g = self._block(b[0], b[1], self.chunk)
+            return fn(pc), n_out, n_g
+
+        if w == 1 or len(bounds) <= 1:
+            res = [task(b) for b in bounds]
+        else:
+            with ThreadPoolExecutor(max_workers=min(w, len(bounds))) as ex:
+                res = list(ex.map(task, bounds))
+        self.n_outside_window = sum(r[1] for r in res)
+        self.n_gated_pairs = sum(r[2] for r in res)
+        self._complete = True
+        return [r[0] for r in res]
 
 
 def _merge_by_pulse(parts, k0: int, nk: int):
@@ -134,9 +179,34 @@ def _merge_by_pulse(parts, k0: int, nk: int):
 
 def make_pulse_contributions(platform_state: PlatformState, scatterers: Scatterers, radar: RadarParams,
                              t_axis: TimeAxis, pulse_width_s: float, gate_db: float | None,
-                             pulse_block: int = 64, chunk: int = 65536) -> PulseContributionSource:
+                             pulse_block: int = 64, chunk: int = 4096, workers: int = 1) -> PulseContributionSource:
     return PulseContributionSource(platform_state, scatterers, radar, t_axis, pulse_width_s, gate_db,
-                                   pulse_block, chunk)
+                                   pulse_block, chunk, workers=workers)
+
+
+def worker_memory_bytes(n_scatterers: int) -> int:
+    """Estimated peak memory one worker adds (contributions of a TASK_PULSES-pulse task + per-pulse synthesis)."""
+    return WORKER_BYTES_FIXED + WORKER_BYTES_PER_SCATTERER * int(n_scatterers)
+
+
+def resolve_workers(requested: int | None, n_scatterers: int, memory_budget_gb: float) -> tuple[int, int]:
+    """(workers used, workers wanted). None asks for min(os.cpu_count(), DEFAULT_MAX_WORKERS); the count is
+    lowered so that BASE_RESERVE_BYTES + workers x worker_memory_bytes stays within the budget (at least 1).
+    The output does not depend on the result, only the wall-clock and peak memory do."""
+    want = min(os.cpu_count() or 1, DEFAULT_MAX_WORKERS) if requested is None else int(requested)
+    if want < 1:
+        raise SignalError("workers must be >= 1")
+    room = memory_budget_gb * (1 << 30) - BASE_RESERVE_BYTES
+    cap = max(1, int(room // worker_memory_bytes(n_scatterers)))
+    return min(want, cap), want
+
+
+def for_each_block(source, fn: Callable[[PulseContributions], T]) -> list[T]:
+    """fn over every contribution block of `source`: parallel map_blocks when the source offers it,
+    otherwise a sequential pass over iter_blocks (plain iterable sources such as test doubles)."""
+    if hasattr(source, "map_blocks"):
+        return source.map_blocks(fn)
+    return [fn(pc) for pc in source.iter_blocks()]
 
 
 def split_by_pulse(pc: PulseContributions):

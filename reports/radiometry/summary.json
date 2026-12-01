@@ -1,19 +1,19 @@
 {
  "L": {
-  "point_rcs_dbsm": 9.941658050946202,
-  "sigma0_mean_db": -10.024003405825717,
+  "point_rcs_dbsm": 9.941658051017445,
+  "sigma0_mean_db": -10.024003405870555,
   "n_cells": 1980,
   "rcs_convention": "sigma = sum_chip (sigma0_lin - background) * pixel_area_m2"
  },
  "C": {
-  "point_rcs_dbsm": 9.942320632113702,
-  "sigma0_mean_db": -10.156758594792954,
+  "point_rcs_dbsm": 9.942320632123318,
+  "sigma0_mean_db": -10.156758594596818,
   "n_cells": 1692,
   "rcs_convention": "sigma = sum_chip (sigma0_lin - background) * pixel_area_m2"
  },
  "X": {
-  "point_rcs_dbsm": 9.941538075377848,
-  "sigma0_mean_db": -10.021680616074807,
+  "point_rcs_dbsm": 9.941538075388106,
+  "sigma0_mean_db": -10.021680612082893,
   "n_cells": 1476,
   "rcs_convention": "sigma = sum_chip (sigma0_lin - background) * pixel_area_m2"
  }

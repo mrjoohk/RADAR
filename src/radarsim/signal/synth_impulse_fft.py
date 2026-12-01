@@ -19,7 +19,7 @@ from scipy.special import i0
 
 from ..errors import SignalError
 from ..types import SynthesisReport
-from .contributions import split_by_pulse
+from .contributions import for_each_block, split_by_pulse
 from .frame import check_out, synthesis_frame, to_complex64
 from .registry import ParamSpec, RawSynthesizer, register_raw_synthesizer
 from .waveform import receiver_response
@@ -28,6 +28,7 @@ from ..kernels import kernel_weights
 MAX_TAYLOR_ORDER = 2
 ENVELOPE_PHASE_THRESHOLD_RAD = 1e-4  # envelope-scaling term kept when its phase can exceed this (~ -80 dB)
 MAX_DOPPLER_BINS = 64
+SPREAD_BATCH = 8192  # pairs per spreading slice (cache blocking; measured on the medium/wide scenes)
 
 
 def kaiser_sinc(x: np.ndarray, taps: int, beta: float) -> np.ndarray:
@@ -56,15 +57,21 @@ def _kernel_ft_on_grid(n2: int, os_: int, taps: int, beta: float, f_s: float) ->
 
 
 def _spread(pos: np.ndarray, weights: list[np.ndarray], M: int, taps: int, beta: float) -> list[np.ndarray]:
-    """Spread complex weights at fractional grid positions; returns grid arrays (one per weight set)."""
-    idx, kr = kernel_weights(pos, taps, beta)
-    ok = (idx >= 0) & (idx < M)
-    ii = np.where(ok, idx, 0).ravel()
-    kr = np.where(ok, kr, 0.0)
-    out = []
-    for w in weights:
-        v = (kr * w[:, None]).ravel()
-        out.append(np.bincount(ii, weights=v.real, minlength=M) + 1j * np.bincount(ii, weights=v.imag, minlength=M))
+    """Spread complex weights at fractional grid positions; returns grid arrays (one per weight set).
+
+    Pairs are processed in SPREAD_BATCH slices so the [batch, taps] temporaries stay in the core's cache;
+    the real and imaginary parts are accumulated with separate real bincounts (no complex temporaries)."""
+    out = [np.zeros(M, np.complex128) for _ in weights]
+    for s in range(0, pos.size, SPREAD_BATCH):
+        e = min(pos.size, s + SPREAD_BATCH)
+        idx, kr = kernel_weights(pos[s:e], taps, beta)
+        ok = (idx >= 0) & (idx < M)
+        ii = np.where(ok, idx, 0).ravel()
+        kr = np.where(ok, kr, 0.0)
+        for o, w in zip(out, weights):
+            ws = w[s:e]
+            o.real += np.bincount(ii, weights=(kr * ws.real[:, None]).ravel(), minlength=M)
+            o.imag += np.bincount(ii, weights=(kr * ws.imag[:, None]).ravel(), minlength=M)
     return out
 
 
@@ -105,7 +112,7 @@ class ImpulseFftSynthesizer(RawSynthesizer):
         "(params.taylor_order) inside each bin; envelope time scaling 1/(1+tau_rate) to first order in tau_rate "
         "when its phase can exceed 1e-4 rad",
     )
-    supported_backends = frozenset({"cpu"})
+    supported_backends = frozenset({"cpu", "gpu"})
 
     def synthesize(self, request, out):
         K = request.platform_state.n_pulses
@@ -134,9 +141,23 @@ class ImpulseFftSynthesizer(RawSynthesizer):
         mom_cache: dict[tuple, list[np.ndarray]] = {}
         kappa = wf.chirp_rate_hz_per_s
         env_coef = math.pi * kappa * (wf.pulse_width_s ** 2) / 2.0  # max envelope-scaling phase per unit tau_rate
+        gpu = request.backend.kind == "gpu"
+        diag = {"method": "impulse_fft", "backend": request.backend.kind,
+                "kernel": {"engine": engine, "taps": taps, "oversample": os_, "kaiser_beta": beta, "nufft_tol": tol,
+                           "max_intrapulse_phase_rad": maxph, "taylor_order": t_order},
+                "frame_len": n2}
+        if gpu and engine == "builtin":
+            from .synth_impulse_fft_gpu import synthesize_gpu
+            n_out, n_gated, peak, max_bins = synthesize_gpu(
+                request, out, taps=taps, os_=os_, beta=beta, t_order=t_order, maxph=maxph, fr=fr, f=f, H=H,
+                band=band, kq=kq, Kft=Kft, max_doppler_bins=MAX_DOPPLER_BINS,
+                env_threshold_rad=ENVELOPE_PHASE_THRESHOLD_RAD)
+            return SynthesisReport(n_out, n_gated, peak, {**diag, "doppler_bins": int(max_bins)})
         peak = np.zeros(K, np.float32)
-        max_bins = 0
-        for pc in request.contributions.iter_blocks():
+
+        def block(pc):
+            """Rows of the pulses in pc (written to out[k], peak[k] only); returns the block's max bin count."""
+            max_bins = 0
             for k, sl in split_by_pulse(pc):
                 X = np.zeros(n2, np.complex128)
                 m = sl.stop - sl.start
@@ -170,7 +191,7 @@ class ImpulseFftSynthesizer(RawSynthesizer):
                             Z = [np.fft.fft(g)[kq] / Kft for g in grids]
                         else:
                             xx = 2.0 * np.pi * (t0[sel] - fr.t_g_s) * ta.f_s_hz / n2
-                            Z = _nufft_finufft(xx, wsets, n2, tol, request.backend.kind == "gpu")
+                            Z = _nufft_finufft(xx, wsets, n2, tol, gpu)
                         n_mom = orders[-1]
                         key = (int(bb), n_mom)
                         if key not in mom_cache:
@@ -183,10 +204,8 @@ class ImpulseFftSynthesizer(RawSynthesizer):
                 row = x[fr.pad:fr.pad + ta.n_fast]
                 out[k] = to_complex64(row, k)
                 peak[k] = float(np.max(np.abs(row))) if row.size else 0.0
+            return max_bins
+
+        max_bins = max(for_each_block(request.contributions, block), default=0)
         src = request.contributions
-        return SynthesisReport(src.n_outside_window, src.n_gated_pairs, peak,
-                               {"method": "impulse_fft", "doppler_bins": int(max_bins),
-                                "kernel": {"engine": engine, "taps": taps, "oversample": os_,
-                                           "kaiser_beta": beta, "nufft_tol": tol,
-                                           "max_intrapulse_phase_rad": maxph, "taylor_order": t_order},
-                                "frame_len": n2})
+        return SynthesisReport(src.n_outside_window, src.n_gated_pairs, peak, {**diag, "doppler_bins": int(max_bins)})

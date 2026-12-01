@@ -335,17 +335,11 @@ def hardware_spec() -> dict:
     return spec
 
 
-def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: int = 5,
-                  options: dict | None = None) -> Path:
-    if n_repeat < 5:
-        raise ConfigError("benchmark.n_repeat", "min_repeat_5", f"n_repeat={n_repeat}", n_repeat)
-    out = Path(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    opts = dict(options or {})
-    opts["profile"] = True
+def _bench_one(config, out: Path, n_warmup: int, n_repeat: int, opts: dict) -> dict:
     used = []
     stages: dict[str, list] = {}
     mem: dict[str, list] = {}
+    raw_sha = set()
     for i in range(n_warmup + n_repeat):
         sub = out / (f"warmup_{i}" if i < n_warmup else f"repeat_{i - n_warmup}")
         res = run_scenario(config, None, sub, opts)
@@ -355,16 +349,76 @@ def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: i
         for rec in res.stage_records:
             stages.setdefault(rec.stage, []).append(rec.wall_s)
             mem.setdefault(rec.stage, []).append(rec.peak_host_mem_b)
+        md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+        if "raw" in md["products"]:
+            raw_sha.add(md["products"]["raw"]["sha256"])
+    return {"stages_median_s": {k: statistics.median(v) for k, v in stages.items()},
+            "stages_all_s": stages,
+            "peak_host_mem_b": {k: int(max(v)) for k, v in mem.items()},
+            "peak_host_mem_total_b": int(max((max(v) for v in mem.values()), default=0)),
+            "backend_used": used[0] if used else "unknown",
+            "valid": len(set(used)) == 1,
+            "raw_sha256": sorted(raw_sha)}
+
+
+def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: int = 5,
+                  options: dict | None = None, workers: list[int] | tuple[int, ...] | None = None) -> Path:
+    """benchmark.json from n_warmup + n_repeat runs (medians). With `workers`, the runs are repeated for each
+    processing.workers value and per-worker results, raw bit-identity and the cost model are added."""
+    if n_repeat < 5:
+        raise ConfigError("benchmark.n_repeat", "min_repeat_5", f"n_repeat={n_repeat}", n_repeat)
+    from ..config import load_config_source, validate_config
+    from ..scene import build_scene
+    from ..signal.contributions import resolve_workers
+    from ..trajectory import build_platform_state
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    opts = dict(options or {})
+    opts["profile"] = True
+    base = load_config_source(config)
+    vc = validate_config(base)
+    n_pulses = build_platform_state(vc, None).n_pulses
+    n_scat = build_scene(vc, make_rng_streams(vc["run.seed"])[0], RunLog()).n
+    sweep = list(workers) if workers else [vc["processing.workers"]]
+    by_w = {}
+    for w in sweep:
+        cfg = {**base, "processing": {**base.get("processing", {}), "workers": w}}
+        vw = validate_config(cfg)
+        used_w, _ = resolve_workers(vw["processing.workers"], n_scat, vw["processing.memory_budget_gb"])
+        r = _bench_one(cfg, out / f"workers_{used_w if w is not None else 'auto'}", n_warmup, n_repeat, opts)
+        r["workers_requested"] = w
+        r["workers_used"] = used_w
+        by_w[str(used_w)] = r
+    first = next(iter(by_w.values()))
+    w1 = by_w.get("1")
+    pairs = n_pulses * n_scat
+    cost = {"n_pulses": n_pulses, "n_scatterers": n_scat, "pulse_scatterer_pairs": pairs, "by_workers": {}}
+    for k, r in by_w.items():
+        t_raw = r["stages_median_s"].get("raw", 0.0)
+        e = {"raw_ns_per_pair": 1e9 * t_raw / pairs if pairs else None,
+             "raw_ms_per_pulse": 1e3 * t_raw / n_pulses if n_pulses else None}
+        if w1 is not None and t_raw > 0:
+            sp = w1["stages_median_s"].get("raw", 0.0) / t_raw
+            e.update({"raw_speedup_vs_1": sp, "raw_scaling_efficiency": sp / int(k)})
+        cost["by_workers"][k] = e
+    shas = {s for r in by_w.values() for s in r["raw_sha256"]}
     bench = {
-        "stages_median_s": {k: statistics.median(v) for k, v in stages.items()},
-        "stages_all_s": stages,
-        "peak_host_mem_b": {k: int(max(v)) for k, v in mem.items()},
+        "stages_median_s": first["stages_median_s"],
+        "stages_all_s": first["stages_all_s"],
+        "peak_host_mem_b": first["peak_host_mem_b"],
         "peak_process_rss_b": _peak_rss(),
-        "backend_used": used[0] if used else "unknown",
+        "backend_used": first["backend_used"],
         "n_repeat": n_repeat, "n_warmup": n_warmup, "warmup": n_warmup >= 1,
-        "valid": len(set(used)) == 1,
+        "valid": all(r["valid"] for r in by_w.values()),
         "hardware": hardware_spec(),
-        "time_limit": "GATE-BLOCKED: Q-05, Q-06 (no limit evaluated)",
+        "workers": [r["workers_used"] for r in by_w.values()],
+        "by_workers": by_w,
+        "raw_bit_identical_across_workers": len(shas) <= 1,
+        "cost_model": cost,
+        "memory_budget_gb": vc["processing.memory_budget_gb"],
+        "peak_host_mem_within_budget": all(r["peak_host_mem_total_b"] <= vc["processing.memory_budget_gb"] * (1 << 30)
+                                           for r in by_w.values()),
+        "time_limit": "not set: scene-size/time targets follow the Q-06 trade-off experiment",
     }
     path = out / "benchmark.json"
     path.write_text(json.dumps(bench, indent=1), encoding="utf-8")

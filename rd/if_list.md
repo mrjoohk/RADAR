@@ -2,7 +2,7 @@
 
 > 입력: `rd/requirements.md` (REQ 19개, Gate G1 PASS), `rd/assumptions_and_constraints.md`, `rd/clarification_log.md`
 > 신호 사슬: config 검증 → 궤적 ‖ 장면 → 신호 합성(raw) → 결상(SLC) → 방사 보정(β⁰/σ⁰) → 산출물 기록. 평가(지표·독립 기준모델)는 사슬 밖에서 산출물을 소비합니다.
-> REQ-024는 처리 시간 상한이 `[GATE-BLOCKED: Q-05, Q-06]`입니다. 이 설계는 측정 계측(benchmark.json 생성)까지만 다루고, 상한 수치는 Q-05·Q-06 확정 후 추가합니다.
+> REQ-024(2026-12-01 갱신): Q-05로 기준 하드웨어(CPU 8코어, 메모리 8 GB)가 정해졌습니다. 이 설계는 benchmark.json 계측, 작업자 수 sweep·비용 모델, 작업자 간 raw 비트 동일, 피크 메모리 ≤ 8 GB를 다룹니다. 처리 시간 상한은 Q-06 트레이드오프 실험 뒤 추가합니다.
 
 ## 공통 규약 (모든 IF에 적용)
 
@@ -23,12 +23,12 @@
   | `EvaluationError` | IF-08 | `metric: str` |
   | `BackendError` | IF-09 | `requested: str` |
 
-- **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`.
+- **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`, `WORKERS_CAPPED`(메모리 예산으로 작업자 수를 줄임, 2026-12-01 추가).
 - **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023).
 - **백엔드:** 계산 집약 UF는 `backend: BackendHandle(kind ∈ {cpu, gpu}, xp: numpy | cupy)`를 인자로 받습니다. CPU 경로가 기준 구현입니다.
 - **결정성:** 누적 순서는 펄스 인덱스 오름차순, 화소 타일 순서 고정입니다. 순서가 바뀌는 병렬 리덕션은 쓰지 않습니다. 펄스 블록 스트리밍 결과는 일괄 처리 결과와 상대오차 ≤ 1e-6입니다.
 - **대용량 배열:** raw·rc·slc처럼 장치 메모리를 넘을 수 있는 배열은 IF-09의 `ArrayStore`가 `output_dir/.partial/`에 한 번만 할당합니다(np.memmap). IF-04·IF-05·IF-06은 거기에 직접 쓰고, IF-07은 복사 없이 이름 변경과 sha256 계산만 합니다.
-- **산란체 청크:** 펄스별 기하·이득·진폭 계산은 산란체 축을 청크(기본 ≤ 2²⁰개)로 나눠 처리합니다. `[k, N]` 전체 중간 배열을 만들지 않습니다. GPU 경로는 같은 식을 하나의 커널로 융합하고, CPU UF가 그 기준 구현입니다(REQ-023 등가시험).
+- **산란체 청크:** 펄스별 기하·이득·진폭 계산은 산란체 축을 청크(기본 ≤ 2²⁰개)로 나눠 처리합니다. `[k, N]` 전체 중간 배열을 만들지 않습니다. GPU 경로는 같은 식을 하나의 커널로 융합하고, CPU UF가 그 기준 구현입니다(REQ-023 등가시험). 구현(2026-12-01): impulse_fft의 GPU 경로(CuPy)는 기여 계산·배치·FFT를 모두 float64로 장치에서 수행합니다. 배치는 원자적 덧셈이라 GPU raw는 실행마다 complex64 1 ulp 수준까지만 같고 비트 동일은 보장하지 않습니다(비트 재현성 요구는 CPU에 적용).
 
 ## 공통 데이터형
 
@@ -40,9 +40,9 @@
 | `Scatterers` | IF-03 | `pos_m: float64 [N,3]` ENU; `sigma_m2: float64 [N]` ≥ 0; `phase0_rad: float64 [N]` ∈ [0, 2π); `pattern_id: int32 [N]`(−1 = 등방); `patterns: tuple[AspectPattern]`; `targets: list[TargetRecord(id: str, kind ∈ {point, surface, canonical}, index: slice, nominal_pos_m: float64 [3], sigma_m2 \| sigma0_db, polygon_m \| None)]` |
 | `AspectPattern` | IF-03 | `evaluate(los_unit: float64 [n,3], sigma_m2: float64 [n]) → sigma_eff_m2: float64 [n]` ≥ 0. los는 산란체 → 레이더 단위벡터 |
 | `EchoData` | IF-04 | `kind ∈ {raw, rc}`; `data: complex64 [K, N]`(ndarray 또는 np.memmap, 펄스 블록 단위로 읽음), √W; `t0_s: float64`, `f_s_hz: float64`(fast-time 축 = t0 + n/f_s); `waveform: WaveformSpec \| None`(raw일 때 필수); `synthesis: SynthesisInfo \| None`(raw일 때 필수, raw 지연은 항상 exact); `receiver_filter: ReceiverFilterSpec \| None`(raw일 때 필수); `noise_enabled: bool`; `noise_power_w: float64` ≥ 0; `stats: EchoStats(n_outside_window: int, n_gated_pairs: int, pulse_peak_amp: float32 [K])`; `rc_gain: RangeGain \| None`(rc일 때 필수) |
-| `RawSynthesizer` | IF-04 (플러그인 경계) | 프로토콜. `name: str`; `version: str`; `params_schema: ConfigSchema 조각`(키·단위·범위·기본값); `declared_assumptions: tuple[str]`(model_assumptions에 자동 반영); `supported_backends: frozenset ⊆ {cpu, gpu}`; `synthesize(request: SynthesisRequest, out: complex64 [K, n_fast] 쓰기 뷰) → SynthesisReport`. 불변식: 잡음 없는 raw만 씀, 난수를 뽑지 않음, CPU에서 같은 입력 → 비트 단위 같은 출력, 펄스 오름차순 기록, `out` 밖 상태를 남기지 않음 |
+| `RawSynthesizer` | IF-04 (플러그인 경계) | 프로토콜. `name: str`; `version: str`; `params_schema: ConfigSchema 조각`(키·단위·범위·기본값); `declared_assumptions: tuple[str]`(model_assumptions에 자동 반영); `supported_backends: frozenset ⊆ {cpu, gpu}`; `synthesize(request: SynthesisRequest, out: complex64 [K, n_fast] 쓰기 뷰) → SynthesisReport`. 불변식: 잡음 없는 raw만 씀, 난수를 뽑지 않음, CPU에서 같은 입력 → 비트 단위 같은 출력, 펄스 k의 행은 그 펄스의 기여만으로 정해짐(기록 순서·작업자 수와 무관; 2026-12-01 "펄스 오름차순 기록"에서 완화), `out` 밖 상태를 남기지 않음 |
 | `SynthesisRequest` | IF-04 | `platform_state`; `scatterers`; `waveform: WaveformSpec`(해석 평가 함수 포함); `t_axis(t_win_s, f_s_hz, n_fast)`; `radar(Pt_w, L_a_m, H_a_m, loss_db, f_c_hz, look_angle_rad, look_side)`; `receiver_filter: ReceiverFilterSpec`; `gate_db: float \| None`; `params: dict`(params_schema로 검증된 값); `backend: BackendHandle`; `contributions: PulseContributionSource`(공통 도우미, 사용은 선택) |
-| `PulseContributionSource` | IF-04 | `iter_blocks(pulse_block: int, chunk: int) → Iterator[PulseContributions]`. `PulseContributions`: `k: slice`; `scat_index: int64 [m]`; `pulse_index: int64 [m]`; `amp_sqrt_w: float64 [m]`; `tau0_s: float64 [m]`; `tau_rate: float64 [m]`; `phase0_rad: float64 [m]` — 게이트·수신창 적용 후 남은 산란체-펄스 쌍(exact 지연, 레이더 방정식 진폭) |
+| `PulseContributionSource` | IF-04 | `iter_blocks(pulse_block: int, chunk: int) → Iterator[PulseContributions]`; (2026-12-01 추가) `workers: int ≥ 1`, `map_blocks(fn, workers=None) → list` — 고정 8펄스 작업 단위로 fn을 최대 workers개 동시 실행, 결과·누적 계수는 펄스 오름차순으로 합침(작업 경계는 작업자 수와 무관). `PulseContributions`: `k: slice`; `scat_index: int64 [m]`; `pulse_index: int64 [m]`; `amp_sqrt_w: float64 [m]`; `tau0_s: float64 [m]`; `tau_rate: float64 [m]`; `phase0_rad: float64 [m]` — 게이트·수신창 적용 후 남은 산란체-펄스 쌍(exact 지연, 레이더 방정식 진폭) |
 | `SynthesisReport` / `SynthesisInfo` | IF-04 | Report: `n_outside_window: int`; `n_gated_pairs: int`; `pulse_peak_amp: float32 [K]`; `diagnostics: dict`. Info(EchoData·메타데이터용): `method`, `version`, `params`, `gate_db`, `n_gated_pairs`, `declared_assumptions` |
 | `WaveformSpec` | IF-04 | `kind = "lfm"`; `bandwidth_hz`, `pulse_width_s`, `chirp_rate_hz_per_s`, `f_s_hz`: float64; `replica: complex128 [N_rep]`; `receiver_filter: ReceiverFilterSpec(kind ∈ {ideal_nyquist, raised_cosine}, rolloff ∈ (0, 0.2] \| None)`; `spectrum(n_fft: int, oversample: int = 1) → complex128 [oversample·n_fft]` = S(f)·H_rx(f) (정합필터·fast 잡음·합성 방식이 공통으로 쓰는 대역 제한 스펙트럼) |
 | `RangeGain` | IF-04(fast), IF-05(truth) | `window: WindowSpec`; `peak_gain: float64`(정합필터 정규화 규약에서 점표적 피크 진폭 이득); `noise_gain: float64`(잡음 전력 이득); `broadening: float64` ≥ 1; `loss_db: float64` ≤ 0; `convention: str` |
@@ -279,10 +279,10 @@
     result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path?, benchmark_path?)
     benchmark.json (profile=true일 때): 단계별 시간 s(raw·압축·BP·보정), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
 - Constraints:
-    같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4.
+    같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4(GPU 실행 간 비트 동일은 요구하지 않음).
     gpu_fallback=allow이면 GPU 실패 시 CPU로 재실행하고 backend_used="cpu"와 GPU_FALLBACK 경고를 남깁니다. forbid이면 BackendError입니다.
     실행 추적은 호출된 모듈 id를 모두 기록하고, truth 모드에서 금지 함수(밝기→RCS, R^n 정규화 이득, 영상 영역 곱셈 스페클)가 새 코어에 존재하지 않음을 시험이 확인할 수 있게 합니다.
-    벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 처리 시간 상한은 `[GATE-BLOCKED: Q-05, Q-06]`.
+    벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 작업자 수(processing.workers) sweep별 단계 시간·피크 메모리(모든 작업자 합)·raw sha256과 비용 모델(ns/쌍, ms/펄스, 확장 효율)을 기록합니다. 처리 시간 상한은 Q-06 트레이드오프 실험 뒤 추가합니다.
 - Failure Modes:
     - 하위 IF의 RadarSimError → 그대로 전파(재포장하지 않음), 그때까지 쓰인 부분 산출물은 삭제
     - backend=gpu인데 GPU 없음, gpu_fallback=forbid → BackendError(requested="gpu")
@@ -312,7 +312,7 @@
 | REQ-021 | IF-06, IF-08 | ✅ Covered |
 | REQ-022 | IF-04, IF-06, IF-08 | ✅ Covered |
 | REQ-023 | IF-04, IF-05, IF-07, IF-09 | ✅ Covered |
-| REQ-024 | IF-09 | ⚠️ Covered (계측만; 시간 상한 GATE-BLOCKED: Q-05, Q-06) |
+| REQ-024 | IF-04, IF-09 | ✅ Covered (병렬 raw 합성은 IF-04, 계측은 IF-09; 시간 상한은 Q-06 트레이드오프 뒤 추가) |
 | REQ-025 | IF-01, IF-09 | ✅ Covered |
 
 **IF→REQ 역방향:** 모든 IF가 REQ를 하나 이상 가집니다(ORPHAN 없음).

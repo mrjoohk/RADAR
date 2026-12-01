@@ -1,0 +1,2 @@
+medium: batched d98a2b050f68 unbatched d98a2b050f68 identical True; max|d| 0.000e+00 (max|raw| 3.872e-04), rel L2 -inf dB, differing samples 0 / 112192
+wide: batched ea2ca3825e77 unbatched b208f94407d1 identical False; max|d| 1.776e-15 (max|raw| 1.097e-04), rel L2 -260.7 dB, differing samples 4 / 509952

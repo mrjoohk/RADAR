@@ -4,56 +4,68 @@
  "scenes": [
   {
    "band": "L",
-   "raw_error_db": -80.61287754040964,
-   "inband_error_db": -81.77239383375864,
+   "raw_error_db": -80.61287730629687,
+   "inband_error_db": -81.7723937279056,
    "peak_phase_diff_rad": 9.604337111741856e-08,
    "peak_time_diff_samples": 9.937961911732351e-07,
    "bit_identical_repeat": true,
    "no_global_rng_use": true,
-   "gpu": "skip (no GPU)",
+   "gpu": {
+    "backend_used": "gpu",
+    "rel_err": 0.0
+   },
    "pass": true
   },
   {
    "band": "C",
-   "raw_error_db": -89.95306647113341,
-   "inband_error_db": -91.15299489670471,
+   "raw_error_db": -89.9530689435099,
+   "inband_error_db": -91.15299646250762,
    "peak_phase_diff_rad": 5.4589546573256834e-09,
    "peak_time_diff_samples": 9.52360748856379e-07,
    "bit_identical_repeat": true,
    "no_global_rng_use": true,
-   "gpu": "skip (no GPU)",
+   "gpu": {
+    "backend_used": "gpu",
+    "rel_err": 0.0
+   },
    "pass": true
   },
   {
    "band": "X",
-   "raw_error_db": -92.13564246827602,
-   "inband_error_db": -93.85966274240495,
+   "raw_error_db": -92.13566031948034,
+   "inband_error_db": -93.85968542562631,
    "peak_phase_diff_rad": 1.0418776784339261e-08,
    "peak_time_diff_samples": 9.177522023590123e-07,
    "bit_identical_repeat": true,
    "no_global_rng_use": true,
-   "gpu": "skip (no GPU)",
+   "gpu": {
+    "backend_used": "gpu",
+    "rel_err": 0.0
+   },
    "pass": true
   },
   {
    "band": "X-wide",
-   "raw_error_db": -94.18733850210052,
-   "inband_error_db": -95.29736312757835,
+   "raw_error_db": -94.18733870375792,
+   "inband_error_db": -95.29736621099559,
    "peak_phase_diff_rad": 1.9754630253269768e-08,
    "peak_time_diff_samples": 8.959434756594664e-07,
    "bit_identical_repeat": true,
    "no_global_rng_use": true,
-   "gpu": "skip (no GPU)",
+   "gpu": {
+    "backend_used": "gpu",
+    "rel_err": 1.843122452629229e-10
+   },
    "pass": true
   }
  ],
  "req003_acceptances": {
-  "timing_err_samples": 0.0003726587105307849,
-  "phase_err_rad": 2.457235565027112e-07,
-  "power_err_db": 0.006565590983799781,
+  "timing_err_samples": 0.00037265870077296537,
+  "phase_err_rad": 2.462250705126173e-07,
+  "power_err_db": 0.006565591939398798,
   "peak_gain_convention": "matched_filter_fft_rx",
-  "r_2r_ratio_db": -12.04141471082194,
-  "half_beam_two_way_db": -6.022199363289133,
+  "r_2r_ratio_db": -12.041414710789338,
+  "half_beam_two_way_db": -6.02219936514981,
   "pass": true
  },
  "verdict": "PASS"

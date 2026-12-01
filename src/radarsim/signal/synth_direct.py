@@ -10,7 +10,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..types import SynthesisReport
-from .contributions import split_by_pulse
+from .contributions import for_each_block, split_by_pulse
 from .frame import check_out, synthesis_frame, to_complex64
 from .registry import ParamSpec, RawSynthesizer, register_raw_synthesizer
 from .waveform import receiver_response
@@ -45,7 +45,9 @@ class DirectSynthesizer(RawSynthesizer):
         half = wf.pulse_width_s / 2.0
         L = int(np.ceil(wf.pulse_width_s * rate * 1.0001)) + 3
         peak = np.zeros(K, np.float32)
-        for pc in request.contributions.iter_blocks():
+
+        def block(pc):
+            """Rows of the pulses in pc; writes out[k] and peak[k] of those pulses only."""
             for k, sl in split_by_pulse(pc):
                 acc_re = np.zeros(M)
                 acc_im = np.zeros(M)
@@ -78,6 +80,7 @@ class DirectSynthesizer(RawSynthesizer):
                 row = x[::os_f][fr.pad:fr.pad + ta.n_fast]
                 out[k] = to_complex64(row, k)
                 peak[k] = float(np.max(np.abs(row))) if row.size else 0.0
+        for_each_block(request.contributions, block)
         src = request.contributions
         return SynthesisReport(src.n_outside_window, src.n_gated_pairs, peak,
                                {"method": "direct", "os_factor": os_f, "frame_len": fr.n2})

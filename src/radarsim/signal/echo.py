@@ -8,7 +8,7 @@ from ..trace import current_trace, traced
 from ..types import (BackendHandle, EchoData, EchoStats, PlatformState, RadarParams, ReceiverFilterSpec,
                      Scatterers, SynthesisInfo, TimeAxis, ValidatedConfig)
 from .. import windows as win
-from .contributions import make_pulse_contributions
+from .contributions import make_pulse_contributions, resolve_workers
 from .fast import compute_range_gain, mf_fft_length, rc_axis, synthesize_ideal_rc
 from .noise import ThermalNoise
 from .registry import resolve_raw_synthesizer
@@ -64,8 +64,12 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
     rf = receiver_filter_spec(vc)
     wf = waveform_from_config(vc)
     gate = vc["synthesis.gate_db"]
+    workers, wanted = resolve_workers(vc["processing.workers"], scatterers.n, vc["processing.memory_budget_gb"])
+    if workers < wanted:
+        log.warn("WORKERS_CAPPED", f"workers {wanted} -> {workers}: memory_budget_gb "
+                 f"{vc['processing.memory_budget_gb']} with {scatterers.n} scatterers")
     src = make_pulse_contributions(platform_state, scatterers, rp, t_axis, tp, gate,
-                                   vc["processing.pulse_block"], vc["processing.scatterer_chunk"])
+                                   vc["processing.pulse_block"], vc["processing.scatterer_chunk"], workers)
     if scatterers.n == 0 and not log.has("EMPTY_SCENE"):
         log.warn("EMPTY_SCENE", "scene has no scatterers")
     enable = bool(vc["noise.enable"])
@@ -98,7 +102,7 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
         if enable:
             for k0 in range(0, K, pb):
                 out[k0:k0 + pb] = noise.add(np.asarray(out[k0:k0 + pb]), k0)
-        _window_policy(vc, scatterers, src, log)
+        _window_policy(vc, scatterers, int(report.n_outside_window), K, log)
         info = SynthesisInfo(synth.name, synth.version, dict(params), gate, int(report.n_gated_pairs),
                              tuple(synth.declared_assumptions))
         stats = EchoStats(int(report.n_outside_window), int(report.n_gated_pairs),
@@ -122,17 +126,18 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
         blk = noise.add(blk, k0)
         out[k0:k0 + blk.shape[0]] = blk.astype(np.complex64)
         peak[k0:k0 + blk.shape[0]] = np.max(np.abs(blk), axis=1) if blk.shape[1] else 0.0
-    _window_policy(vc, scatterers, src, log)
+    _window_policy(vc, scatterers, int(src.n_outside_window), K, log)
     stats = EchoStats(int(src.n_outside_window), int(src.n_gated_pairs), peak)
     if isinstance(out, np.memmap):
         out.flush()
     return EchoData("rc", out, rax[0], f_s, wf, None, rf, enable, noise.power_w, stats, rc_gain=gain)
 
 
-def _window_policy(vc, scatterers, src, log: RunLog) -> None:
-    if src.n_outside_window > 0:
-        total = scatterers.n * src.n_pulses
-        log.warn("SCATTERERS_OUTSIDE_WINDOW", f"{src.n_outside_window} of {total} scatterer-pulse pairs outside")
-        if scatterers.n > 0 and src.n_outside_window >= total:
+def _window_policy(vc, scatterers, n_outside: int, n_pulses: int, log: RunLog) -> None:
+    """n_outside comes from the synthesizer's report (truth) or the contribution source (fast)."""
+    if n_outside > 0:
+        total = scatterers.n * n_pulses
+        log.warn("SCATTERERS_OUTSIDE_WINDOW", f"{n_outside} of {total} scatterer-pulse pairs outside")
+        if scatterers.n > 0 and n_outside >= total:
             if vc["processing.on_all_outside"] == "error":
                 raise SignalError("all scatterers outside the receive window")

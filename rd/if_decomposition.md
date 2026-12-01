@@ -458,7 +458,7 @@ Output: result (RunResult), benchmark.json (profile=true)
 │
 └── UF-09-06: run_benchmark                  [depends on UF-09-05]
       Input:  config, output_dir, n_warmup=1, n_repeat ≥ 5 → Output: benchmark.json
-      Note: 반복 실행 중앙값과 측정 조건·HW 사양 기록. 시간 상한 판정은 GATE-BLOCKED(Q-05, Q-06).
+      Note: 반복 실행 중앙값과 측정 조건·HW 사양, 작업자 수 sweep별 시간·피크 메모리·raw sha256, 비용 모델 기록. 시간 상한은 Q-06 트레이드오프 뒤 추가.
       Verification Owner: IF-acceptance — 성능은 실제 기준 HW·장면에서만 의미가 있음(REQ-024)
 
 ---
@@ -563,5 +563,5 @@ Output: result (RunResult), benchmark.json (profile=true)
 | REQ-021 | UF-06-02, UF-08-03, UF-08-08 ~ UF-08-10 |
 | REQ-022 | UF-04-05, UF-05-09, UF-06-04, UF-08-04, UF-08-07 |
 | REQ-023 | UF-09-01, UF-09-02, UF-09-05 |
-| REQ-024 | UF-09-04, UF-09-06 (상한 GATE-BLOCKED) |
+| REQ-024 | UF-04-12, UF-04-14, UF-04-15, UF-09-04, UF-09-06 (시간 상한은 Q-06 뒤) |
 | REQ-025 | UF-01-07, UF-09-03 |

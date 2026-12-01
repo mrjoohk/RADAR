@@ -4,7 +4,7 @@
 > 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 4건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 2건을 찾았고 둘 다 고쳤습니다.
 > 개정(2026-11-28, Q-14 반영): 수신기 필터 H_rx, 대역 제한 direct(os_factor 16), 대역 내 −70 dB 기준, 게이트 기본값 없음, impulse_fft 엔진 선택지에 맞춰 IF-01·IF-04·IF-05·IF-07·IF-08 항목과 간선을 갱신했습니다. UF 수와 Verification Owner는 바뀌지 않았습니다.
 > 사슬 검증 반영(2026-11-28, `rd/uf_chain_validation_report.md`): 형·shape 누락 2건, 암묵 변환 1건, fast 모드 입력 1건, 분해 트리 의존 2건을 고쳤습니다. REQ 시험 모듈 9개를 조립·수락 UF의 사슬 검증에 연결했습니다.
-> 남은 제약: REQ-024 처리 시간 상한은 `[GATE-BLOCKED: Q-05, Q-06]`입니다. UF-09-04·06은 계측만 다룹니다.
+> 남은 제약(2026-12-01 갱신): Q-05가 정해져 REQ-024의 GATE-BLOCKED가 풀렸습니다. 처리 시간 상한만 Q-06 트레이드오프 실험 뒤 추가합니다.
 
 ## 1. IF 수락 항목 × UF 커버리지
 
@@ -115,7 +115,7 @@
 | CPU 2회 비트 동일 (REQ-023) | UF-09-05 | PASS |
 | GPU backend_used == "gpu", 상대오차 ≤ 1e-4, GPU 없으면 skip (REQ-023) | UF-09-02, 09-05, 04-16 | PASS |
 | truth 모드 금지 함수 미호출 (REQ-025) | UF-09-03, 09-05 | PASS |
-| benchmark.json 필드 완비 (REQ-024) | UF-09-04, 09-06 | PASS (시간 상한은 GATE-BLOCKED) |
+| benchmark.json 필드 완비·작업자 sweep·비용 모델·메모리 ≤ 8 GB·작업자 간 raw 비트 동일 (REQ-024) | UF-04-12, 04-14, 04-15, 09-04, 09-06 | PASS (시간 상한은 Q-06 뒤) |
 | 대용량 배열 1회 할당·정리 (공통 규약) | UF-09-07 | PASS |
 
 ## 2. I/O 연결 검사 (DAG 간선)

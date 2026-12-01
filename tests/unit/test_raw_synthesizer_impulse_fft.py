@@ -85,3 +85,55 @@ def test_params_out_of_range_rejected():
         with pytest.raises(ConfigError) as ei:
             validate_config(geom0_config("X", extra={"synthesis": {"params": params}}))
         assert (ei.value.key, ei.value.violated_rule) == (key, "out_of_range")
+
+
+@pytest.mark.gpu
+def test_gpu_path_matches_cpu_with_gate_aspect_and_doppler_bins():
+    """GPU (CuPy, float64) path: same raw as the CPU path to complex64 rounding, same counters and bin count."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU path not exercised (not counted as a pass)")
+    import cupy
+    from radarsim.signal import resolve_raw_synthesizer
+    from radarsim.signal.conformance import wide_azimuth_scene
+    from radarsim.signal.contributions import make_pulse_contributions
+    from radarsim.signal.echo import radar_params, receiver_filter_spec, waveform_from_config
+    from radarsim.signal.request import SynthesisRequest
+    from radarsim.testing import CPU
+    from radarsim.types import BackendHandle, Scatterers, TimeAxis
+    gpu = BackendHandle("gpu", cupy)
+
+    def both(vc, ps, sc, gate):
+        d = vc.derived
+        ta = TimeAxis(d.t_win_s, vc["radar.f_s_hz"], d.n_fast)
+        wf, rp, rf = waveform_from_config(vc), radar_params(vc), receiver_filter_spec(vc)
+        res = []
+        for be in (CPU, gpu):
+            src = make_pulse_contributions(ps, sc, rp, ta, vc["radar.pulse_width_s"], gate)
+            synth, p = resolve_raw_synthesizer("impulse_fft", {}, be)
+            out = np.zeros((ps.n_pulses, ta.n_fast), np.complex64)
+            res.append((out, synth.synthesize(SynthesisRequest(ps, sc, wf, ta, rp, rf, gate, p, be, src), out)))
+        (a, ra), (b, rb) = res
+        assert rb.diagnostics["backend"] == "gpu" and ra.diagnostics["backend"] == "cpu"
+        assert np.linalg.norm(b.astype(complex) - a) / np.linalg.norm(a) <= 1e-6
+        assert (ra.n_outside_window, ra.n_gated_pairs) == (rb.n_outside_window, rb.n_gated_pairs)
+        assert ra.diagnostics["doppler_bins"] == rb.diagnostics["doppler_bins"]
+        return ra
+
+    # several Doppler bins and the envelope term (wide azimuth, 4 us pulse)
+    w = wide_azimuth_scene(np.random.default_rng(3))
+    assert both(w.validated_config, w.platform_state, w.scatterers, None).diagnostics["doppler_bins"] >= 2
+    # gate, half-space aspect pattern and a scatterer outside the receive window
+    rng = np.random.default_rng(31)
+    tg = [{"id": f"s{i}", "kind": "point", "position_m": [float(rng.uniform(-60, 60)), float(rng.uniform(-20, 20)), 0.0],
+           "sigma_m2": 1.0, **({"pattern": "wall"} if i % 3 == 0 else {})} for i in range(60)]
+    cfg = geom0_config("X", targets=tg, extra={"platform": {"n_pulses": 40},
+                       "scene": {"patterns": [{"name": "wall", "kind": "halfspace", "normal": [0.0, -1.0, 0.0]}]}})
+    vc, ps, sc, *_ = synthesis_setup(cfg)
+    # + one scatterer outside the receive window and one 300 m along-track (outside the beam at -20 dB)
+    far = Scatterers(np.vstack([sc.pos_m, [[0.0, -1000.0, 0.0], [300.0, 0.0, 0.0]]]), np.append(sc.sigma_m2, [1.0, 1.0]),
+                     np.append(sc.phase0_rad, [0.0, 0.0]), np.append(sc.pattern_id, [-1, -1]).astype(np.int32),
+                     sc.patterns)
+    assert np.any(far.pattern_id >= 0)
+    r = both(vc, ps, far, -20.0)
+    assert r.n_outside_window >= 40 and r.n_gated_pairs > 0

@@ -49,9 +49,9 @@
 
 ## 현재 미해결 사항 (2026-12-01 갱신)
 
-- **D-C:** GPU 경로가 없어 REQ-023의 CPU/GPU 등가를 확인하지 못했습니다. CuPy 설치 여부를 결정해야 합니다.
+- **D-C (해결 2026-12-01):** CuPy 14.2(CUDA 13.1)를 설치하고 impulse_fft GPU 경로(float64)를 구현했습니다. REQ-023 GPU 등가 시험이 RTX 5080에서 PASS했습니다. GPU raw는 원자적 덧셈 때문에 실행 간 비트 동일이 아니고 complex64 1 ulp 수준까지만 같습니다.
 - **D-D:** FINUFFT 엔진은 시험하지 않았습니다. 설치 전에 피어 세션의 확인이 필요합니다.
 - **D-E:** 자세(요) 입력이 없습니다. P2에서 검토합니다.
 - **D-F:** hdf5 출력이 없습니다. h5py가 필요합니다.
-- **REQ-024:** 처리 성능 상한(Q-05·Q-06)이 확정되지 않았습니다. GATE-BLOCKED 상태입니다.
+- **REQ-024:** Q-05(CPU 8코어, 메모리 8 GB)가 정해져 GATE-BLOCKED가 풀렸습니다. CPU 펄스 병렬화(`processing.workers`)와 작업자 sweep 벤치마크(`reports/performance/benchmark.json`)를 구현했습니다. 처리 시간 상한은 Q-06 트레이드오프 실험 뒤 추가합니다.
 - 구현 후 3-Gate 검증은 2026-12-01에 PASS했습니다(`reports/validation/uf_chain_validation_post_impl_20261201.md`). uf.md는 구현과 동기화했습니다.

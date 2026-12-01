@@ -840,7 +840,7 @@
       - echo: EchoData, truth: kind=raw, data = ArrayStore memmap complex64 [K, n_fast], waveform, receiver_filter, synthesis: SynthesisInfo; fast: kind=rc, rc_gain
 - Algorithm Summary:
     파형을 만들고 방식을 고릅니다. truth면 SynthesisRequest를 구성해 synthesizer.synthesize(out)를 호출하고 불변식(shape·dtype·유한·보고서 필드)을 검사합니다. fast면 UF-04-10을 호출합니다.
-    펄스 블록 순서로 UF-04-11을 적용하고, SynthesisInfo·stats·경고를 조립합니다.
+    펄스 블록 순서로 UF-04-11을 적용하고, SynthesisInfo·stats·경고를 조립합니다. 작업자 수는 processing.workers(None이면 min(코어 수, 8))를 memory_budget_gb(기본 8) 안으로 줄여 정하고, 줄였으면 WORKERS_CAPPED 경고를 남깁니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 방식이 불변식 위반(비유한 표본, 보고서 누락): SignalError(code="synthesizer_contract", detail=방식 이름·버전)
     - 모든 산란체가 창 밖: on_all_outside="error"면 SignalError, "continue"면 SCATTERERS_OUTSIDE_WINDOW 경고 후 0 raw
@@ -853,6 +853,8 @@
     Chain Verification:
       - tests/integration/test_raw_to_range_compression_integration.py::test_point_target_raw_compresses_to_predicted_peak
       - tests/e2e/test_fast_mode_e2e.py::test_fast_mode_produces_rc_slc_without_raw
+      - tests/integration/test_parallel_determinism_integration.py::test_raw_bit_identical_for_workers_1_and_8
+      - tests/integration/test_parallel_determinism_integration.py::test_full_chain_raw_and_slc_identical_for_workers_1_and_8
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-13
@@ -889,12 +891,12 @@
       - platform_state: PlatformState; scatterers: Scatterers
       - radar: (Pt_w, L_a_m, H_a_m, loss_db, f_c_hz, look_angle_rad, look_side)
       - t_axis: (t_win_s, f_s_hz, n_fast); pulse_width_s: float64; gate_db: float64 | None
-      - pulse_block: int ≥ 1; chunk: int, ≤ 2²⁰
+      - pulse_block: int ≥ 1; chunk: int, ≤ 2²⁰(기본 4096, 캐시 크기에 맞춤); workers: int ≥ 1(구현 반영 2026-12-01)
     Output:
       - contributions: PulseContributionSource, iter_blocks()가 PulseContributions(k slice, scat_index int64 [m], pulse_index int64 [m], amp_sqrt_w, tau0_s, tau_rate, phase0_rad float64 [m])를 펄스 블록 → 청크 오름차순으로 산출, 누적 n_outside_window·n_gated
 - Algorithm Summary:
     블록·청크마다 UF-04-03 → 04 → 05(exact) → 06 → 13 → 07 → 08을 차례로 계산하고(04·05는 p − x를 한 번만 계산해 공유), [τ0 − tp/2, τ0 + tp/2]가 수신창과 겹치는 쌍만 남깁니다.
-    청크 결과는 정렬 없이 펄스별 개수로 (펄스, 산란체) 순서에 배치합니다(구현 반영 2026-12-01, M4). 같은 입력에서 순서와 값이 청크 크기와 무관하게 결정적이고, 반복 순회가 가능합니다.
+    청크 결과는 정렬 없이 펄스별 개수로 (펄스, 산란체) 순서에 배치합니다(M4). 순서와 값은 청크 크기·작업자 수와 무관하게 결정적이며, map_blocks는 고정 8펄스 작업을 스레드 workers개로 나눠 실행하고 결과·계수를 펄스 순으로 합칩니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 산란체 0개: 빈 PulseContributions만 산출, 오류 아님
     - 기여 쌍이 블록당 메모리 상한 초과: chunk를 절반으로 줄여 재시도, 최소 1024에서도 초과면 SignalError(detail="contribution block too large")
@@ -905,6 +907,7 @@
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_deterministic_order
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_window_and_gate_counts
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_identical_for_any_chunking
+      - tests/unit/test_raw_echo_radar_equation.py::test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budget
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
       - tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
@@ -922,7 +925,7 @@
 - Algorithm Summary:
     펄스마다 과표본 격자(f_s·oversample) 위에 쌍별 복소 가중 A·exp(−j2πf_cτ0 + jφ0)를 Kaiser 창 sinc 분수 지연 커널(taps)로 τ0 위치에 배치합니다. 이 배치와 FFT는 type-1 NUFFT Σ w_i·exp(−j2πfτ0_i)와 같은 계산이므로, engine=finufft이면 FINUFFT(CPU)·cuFINUFFT(GPU)를 tol로 호출해 같은 스펙트럼을 얻습니다. 파형 스펙트럼은 UF-04-01의 S(f)·H_rx(f)를 씁니다.
     τ̇로 생기는 펄스 내 도플러 f_d = −f_c·τ̇는 위상 오차가 max_intrapulse_phase 이하가 되도록 도플러 묶음으로 나눕니다. 묶음마다 FFT → 도플러 이동 파형 스펙트럼 곱 → IFFT를 하고, 합산·다운샘플해 out[k]에 씁니다. 구현 반영(2026-12-01): 묶음 중심과의 잔여 도플러 δ는 Taylor 전개 Σ_{m ≤ taylor_order} w·(j2πδ)^m/m!·M_m(f)로 보정합니다(M_m은 UF-04-01 모멘트 스펙트럼). taylor_order 0은 넓은 방위 장면에서 대역 내 오차 −67.9 dB로 적합성 기준을 못 넘으므로 기본은 1입니다.
-    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다.
+    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 8192쌍씩 나눠(캐시 블로킹) 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다. 펄스 작업은 UF-04-14 map_blocks로 병렬 실행하고, backend=gpu면 같은 식 전체를 CuPy float64로 장치에서 계산합니다(원자적 배치, CPU 대비 상대오차 ~1e-10)(구현 반영 2026-12-01).
 - Edge Cases:
     - taps·oversample이 범위 밖: ConfigError(key="synthesis.params.<k>", violated_rule="out_of_range")
     - 도플러 묶음 수 > 64(극단 기하): SignalError(detail="too many doppler bins; use direct"), 조용히 정확도를 낮추지 않음
@@ -934,6 +937,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_builtin_and_finufft_engines_agree
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_doppler_binning_bounds_phase_error
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_params_out_of_range_rejected
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_path_matches_cpu_with_gate_aspect_and_doppler_bins
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1931,11 +1935,11 @@
 - I/O Contract:
     Input:
       - config: dict | pathlib.Path; output_dir: pathlib.Path
-      - n_warmup: int, = 1; n_repeat: int, ≥ 5; options: dict (backend 등)
+      - n_warmup: int, = 1; n_repeat: int, ≥ 5; options: dict (backend 등); workers: list[int] | None(작업자 수 sweep, 예: [1, 2, 4, 8])(구현 반영 2026-12-01)
     Output:
       - benchmark_path: pathlib.Path, benchmark.json (단계별 시간 중앙값 s, 피크 메모리 B, backend_used, n_repeat, warmup=true, HW 사양: CPU 모델·코어·RAM, GPU 모델·VRAM·드라이버, 패키지 버전)
 - Algorithm Summary:
-    반복마다 별도 하위 디렉터리로 run_scenario(profile=true)를 호출하고, StageRecord를 단계별로 모아 중앙값을 냅니다. warmup 결과는 버립니다. 처리 시간 상한 판정은 하지 않습니다([GATE-BLOCKED: Q-05, Q-06]).
+    작업자 수마다 반복 실행해 run_scenario(profile=true)의 StageRecord를 단계별로 모아 중앙값을 내고, warmup 결과는 버립니다. by_workers(시간·피크 메모리·raw sha256), cost_model(raw ns/쌍, ms/펄스, 확장 효율), 작업자 간 raw 비트 동일 여부, 메모리 예산 준수를 기록합니다. 처리 시간 상한은 Q-06 트레이드오프 뒤 추가합니다(구현 반영 2026-12-01).
 - Edge Cases:
     - n_repeat < 5: ConfigError(key="benchmark.n_repeat", violated_rule="min_repeat_5")
     - 반복 중 backend_used가 바뀜(폴백): 결과를 무효로 표시하고 benchmark.json에 valid=false

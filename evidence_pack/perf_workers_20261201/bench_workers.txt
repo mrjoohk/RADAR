@@ -1,0 +1,18 @@
+# python 3.14.3, numpy 2.4.3, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, logical cpus 16; 8-core reference approximated by workers=8 on this host
+# git HEAD 9a863a8 + uncommitted src changes; reps 3 (median); fresh process per case
+
+=== medium: N=40000, K=64, pairs 2.560e+06 ===
+workers contrib s  total s speedup   eff ns/pair ms/pulse peak WS MB  raw sha256[:12]
+      1     0.190    0.740    1.00  1.00     289    11.56        282  d98a2b050f68
+      2     0.112    0.405    1.83  0.91     158     6.33        282  d98a2b050f68
+      4     0.075    0.288    2.57  0.64     112     4.50        282  d98a2b050f68
+      8     0.085    0.304    2.43  0.30     119     4.75        308  d98a2b050f68
+  raw bit-identical across worker counts: True
+
+=== wide: N=20000, K=256, pairs 5.120e+06 ===
+workers contrib s  total s speedup   eff ns/pair ms/pulse peak WS MB  raw sha256[:12]
+      1     0.429    1.976    1.00  1.00     386     7.72        279  ea2ca3825e77
+      2     0.281    1.287    1.54  0.77     251     5.03        280  ea2ca3825e77
+      4     0.189    0.908    2.18  0.54     177     3.55        280  ea2ca3825e77
+      8     0.168    0.818    2.41  0.30     160     3.20        279  ea2ca3825e77
+  raw bit-identical across worker counts: True

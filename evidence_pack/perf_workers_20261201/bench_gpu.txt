@@ -1,0 +1,5 @@
+# GPU NVIDIA GeForce RTX 5080, CuPy 14.2.0, CUDA runtime 13020, driver 13010; float64 throughout; reps 3 (median), 1 warmup excluded
+  scene       N    K  cpu w1 s  cpu w8 s   gpu s  gpu/w8 ns/pair gpu rel err gpu vs cpu
+ medium   40000   64     0.625     0.319   0.024   13.2x         9.4           1.20e-10
+   wide   20000  256     1.535     0.793   0.066   12.1x        12.8           2.99e-10
+  large  400000   64     6.577     4.251   0.161   26.4x         6.3           7.19e-11

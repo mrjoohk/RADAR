@@ -18,12 +18,15 @@ def scenes():
 @pytest.mark.slow
 @pytest.mark.parametrize("method", [m for m in registered_methods() if m != "direct" and not m.startswith("test_")])
 def test_registered_synthesizer_conforms_to_direct(method, scenes):
-    rep = check_synthesizer_conformance(method, {}, scenes)
+    from radarsim.runner import probe_gpu
+    rep = check_synthesizer_conformance(method, {}, scenes, gpu_available=probe_gpu())
     REPORTS.mkdir(parents=True, exist_ok=True)
     (REPORTS / f"conformance_{method}.json").write_text(json.dumps(rep, indent=1, default=str), encoding="utf-8")
     assert rep["verdict"] == "PASS", json.dumps(rep, indent=1, default=str)
     for s in rep["scenes"]:
         assert s["raw_error_db"] <= -60 and s["inband_error_db"] <= -70
+        if isinstance(s["gpu"], dict):  # GPU device present and the method declares the GPU backend
+            assert s["gpu"]["backend_used"] == "gpu" and s["gpu"]["rel_err"] <= 1e-4
     # the reference itself satisfies the REQ-003 acceptances too
     ref = req003_acceptances("direct", {"os_factor": 16})
     assert ref["pass"], ref
