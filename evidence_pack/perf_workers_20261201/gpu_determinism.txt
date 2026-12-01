@@ -1,0 +1,5 @@
+# reps 5; precision in complex128; timing = complex64 output, median, warmup excluded
+  scene  det runs identical old runs identical rel det-vs-float64atomic   old s   det s det/old
+ medium         5      True              False                 9.63e-16   0.023   0.028    1.23
+   wide         5      True              False                 5.96e-16   0.059   0.073    1.24
+  large         5      True              False                 3.00e-15   0.160   0.213    1.33

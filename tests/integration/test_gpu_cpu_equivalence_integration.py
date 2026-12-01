@@ -32,3 +32,21 @@ def test_gpu_slc_within_1e4_and_backend_used_gpu(tmp_path):
             a = np.load(tmp_path / f"cpu_{band}" / f"{name}.npy").astype(complex)
             b = np.load(tmp_path / f"gpu_{band}" / f"{name}.npy").astype(complex)
             assert np.linalg.norm(b - a) / np.linalg.norm(a) <= 1e-4, (band, name)
+
+
+@pytest.mark.gpu
+def test_gpu_runs_bit_identical_raw_and_slc(tmp_path):
+    """REQ-023: same config and seed, GPU twice (same device and driver) -> raw and slc bit-identical (noise on)."""
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU repeatability not exercised (not counted as a pass)")
+    surface = [{"id": "s", "kind": "surface", "polygon_m": [[-40, -10], [40, -10], [40, 10], [-40, 10]],
+                "sigma0_db": -10.0}, {"id": "p", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 1.0}]
+    cfg = geom0_config("X", grid_cells=(16, 16), noise=True, seed=21, targets=surface,
+                       extra={"platform": {"n_pulses": 96}})
+    md = []
+    for i in range(3):
+        res = run_scenario(cfg, output_dir=tmp_path / f"g{i}", options={"backend": "gpu", "gpu_fallback": "forbid"})
+        assert res.backend_used == "gpu"
+        md.append(json.loads(res.bundle.metadata_path.read_text(encoding="utf-8")))
+    for name in ("raw", "slc"):
+        assert len({m["products"][name]["sha256"] for m in md}) == 1, name

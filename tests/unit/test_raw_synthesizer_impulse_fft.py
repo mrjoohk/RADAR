@@ -137,3 +137,37 @@ def test_gpu_path_matches_cpu_with_gate_aspect_and_doppler_bins():
     assert np.any(far.pattern_id >= 0)
     r = both(vc, ps, far, -20.0)
     assert r.n_outside_window >= 40 and r.n_gated_pairs > 0
+
+
+@pytest.mark.gpu
+def test_gpu_raw_bit_identical_over_five_runs():
+    """REQ-023: integer fixed-point spreading makes GPU raw independent of atomic order (dense, wide-azimuth scene)."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU path not exercised (not counted as a pass)")
+    import hashlib
+    import cupy
+    from radarsim.signal import resolve_raw_synthesizer
+    from radarsim.signal.contributions import make_pulse_contributions
+    from radarsim.signal.echo import radar_params, receiver_filter_spec, waveform_from_config
+    from radarsim.signal.request import SynthesisRequest
+    from radarsim.types import BackendHandle, Scatterers, TimeAxis
+    gpu = BackendHandle("gpu", cupy)
+    corners = [{"id": f"c{i}", "kind": "point", "position_m": [sx * 1000.0, sy * 40.0, 0.0], "sigma_m2": 1.0}
+               for i, (sx, sy) in enumerate([(-1, -1), (-1, 1), (1, -1), (1, 1)])]
+    vc, ps, _, wf, ta, _ = synthesis_setup(geom0_config("X", targets=corners, grid_cells=(20, 20), pulse_width_s=4e-6,
+                                                        extra={"platform": {"n_pulses": 64}}))
+    rng = np.random.default_rng(11)
+    N = 20000  # many pairs per grid cell -> atomic-order effects would show (they did with float64 atomics)
+    sc = Scatterers(np.column_stack([rng.uniform(-1000, 1000, N), rng.uniform(-40, 40, N), np.zeros(N)]),
+                    rng.exponential(1.0, N), rng.uniform(0, 2 * np.pi, N), np.full(N, -1, np.int32))
+    hashes = set()
+    for _ in range(5):
+        src = make_pulse_contributions(ps, sc, radar_params(vc), ta, vc["radar.pulse_width_s"], None)
+        synth, p = resolve_raw_synthesizer("impulse_fft", {}, gpu)
+        out = np.zeros((ps.n_pulses, ta.n_fast), np.complex64)
+        rep = synth.synthesize(SynthesisRequest(ps, sc, wf, ta, radar_params(vc), receiver_filter_spec(vc), None, p,
+                                                gpu, src), out)
+        assert rep.diagnostics["backend"] == "gpu" and rep.diagnostics["doppler_bins"] >= 2
+        hashes.add(hashlib.sha256(out.tobytes()).hexdigest())
+    assert len(hashes) == 1

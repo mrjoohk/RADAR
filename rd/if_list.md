@@ -28,7 +28,7 @@
 - **백엔드:** 계산 집약 UF는 `backend: BackendHandle(kind ∈ {cpu, gpu}, xp: numpy | cupy)`를 인자로 받습니다. CPU 경로가 기준 구현입니다.
 - **결정성:** 누적 순서는 펄스 인덱스 오름차순, 화소 타일 순서 고정입니다. 순서가 바뀌는 병렬 리덕션은 쓰지 않습니다. 펄스 블록 스트리밍 결과는 일괄 처리 결과와 상대오차 ≤ 1e-6입니다.
 - **대용량 배열:** raw·rc·slc처럼 장치 메모리를 넘을 수 있는 배열은 IF-09의 `ArrayStore`가 `output_dir/.partial/`에 한 번만 할당합니다(np.memmap). IF-04·IF-05·IF-06은 거기에 직접 쓰고, IF-07은 복사 없이 이름 변경과 sha256 계산만 합니다.
-- **산란체 청크:** 펄스별 기하·이득·진폭 계산은 산란체 축을 청크(기본 ≤ 2²⁰개)로 나눠 처리합니다. `[k, N]` 전체 중간 배열을 만들지 않습니다. GPU 경로는 같은 식을 하나의 커널로 융합하고, CPU UF가 그 기준 구현입니다(REQ-023 등가시험). 구현(2026-12-01): impulse_fft의 GPU 경로(CuPy)는 기여 계산·배치·FFT를 모두 float64로 장치에서 수행합니다. 배치는 원자적 덧셈이라 GPU raw는 실행마다 complex64 1 ulp 수준까지만 같고 비트 동일은 보장하지 않습니다(비트 재현성 요구는 CPU에 적용).
+- **산란체 청크:** 펄스별 기하·이득·진폭 계산은 산란체 축을 청크(기본 ≤ 2²⁰개)로 나눠 처리합니다. `[k, N]` 전체 중간 배열을 만들지 않습니다. GPU 경로는 같은 식을 하나의 커널로 융합하고, CPU UF가 그 기준 구현입니다(REQ-023 등가시험). 구현(2026-12-01): impulse_fft의 GPU 경로(CuPy)는 기여 계산·배치·FFT를 모두 float64로 장치에서 수행합니다. 배치는 정수 고정소수점(int64 두 워드) 원자적 덧셈이라 덧셈 순서와 무관하므로, 같은 장치·드라이버에서 GPU 실행 간 raw·slc가 비트 동일합니다(REQ-023, 2026-12-01). 작업 경계(펄스 32개, 청크 2²¹쌍)는 장치 메모리와 무관한 상수입니다.
 
 ## 공통 데이터형
 
@@ -279,7 +279,7 @@
     result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path?, benchmark_path?)
     benchmark.json (profile=true일 때): 단계별 시간 s(raw·압축·BP·보정), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
 - Constraints:
-    같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4(GPU 실행 간 비트 동일은 요구하지 않음).
+    같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. 같은 장치·드라이버의 GPU 2회 실행 → raw·slc 비트 단위 동일(비결정적 누적 금지). GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4(GPU와 CPU 사이 비트 동일은 요구하지 않음).
     gpu_fallback=allow이면 GPU 실패 시 CPU로 재실행하고 backend_used="cpu"와 GPU_FALLBACK 경고를 남깁니다. forbid이면 BackendError입니다.
     실행 추적은 호출된 모듈 id를 모두 기록하고, truth 모드에서 금지 함수(밝기→RCS, R^n 정규화 이득, 영상 영역 곱셈 스페클)가 새 코어에 존재하지 않음을 시험이 확인할 수 있게 합니다.
     벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 작업자 수(processing.workers) sweep별 단계 시간·피크 메모리(모든 작업자 합)·raw sha256과 비용 모델(ns/쌍, ms/펄스, 확장 효율)을 기록합니다. 처리 시간 상한은 Q-06 트레이드오프 실험 뒤 추가합니다.

@@ -7,8 +7,16 @@ tabulated Kaiser-sinc kernel by a CUDA atomic-add kernel into one oversampled gr
 order); grids are FFT'd per pulse, deconvolved and combined with the LFM moment spectra exactly as the CPU path.
 
 Precision: float64 keeps the carrier phase 2π f_c τ0 exact to ~1e-12 rad (the REQ-023 bound ‖Δslc‖/‖slc‖ ≤ 1e-4
-leaves no room for float32 phases). Atomic accumulation makes the grid summation order run-dependent, so GPU raw
-is reproducible to rounding (~1e-15 relative), not bit-identical; CPU bit-reproducibility (REQ-023) is unaffected.
+leaves no room for float32 phases).
+
+Determinism (REQ-023, GPU run-to-run bit identity): each chunk is spread into an int64 fixed-point grid with
+atomicAdd on integers, which is associative, so the result does not depend on thread order. The scale of each
+(pulse, weight set) is an exact power of two 2^e with max|kernel|·bound·2^e ≤ 2^61, where the bound is computed
+per pulse from fixed-order row sums (Σ|w| times (π·bin_w)^m/m! for Taylor order m, since |δ| ≤ bin_w/2, and
+2πκ·Σ|w||τ̇| for the envelope set), so no partial sum can overflow. Each term is split into a high integer and a low integer
+(the residual times 2^31), both accumulated exactly. The integer grids are converted to float64 (power-of-two
+rescale) and added to the block accumulator in ascending chunk order. Chunk and pulse-block sizes are constants,
+independent of the device and its memory.
 """
 from __future__ import annotations
 
@@ -28,9 +36,9 @@ GPU_PULSE_BLOCK = 32
 
 _SPREAD_SRC = r"""
 extern "C" __global__
-void spread(const double* pos, const int* kloc, const double* w, const int n_sets, const long long n,
-            const double* T, const int taps, const int n_frac, const int lo, const int M, const int P,
-            double* grid) {
+void spread(const double* pos, const int* kloc, const double* w, const double* scale, const int n_sets,
+            const long long n, const double* T, const int taps, const int n_frac, const int lo, const int M,
+            const int P, unsigned long long* grid, unsigned long long* grid_lo) {
     long long i = (long long)blockDim.x * blockIdx.x + threadIdx.x;
     if (i >= n) return;
     double p = pos[i];
@@ -48,9 +56,16 @@ void spread(const double* pos, const int* kloc, const double* w, const int n_set
         for (int s = 0; s < n_sets; ++s) {
             double wr = w[(2 * (long long)s) * n + i];
             double wi = w[(2 * (long long)s + 1) * n + i];
-            double* g = grid + (((long long)s * P + k) * M + idx) * 2;
-            atomicAdd(g, kr * wr);
-            atomicAdd(g + 1, kr * wi);
+            long long off = (((long long)s * P + k) * M + idx) * 2;
+            // two's complement: adding the bit pattern of a signed value is a signed integer addition.
+            // Each term x = hi + lo·2^-LO_BITS (hi, lo integers): a two-word fixed point, exact to ~2^-(61+31) of the bound.
+            double sc = scale[s * P + k];
+            double xr = kr * wr * sc, xi = kr * wi * sc;
+            double hr = rint(xr), hi = rint(xi);
+            atomicAdd(grid + off, (unsigned long long)(long long)hr);
+            atomicAdd(grid + off + 1, (unsigned long long)(long long)hi);
+            atomicAdd(grid_lo + off, (unsigned long long)llrint((xr - hr) * 2147483648.0));
+            atomicAdd(grid_lo + off + 1, (unsigned long long)llrint((xi - hi) * 2147483648.0));
         }
     }
 }
@@ -93,6 +108,17 @@ def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz):
     return out
 
 
+FIXED_POINT_BITS = 61  # |partial sums| <= 2^61 < 2^63: no int64 overflow
+LO_SCALE = 2.0 ** -31  # low word of the two-word fixed point (|residual| <= 1/2 -> |lo| <= 2^30 per term)
+
+
+def _fixed_point_exponents(bounds: np.ndarray, kmax: float) -> np.ndarray:
+    """Power-of-two exponents [n_sets, P]: max|kernel|·bound·2^e <= 2^FIXED_POINT_BITS (bound >= Σ|Re|, Σ|Im|)."""
+    b = kmax * np.asarray(bounds, dtype=np.float64)
+    _, e = np.frexp(np.where((b > 0) & np.isfinite(b), b, 1.0))   # b = m·2^e, 0.5 <= m < 1  ->  b < 2^e
+    return np.where((b > 0) & np.isfinite(b), FIXED_POINT_BITS - e, 0).astype(np.int64)
+
+
 def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: int, maxph: float,
                    fr, f: np.ndarray, H: np.ndarray, band: np.ndarray, kq: np.ndarray, Kft: np.ndarray,
                    max_doppler_bins: int, env_threshold_rad: float):
@@ -120,7 +146,9 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
     gate_db = request.gate_db
     gate_lin = None if gate_db is None or gate_db == -math.inf else 10.0 ** (gate_db / 10.0)
     lo = -taps // 2 + 1
-    T = cp.asarray(_table(int(taps), float(beta), lo, N_FRAC))
+    T_h = _table(int(taps), float(beta), lo, N_FRAC)
+    T = cp.asarray(T_h)
+    kmax = float(np.max(np.abs(T_h)))
     spread = _spread_kernel(cp)
     band_d = cp.asarray(band)
     H_d = cp.asarray(H)
@@ -156,7 +184,7 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
         if bool(cp.any(vv >= C0 * C0)):
             raise SignalError("platform speed must be below c")
         tau_den = (C0 * (1.0 - vv / (C0 * C0)))[:, None]
-        grids: dict[int, object] = {}            # bin -> device grid [4, P, M, 2] (orders 0,1,2 + envelope)
+        grids: dict[int, object] = {}            # bin -> float64 grid [4, P, M, 2] (orders 0,1,2 + envelope)
         present = {}                             # bin -> [P] bool, pulse has selected pairs in the bin
         envmax = {}                              # bin -> [P] max |tau_rate| over the bin's pairs
         C = max(1, PAIRS_PER_CHUNK // P)
@@ -195,6 +223,15 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
             kk, nn = cp.nonzero(sel)
             if kk.size == 0:
                 continue
+            # per-pulse fixed-point bounds (fixed-order row reductions; valid for every Doppler bin of the pulse)
+            a_sel = cp.where(sel, amp, 0.0)
+            s_w = cp.asnumpy(cp.sum(a_sel, axis=1))
+            s_wr = cp.asnumpy(cp.sum(a_sel * cp.abs(rate), axis=1))
+            dmax = math.pi * bin_w
+            bounds = np.stack([s_w, s_w * dmax, s_w * dmax * dmax / 2.0, 2.0 * math.pi * kappa * s_wr])
+            exps = _fixed_point_exponents(bounds, kmax)
+            scale_d = cp.asarray(np.ldexp(1.0, exps))
+            inv_d = cp.asarray(np.ldexp(1.0, -exps))[:, :, None, None]
             t0 = tau[kk, nn]
             rt = rate[kk, nn]
             w = amp[kk, nn] * cp.exp(1j * (ph_all[lo_n:hi_n][nn] - 2.0 * math.pi * f_c * t0))
@@ -224,12 +261,17 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
                 km = kloc[m]
                 present[bb][km] = True
                 cp.maximum.at(envmax[bb], km, cp.abs(rm))
+                gi = cp.zeros((len(sets), P, M, 2), cp.uint64)
+                gl = cp.zeros((len(sets), P, M, 2), cp.uint64)
                 n = int(m.size)
                 threads = 256
                 spread(((n + threads - 1) // threads,), (threads,),
-                       (cp.ascontiguousarray(pos[m]), cp.ascontiguousarray(km), wbuf, np.int32(len(sets)),
-                        np.int64(n), T, np.int32(taps), np.int32(N_FRAC), np.int32(lo), np.int32(M), np.int32(P),
-                        grids[bb]))
+                       (cp.ascontiguousarray(pos[m]), cp.ascontiguousarray(km), wbuf, scale_d, np.int32(len(sets)),
+                        np.int64(n), T, np.int32(taps), np.int32(N_FRAC), np.int32(lo), np.int32(M), np.int32(P), gi,
+                        gl))
+                # |Σ lo| <= terms·2^30 < 2^53 for < 2^23 terms per cell: exact in float64 before the 2^-31 rescale
+                grids[bb] += (gi.view(cp.int64).astype(cp.float64)
+                              + gl.view(cp.int64).astype(cp.float64) * LO_SCALE) * inv_d
         X = cp.zeros((P, n2), cp.complex128)
         if grids:
             npres = cp.zeros(P, cp.int64)
@@ -256,6 +298,6 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
         lim = float(np.finfo(np.float32).max)
         if rows.size and (float(cp.max(cp.abs(rows.real))) >= lim or float(cp.max(cp.abs(rows.imag))) >= lim):
             raise SignalError("raw overflow complex64", k0)
-        out[k0:k1] = cp.asnumpy(rows.astype(cp.complex64))
+        out[k0:k1] = cp.asnumpy(rows.astype(out.dtype))  # complex64 by the synthesizer contract
         peak[k0:k1] = cp.asnumpy(cp.max(cp.abs(rows), axis=1)) if rows.shape[1] else 0.0
     return n_out_total, n_gated_total, peak, max_bins

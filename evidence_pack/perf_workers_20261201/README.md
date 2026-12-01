@@ -76,3 +76,40 @@
 - `tests/integration/test_gpu_cpu_equivalence_integration.py`는 L·C·X 밴드 각각 점표적 + 분포면, 잡음 on 장면입니다. backend_used = "gpu", GPU_FALLBACK 경고 없음, raw·slc 상대오차 ≤ 1e-4로 PASS했습니다(이전에는 skip).
 - 적합성 보고서(`reports/raw_echo/conformance_impulse_fft.json`)의 GPU 항목은 4장면에서 rel_err 0, 0, 0, 1.8e-10입니다.
 - 전체 시험: 205 passed, 1 skipped(FINUFFT), 0 failed. strict 시험 경로 248/248.
+
+# 3단계 — GPU 누적 결정화 (2026-12-01, REQ-023 추가 기준)
+
+요구 변경(피어 세션, `rd/requirements.md`): 같은 config·seed로 같은 장치·드라이버에서 GPU를 2회 실행하면 raw·slc가 비트 동일해야 합니다(비결정적 누적 금지).
+
+## 원인과 범위
+
+- 사슬에서 GPU로 도는 단계는 raw 합성(impulse_fft)뿐입니다. BP·압축·잡음·보정은 numpy CPU라 원래 결정적입니다.
+- GPU 모듈 안의 다른 연산(max·unique·nonzero 리덕션, cuFFT)도 순서와 무관합니다. 비결정성의 원인은 float64 `atomicAdd` 배치 하나였습니다.
+
+## 설계
+
+- **정수 고정소수점 누적:** 청크마다 int64 격자에 정수 `atomicAdd`를 합니다. 정수 덧셈은 결합법칙이 성립하므로 순서와 무관합니다.
+- **척도:** (펄스, 가중 집합)마다 2의 거듭제곱 2^e로 정하고, max|커널|·상한·2^e ≤ 2^61로 둡니다. 상한은 고정 순서 행 리덕션으로 계산합니다.
+  - Taylor 차수 m: Σ|w|·(π·bin_w)^m/m! (|δ| ≤ bin_w/2이므로)
+  - 포락선 항: 2πκ·Σ|w||τ̇|
+  - 부분합이 2^61을 넘지 않으므로 넘침이 없습니다.
+- **두 워드:** 각 항을 상위 정수와 하위 정수(잔차 × 2^31)로 나눠 따로 누적합니다. 하위 합은 칸당 항 2^23개 미만이면 float64로 정확히 변환됩니다.
+- **청크 합산:** 청크별 정수 격자를 float64로 바꿔(2의 거듭제곱 척도) 청크 오름차순으로 더합니다.
+- **작업 경계:** 펄스 32개(`GPU_PULSE_BLOCK`)와 청크 2²¹쌍(`PAIRS_PER_CHUNK`)은 상수입니다. 장치나 메모리 크기에 따라 바뀌지 않습니다.
+
+## 결과 (`gpu_determinism.txt`: 5회 실행, complex128로 비교; 시간은 complex64 출력, 3회 중앙값)
+
+| 장면 | 결정화 후 5회 비트 동일 | float64 원자 5회 비트 동일 | 상대오차(결정화 vs float64 원자) | float64 원자 | 결정화 | 비율 |
+|---|---|---|---|---|---|---|
+| 중간 | True | False | 9.6e-16 | 0.023 s | 0.028 s | 1.23 |
+| 넓은 방위 | True | False | 6.0e-16 | 0.059 s | 0.073 s | 1.24 |
+| 큰 장면 | True | False | 3.0e-15 | 0.160 s | 0.213 s | 1.33 |
+
+- 검토했던 단일 워드(상위 정수만) 변형은 정밀도 3.2e-14 / 5.4e-15 / 6.4e-14, 시간 비율 1.04 / 1.05 / 1.04였습니다. 정밀도 목표 예시(≤ 1e-14)를 넘는 장면이 있어 두 워드를 택했습니다.
+- 두 워드여도 GPU는 CPU 작업자 8보다 약 10–20배 빠릅니다.
+
+## 시험
+
+- `tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_raw_bit_identical_over_five_runs`: 넓은 방위, 산란체 2만 개, 4 µs, 도플러 묶음 ≥ 2, 5회 raw 동일
+- `tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_runs_bit_identical_raw_and_slc`: 분포면 + 점, 잡음 on, 전체 사슬 3회 raw·slc sha256 동일
+- 두 시험 모두 이전 float64 원자 모듈(8051f62)로 바꾸면 실패합니다(5회에서 raw 해시 4종, 전체 사슬 raw 해시 2종).
