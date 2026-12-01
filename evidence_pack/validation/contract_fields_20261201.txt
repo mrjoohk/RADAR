@@ -1,0 +1,18 @@
+OK    ValidatedConfig                  3/3
+OK    DerivedQuantities                15/15
+OK    PlatformState                    5/5
+OK    Scatterers                       6/6
+OK    AspectPattern                    1/1
+OK    EchoData                         11/11
+OK    RawSynthesizer                   7/7
+OK    SynthesisRequest                 10/10
+OK    PulseContributionSource          8/8
+OK    SynthesisReport / SynthesisInfo  9/9
+OK    WaveformSpec                     8/8
+OK    RangeGain                        6/6
+OK    BPGrid                           4/4
+OK    SLCImage                         7/7
+OK    CalibratedImage                  6/6
+OK    ProductBundle                    3/3
+OK    RunResult                        6/6
+rows=17 failing=0

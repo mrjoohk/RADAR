@@ -68,7 +68,7 @@
     (개발 도구) config_usage.json: 키별 정의 위치·읽기 위치·단위 선언 여부 (REQ-025)
 - Constraints:
     `receiver.filter`는 kind ∈ {ideal_nyquist, raised_cosine}이고, raised_cosine은 rolloff ∈ (0, 0.2]와 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 만족해야 합니다(위반 → ConfigError(key="receiver.filter", violated_rule="receiver_passband_below_band")).
-    기본 방식 params는 단위가 있는 스키마로 등록합니다. direct: os_factor("1", ≥ 16), impulse_fft: engine({builtin, finufft}), taps, oversample, kaiser_beta, nufft_tol("1"), max_intrapulse_phase_rad(rad). engine=finufft인데 라이브러리를 import할 수 없으면 violated_rule="engine_unavailable"로 거부하고 자동 설치하지 않습니다.
+    기본 방식 params는 단위가 있는 스키마로 등록합니다. direct: os_factor("1", ≥ 16), impulse_fft: engine({builtin, finufft}), taps, oversample, kaiser_beta, nufft_tol, taylor_order("1"), max_intrapulse_phase_rad(rad). engine=finufft인데 라이브러리를 import할 수 없으면 violated_rule="engine_unavailable"로 거부하고 자동 설치하지 않습니다.
     `synthesis.method`는 등록된 RawSynthesizer 이름이어야 하고, `synthesis.params`는 그 방식의 params_schema로 검증합니다(미등록 방식 → ConfigError(key="synthesis.method", violated_rule="unknown_synthesis_method"), backend가 방식의 supported_backends 밖 → violated_rule="backend_not_supported").
     미등록 키는 오류입니다. 검증 규칙은 REQ-001의 9종에 REQ-010의 `raw unavailable in fast mode`를 더한 10종이고, Taylor nbar < 2A²+0.5는 경고(TAYLOR_NBAR_LOW)입니다.
     외부 궤적처럼 실궤적이 있어야 판정되는 규칙(PRF·도플러 대역, 단일 PRI)은 여기서 공칭 기하로 1차 판정하고, IF-02가 실궤적으로 같은 규칙 이름으로 재판정합니다.

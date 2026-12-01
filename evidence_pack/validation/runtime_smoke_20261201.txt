@@ -1,0 +1,8 @@
+runtime smoke: GEOM0 X-band, 1 point target (10 m^2), truth mode, impulse_fft defaults
+python 3.14.3 numpy 2.4.3
+backend_used cpu | warnings []
+files [('raw', (415, 1531), 'complex64'), ('slc', (80, 80), 'complex64'), ('beta0_db', (80, 80), 'float32'), ('sigma0_db', (80, 80), 'float32'), ('platform_state', (415, 7), 'float64')]
+metadata keys ['backend_used', 'calibration', 'code_version', 'config_hash', 'config_values', 'echo_stats', 'fast_time', 'geo', 'imaging', 'input_hash', 'mode', 'model_assumptions']
+slc peak index (39, 39) of (80, 80) finite True
+metrics keys ['skipped', 'targets']
+elapsed 5.0 s -> PASS

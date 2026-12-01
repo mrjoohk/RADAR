@@ -1,5 +1,7 @@
 # UF Chain Validation Report
 
+> **2026-12-01 구현 후 재검증:** [reports/validation/uf_chain_validation_post_impl_20261201.md](../reports/validation/uf_chain_validation_post_impl_20261201.md) — Gate 1 PASS, Gate 2 PASS(WARN), Gate 3 PASS(WARN), Overall PASS. 아래는 구현 전 설계 단계 판정입니다.
+
 - Project:           RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 - Commit:            — (git 저장소 아님)
 - Date:              2026-11-28

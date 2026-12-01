@@ -52,3 +52,10 @@ def test_fallback_recorded_with_warning(tmp_path):
     import json
     md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
     assert md["backend_used"] == "cpu" and any(w[0] == "GPU_FALLBACK" for w in md["warnings"])
+
+
+def test_invalid_backend_choice_rejected():
+    from radarsim.errors import ConfigError
+    with pytest.raises(ConfigError) as ei:
+        select_backend("tpu", "allow", lambda: True)
+    assert (ei.value.key, ei.value.violated_rule) == ("run.backend", "invalid_choice")

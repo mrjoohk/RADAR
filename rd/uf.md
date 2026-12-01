@@ -46,7 +46,7 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다.
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
@@ -519,7 +519,7 @@
 - Algorithm Summary:
     s(t) = rect(t/tp)·exp(jπκt²)이고, 시각 t는 펄스 중심 기준입니다. replica는 t_m = (m − (N_rep−1)/2)/f_s에서 평가합니다.
     evaluate는 float64 t를 직접 받아 complex128을 돌려줍니다. 표본 보간을 쓰지 않습니다.
-    spectrum은 replica를 oversample배로 평가해 FFT한 뒤 H_rx(f)를 곱합니다. ideal_nyquist는 |f| < f_s/2만 통과, raised_cosine은 통과 대역 ≥ B/2 조건을 확인합니다.
+    spectrum은 S(f)를 Fresnel 적분 닫힌식으로 계산한 뒤 H_rx(f)를 곱합니다. 이 값은 replica를 과표본해 FFT한 결과에서 과표본 배율을 무한대로 보낸 극한과 같습니다(구현 반영 2026-12-01). 펄스 내 도플러 보정용 모멘트 스펙트럼 M_m(f) = ∫t^m·s(t)·e^(−j2πft) dt(m ≤ 2)도 부분적분 점화식으로 함께 제공합니다. ideal_nyquist는 |f| < (f_s/2)·(1 − 1e-9)만 통과(Nyquist 빈의 부동소수 판정 허용오차), raised_cosine은 통과 대역 ≥ B/2 조건을 확인합니다.
 - Edge Cases:
     - |t| = tp/2 정확히(경계): rect 경계를 포함(1)으로 정의하고 시험으로 고정
     - tp·f_s < 2(replica 2표본 미만): SignalError(detail="replica too short")
@@ -546,7 +546,7 @@
       - backend: BackendHandle, kind ∈ {cpu, gpu}
     Output:
       - synthesizer: RawSynthesizer, name·version·params_schema·declared_assumptions·supported_backends 보유
-      - params_checked: dict[str, Any], params_schema로 기본값을 채우고 단위·범위를 검증한 값. 기본 방식 스키마 — direct: os_factor(int, 단위 "1", ≥ 16, 기본 16); impulse_fft: engine(enum {builtin, finufft}, 단위 "1", 기본 builtin), taps(int, "1", [8, 128], 32), oversample(int, "1", [2, 8], 2), kaiser_beta(float, "1", 8.0), nufft_tol(float, "1", [1e-14, 1e-6], 1e-9), max_intrapulse_phase_rad(float, rad, 0.01)
+      - params_checked: dict[str, Any], params_schema로 기본값을 채우고 단위·범위를 검증한 값. 기본 방식 스키마 — direct: os_factor(int, 단위 "1", ≥ 16, 기본 16); impulse_fft: engine(enum {builtin, finufft}, 단위 "1", 기본 builtin), taps(int, "1", [8, 128], 12), oversample(int, "1", [2, 8], 2), kaiser_beta(float, "1", 10.0), nufft_tol(float, "1", [1e-14, 1e-6], 1e-9), max_intrapulse_phase_rad(float, rad, 0.01), taylor_order(int, "1", [0, 2], 1) — taps·kaiser_beta 기본값 변경과 taylor_order 추가는 2026-11-30 raw 합성 비용 연구(M1·M2) 반영(구현 반영 2026-12-01)
 - Algorithm Summary:
     모듈 수준 레지스트리(dict[name → factory])에서 방식을 찾습니다. params_schema로 UF-01-02와 같은 규칙(미등록 키 거부, 기본값, 단위)을 적용하고 backend 지원 여부를 확인합니다.
     레지스트리 등록은 `register_raw_synthesizer(cls)` 데코레이터로 합니다. 같은 이름의 중복 등록은 거부합니다.
@@ -640,7 +640,7 @@
       - tau_rate: ndarray float64, 무차원, [k, n_c], |τ̇| < 1e-5
 - Algorithm Summary:
     stop_and_go는 τ0 = 2‖p_k − x‖/c, τ̇ = 0입니다. exact는 p(t) = p_k + v_k(t − t_k)로 두고 τ = (‖p_k − x‖ + ‖p(t_k+τ) − x‖)/c를 고정점 반복합니다(시작값 2R/c, |Δτ| ≤ 1e-15 s까지, 최대 8회).
-    τ̇ = (ṙ_tx + ṙ_rx)/c, ṙ = v_k·(p − x)/‖p − x‖입니다.
+    τ̇ = dτ/du = (ṙ_tx + ṙ_rx)/(c − ṙ_rx)이고 ṙ = v_k·(p − x)/‖p − x‖입니다. u는 송신 시각 오프셋이며, 이 식은 고정점 식을 정확히 미분한 값입니다(구현 반영 2026-12-01). (ṙ_tx + ṙ_rx)/c와는 상대 1e-6 수준 차이입니다.
 - Edge Cases:
     - 고정점이 8회 안에 수렴하지 않음: SignalError(detail="delay iteration did not converge"), 결과 미반환
     - 미지원 delay_model 문자열: RadarSimError(code="invalid_delay_model")
@@ -745,7 +745,7 @@
     Output:
       - report: SynthesisReport, n_outside_window·n_gated_pairs(도우미 집계), pulse_peak_amp float32 [K], diagnostics {"method": "direct"}
 - Algorithm Summary:
-    펄스 행마다 os_factor·n_fast 길이 complex128 누산기를 두고, 쌍마다 겹치는 표본 n(|t_n − t_k − τ0| ≤ tp/2, t_n = t_win + n/(os_factor·f_s))에서 A·s(t' /(1+τ̇))·exp(−j2πf_c(τ0 + τ̇·t'/(1+τ̇)) + jφ0)를 더합니다. 여기서 t' = t_n − t_k − τ0입니다.
+    펄스 행마다 os_factor·n_fast 길이 complex128 누산기를 두고, 쌍마다 겹치는 표본 n(|t_n − t_k − τ0| ≤ tp/2, t_n = t_win + n/(os_factor·f_s))에서 A·s(t' /(1+τ̇))·exp(−j2πf_c(τ0 + τ̇·t'/(1+τ̇)) + jφ0)를 더합니다. 여기서 t' = t_n − t_k − τ0입니다. 펄스 양 끝 표본은 표본 구간 안에 펄스가 걸친 비율 clip((tp/2 − |u|)·os_factor·f_s + 0.5, 0, 1)로 가중합니다(면적 표본화, u는 펄스 중심 기준 시각)(구현 반영 2026-12-01). rect 끝을 점 표본하면 수렴이 느려 L 대역 2 µs에서 오차가 −52 dB에 머물지만, 면적 표본화와 Nyquist 빈 허용오차(UF-04-01)를 함께 쓰면 −82 dB가 되고 os_factor를 2배 올릴 때마다 11~13 dB씩 줄어듭니다.
     행을 FFT해 H_rx를 곱하고(필터 앞쪽 울림이 창 앞에서 잘리지 않도록 창 앞뒤에 tp 이상 여유 구간을 둠) os_factor로 데시메이션합니다. 필터 없이 f_s에서 바로 평가하면 대역 밖 chirp 성분이 접혀 raw에 약 −36 dB 오차가 생기므로 그 경로는 두지 않습니다.
     청크 순서는 산란체 인덱스 오름차순입니다. 행을 완성하면 complex64로 out[k]에 씁니다. GPU 경로는 같은 식의 융합 커널입니다.
 - Edge Cases:
@@ -913,13 +913,14 @@
 - Goal: 기본 합성 방식 "impulse_fft"로 복소 임펄스 배치와 파형 스펙트럼 곱으로 잡음 없는 raw를 기록한다
 - I/O Contract:
     Input:
-      - request: SynthesisRequest (params: engine ∈ {builtin, finufft} 기본 builtin, taps int ∈ [8, 128] 기본 32, oversample int ∈ [2, 8] 기본 2, kaiser_beta float 기본 8.0, nufft_tol float ∈ [1e-14, 1e-6] 기본 1e-9(engine=finufft), max_intrapulse_phase_rad float 기본 0.01)
+      - request: SynthesisRequest (params: engine ∈ {builtin, finufft} 기본 builtin, taps int ∈ [8, 128] 기본 12, oversample int ∈ [2, 8] 기본 2, kaiser_beta float 기본 10.0, nufft_tol float ∈ [1e-14, 1e-6] 기본 1e-9(engine=finufft), max_intrapulse_phase_rad float 기본 0.01, taylor_order int ∈ [0, 2] 기본 1)
       - out: ndarray complex64 쓰기 뷰, √W, [K, n_fast]
     Output:
       - report: SynthesisReport, diagnostics {"method": "impulse_fft", "doppler_bins": int, "kernel": params}
 - Algorithm Summary:
     펄스마다 과표본 격자(f_s·oversample) 위에 쌍별 복소 가중 A·exp(−j2πf_cτ0 + jφ0)를 Kaiser 창 sinc 분수 지연 커널(taps)로 τ0 위치에 배치합니다. 이 배치와 FFT는 type-1 NUFFT Σ w_i·exp(−j2πfτ0_i)와 같은 계산이므로, engine=finufft이면 FINUFFT(CPU)·cuFINUFFT(GPU)를 tol로 호출해 같은 스펙트럼을 얻습니다. 파형 스펙트럼은 UF-04-01의 S(f)·H_rx(f)를 씁니다.
-    τ̇로 생기는 펄스 내 도플러 f_d = −f_c·τ̇는 위상 오차가 max_intrapulse_phase 이하가 되도록 도플러 묶음으로 나눕니다. 묶음마다 FFT → 도플러 이동 파형 스펙트럼 곱 → IFFT를 하고, 합산·다운샘플해 out[k]에 씁니다.
+    τ̇로 생기는 펄스 내 도플러 f_d = −f_c·τ̇는 위상 오차가 max_intrapulse_phase 이하가 되도록 도플러 묶음으로 나눕니다. 묶음마다 FFT → 도플러 이동 파형 스펙트럼 곱 → IFFT를 하고, 합산·다운샘플해 out[k]에 씁니다. 구현 반영(2026-12-01): 묶음 중심과의 잔여 도플러 δ는 Taylor 전개 Σ_{m ≤ taylor_order} w·(j2πδ)^m/m!·M_m(f)로 보정합니다(M_m은 UF-04-01 모멘트 스펙트럼). taylor_order 0은 넓은 방위 장면에서 대역 내 오차 −67.9 dB로 적합성 기준을 못 넘으므로 기본은 1입니다.
+    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다.
 - Edge Cases:
     - taps·oversample이 범위 밖: ConfigError(key="synthesis.params.<k>", violated_rule="out_of_range")
     - 도플러 묶음 수 > 64(극단 기하): SignalError(detail="too many doppler bins; use direct"), 조용히 정확도를 낮추지 않음
@@ -942,7 +943,7 @@
 - I/O Contract:
     Input:
       - synthesizer: RawSynthesizer (검사 대상, direct 제외), params: dict
-      - scene_set: list[ConformanceScene], ConformanceScene = (validated_config: ValidatedConfig, platform_state: PlatformState, scatterers: Scatterers), BANDSET × GEOM0 × {점표적 1개 + 무작위 분포 산란체 400개} = 3개, gate_db = None, 잡음 off, 고정 seed
+      - scene_set: list[ConformanceScene], ConformanceScene = (validated_config: ValidatedConfig, platform_state: PlatformState, scatterers: Scatterers), BANDSET × GEOM0 × {점표적 1개 + 무작위 분포 산란체 400개} = 3개 + 넓은 방위 X 장면 1개(64펄스, tp 4 µs, 산란체 200개를 방위 ±8°·거리 ±8셀에 분포, 펄스 내 도플러 차수 판별용)(구현 반영 2026-12-01), gate_db = None, 잡음 off, 고정 seed
     Output:
       - conformance_report: dict(json), 장면별 raw 오차 에너지 dB, 정합필터 후 대역 내 오차 에너지 dB, 점표적 피크 위상 차 rad·시각 차 표본, REQ-003 세 Acceptance 결과, CPU 비트 재현 여부, 난수 미사용 여부, (GPU 있으면) GPU 상대오차, 판정 PASS/FAIL
 - Algorithm Summary:
@@ -958,6 +959,7 @@
       - N/A — ownership: IF-acceptance
     Chain Verification:
       - tests/conformance/test_raw_synthesizer.py::test_registered_synthesizer_conforms_to_direct
+      - tests/conformance/test_raw_synthesizer.py::test_wide_azimuth_scene_discriminates_intrapulse_doppler_order
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-05 — SAR 결상 (거리 압축 → 백프로젝션)
@@ -1168,6 +1170,7 @@
 - Algorithm Summary:
     격자와 지연 모델(UF-05-09)을 먼저 정합니다. 펄스 블록마다 raw면 UF-05-01·02로 압축하고 rc면 그대로 씁니다. UF-05-03으로 업샘플한 뒤 타일마다 UF-05-05·07로 누적합니다.
     타일 누산기는 complex128입니다. 모든 펄스를 마친 타일은 complex64로 slc에 씁니다.
+    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01).
 - Edge Cases:
     - kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음: ImagingError
     - 격자가 수신창 커버 밖(실궤적 재검사 우회): ImagingError(detail=벗어난 경사거리 범위)
@@ -1196,6 +1199,7 @@
 - Algorithm Summary:
     격자 꼭짓점·중심 5점에서 처리 개구 안 펄스마다 UF-04-05로 exact와 stop-and-go τ를 구합니다. 위상차 2πf_c·Δτ에 최소제곱으로 상수·선형항을 맞춰 잔차 최대값과 선형항의 방위 이동을 구합니다.
     거리-도플러 결합 이동 f_c·τ̇/κ도 화소 단위로 함께 구합니다. 잔차 > π/8, 이동 > 0.1 px, 결합 이동 > 0.1 px 중 하나라도 해당하면 exact를 고르고 DELAY_MODEL_EXACT 경고를 냅니다.
+    화소 단위 환산에는 격자 간격 중 작은 쪽을 씁니다. 비행 방향이 격자 축과 어긋날 때 보수적인 값이 됩니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 처리 개구 안 펄스 < 3(최소제곱 불가): exact를 고르고 detail에 사유 기록
     - config가 결상 지연 모델을 명시(processing.delay_model): 명시값을 쓰되 stop_and_go 명시 + 예산 초과면 ConfigError(violated_rule="stop_and_go_budget_exceeded")
@@ -1249,7 +1253,7 @@
       - cal_map: ndarray float64, [Ny, Nx], > 0 (β⁰ = |slc|²/cal_map)
       - cal_derivation: dict, 식 문자열, 항별 수치(Pt, G0, λ, 압축 이득, 윈도우 손실, 결합점 간격, 보간 오차 추정)
 - Algorithm Summary:
-    지상 공간주파수 영역 Parseval로 K_g(x) = (1/(2π)²)·Σ_k w_k(x)²·P_k(x)·∫|Ĥ_r(k_r)|²k_r dk_r·Δψ_k(x)를 구합니다. P_k는 단위 σ 수신전력(UF-04-06·08 식), Ĥ_r은 압축·윈도우·업샘플·보간을 포함한 거리 스펙트럼, Δψ_k는 펄스 간 aspect 각 간격, w_k는 UF-05-05 가중입니다.
+    지상 공간주파수 영역 Parseval로 K_g(x) = Σ_k w_k²·P_k·c²/(4·sin²θ_k·Δψ_k)·∫G(f)²·|H_i(f)|²/(f_c + f) df를 구합니다(구현 반영 2026-12-01). 유도는 docs/calibration_derivation.md에 있습니다. P_k는 단위 σ 수신전력(UF-04-06·08 식), G(f)는 RangeGain.spectrum_density(압축·윈도우를 반영한 거리 스펙트럼 밀도, RangeGain의 선택 필드), H_i는 BP 거리 보간기의 주파수 응답(분수 위치 평균), sinθ_k = |û_h,k|, Δψ_k는 펄스 간 aspect 각 간격, w_k는 UF-05-05 가중입니다.
     결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간하고, 보간 오차 ≤ 0.01 dB를 확인합니다. cal_map = K_g·sinθ_i입니다.
 - Edge Cases:
     - 어떤 화소에서 Σ_k w_k² = 0(처리 개구 밖 화소): CalibrationError(detail="pixel outside processed aperture", 화소 범위)
@@ -1386,6 +1390,7 @@
     Unit Verification:
       - tests/unit/test_product_metadata.py::test_metadata_fields_present_for_full_run
       - tests/unit/test_product_metadata.py::test_metadata_rejects_non_finite
+      - tests/unit/test_product_metadata.py::test_metadata_records_range_gain_without_imaging
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
@@ -1401,6 +1406,7 @@
       - valid: bool, 항상 True(실패 시 ProductError)
 - Algorithm Summary:
     jsonschema Draft202012Validator로 전체 오류를 모아 경로 순으로 정렬합니다. 첫 오류 경로와 총 개수를 ProductError에 담습니다.
+    jsonschema가 없으면 내장한 2020-12 부분집합 검증기(type·enum·required·properties·additionalProperties·items·minimum·maximum·pattern)로 같은 방식으로 검사합니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 스키마 파일 없음·깨짐: ProductError(path=schema_path, detail="schema unreadable")
     - 추가 필드(additionalProperties=false 위반): ProductError(detail=필드 경로)
@@ -1410,6 +1416,7 @@
     Unit Verification:
       - tests/unit/test_product_metadata.py::test_schema_accepts_valid_metadata
       - tests/unit/test_product_metadata.py::test_schema_reports_first_error_path
+      - tests/unit/test_product_metadata.py::test_schema_reports_type_range_and_pattern_violations
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1426,7 +1433,8 @@
       - files: list[FileEntry(name, path, shape, dtype, sha256)]
 - Algorithm Summary:
     ArrayStore 배열은 flush 후 .partial에서 최종 경로로 os.replace만 합니다(복사 없음). 메모리 배열은 .partial에 쓴 뒤 os.replace합니다. sha256은 1 MiB 단위 스트리밍으로 구합니다.
-    hdf5는 h5py로 단일 파일에 데이터셋별로 기록합니다.
+    hdf5는 h5py로 단일 파일에 데이터셋별로 기록합니다. [미구현 — D-F] 1단계 구현은 npy만 지원하고, format=hdf5는 ProductError로 거부합니다. h5py 설치를 결정한 뒤 구현합니다.
+    Windows에서는 memmap 뷰가 열려 있으면 os.replace가 실패합니다. 그래서 호출자(run_scenario)는 기록 전에 대용량 배열 대신 shape·dtype만 담은 대체 객체를 넘기고 뷰를 해제합니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 디스크 공간 부족·쓰기 실패: ProductError(path), 이번 호출에서 만든 .partial 파일 삭제
     - format=hdf5인데 h5py 없음: ProductError(detail="h5py not installed")
@@ -1437,6 +1445,7 @@
       - tests/unit/test_product_metadata.py::test_write_arrays_atomic_and_hashed
       - tests/unit/test_product_metadata.py::test_write_arrays_no_overwrite
       - tests/unit/test_product_metadata.py::test_write_arrays_cleanup_on_failure
+      - tests/unit/test_product_metadata.py::test_write_arrays_rejects_unknown_format
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1506,7 +1515,7 @@
     Output:
       - slc_ref: ndarray complex128, [Ny, Nx]
 - Algorithm Summary:
-    펄스마다 압축 스펙트럼 C_k(f) = RAW_k(f)·conj(S(f)·H_rx(f))·W(f)(S·H_rx는 평가 패키지의 자체 구현)를 만들고, 화소 지연 τ_p에서 역 DFT Σ_f C_k(f)·e^{j2πfτ_p}/n_fft를 직접 합산합니다(무한 업샘플과 동등).
+    펄스마다 압축 스펙트럼 C_k(f) = RAW_k(f)·conj(S(f)·H_rx(f))·W(f)(S·H_rx는 평가 패키지의 자체 구현)를 만들고, 화소 지연 τ_p에서 역 DFT Σ_f C_k(f)·e^{j2πfτ_p}/n_fft를 계산합니다(무한 업샘플과 동등). 기본 계산은 평가 패키지 안의 Gaussian gridding type-2 NUFFT(Greengard–Lee)입니다(구현 반영 2026-12-01). 직접 합산과의 차이는 −200 dB 이하이고(시험으로 확인), method="direct"로 직접 합산을 고를 수도 있습니다.
     결과에 exp(+j2πf_cτ_p)·w_k를 곱해 펄스 오름차순으로 누적합니다. 지연·가중·파형은 자체 구현입니다.
 - Edge Cases:
     - 규모 상한 초과(산란체 > 10³ 장면, 격자 > 256²): EvaluationError(metric="reference_bp")
@@ -1534,8 +1543,9 @@
       - nesz_db: ndarray float64, dB, [Ny, Nx]
       - derivation: str, 사용한 식과 보정 인자
 - Algorithm Summary:
-    NESZ = 2(4π)³·R³·v·k·T0·F·L·sinθ_i / (Pt·G(x)²·λ³·c·tp·PRF)를 기본으로 합니다. G(x)는 화소의 boresight 이탈 이득, R은 최근접 거리입니다.
-    처리 개구 비율(Ψ/θ_az)과 거리·방위 윈도우 SNR 손실을 곱해 보정합니다.
+    NESZ = 4(4π)³·R³·v·k·T0·F·L·B·sinθ_i / (Pt·⟨G²⟩_w·λ³·c·tp·PRF)입니다. 유도는 docs/nesz_derivation.md에 있습니다. R·θ_i는 화소의 최근접 경사거리와 그 시점의 입사각이고, ⟨G²⟩_w는 처리 개구 안에서 방위 가중 w_k²로 평균한 단방향 이득의 제곱입니다(안테나 테이퍼와 처리 개구 비율 Ψ/θ_az를 함께 반영).
+    적분 에너지 σ⁰ 규약에서는 거리·방위 윈도우의 SNR 손실이 신호와 잡음에 똑같이 작용해 상쇄되므로 윈도우 보정 인자는 1입니다.
+    정정(구현 반영 2026-12-01): 이전 식 2(4π)³R³vkT0FL sinθ/(Pt G²λ³c tp PRF)는 대역폭 B가 빠져 차원이 맞지 않았고, 이 구현의 해상도 정의(δ_rg = c/(2B sinθ), δ_az = λ/(2Ψ))에서는 계수가 4입니다.
 - Edge Cases:
     - 화소가 안테나 영점 근처(G → 0): 해당 화소를 nan 마스크로 두고 평가에서 제외(오류 아님)
     - Pt를 10배: 예측 NESZ가 정확히 −10 dB 이동(시험)
@@ -1689,7 +1699,7 @@
       - stats: dict, mean_db float64, enl float64, ks_p float64 ∈ [0, 1], n_cells int
 - Algorithm Summary:
     다각형 안쪽(경계에서 2·IRW 이상 떨어진 곳)에서 두 축 모두 2·IRW 간격으로 화소를 뽑아 독립 표본으로 씁니다. mean_db = 10·log10(mean), ENL = mean²/var입니다.
-    ks_p는 표본 평균을 모수로 쓰는 지수분포 Lilliefors 검정(statsmodels)으로 구합니다.
+    ks_p는 표본 평균을 모수로 쓰는 지수분포 Lilliefors 검정으로 구합니다. 계산은 scipy.stats.goodness_of_fit(Monte Carlo, 고정 seed)로 하며 statsmodels에 의존하지 않습니다(구현 반영 2026-12-01).
 - Edge Cases:
     - 표본 < 1000: EvaluationError(metric="distributed", detail="insufficient independent cells")
     - 표본에 −200 dB 하한값 포함: 해당 표본 제외 후 개수 보고
@@ -1829,6 +1839,7 @@
       - tests/unit/test_backend_selection.py::test_auto_selects_gpu_when_probe_passes
       - tests/unit/test_backend_selection.py::test_gpu_forbid_raises_without_device
       - tests/unit/test_backend_selection.py::test_fallback_recorded_with_warning
+      - tests/unit/test_backend_selection.py::test_invalid_backend_choice_rejected
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local

@@ -1,0 +1,86 @@
+full suite (unit+integration+e2e+conformance) line coverage by module
+ 100.0%       radarsim/__init__.py
+ 100.0%       radarsim/calibration/__init__.py
+  96.8%       radarsim/calibration/calibrate.py
+  94.4%       radarsim/calibration/geodesy.py
+ 100.0%       radarsim/config/__init__.py
+ 100.0%       radarsim/config/audit.py
+  97.4%       radarsim/config/schema.py
+  94.7%       radarsim/config/validate.py
+ 100.0%       radarsim/constants.py
+  96.9%       radarsim/errors.py
+ 100.0%       radarsim/evaluation/__init__.py
+  95.1%       radarsim/evaluation/_physics.py
+  87.3%  <90  radarsim/evaluation/evaluate.py
+  98.0%       radarsim/evaluation/metrics.py
+  97.8%       radarsim/evaluation/oracles.py
+ 100.0%       radarsim/imaging/__init__.py
+  95.5%       radarsim/imaging/bp.py
+  97.9%       radarsim/imaging/compression.py
+  96.6%       radarsim/imaging/delay_model.py
+  97.8%       radarsim/imaging/form_slc.py
+  96.3%       radarsim/imaging/grid.py
+  97.3%       radarsim/imaging/interp.py
+ 100.0%       radarsim/kernels.py
+ 100.0%       radarsim/products/__init__.py
+  88.3%  <90  radarsim/products/metadata.py
+ 100.0%       radarsim/runner/__init__.py
+  91.2%       radarsim/runner/array_store.py
+  84.7%  <90  radarsim/runner/core.py
+ 100.0%       radarsim/scenarios.py
+  93.5%       radarsim/scene.py
+ 100.0%       radarsim/signal/__init__.py
+  98.1%       radarsim/signal/conformance.py
+  97.9%       radarsim/signal/contributions.py
+  94.2%       radarsim/signal/echo.py
+  98.3%       radarsim/signal/fast.py
+  93.8%       radarsim/signal/frame.py
+  95.7%       radarsim/signal/geometry.py
+  95.6%       radarsim/signal/noise.py
+  94.5%       radarsim/signal/registry.py
+ 100.0%       radarsim/signal/request.py
+ 100.0%       radarsim/signal/synth_direct.py
+  94.7%       radarsim/signal/synth_impulse_fft.py
+  96.4%       radarsim/signal/waveform.py
+  98.8%       radarsim/testing.py
+  98.3%       radarsim/trace.py
+  95.7%       radarsim/trajectory.py
+  95.8%       radarsim/types.py
+  97.2%       radarsim/windows.py
+TOTAL 94.7%
+
+function-level coverage in modules below 90% (full suite)
+ 100.0%  evaluation/evaluate.py::load_bundle  missing=[]
+ 100.0%  evaluation/evaluate.py::_grid_axes  missing=[]
+ 100.0%  evaluation/evaluate.py::_axes_dirs  missing=[]
+ 100.0%  evaluation/evaluate.py::_incidence  missing=[]
+  82.2%  evaluation/evaluate.py::evaluate_products  missing=[110, 111, 114, 130, 131, 134, 135, 136, 137, 138, 141, 142, 143, 152, 153, 154, 165, 167, 180, 182, 184]
+  93.8%  evaluation/evaluate.py::fast_vs_truth_report  missing=[196]
+  66.7%  products/metadata.py::_win_text  missing=[32]
+ 100.0%  products/metadata.py::build_model_assumptions  missing=[]
+ 100.0%  products/metadata.py::_check_finite  missing=[]
+  76.5%  products/metadata.py::_jsonable  missing=[91, 93, 95, 97]
+ 100.0%  products/metadata.py::collect_metadata  missing=[]
+ 100.0%  products/metadata.py::_type_ok  missing=[]
+  96.4%  products/metadata.py::_mini_validate  missing=[184]
+  86.7%  products/metadata.py::validate_metadata  missing=[215, 216]
+ 100.0%  products/metadata.py::sha256_file  missing=[]
+  89.5%  products/metadata.py::write_arrays  missing=[247, 276, 277, 278]
+  50.0%  products/metadata.py::_cleanup  missing=[286, 287, 289, 290]
+  75.0%  products/metadata.py::write_products  missing=[306, 314, 318, 328, 329, 330, 331, 333, 334, 335, 336, 337, 350]
+ 100.0%  runner/core.py::make_rng_streams  missing=[]
+  57.1%  runner/core.py::probe_gpu  missing=[46, 47, 48]
+  93.8%  runner/core.py::select_backend  missing=[64]
+  69.2%  runner/core.py::_peak_rss  missing=[90, 91, 92, 93]
+ 100.0%  runner/core.py::profile_stage  missing=[]
+  75.0%  runner/core.py::code_version  missing=[138, 139]
+ 100.0%  runner/core.py::input_hash  missing=[]
+  50.0%  runner/core.py::_check_output_dir  missing=[154]
+  55.6%  runner/core.py::_cleanup_outputs  missing=[159, 163, 164, 165, 166, 169, 174, 175]
+ 100.0%  runner/core.py::_stub  missing=[]
+ 100.0%  runner/core.py::_shape_only  missing=[]
+  94.1%  runner/core.py::_run_once  missing=[247, 248, 249]
+  60.6%  runner/core.py::run_scenario  missing=[265, 266, 273, 274, 275, 276, 277, 278, 279, 280, 287, 288, 289]
+ 100.0%  runner/core.py::last_trace  missing=[]
+  73.1%  runner/core.py::hardware_spec  missing=[308, 309, 323, 324, 325, 332, 333]
+ 100.0%  runner/core.py::run_benchmark  missing=[]

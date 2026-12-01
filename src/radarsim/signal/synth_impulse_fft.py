@@ -37,25 +37,6 @@ def kaiser_sinc(x: np.ndarray, taps: int, beta: float) -> np.ndarray:
     return np.where(np.abs(x) <= half, np.sinc(x) * w, 0.0)
 
 
-@lru_cache(maxsize=32)
-def _kernel_ft_table(taps: int, beta: float) -> tuple[np.ndarray, np.ndarray]:
-    h = 1.0 / 512.0
-    x = np.arange(-taps / 2.0, taps / 2.0 + h / 2, h)
-    k = kaiser_sinc(x, taps, beta)
-    wts = np.full(x.size, h)
-    wts[0] = wts[-1] = h / 2.0
-    nu = np.linspace(0.0, 0.5, 4097)
-    ft = (np.cos(2.0 * np.pi * np.outer(nu, x)) * (k * wts)[None, :]).sum(axis=1)
-    return nu, ft
-
-
-def kernel_ft(nu: np.ndarray, taps: int, beta: float) -> np.ndarray:
-    """Continuous Fourier transform of the kernel at |nu| <= 0.5 cycles/sample (spline-free table)."""
-    tab_nu, tab = _kernel_ft_table(taps, float(beta))
-    from scipy.interpolate import CubicSpline
-    return CubicSpline(tab_nu, tab)(np.abs(nu))
-
-
 @lru_cache(maxsize=16)
 def _kernel_ft_on_grid(n2: int, os_: int, taps: int, beta: float, f_s: float) -> np.ndarray:
     f = np.fft.fftfreq(n2, 1.0 / f_s)

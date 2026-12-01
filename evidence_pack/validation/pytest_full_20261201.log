@@ -1,0 +1,61 @@
+..................s..................................................... [ 36%]
+........................................................................ [ 72%]
+...............s........................................                 [100%]
+=============================== tests coverage ================================
+_______________ coverage: platform win32, python 3.14.3-final-0 _______________
+
+Name                                       Stmts   Miss  Cover
+--------------------------------------------------------------
+src\radarsim\__init__.py                       1      0   100%
+src\radarsim\calibration\__init__.py           3      0   100%
+src\radarsim\calibration\calibrate.py        158      5    97%
+src\radarsim\calibration\geodesy.py           54      3    94%
+src\radarsim\config\__init__.py                4      0   100%
+src\radarsim\config\audit.py                  46      0   100%
+src\radarsim\config\schema.py                 38      1    97%
+src\radarsim\config\validate.py              471     25    95%
+src\radarsim\constants.py                     10      0   100%
+src\radarsim\errors.py                        64      2    97%
+src\radarsim\evaluation\__init__.py            4      0   100%
+src\radarsim\evaluation\_physics.py          123      6    95%
+src\radarsim\evaluation\evaluate.py          173     22    87%
+src\radarsim\evaluation\metrics.py           198      4    98%
+src\radarsim\evaluation\oracles.py           183      4    98%
+src\radarsim\imaging\__init__.py               7      0   100%
+src\radarsim\imaging\bp.py                    44      2    95%
+src\radarsim\imaging\compression.py           47      1    98%
+src\radarsim\imaging\delay_model.py           59      2    97%
+src\radarsim\imaging\form_slc.py              92      2    98%
+src\radarsim\imaging\grid.py                  27      1    96%
+src\radarsim\imaging\interp.py                73      2    97%
+src\radarsim\kernels.py                       25      0   100%
+src\radarsim\products\__init__.py              2      0   100%
+src\radarsim\products\metadata.py            248     29    88%
+src\radarsim\runner\__init__.py                3      0   100%
+src\radarsim\runner\array_store.py            91      8    91%
+src\radarsim\runner\core.py                  274     42    85%
+src\radarsim\scenarios.py                     37      0   100%
+src\radarsim\scene.py                        217     14    94%
+src\radarsim\signal\__init__.py                9      0   100%
+src\radarsim\signal\conformance.py           162      3    98%
+src\radarsim\signal\contributions.py          96      2    98%
+src\radarsim\signal\echo.py                  103      6    94%
+src\radarsim\signal\fast.py                   58      1    98%
+src\radarsim\signal\frame.py                  32      2    94%
+src\radarsim\signal\geometry.py              115      5    96%
+src\radarsim\signal\noise.py                  45      2    96%
+src\radarsim\signal\registry.py               91      5    95%
+src\radarsim\signal\request.py                16      0   100%
+src\radarsim\signal\synth_direct.py           63      0   100%
+src\radarsim\signal\synth_impulse_fft.py     133      7    95%
+src\radarsim\signal\waveform.py               84      3    96%
+src\radarsim\testing.py                       85      1    99%
+src\radarsim\trace.py                         59      1    98%
+src\radarsim\trajectory.py                   141      6    96%
+src\radarsim\types.py                        306     13    96%
+src\radarsim\windows.py                       71      2    97%
+--------------------------------------------------------------
+TOTAL                                       4445    234    95%
+Coverage JSON written to file evidence_pack/validation/coverage_full_20261201.json
+198 passed, 2 skipped in 508.12s (0:08:28)
+exit 0

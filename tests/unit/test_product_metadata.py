@@ -134,3 +134,34 @@ def test_write_arrays_cleanup_on_failure(tmp_path):
     with pytest.raises(ProductError) as ei:
         write_arrays({"slc": np.zeros((2, 2), np.complex64)}, tmp_path / "h", "hdf5")
     assert "h5py" in ei.value.detail
+
+
+def test_schema_reports_type_range_and_pattern_violations(tmp_path):
+    schema = {"type": "object", "required": ["n", "h", "x", "s"],
+              "properties": {"n": {"type": "integer", "minimum": 2, "maximum": 4},
+                             "h": {"type": "string", "pattern": "^[0-9a-f]{4}$"},
+                             "x": {"type": "number", "maximum": 1.0},
+                             "s": {"type": "string"}}}
+    path = tmp_path / "s.json"
+    path.write_text(json.dumps(schema), encoding="utf-8")
+    assert validate_metadata({"n": 3, "h": "beef", "x": 0.5, "s": "ok"}, path) is True
+    with pytest.raises(ProductError) as ei:
+        validate_metadata({"n": 9, "h": "BEEF", "x": 2.0, "s": 5}, path)
+    d = ei.value.detail
+    assert "4 error(s)" in d and "$.h" in d  # errors sorted by path; first reported path is $.h
+
+
+def test_metadata_records_range_gain_without_imaging(tmp_path):
+    cfg = geom0_config("X", grid_cells=(8, 8), extra={"output": {"products": ["raw"]}})
+    res = run_scenario(cfg, output_dir=tmp_path / "raw_only")
+    md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+    assert [f.name for f in res.bundle.files] == ["raw", "platform_state"]
+    rc = md["range_compression"]
+    assert rc["peak_gain"] > 0 and rc["noise_gain"] > 0 and rc["convention"] == "matched_filter_fft_rx"
+
+
+def test_write_arrays_rejects_unknown_format(tmp_path):
+    with pytest.raises(ProductError) as ei:
+        write_arrays({"slc": np.zeros((2, 2), np.complex64)}, tmp_path / "z", "zarr")
+    assert "unknown format" in ei.value.detail
+    assert not (tmp_path / "z" / "slc.npy").exists()
