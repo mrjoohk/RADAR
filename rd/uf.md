@@ -639,10 +639,10 @@
       - tau0_s: ndarray float64, s, [k, n_c], > 0
       - tau_rate: ndarray float64, 무차원, [k, n_c], |τ̇| < 1e-5
 - Algorithm Summary:
-    stop_and_go는 τ0 = 2‖p_k − x‖/c, τ̇ = 0입니다. exact는 p(t) = p_k + v_k(t − t_k)로 두고 τ = (‖p_k − x‖ + ‖p(t_k+τ) − x‖)/c를 고정점 반복합니다(시작값 2R/c, |Δτ| ≤ 1e-15 s까지, 최대 8회).
+    stop_and_go는 τ0 = 2‖p_k − x‖/c, τ̇ = 0입니다. exact는 p(t) = p_k + v_k(t − t_k)로 두고 cτ = r_tx + ‖d_tx + v_kτ‖(d_tx = p_k − x)의 닫힌 해 τ = 2(c·r_tx + d_tx·v_k)/(c² − ‖v_k‖²)를 씁니다(구현 반영 2026-12-01, M4: 고정점 반복 대체, 차이 ≤ 2e-20 s).
     τ̇ = dτ/du = (ṙ_tx + ṙ_rx)/(c − ṙ_rx)이고 ṙ = v_k·(p − x)/‖p − x‖입니다. u는 송신 시각 오프셋이며, 이 식은 고정점 식을 정확히 미분한 값입니다(구현 반영 2026-12-01). (ṙ_tx + ṙ_rx)/c와는 상대 1e-6 수준 차이입니다.
 - Edge Cases:
-    - 고정점이 8회 안에 수렴하지 않음: SignalError(detail="delay iteration did not converge"), 결과 미반환
+    - ‖v_k‖ ≥ c(닫힌 해의 분모가 0 이하): SignalError(detail="platform speed must be below c"), 결과 미반환
     - 미지원 delay_model 문자열: RadarSimError(code="invalid_delay_model")
     - v = 0: exact와 stop_and_go 결과가 비트 단위로 같고 τ̇ = 0
 - Verification Plan:
@@ -651,6 +651,7 @@
       - tests/unit/test_two_way_delay.py::test_exact_delay_matches_closed_form_for_constant_velocity
       - tests/unit/test_two_way_delay.py::test_stop_and_go_equals_exact_when_stationary
       - tests/unit/test_two_way_delay.py::test_tau_rate_sign_and_magnitude
+      - tests/unit/test_two_way_delay.py::test_exact_delay_satisfies_receive_condition_and_rejects_superluminal
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -892,8 +893,8 @@
     Output:
       - contributions: PulseContributionSource, iter_blocks()가 PulseContributions(k slice, scat_index int64 [m], pulse_index int64 [m], amp_sqrt_w, tau0_s, tau_rate, phase0_rad float64 [m])를 펄스 블록 → 청크 오름차순으로 산출, 누적 n_outside_window·n_gated
 - Algorithm Summary:
-    블록·청크마다 UF-04-03 → 04 → 05(exact) → 06 → 13 → 07 → 08을 차례로 호출합니다. [τ0 − tp/2, τ0 + tp/2]가 수신창과 겹치는 쌍만 남깁니다.
-    같은 입력에서 산출 순서와 값이 결정적이고, 반복 순회가 가능합니다(재생성).
+    블록·청크마다 UF-04-03 → 04 → 05(exact) → 06 → 13 → 07 → 08을 차례로 계산하고(04·05는 p − x를 한 번만 계산해 공유), [τ0 − tp/2, τ0 + tp/2]가 수신창과 겹치는 쌍만 남깁니다.
+    청크 결과는 정렬 없이 펄스별 개수로 (펄스, 산란체) 순서에 배치합니다(구현 반영 2026-12-01, M4). 같은 입력에서 순서와 값이 청크 크기와 무관하게 결정적이고, 반복 순회가 가능합니다.
 - Edge Cases:
     - 산란체 0개: 빈 PulseContributions만 산출, 오류 아님
     - 기여 쌍이 블록당 메모리 상한 초과: chunk를 절반으로 줄여 재시도, 최소 1024에서도 초과면 SignalError(detail="contribution block too large")
@@ -903,6 +904,7 @@
     Unit Verification:
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_deterministic_order
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_window_and_gate_counts
+      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_identical_for_any_chunking
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
       - tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance

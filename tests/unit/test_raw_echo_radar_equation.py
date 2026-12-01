@@ -128,3 +128,23 @@ def test_synthesize_echo_all_outside_policy():
     assert np.all(echo.data == 0) and log.has("SCATTERERS_OUTSIDE_WINDOW")
     empty = synthesize_echo(vc2, ps, Scatterers.empty(), np.random.default_rng(0), CPU, None, log)
     assert np.all(empty.data == 0) and log.has("EMPTY_SCENE")
+
+
+def test_contributions_identical_for_any_chunking():
+    # the sort-free merge of scatterer chunks must give the same stream as one chunk per block
+    tg = [{"id": f"p{i}", "kind": "point", "position_m": [float(3 * i - 30), float(i % 5 - 2), 0.0], "sigma_m2": 1.0}
+          for i in range(21)]
+    cfg = geom0_config("X", targets=tg, extra={"platform": {"n_pulses": 30}})
+    vc, ps, one = _src(cfg)
+    scat = run_chain(cfg, "scene")["sc"]
+    d = vc.derived
+    ta = TimeAxis(d.t_win_s, vc["radar.f_s_hz"], d.n_fast)
+    many = make_pulse_contributions(ps, scat, radar_params(vc), ta, vc["radar.pulse_width_s"], None, 16, 4)
+    a, b = list(one.iter_blocks()), list(many.iter_blocks())
+    assert len(a) == len(b) == 2
+    for x, y in zip(a, b):
+        assert x.k == y.k and x.m == y.m == (x.k.stop - x.k.start) * scat.n
+        for f in ("pulse_index", "scat_index", "amp_sqrt_w", "tau0_s", "tau_rate", "phase0_rad"):
+            assert np.array_equal(getattr(x, f), getattr(y, f)), f
+        assert np.all(np.diff(y.pulse_index * scat.n + y.scat_index) > 0)
+    assert many.n_outside_window == one.n_outside_window

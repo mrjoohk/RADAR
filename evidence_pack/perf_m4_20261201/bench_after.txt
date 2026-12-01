@@ -1,0 +1,19 @@
+# python 3.14.3, numpy 2.4.3, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, cpus 16, OMP/MKL threads unset
+# git HEAD 9ca5c03 + uncommitted src changes; synth_impulse_fft.py sha256 a058d947b4b9
+# reps 3 (interleaved, median reported)
+
+=== medium (X, x +-150 m, y +-40 m): N=40000, K=64, n_fast=1753 ===
+  pairs 2.560e+06; contributions alone (iter_blocks) median 0.28 s  runs [0.28, 0.3, 0.28]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   3.15 s  [3.58, 3.15, 3.15]  speedup 1.00x  synth-only ~ 2.87 s  ns/pair   1232  in-band vs ref  -98.1 dB
+      kernel {'engine': 'builtin', 'taps': 32, 'oversample': 2, 'kaiser_beta': 8.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 2}
+  new (defaults)           synthesize (incl. contributions) median   1.19 s  [1.34, 1.18, 1.19]  speedup 2.65x  synth-only ~ 0.91 s  ns/pair    465  in-band vs ref -102.4 dB
+      kernel {'engine': 'builtin', 'taps': 12, 'oversample': 2, 'kaiser_beta': 10.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 1}
+  synthesis-only speedup (median minus contributions) 3.17x
+
+=== wide azimuth (X, x +-1000 m, y +-40 m): N=20000, K=256, n_fast=1992 ===
+  pairs 5.120e+06; contributions alone (iter_blocks) median 0.60 s  runs [0.6, 0.6, 0.6]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   5.96 s  [6.43, 5.96, 5.95]  speedup 1.00x  synth-only ~ 5.36 s  ns/pair   1163  in-band vs ref  -98.0 dB
+      kernel {'engine': 'builtin', 'taps': 32, 'oversample': 2, 'kaiser_beta': 8.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 2}
+  new (defaults)           synthesize (incl. contributions) median   2.78 s  [3.05, 2.78, 2.77]  speedup 2.14x  synth-only ~ 2.18 s  ns/pair    543  in-band vs ref -102.3 dB
+      kernel {'engine': 'builtin', 'taps': 12, 'oversample': 2, 'kaiser_beta': 10.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 1}
+  synthesis-only speedup (median minus contributions) 2.46x

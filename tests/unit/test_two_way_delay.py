@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 
 from radarsim.constants import C0
-from radarsim.errors import RadarSimError
+from radarsim.errors import RadarSimError, SignalError
 from radarsim.signal.geometry import two_way_delay
 
 
@@ -55,3 +55,19 @@ def test_tau_rate_sign_and_magnitude():
     tp, _ = two_way_delay(p + v * du, v, x, "exact")
     tm, _ = two_way_delay(p - v * du, v, x, "exact")
     assert np.allclose(rate, (tp - tm) / (2 * du), rtol=1e-6, atol=1e-15)
+
+
+def test_exact_delay_satisfies_receive_condition_and_rejects_superluminal():
+    # closed form tau = 2(c r_tx + d_tx·v)/(c^2 - |v|^2) must satisfy c tau = r_tx + |d_tx + v tau|
+    rng = np.random.default_rng(5)
+    p = rng.uniform(-2e4, 2e4, (6, 3)) + [0.0, 0.0, 6000.0]
+    v = rng.uniform(-300.0, 300.0, (6, 3))
+    x = rng.uniform(-3e3, 3e3, (50, 3))
+    tau, _ = two_way_delay(p, v, x, "exact")
+    d_tx = p[:, None, :] - x[None, :, :]
+    r_tx = np.linalg.norm(d_tx, axis=-1)
+    r_rx = np.linalg.norm(d_tx + v[:, None, :] * tau[..., None], axis=-1)
+    assert np.max(np.abs(C0 * tau - r_tx - r_rx)) < 1e-8  # metres; ~ulp of a 40 km path
+    assert np.all(tau > 2 * r_tx / C0 * (1 - 1e-5))
+    with pytest.raises(SignalError):
+        two_way_delay(p[:1], np.array([[C0, 0.0, 0.0]]), x, "exact")

@@ -11,8 +11,8 @@ import numpy as np
 from ..constants import C0
 from ..errors import SignalError
 from ..types import PlatformState, PulseContributions, RadarParams, Scatterers, TimeAxis
-from .geometry import (antenna_frame, antenna_gain, aspect_sigma, illumination_gate,
-                       pulse_scatterer_geometry, radar_equation_amplitude, two_way_delay)
+from .geometry import (_exact_delay_from_offsets, _geometry_from_offsets, _pair_offsets, antenna_frame,
+                       antenna_gain, aspect_sigma, illumination_gate, radar_equation_amplitude)
 
 MAX_PAIRS_PER_BLOCK = 1 << 23
 
@@ -50,8 +50,11 @@ class PulseContributionSource:
         vel = ps.vel_mps[ks]
         x = sc.pos_m[lo:hi]
         frame = antenna_frame(vel, rp.look_side, rp.look_angle_rad)
-        R, los, dc, fwd = pulse_scatterer_geometry(pos, frame, x)
-        tau0, rate = two_way_delay(pos, vel, x, "exact")
+        # same results as pulse_scatterer_geometry + two_way_delay(..., "exact"); p - x and |p - x| computed once
+        delta, R = _pair_offsets(pos, x)
+        R, los, dc, fwd = _geometry_from_offsets(delta, R, frame)
+        tau0, rate = _exact_delay_from_offsets(delta, R, np.atleast_2d(np.asarray(vel, dtype=np.float64)))
+        del delta
         G, g0 = antenna_gain(dc, fwd, rp.L_a_m, rp.H_a_m, lam)
         keep, n_gated = illumination_gate(G, g0, self.gate_db)
         sig = aspect_sigma(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los)
@@ -87,13 +90,7 @@ class PulseContributionSource:
                 n_gated_total += n_g
                 parts.append((kk + k0, nn + lo, a, t0, rt))
             if parts:
-                pk = np.concatenate([p[0] for p in parts]).astype(np.int64)
-                sn = np.concatenate([p[1] for p in parts]).astype(np.int64)
-                order = np.lexsort((sn, pk))
-                pk, sn = pk[order], sn[order]
-                a = np.concatenate([p[2] for p in parts])[order]
-                t0 = np.concatenate([p[3] for p in parts])[order]
-                rt = np.concatenate([p[4] for p in parts])[order]
+                pk, sn, a, t0, rt = _merge_by_pulse(parts, k0, nk)
                 ph = np.asarray(self.scatterers.phase0_rad, dtype=np.float64)[sn]
             else:
                 pk = sn = np.zeros(0, np.int64)
@@ -102,6 +99,37 @@ class PulseContributionSource:
         self.n_outside_window = n_out_total
         self.n_gated_pairs = n_gated_total
         self._complete = True
+
+
+def _merge_by_pulse(parts, k0: int, nk: int):
+    """Concatenate chunk results into (pulse, scatterer) order without sorting.
+
+    Each chunk's pairs come from np.nonzero on [k, n], so they are already ordered by (pulse, local
+    scatterer); chunks cover ascending scatterer ranges. Placing chunk c's pairs of pulse k after the
+    same pulse's pairs of chunks 0..c-1 (counting sort) gives the lexsort((sn, pk)) order exactly."""
+    if len(parts) == 1:
+        kk, nn, a, t0, rt = parts[0]
+        return kk.astype(np.int64), nn.astype(np.int64), a, t0, rt
+    counts = np.stack([np.bincount(p[0] - k0, minlength=nk) for p in parts])  # [chunk, pulse]
+    m = int(counts.sum())
+    pulse_start = np.concatenate([[0], np.cumsum(counts.sum(axis=0))[:-1]])
+    before = np.cumsum(counts, axis=0) - counts  # pairs of the same pulse in earlier chunks
+    pk = np.empty(m, np.int64)
+    sn = np.empty(m, np.int64)
+    a = np.empty(m, parts[0][2].dtype)
+    t0 = np.empty(m, parts[0][3].dtype)
+    rt = np.empty(m, parts[0][4].dtype)
+    for c, (kk, nn, ac, tc, rc) in enumerate(parts):
+        if kk.size == 0:
+            continue
+        local_start = np.concatenate([[0], np.cumsum(counts[c])[:-1]])
+        dest = (pulse_start + before[c] - local_start)[kk - k0] + np.arange(kk.size)
+        pk[dest] = kk
+        sn[dest] = nn
+        a[dest] = ac
+        t0[dest] = tc
+        rt[dest] = rc
+    return pk, sn, a, t0, rt
 
 
 def make_pulse_contributions(platform_state: PlatformState, scatterers: Scatterers, radar: RadarParams,

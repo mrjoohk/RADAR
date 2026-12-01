@@ -1,0 +1,31 @@
+medium/pk: bit-identical
+medium/sn: bit-identical
+medium/a: bit-identical
+medium/t0: DIFFERS max|d| 2.033e-20 (max|ref| 4.737e-05), rel-L2 -318.7 dB
+medium/rt: DIFFERS max|d| 6.617e-24 (max|ref| 1.519e-08), rel-L2 -316.8 dB
+medium/ph: bit-identical
+medium/ks: bit-identical
+medium/n_out: bit-identical
+medium/raw_impulse_fft: DIFFERS max|d| 2.910e-11 (max|ref| 3.872e-04), rel-L2 -167.3 dB
+medium/dtau: max|dtau| 2.033e-20 s (tau up to 4.737e-05 s, rel 4.29e-16); max|drate| 6.617e-24
+wide/pk: bit-identical
+wide/sn: bit-identical
+wide/a: bit-identical
+wide/t0: DIFFERS max|d| 2.033e-20 (max|ref| 4.786e-05), rel-L2 -318.7 dB
+wide/rt: DIFFERS max|d| 5.294e-23 (max|ref| 9.757e-08), rel-L2 -316.7 dB
+wide/ph: bit-identical
+wide/ks: bit-identical
+wide/n_out: bit-identical
+wide/raw_impulse_fft: DIFFERS max|d| 7.276e-12 (max|ref| 1.097e-04), rel-L2 -167.1 dB
+wide/dtau: max|dtau| 2.033e-20 s (tau up to 4.786e-05 s, rel 4.25e-16); max|drate| 5.294e-23
+small_chunked/pk: bit-identical
+small_chunked/sn: bit-identical
+small_chunked/a: bit-identical
+small_chunked/t0: DIFFERS max|d| 1.355e-20 (max|ref| 4.737e-05), rel-L2 -318.7 dB
+small_chunked/rt: DIFFERS max|d| 6.617e-24 (max|ref| 1.481e-08), rel-L2 -316.8 dB
+small_chunked/ph: bit-identical
+small_chunked/ks: bit-identical
+small_chunked/n_out: bit-identical
+small_chunked/raw_impulse_fft: DIFFERS max|d| 3.750e-12 (max|ref| 1.044e-04), rel-L2 -167.1 dB
+small_chunked/raw_direct: DIFFERS max|d| 3.750e-12 (max|ref| 1.044e-04), rel-L2 -167.3 dB
+small_chunked/dtau: max|dtau| 1.355e-20 s (tau up to 4.737e-05 s, rel 2.86e-16); max|drate| 6.617e-24

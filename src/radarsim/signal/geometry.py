@@ -45,13 +45,16 @@ def antenna_frame(vel_mps: np.ndarray, look_side: str, look_angle_rad: float):
 
 
 # ------------------------------------------------------------------ UF-04-04
-def pulse_scatterer_geometry(pos_m: np.ndarray, frame, scat_pos_m: np.ndarray):
-    """R [k,n], los [k,n,3] (scatterer -> radar), dir_cos [k,n,2] (u, v), forward [k,n]."""
+def _pair_offsets(pos_m: np.ndarray, scat_pos_m: np.ndarray):
+    """delta = p_k - x_n [k,n,3] and its norm [k,n] (shared by UF-04-04 and UF-04-05)."""
     p = np.atleast_2d(np.asarray(pos_m, dtype=np.float64))
     x = np.asarray(scat_pos_m, dtype=np.float64).reshape(-1, 3)
-    u_along, u_el, u_bore = frame
     delta = p[:, None, :] - x[None, :, :]
-    R = np.sqrt(np.einsum("kni,kni->kn", delta, delta))
+    return delta, np.sqrt(np.einsum("kni,kni->kn", delta, delta))
+
+
+def _geometry_from_offsets(delta: np.ndarray, R: np.ndarray, frame):
+    u_along, u_el, u_bore = frame
     if R.size and np.min(R) < 1.0:
         raise SignalError("scatterer at radar position")
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -63,40 +66,45 @@ def pulse_scatterer_geometry(pos_m: np.ndarray, frame, scat_pos_m: np.ndarray):
     return R, los, np.stack([u, v], axis=-1), fwd
 
 
+def pulse_scatterer_geometry(pos_m: np.ndarray, frame, scat_pos_m: np.ndarray):
+    """R [k,n], los [k,n,3] (scatterer -> radar), dir_cos [k,n,2] (u, v), forward [k,n]."""
+    delta, R = _pair_offsets(pos_m, scat_pos_m)
+    return _geometry_from_offsets(delta, R, frame)
+
+
 # ------------------------------------------------------------------ UF-04-05
 def two_way_delay(pos_m: np.ndarray, vel_mps: np.ndarray, scat_pos_m: np.ndarray,
                   delay_model: str):
     """tau0 [k,n] (centre-of-chirp two-way delay) and tau_rate = d tau/d u [k,n].
 
-    exact: transmit at p_k, receive at p_k + v_k tau; fixed point from 2R/c to |dtau| <= 1e-15 s.
+    exact: transmit at p_k, receive at p_k + v_k tau (constant velocity over the echo). The
+    condition c tau = r_tx + |d_tx + v tau|, d_tx = p - x, has the closed-form root
+    tau = 2 (c r_tx + d_tx·v) / (c^2 - |v|^2) (replaces the earlier fixed-point iteration).
     tau_rate is the derivative w.r.t. the transmit time offset u within the pulse:
     (rdot_tx + rdot_rx)/(c - rdot_rx), rdot = v·(p - x)/|p - x|.
     """
     if delay_model not in ("stop_and_go", "exact"):
         raise RadarSimError("invalid_delay_model", None, repr(delay_model))
-    p = np.atleast_2d(np.asarray(pos_m, dtype=np.float64))
     vel = np.atleast_2d(np.asarray(vel_mps, dtype=np.float64))
-    x = np.asarray(scat_pos_m, dtype=np.float64).reshape(-1, 3)
-    d_tx = p[:, None, :] - x[None, :, :]
-    r_tx = np.sqrt(np.einsum("kni,kni->kn", d_tx, d_tx))
+    d_tx, r_tx = _pair_offsets(pos_m, scat_pos_m)
     if delay_model == "stop_and_go":
         return 2.0 * r_tx / C0, np.zeros_like(r_tx)
-    tau = (r_tx + r_tx) / C0
-    for _ in range(8):
-        d_rx = d_tx + vel[:, None, :] * tau[..., None]
-        r_rx = np.sqrt(np.einsum("kni,kni->kn", d_rx, d_rx))
-        new = (r_tx + r_rx) / C0
-        diff = np.max(np.abs(new - tau)) if new.size else 0.0
-        tau = new
-        if diff <= 1e-15:
-            break
-    else:
-        raise SignalError("delay iteration did not converge")
-    d_rx = d_tx + vel[:, None, :] * tau[..., None]
-    r_rx = np.sqrt(np.einsum("kni,kni->kn", d_rx, d_rx))
+    return _exact_delay_from_offsets(d_tx, r_tx, vel)
+
+
+def _exact_delay_from_offsets(d_tx: np.ndarray, r_tx: np.ndarray, vel: np.ndarray):
+    """Closed-form exact delay and tau_rate from d_tx = p - x [k,n,3], r_tx = |d_tx| [k,n]."""
+    vv = np.einsum("ki,ki->k", vel, vel)
+    if np.any(vv >= C0 * C0):
+        raise SignalError("platform speed must be below c")
+    dv = np.einsum("kni,ki->kn", d_tx, vel)
+    # tau = 2 (r_tx + d_tx·v/c) / (c (1 - |v|^2/c^2)); exactly 2 r_tx / c when v = 0
+    tau = 2.0 * (r_tx + dv / C0) / (C0 * (1.0 - vv / (C0 * C0)))[:, None]
+    # receive leg without forming d_rx [k,n,3]: |d_rx| = c tau - r_tx, d_rx·v = d_tx·v + tau |v|^2
+    r_rx = C0 * tau - r_tx
     with np.errstate(invalid="ignore", divide="ignore"):
-        rdot_tx = np.einsum("kni,ki->kn", d_tx, vel) / r_tx
-        rdot_rx = np.einsum("kni,ki->kn", d_rx, vel) / r_rx
+        rdot_tx = dv / r_tx
+        rdot_rx = (dv + tau * vv[:, None]) / r_rx
     tau_rate = (rdot_tx + rdot_rx) / (C0 - rdot_rx)
     return tau, tau_rate
 
