@@ -115,7 +115,7 @@ def bench(label, scene):
     base = statistics.median(times[next(iter(CONFIGS))])
     for k in CONFIGS:
         m = statistics.median(times[k])
-        kern = reps[k].metadata["kernel"] if hasattr(reps[k], "metadata") else None
+        kern = reps[k].diagnostics.get("kernel")
         print(f"  {k:24s} synthesize (incl. contributions) median {m:6.2f} s  "
               f"[{', '.join(f'{x:.2f}' for x in times[k])}]  speedup {base / m:4.2f}x  "
               f"synth-only ~{m - c:5.2f} s  ns/pair {1e9 * m / n_pairs:6.0f}  "

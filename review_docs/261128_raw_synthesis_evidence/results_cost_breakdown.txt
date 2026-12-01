@@ -113,3 +113,83 @@ order 0 taps 12: conformance X raw   -87.4 dB, in-band   -87.9 dB | medium scene
     gate  -60 dB: |sin phi| <= 0.313 (phi  18.2 deg) ->     13169 pulses (  23.9x the 3 dB count)
     gate  -80 dB: |sin phi| <= 0.989 (phi  81.4 deg) ->    265977 pulses ( 483.1x the 3 dB count)
     gate off (default): every recorded pulse -> pairs = N x K
+
+
+################ F. project code, old vs new defaults (exp_new_defaults.py, 2026-12-01) ################
+# python 3.14.3, numpy 2.4.3, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, cpus 16, OMP/MKL threads unset
+# git HEAD 0a1fa0e; synth_impulse_fft.py sha256 7a5286d709c8
+# reps 3 (interleaved, median reported)
+
+=== medium (X, x +-150 m, y +-40 m): N=40000, K=64, n_fast=1753 ===
+  pairs 2.560e+06; contributions alone (iter_blocks) median 0.63 s  runs [0.63, 0.63, 0.62]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   3.60 s  [4.05, 3.60, 3.53]  speedup 1.00x  synth-only ~ 2.97 s  ns/pair   1405  in-band vs ref  -98.1 dB
+      kernel {'engine': 'builtin', 'taps': 32, 'oversample': 2, 'kaiser_beta': 8.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 2}
+  new (defaults)           synthesize (incl. contributions) median   1.55 s  [1.66, 1.55, 1.51]  speedup 2.32x  synth-only ~ 0.92 s  ns/pair    605  in-band vs ref -102.4 dB
+      kernel {'engine': 'builtin', 'taps': 12, 'oversample': 2, 'kaiser_beta': 10.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 1}
+  synthesis-only speedup (median minus contributions) 3.22x
+
+=== wide azimuth (X, x +-1000 m, y +-40 m): N=20000, K=256, n_fast=1992 ===
+  pairs 5.120e+06; contributions alone (iter_blocks) median 1.17 s  runs [1.17, 1.17, 1.22]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   6.75 s  [7.04, 6.60, 6.75]  speedup 1.00x  synth-only ~ 5.58 s  ns/pair   1318  in-band vs ref  -98.0 dB
+      kernel {'engine': 'builtin', 'taps': 32, 'oversample': 2, 'kaiser_beta': 8.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 2}
+  new (defaults)           synthesize (incl. contributions) median   3.56 s  [3.58, 3.37, 3.56]  speedup 1.89x  synth-only ~ 2.39 s  ns/pair    696  in-band vs ref -102.3 dB
+      kernel {'engine': 'builtin', 'taps': 12, 'oversample': 2, 'kaiser_beta': 10.0, 'nufft_tol': 1e-09, 'max_intrapulse_phase_rad': 0.01, 'taylor_order': 1}
+  synthesis-only speedup (median minus contributions) 2.33x
+
+# doppler_bins (new defaults): medium 1, wide 1
+
+
+################ G. after M4 contributions optimization (uncommitted src on 9ca5c03), exp_new_defaults.py, 2026-12-01 ################
+# python 3.14.3, numpy 2.4.3, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, cpus 16, OMP/MKL threads unset
+# git HEAD 9ca5c03 + uncommitted src changes; synth_impulse_fft.py sha256 a058d947b4b9
+# reps 3 (interleaved, median reported)
+
+=== medium (X, x +-150 m, y +-40 m): N=40000, K=64, n_fast=1753 ===
+  pairs 2.560e+06; contributions alone (iter_blocks) median 0.29 s  runs [0.29, 0.29, 0.29]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   3.20 s  [3.64, 3.13, 3.20]  speedup 1.00x  synth-only ~ 2.91 s  ns/pair   1250  in-band vs ref  -98.1 dB
+  new (defaults)           synthesize (incl. contributions) median   1.22 s  [1.35, 1.22, 1.20]  speedup 2.61x  synth-only ~ 0.94 s  ns/pair    478  in-band vs ref -102.4 dB
+  synthesis-only speedup (median minus contributions) 3.11x
+
+=== wide azimuth (X, x +-1000 m, y +-40 m): N=20000, K=256, n_fast=1992 ===
+  pairs 5.120e+06; contributions alone (iter_blocks) median 0.60 s  runs [0.6, 0.6, 0.59]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   6.03 s  [6.42, 5.96, 6.03]  speedup 1.00x  synth-only ~ 5.44 s  ns/pair   1178  in-band vs ref  -98.0 dB
+  new (defaults)           synthesize (incl. contributions) median   2.86 s  [2.96, 2.86, 2.78]  speedup 2.11x  synth-only ~ 2.26 s  ns/pair    558  in-band vs ref -102.3 dB
+  synthesis-only speedup (median minus contributions) 2.41x
+
+# closed-form vs iterative two_way_delay (9ca5c03 geometry.py), K=64, N=5000, |v|=200 m/s, scene +-3 km:
+#   max|dtau| 2.71e-20 s, rel 4.95e-16, max|dtau_rate| 3.18e-22
+
+
+################ H. CPU pulse-parallel (uncommitted src on 9a863a8), 2026-12-01 ################
+# exp_new_defaults.py (make_pulse_contributions default workers=1, so this is the single-worker path incl. cache blocking)
+# python 3.14.3, numpy 2.4.3, AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD, cpus 16, OMP/MKL threads unset
+# git HEAD 9a863a8 + uncommitted src changes; synth_impulse_fft.py sha256 1e5eab32faf6
+# reps 3 (interleaved, median reported)
+
+=== medium (X, x +-150 m, y +-40 m): N=40000, K=64, n_fast=1753 ===
+  pairs 2.560e+06; contributions alone (iter_blocks) median 0.29 s  runs [0.28, 0.29, 0.31]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   2.21 s  [2.70, 2.19, 2.21]  speedup 1.00x  synth-only ~ 1.92 s  ns/pair    865  in-band vs ref  -98.1 dB
+  new (defaults)           synthesize (incl. contributions) median   0.79 s  [0.98, 0.79, 0.70]  speedup 2.80x  synth-only ~ 0.50 s  ns/pair    309  in-band vs ref -102.4 dB
+  synthesis-only speedup (median minus contributions) 3.84x
+
+=== wide azimuth (X, x +-1000 m, y +-40 m): N=20000, K=256, n_fast=1992 ===
+  pairs 5.120e+06; contributions alone (iter_blocks) median 0.68 s  runs [0.71, 0.68, 0.58]
+  old (taps32/b8/order2)   synthesize (incl. contributions) median   4.37 s  [4.80, 4.19, 4.37]  speedup 1.00x  synth-only ~ 3.70 s  ns/pair    854  in-band vs ref  -98.0 dB
+  new (defaults)           synthesize (incl. contributions) median   1.95 s  [1.95, 1.74, 2.11]  speedup 2.24x  synth-only ~ 1.28 s  ns/pair    381  in-band vs ref -102.3 dB
+  synthesis-only speedup (median minus contributions) 2.90x
+
+# workers 1 vs 8, new defaults, same process, interleaved, 3 reps median (16-core host; 8-core reference approximated by workers=8)
+medium: w1 0.632 s [0.906, 0.632, 0.632]  w8 0.333 s [0.326, 0.353, 0.333]  speedup 1.90x  sha w1 d98a2b050f68 w8 d98a2b050f68 identical True
+wide: w1 1.529 s [1.685, 1.529, 1.529]  w8 0.848 s [0.857, 0.848, 0.847]  speedup 1.80x  sha w1 ea2ca3825e77 w8 ea2ca3825e77 identical True
+# tests/integration/test_parallel_determinism_integration.py: 2 passed
+
+
+################ I. GPU path (uncommitted src), evidence_pack/perf_workers_20261201/bench_gpu.py rerun by this session, 2026-12-01 ################
+# GPU NVIDIA GeForce RTX 5080, CuPy 14.2.0, CUDA runtime 13020, driver 13010; float64 throughout; reps 3 (median), 1 warmup excluded
+  scene       N    K  cpu w1 s  cpu w8 s   gpu s  gpu/w8 ns/pair gpu rel err gpu vs cpu
+ medium   40000   64     0.627     0.325   0.024   13.3x         9.6           1.20e-10
+   wide   20000  256     1.605     0.797   0.061   13.1x        11.9           2.99e-10
+  large  400000   64     6.573     4.123   0.160   25.8x         6.2           7.19e-11
+# tests/integration/test_gpu_cpu_equivalence_integration.py:
+1 passed in 4.62s
+
