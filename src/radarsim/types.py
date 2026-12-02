@@ -347,6 +347,7 @@ class SLCImage:
     processing_delay_model: str
     delay_budget: DelayBudget
     interp_half_width_cells: float = 1.0
+    bp_backend: str = "cpu"       # "cpu" | "gpu": where UF-05-07 accumulated the pixels
 
 
 # --------------------------------------------------------------------- IF-06

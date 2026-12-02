@@ -22,13 +22,13 @@ def test_gpu_slc_within_1e4_and_backend_used_gpu(tmp_path):
         pytest.skip("no registered synthesis method supports the GPU backend (GPU kernels not implemented)")
     for band in ("L", "C", "X"):  # BANDSET, point target + distributed surface, noise on (same host RNG stream)
         cfg = geom0_config(band, method=gpu_methods[0], grid_cells=(10, 10), noise=True, seed=9,
-                           targets=POINT_AND_SURFACE)
+                           targets=POINT_AND_SURFACE, products=("raw", "rc", "slc", "beta0_db", "sigma0_db"))
         cpu = run_scenario(cfg, output_dir=tmp_path / f"cpu_{band}", options={"backend": "cpu"})
         gpu = run_scenario(cfg, output_dir=tmp_path / f"gpu_{band}", options={"backend": "gpu", "gpu_fallback": "forbid"})
         assert cpu.backend_used == "cpu" and gpu.backend_used == "gpu"
         md = json.loads(gpu.bundle.metadata_path.read_text(encoding="utf-8"))
         assert md["backend_used"] == "gpu" and not any(w[0] == "GPU_FALLBACK" for w in md["warnings"])
-        for name in ("raw", "slc"):
+        for name in ("raw", "rc", "slc"):  # rc and slc come from the GPU BP path (IF-05) as well
             a = np.load(tmp_path / f"cpu_{band}" / f"{name}.npy").astype(complex)
             b = np.load(tmp_path / f"gpu_{band}" / f"{name}.npy").astype(complex)
             assert np.linalg.norm(b - a) / np.linalg.norm(a) <= 1e-4, (band, name)

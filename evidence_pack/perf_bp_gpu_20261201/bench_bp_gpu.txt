@@ -1,0 +1,7 @@
+# GPU NVIDIA GeForce RTX 5080, CuPy 14.2.0, driver 13010; float64; reps 3 (median), 1 warmup excluded
+          scene    K      grid       model   cpu s   gpu s speedup ns/pix-pulse gpu rel err gpu vs cpu gpu runs identical
+      L default  597     24x24 stop_and_go   0.276   0.019   14.4x            55.69           0.00e+00               True
+      C default  374     40x40 stop_and_go   0.492   0.021   23.6x            34.81           0.00e+00               True
+      X default  280     40x40 stop_and_go   0.452   0.022   20.4x            49.48           0.00e+00               True
+   X large grid  686   160x160 stop_and_go   9.727   0.052  188.1x             2.94           0.00e+00               True
+ X exact+taylor  415     80x80       exact   1.605   0.027   60.1x            10.06           2.25e-18               True

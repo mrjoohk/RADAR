@@ -1,4 +1,7 @@
-"""UF-05-08 form_slc: IF-05 public entry point (range compression -> upsample -> BP)."""
+"""UF-05-08 form_slc: IF-05 public entry point (range compression -> upsample -> BP).
+
+backend.kind == "gpu" runs compression, upsampling and BP on the device (bp_gpu, same formulas,
+run-to-run bit-identical); everything else (grid, delay model, coverage check, gain) is shared."""
 from __future__ import annotations
 
 import numpy as np
@@ -84,23 +87,31 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
     rc_store = None
     if echo.kind == "raw" and array_store is not None and "rc" in vc["output.products"]:
         rc_store = array_store.allocate("rc", (K, rc_ax[2]), np.complex64)  # truth rc product (optional)
-    for k0 in range(0, K, pb):
-        k1 = min(K, k0 + pb)
-        blk = np.asarray(echo.data[k0:k1])
-        if echo.kind == "raw":
-            rc, _, _ = compress_range(blk, S_rx, n_rep, W_f, echo.t0_s, f_s)
-            if rc_store is not None:
-                rc_store[k0:k1] = rc.astype(np.complex64)
-        else:
-            rc = blk.astype(np.complex128)
-        rc_up, up_ax = upsample_rc(rc, rc_ax, up)
-        for tile, pix in zip(tiles, pix_tiles):
-            w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
-            if not np.any(w):
-                continue
-            a = np.zeros(pix.shape[0], np.complex128)
-            backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
-            acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
+    if backend.kind == "gpu":
+        from .bp_gpu import backproject_gpu
+        a = backproject_gpu(backend.xp, echo.data, echo.kind, np.conj(S_rx) * W_f if echo.kind == "raw" else None,
+                            n_fft if echo.kind == "raw" else 0, n_rep if echo.kind == "raw" else 1, rc_ax, up,
+                            ps.pos_m, ps.vel_mps, u_along_all, np.concatenate(pix_tiles), model, f_c, kappa, aw,
+                            psi, h, pb, rc_store)
+        acc[...] = a.reshape(ny, nx)
+    else:
+        for k0 in range(0, K, pb):
+            k1 = min(K, k0 + pb)
+            blk = np.asarray(echo.data[k0:k1])
+            if echo.kind == "raw":
+                rc, _, _ = compress_range(blk, S_rx, n_rep, W_f, echo.t0_s, f_s)
+                if rc_store is not None:
+                    rc_store[k0:k1] = rc.astype(np.complex64)
+            else:
+                rc = blk.astype(np.complex128)
+            rc_up, up_ax = upsample_rc(rc, rc_ax, up)
+            for tile, pix in zip(tiles, pix_tiles):
+                w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
+                if not np.any(w):
+                    continue
+                a = np.zeros(pix.shape[0], np.complex128)
+                backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
+                acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
     if rc_store is not None:
         rc_store.flush()
         del rc_store
@@ -112,4 +123,5 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
         slc.flush()
     else:
         slc = acc.astype(np.complex64)
-    return SLCImage(slc, grid, gain, aw, int(up), model, budget, float(vc["processing.interp_half_width_cells"]))
+    return SLCImage(slc, grid, gain, aw, int(up), model, budget, float(vc["processing.interp_half_width_cells"]),
+                    "gpu" if backend.kind == "gpu" else "cpu")

@@ -1,0 +1,169 @@
+"""UF-05-07 on the GPU (CuPy, float64): range compression, upsampling and pixel-parallel backprojection.
+
+Same formulas as the CPU path (UF-05-02 compress_range, UF-05-03 upsample_rc, UF-05-05 azimuth_weights,
+UF-04-05 two_way_delay, UF-05-06 tabulated Kaiser-sinc interpolation, UF-05-07 accumulation):
+
+    acc[p] += w_az(k, p) · interp(rc_up_k, τ_q) · exp(+j2π f_c τ0)
+
+Determinism (REQ-023): one CUDA thread owns one pixel and adds the pulses in ascending order into its own
+accumulator, starting from the value left by the previous pulse block. There are no atomics and no
+cross-thread reductions, so the result does not depend on scheduling, on the pulse block size or on the
+number of launches; repeated runs on the same device and driver give the same bytes. cuFFT plans for a
+fixed size are deterministic. The CPU path sums with NumPy's pairwise order, so CPU and GPU agree to
+rounding (~1e-15 relative), not bit for bit.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from ..constants import C0
+from ..errors import ImagingError, SignalError
+from ..kernels import _table
+from .. import windows as win
+from .interp import KAISER_BETA, upsample_rc
+
+N_FRAC = 1024          # fractional-offset table rows (same table as kernels.kernel_weights)
+THREADS = 256
+
+_SRC = r"""
+extern "C" __global__
+void bp_block(const double* __restrict__ rc, const long long n_up, const double t0, const double f_up,
+              const double* __restrict__ pos, const double* __restrict__ vel, const double* __restrict__ ual,
+              const int kb, const double* __restrict__ pix, const long long n_pix,
+              const int exact, const int couple, const double f_c, const double kappa, const double two_pi_fc,
+              const double psi_ap, const double* __restrict__ wa, const int n_wa,
+              const double* __restrict__ T, const int taps, const int lo, const int n_frac,
+              double* __restrict__ acc)
+{
+    const long long p = (long long)blockIdx.x * blockDim.x + threadIdx.x;
+    if (p >= n_pix) return;
+    const double c0 = %(C0)r;
+    const double pi = 3.141592653589793;
+    const double x0 = pix[3 * p], x1 = pix[3 * p + 1], x2 = pix[3 * p + 2];
+    double ar = acc[2 * p], ai = acc[2 * p + 1];
+    for (int k = 0; k < kb; ++k) {
+        /* UF-05-05 azimuth weight: d = (x - p_k)/|x - p_k|, psi = asin(d . u_along) */
+        const double d0 = x0 - pos[3 * k], d1 = x1 - pos[3 * k + 1], d2 = x2 - pos[3 * k + 2];
+        const double R = sqrt(d0 * d0 + d1 * d1 + d2 * d2);
+        double s = (d0 / R) * ual[3 * k] + (d1 / R) * ual[3 * k + 1] + (d2 / R) * ual[3 * k + 2];
+        s = fmin(fmax(s, -1.0), 1.0);
+        const double psi = asin(s);
+        if (!(fabs(psi) <= psi_ap / 2.0)) continue;
+        const double xn = psi / psi_ap + 0.5;
+        if (!(xn >= 0.0 && xn <= 1.0)) continue;
+        double w = 0.0;
+        for (int m = 0; m < n_wa; ++m) w += wa[m] * cos(2.0 * pi * m * (xn - 0.5));
+        /* UF-04-05 delay (d_tx = p_k - x) */
+        double tau, tq;
+        if (!exact) {
+            tau = 2.0 * R / c0;
+            tq = tau;
+        } else {
+            const double v0 = vel[3 * k], v1 = vel[3 * k + 1], v2 = vel[3 * k + 2];
+            const double vv = v0 * v0 + v1 * v1 + v2 * v2;
+            const double dv = (-d0) * v0 + (-d1) * v1 + (-d2) * v2;
+            tau = 2.0 * (R + dv / c0) / (c0 * (1.0 - vv / (c0 * c0)));
+            const double r_rx = c0 * tau - R;
+            const double rdot_tx = dv / R, rdot_rx = (dv + tau * vv) / r_rx;
+            const double rate = (rdot_tx + rdot_rx) / (c0 - rdot_rx);
+            tq = couple ? tau + f_c * rate / kappa : tau;
+        }
+        /* UF-05-06 tabulated Kaiser-sinc, weights normalised to unit sum, taps outside the axis -> 0 */
+        const double q = (tq - t0) * f_up;
+        const double base = floor(q);
+        const double qq = (q - base) * n_frac;
+        int ii = (int)qq;
+        if (ii > n_frac - 1) ii = n_frac - 1;
+        const double t = qq - ii;
+        const double* T0 = T + (long long)ii * taps;
+        const double* T1 = T0 + taps;
+        double sw = 0.0;
+        for (int j = 0; j < taps; ++j) sw += T0[j] * (1.0 - t) + T1[j] * t;
+        const long long b0 = (long long)base + lo;
+        const double* line = rc + 2 * (long long)k * n_up;
+        double vr = 0.0, vi = 0.0;
+        for (int j = 0; j < taps; ++j) {
+            const long long idx = b0 + j;
+            if (idx < 0 || idx >= n_up) continue;
+            const double wj = (T0[j] * (1.0 - t) + T1[j] * t) / sw;
+            vr += wj * line[2 * idx];
+            vi += wj * line[2 * idx + 1];
+        }
+        double sn, cs;
+        sincos(two_pi_fc * tau, &sn, &cs);
+        const double cr = w * vr, ci = w * vi;
+        ar += cr * cs - ci * sn;
+        ai += cr * sn + ci * cs;
+    }
+    acc[2 * p] = ar;
+    acc[2 * p + 1] = ai;
+}
+""" % {"C0": float(C0)}
+
+_KERNEL = None
+
+
+def _kernel(cp):
+    global _KERNEL
+    if _KERNEL is None:
+        _KERNEL = cp.RawKernel(_SRC, "bp_block")
+    return _KERNEL
+
+
+def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep: int, rc_ax: tuple, up: int,
+                    pos_m: np.ndarray, vel_mps: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.ndarray,
+                    model: str, f_c_hz: float, chirp_rate: float | None, az_window, processed_aperture_rad: float,
+                    h_taps: int, pulse_block: int, rc_store=None) -> np.ndarray:
+    """acc complex128 [n_pix] = Σ_k (ascending) w·interp(rc_up_k, τ_q)·exp(+j2π f_c τ0) on the GPU.
+
+    data: [K, n] complex (raw for kind 'raw', rc otherwise); H = conj(S_rx)·W_f for kind 'raw'.
+    rc_store (optional, kind 'raw'): receives the truth rc product as complex64 per pulse block.
+    """
+    if model not in ("stop_and_go", "exact"):
+        raise ImagingError(f"invalid delay model {model!r}")
+    K = data.shape[0]
+    pix = np.ascontiguousarray(pix_xyz_m, dtype=np.float64).reshape(-1, 3)
+    n_pix = pix.shape[0]
+    vel = np.ascontiguousarray(vel_mps, dtype=np.float64)
+    if model == "exact" and np.any(np.einsum("ki,ki->k", vel, vel) >= C0 * C0):
+        raise SignalError("platform speed must be below c")
+    if n_pix == 0 or K == 0:
+        return np.zeros(n_pix, np.complex128)
+    taps = 2 * int(h_taps)
+    lo = -taps // 2 + 1
+    T_d = cp.asarray(np.ascontiguousarray(_table(taps, float(KAISER_BETA), lo, N_FRAC)))
+    wa_d = cp.asarray(np.ascontiguousarray(win.cosine_series(az_window), dtype=np.float64))
+    pix_d = cp.asarray(pix)
+    pos_d = cp.asarray(np.ascontiguousarray(pos_m, dtype=np.float64))
+    vel_d = cp.asarray(vel)
+    ual_d = cp.asarray(np.ascontiguousarray(u_along, dtype=np.float64))
+    acc_d = cp.zeros(n_pix, cp.complex128)
+    H_d = cp.asarray(H) if kind == "raw" else None
+    n_rc = rc_ax[2]
+    couple = int(model == "exact" and bool(chirp_rate))
+    kern = _kernel(cp)
+    grid = ((n_pix + THREADS - 1) // THREADS,)
+    for k0 in range(0, K, pulse_block):
+        k1 = min(K, k0 + pulse_block)
+        blk = cp.asarray(np.asarray(data[k0:k1])).astype(cp.complex128)
+        if kind == "raw":
+            y = cp.fft.ifft(cp.fft.fft(blk, n_fft, axis=1) * H_d[None, :], axis=1)
+            rc = cp.roll(y, n_rep - 1, axis=1)[:, :n_rc]
+            if rc_store is not None:
+                rc_store[k0:k1] = cp.asnumpy(rc.astype(cp.complex64))
+        else:
+            rc = blk
+        rc_up, (t0, f_up, n_up) = upsample_rc(rc, rc_ax, up, xp=cp)
+        rc_up = cp.ascontiguousarray(rc_up)
+        kern(grid, (THREADS,),
+             (rc_up, np.int64(n_up), np.float64(t0), np.float64(f_up),
+              pos_d[k0:k1], vel_d[k0:k1], ual_d[k0:k1], np.int32(k1 - k0), pix_d, np.int64(n_pix),
+              np.int32(model == "exact"), np.int32(couple), np.float64(f_c_hz),
+              np.float64(chirp_rate if couple else 1.0), np.float64(2.0 * math.pi * f_c_hz),
+              np.float64(processed_aperture_rad), wa_d, np.int32(wa_d.size),
+              T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC), acc_d))
+        if not bool(cp.isfinite(acc_d).all()):
+            raise ImagingError(f"non-finite accumulation (pulse block from {k0})")
+    return cp.asnumpy(acc_d)

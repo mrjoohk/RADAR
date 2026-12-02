@@ -1,0 +1,63 @@
+"""UF-05-07/08 GPU path: pixel-parallel BP equals the CPU path and is bit-identical across runs and pulse blocks.
+
+Without a working CuPy device these tests are reported as SKIPPED (never as a pass)."""
+import numpy as np
+import pytest
+
+from radarsim.imaging import form_slc
+from radarsim.runner import probe_gpu
+from radarsim.scenarios import geom0_config
+from radarsim.testing import CPU, run_chain
+from radarsim.types import BackendHandle
+
+pytestmark = pytest.mark.gpu
+
+
+def _gpu():
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU BP not exercised (not counted as a pass)")
+    import cupy as cp
+    return BackendHandle("gpu", cp)
+
+
+def _rel(a, b):
+    a, b = a.astype(np.complex128), b.astype(np.complex128)
+    return np.linalg.norm(a - b) / np.linalg.norm(b)
+
+
+@pytest.mark.parametrize("delay_model, window, mode", [("stop_and_go", "uniform", "truth"),
+                                                        ("exact", "taylor", "truth"),
+                                                        ("exact", "hamming", "fast")])
+def test_gpu_form_slc_matches_cpu(delay_model, window, mode):
+    """Given raw (truth) or rc (fast) echoes, both delay models and cosine-series windows,
+    When BP runs on CPU and GPU, Then slc agrees to <= 1e-9 relative and the metadata fields are equal."""
+    gpu = _gpu()
+    pts = [{"id": f"p{i}", "kind": "point", "position_m": [x, y, 0.0], "sigma_m2": 1.0}
+           for i, (x, y) in enumerate([(0.0, 0.0), (-3.0, 1.5), (4.0, -2.0)])]
+    extra = {"platform": {"n_pulses": 90}, "processing": {"delay_model": delay_model, "pulse_block": 32}}
+    products = ("slc",) if mode == "fast" else ("raw", "slc")
+    cfg = geom0_config("X", grid_cells=(10, 10), targets=pts, mode=mode, az_window=window, range_window=window,
+                       products=products, extra=extra)
+    ch = run_chain(cfg, "echo")
+    a = form_slc(ch["echo"], ch["ps"], ch["vc"], CPU)
+    b = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu)
+    assert ch["echo"].kind == ("rc" if mode == "fast" else "raw")
+    assert a.processing_delay_model == b.processing_delay_model == delay_model
+    assert a.bp_backend == "cpu" and b.bp_backend == "gpu"
+    assert b.slc.dtype == np.complex64 and b.slc.shape == a.slc.shape
+    assert _rel(b.slc, a.slc) <= 1e-9
+    assert b.range_gain == a.range_gain and b.upsample == a.upsample
+
+
+def test_gpu_form_slc_bit_identical_across_runs_and_pulse_blocks():
+    """REQ-023: GPU BP accumulates each pixel over pulses in ascending order in one thread (no atomics),
+    so repeated runs and different pulse blocks give the same bytes."""
+    gpu = _gpu()
+    surface = [{"id": "s", "kind": "surface", "polygon_m": [[-30, -8], [30, -8], [30, 8], [-30, 8]],
+                "sigma0_db": -10.0}]
+    cfg = geom0_config("C", grid_cells=(14, 14), targets=surface, noise=True, seed=5,
+                       extra={"platform": {"n_pulses": 120}})
+    ch = run_chain(cfg, "echo")
+    imgs = [form_slc(ch["echo"], ch["ps"], ch["vc"], gpu, pulse_block=pb) for pb in (64, 64, 7, 120)]
+    assert all(i.bp_backend == "gpu" for i in imgs)
+    assert len({i.slc.tobytes() for i in imgs}) == 1

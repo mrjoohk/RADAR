@@ -14,15 +14,16 @@ from ..kernels import kernel_weights
 KAISER_BETA = 8.0
 
 
-def upsample_rc(rc_block: np.ndarray, rc_axis: tuple, factor: int):
+def upsample_rc(rc_block: np.ndarray, rc_axis: tuple, factor: int, xp=np):
+    """FFT zero insertion by `factor` (>= 8); xp = numpy or cupy (GPU path of UF-05-08, same operations)."""
     if factor < 8:
         raise ImagingError("upsample factor below 8")
-    x = np.atleast_2d(np.asarray(rc_block, dtype=np.complex128))
+    x = xp.atleast_2d(xp.asarray(rc_block, dtype=xp.complex128))
     k, n = x.shape
     t0, fs, _ = rc_axis
-    X = np.fft.fft(x, axis=1)
+    X = xp.fft.fft(x, axis=1)
     m = factor * n
-    Y = np.zeros((k, m), np.complex128)
+    Y = xp.zeros((k, m), xp.complex128)
     if n == 1:
         Y[:, 0] = X[:, 0]
     elif n % 2:
@@ -35,7 +36,7 @@ def upsample_rc(rc_block: np.ndarray, rc_axis: tuple, factor: int):
         Y[:, m - h + 1:] = X[:, h + 1:]
         Y[:, h] = X[:, h] / 2.0
         Y[:, m - h] = X[:, h] / 2.0
-    up = np.fft.ifft(Y, axis=1) * factor
+    up = xp.fft.ifft(Y, axis=1) * factor
     return up, (t0, factor * fs, m)
 
 

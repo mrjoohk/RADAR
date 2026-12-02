@@ -1036,8 +1036,9 @@
       - rc_block: ndarray complex128, [k, N_rc]
       - rc_axis: (t0_s, f_s_hz, N_rc)
       - factor: int, ≥ 8
+      - xp: numpy | cupy (기본 numpy; GPU 경로는 같은 연산을 장치 배열로 수행, 2026-12-01 추가)
     Output:
-      - rc_up: ndarray complex128, [k, factor·N_rc]
+      - rc_up: ndarray complex128, [k, factor·N_rc] (xp=cupy이면 장치 배열)
       - up_axis: (t0_s, factor·f_s_hz, factor·N_rc), 원 표본 위치에서 값이 일치
 - Algorithm Summary:
     축 방향 FFT 후 양·음 주파수 사이에 0을 삽입합니다. 짝수 길이면 Nyquist 빈을 반씩 나눕니다. IFFT 후 factor를 곱해 진폭을 보존합니다.
@@ -1148,7 +1149,7 @@
       - acc: ndarray complex128, [n_pix], acc + Σ_k w·interp(rc_k, τ_q)·exp(+j2πf_c·τ0)
 - Algorithm Summary:
     펄스 오름차순으로 UF-04-05로 τ0(·τ̇)를 구합니다. 질의 지연 τ_q는 stop_and_go면 τ0이고, exact면 τ0 + f_c·τ̇/κ(LFM 거리-도플러 결합 이동)입니다.
-    UF-05-06으로 보간한 값에 exp(+j2πf_c·τ0)·w를 곱해 acc에 더합니다. GPU 경로는 같은 식의 커널입니다.
+    UF-05-06으로 보간한 값에 exp(+j2πf_c·τ0)·w를 곱해 acc에 더합니다. GPU 경로(`imaging/bp_gpu.py`, 2026-12-01 구현)는 UF-05-05·04-05·05-06·05-07을 하나로 융합한 float64 커널입니다. 스레드 하나가 화소 하나를 맡아 펄스 오름차순으로 자기 누산기에 더하므로(원자적 연산 없음), 실행 간·펄스 블록 크기 간 결과가 비트 동일합니다.
 - Edge Cases:
     - w = 0인 화소: 계산 생략(결과 동일)
     - acc dtype이 complex128이 아님: ImagingError(detail="accumulator must be complex128")
@@ -1160,6 +1161,8 @@
       - tests/unit/test_backprojection.py::test_single_pulse_bp_matches_direct_formula
       - tests/unit/test_backprojection.py::test_exact_model_range_doppler_shift
       - tests/unit/test_backprojection.py::test_pulse_order_accumulation_deterministic
+      - tests/unit/test_backprojection_gpu.py::test_gpu_form_slc_matches_cpu (GPU 커널 = CPU 식, 상대오차 ≤ 1e-9; GPU 없으면 skip, 통과로 세지 않음)
+      - tests/unit/test_backprojection_gpu.py::test_gpu_form_slc_bit_identical_across_runs_and_pulse_blocks
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1173,11 +1176,11 @@
       - echo: EchoData; platform_state: PlatformState; validated_config: ValidatedConfig
       - backend: BackendHandle; array_store: ArrayStore
     Output:
-      - slc_image: SLCImage, slc = ArrayStore complex64 [Ny, Nx], grid, range_gain, az_window, upsample, processing_delay_model, delay_budget
+      - slc_image: SLCImage, slc = ArrayStore complex64 [Ny, Nx], grid, range_gain, az_window, upsample, processing_delay_model, delay_budget, bp_backend ∈ {cpu, gpu}
 - Algorithm Summary:
     격자와 지연 모델(UF-05-09)을 먼저 정합니다. 펄스 블록마다 raw면 UF-05-01·02로 압축하고 rc면 그대로 씁니다. UF-05-03으로 업샘플한 뒤 타일마다 UF-05-05·07로 누적합니다.
     타일 누산기는 complex128입니다. 모든 펄스를 마친 타일은 complex64로 slc에 씁니다.
-    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01).
+    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01). backend.kind=gpu이면 압축·업샘플·BP를 장치에서 수행하고(UF-05-07 GPU 경로) bp_backend="gpu"로 표시합니다. 격자·지연 모델·커버 검사·이득 계산은 두 경로가 공유합니다(2026-12-01).
 - Edge Cases:
     - kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음: ImagingError
     - 격자가 수신창 커버 밖(실궤적 재검사 우회): ImagingError(detail=벗어난 경사거리 범위)

@@ -47,7 +47,7 @@
 | `WaveformSpec` | IF-04 | `kind = "lfm"`; `bandwidth_hz`, `pulse_width_s`, `chirp_rate_hz_per_s`, `f_s_hz`: float64; `replica: complex128 [N_rep]`; `receiver_filter: ReceiverFilterSpec(kind ∈ {ideal_nyquist, raised_cosine}, rolloff ∈ (0, 0.2] \| None)`; `spectrum(n_fft: int, oversample: int = 1) → complex128 [oversample·n_fft]` = S(f)·H_rx(f) (정합필터·fast 잡음·합성 방식이 공통으로 쓰는 대역 제한 스펙트럼) |
 | `RangeGain` | IF-04(fast), IF-05(truth) | `window: WindowSpec`; `peak_gain: float64`(정합필터 정규화 규약에서 점표적 피크 진폭 이득); `noise_gain: float64`(잡음 전력 이득); `broadening: float64` ≥ 1; `loss_db: float64` ≤ 0; `convention: str` |
 | `BPGrid` | IF-05 | `x_m: float64 [Nx]`, `y_m: float64 [Ny]`(등간격); `z_m: float64` 스칼라 또는 `[Ny,Nx]`; `frame: EnuFrame` |
-| `SLCImage` | IF-05 | `slc: complex64 [Ny,Nx]`; `grid: BPGrid`; `range_gain: RangeGain`; `az_window: WindowSpec`; `upsample: int` ≥ 8; `processing_delay_model ∈ {stop_and_go, exact}`; `delay_budget(residual_rad, shift_px)` |
+| `SLCImage` | IF-05 | `slc: complex64 [Ny,Nx]`; `grid: BPGrid`; `range_gain: RangeGain`; `az_window: WindowSpec`; `upsample: int` ≥ 8; `processing_delay_model ∈ {stop_and_go, exact}`; `delay_budget(residual_rad, shift_px)`; `bp_backend ∈ {cpu, gpu}`(선택, 기본 cpu, 2026-12-01 추가) |
 | `CalibratedImage` | IF-06 | `beta0_db: float32 [Ny,Nx]`; `sigma0_db: float32 [Ny,Nx]`; `incidence_rad: float32 [Ny,Nx]` ∈ (0, π/2); `cal_map: float64 [Ny,Nx]` > 0 (β⁰ = \|slc\|²/cal_map); `cal_derivation: dict`(식 문자열 + 항별 수치); `geo: GeoGrid(tie_step_px: int, lat_deg, lon_deg, h_m: float64 [⌈Ny/s⌉+1, ⌈Nx/s⌉+1])` — 기본 s = 32 화소 간격 결합점, 화소별 좌표는 `convert_enu_geodetic`로 정확 변환(8192² 영상에서 화소별 float64 3면은 1.6 GB라 기본 산출하지 않음) |
 | `ProductBundle` | IF-07 | `output_dir: Path`; `files: list[FileEntry(name, path, shape, dtype, sha256)]`; `metadata_path: Path` |
 | `RunResult` | IF-09 | `bundle: ProductBundle`; `input_hash: str`(SHA-256(config_hash ‖ state_vectors 바이트), 외부 궤적이 없으면 config_hash와 같음); `backend_used ∈ {cpu, gpu}`; `warnings: list[(code, detail)]`; `metrics_path: Path \| None`; `benchmark_path: Path \| None` |
@@ -174,12 +174,13 @@
     validated_config: ValidatedConfig (range_window·az_window ∈ {uniform, hamming, taylor(nbar, sll_db)}, upsample int ≥ 8, grid 원점·간격 m(≤ 해상도/2)·크기, z m)
     backend: BackendHandle
 - Output Contract:
-    slc_image: SLCImage (slc complex64 [Ny,Nx], grid, range_gain, az_window, upsample, delay_model)
+    slc_image: SLCImage (slc complex64 [Ny,Nx], grid, range_gain, az_window, upsample, delay_model, bp_backend ∈ {cpu, gpu}(2026-12-01 선택 필드 추가, 기본 cpu))
 - Constraints:
     정합필터는 N_fft ≥ N_fast + N_rep − 1 영채움, 정합 기준은 raw와 같은 수신기 필터를 거친 conj(S(f)·H_rx(f))(WaveformSpec.spectrum)이며, 윈도우는 주파수 영역에서 대역 B 위에 적용합니다. f_s로 바로 표본화한 replica는 대역 밖 chirp 성분이 접혀 있어 정합 기준으로 쓰지 않습니다.
     보간 지원 폭은 해상도 셀 단위로 정의합니다(표본 수 단위 금지). 기하·위상·누적은 float64/complex128입니다.
     BP 위상 보상은 exp(+j2π·f_c·τ)이고 τ는 IF-04와 같은 지연 함수(UF-04-05)로 계산합니다. 결상 지연 모델은 IF-05가 근사 예산으로 고릅니다. 기본은 stop-and-go이고, 예산이 π/8 rad 또는 0.1 화소를 넘으면 exact로 바꾸고 DELAY_MODEL_EXACT 경고를 남깁니다. exact를 고르면 결상 지연은 raw 합성 지연과 정확히 일치합니다.
     펄스 블록·화소 타일 스트리밍 결과는 일괄 처리 대비 상대오차 ≤ 1e-6입니다.
+    GPU 경로(backend.kind=gpu, 2026-12-01 구현): 거리 압축·업샘플은 cuFFT, BP는 같은 식의 float64 커널입니다. 스레드 하나가 화소 하나를 맡아 펄스 오름차순으로 자기 누산기에 더합니다(원자적 연산·스레드 간 리덕션 없음). 그래서 같은 장치·드라이버에서 실행 간 slc가 비트 동일하고, 펄스 블록 크기와도 무관합니다. CPU와는 반올림 수준(complex64 slc에서 상대오차 ≤ 1e-17 실측)으로 같습니다.
 - Failure Modes:
     - EchoData kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음 → ImagingError
     - 격자가 수신창 커버 범위 밖 → ImagingError(detail에 벗어난 경사거리 범위)
