@@ -97,3 +97,40 @@ def test_form_slc_block_size_invariance():
     b = form_slc(ch["echo"], ch["ps"], ch["vc"], CPU, pulse_block=60).slc
     rel = np.linalg.norm(a.astype(complex) - b) / np.linalg.norm(b.astype(complex))
     assert rel <= 1e-6 and a.dtype == np.complex64
+
+
+def test_form_slc_threads_over_tiles_bit_identical():
+    """UF-05-08: CPU BP splits pixel tiles over processing.workers threads; each tile still adds pulses in
+    ascending order into its own rows, so 1 and 4 threads give the same bytes."""
+    pts = [{"id": f"p{i}", "kind": "point", "position_m": [x, y, 0.0], "sigma_m2": 1.0}
+           for i, (x, y) in enumerate([(0.0, 0.0), (-3.0, 1.5), (4.0, -2.0)])]
+    imgs = []
+    for w in (1, 4):
+        cfg = geom0_config("X", grid_cells=(40, 40), targets=pts, noise=True, seed=3,
+                           extra={"platform": {"n_pulses": 96},
+                                  "processing": {"workers": w, "tile_pixels": 1024, "pulse_block": 32}})
+        ch = run_chain(cfg, "echo")
+        imgs.append(form_slc(ch["echo"], ch["ps"], ch["vc"], CPU))
+    ny, nx = imgs[0].slc.shape
+    assert ny * nx > 4 * 1024  # several tiles
+    assert imgs[0].slc.tobytes() == imgs[1].slc.tobytes()
+
+
+def test_form_slc_uses_worker_threads(monkeypatch):
+    """UF-05-08: with processing.workers > 1 the CPU tile loop runs on a thread pool of that size."""
+    import concurrent.futures as cf
+    import sys
+    F = sys.modules["radarsim.imaging.form_slc"]  # the package attribute of that name is the function
+    seen = []
+    real = cf.ThreadPoolExecutor
+
+    class Spy(real):
+        def __init__(self, max_workers=None, *a, **k):
+            seen.append(max_workers)
+            super().__init__(max_workers, *a, **k)
+    monkeypatch.setattr(F, "ThreadPoolExecutor", Spy, raising=False)
+    cfg = geom0_config("X", grid_cells=(24, 24), extra={"platform": {"n_pulses": 64},
+                                                        "processing": {"workers": 3, "tile_pixels": 1024}})
+    ch = run_chain(cfg, "echo")
+    form_slc(ch["echo"], ch["ps"], ch["vc"], CPU)
+    assert seen == [3]

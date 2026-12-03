@@ -74,6 +74,25 @@ def geom0_config(band: str = "X", *, pulse_width_s: float = 2e-6, prf_hz: float 
     return cfg
 
 
+# Q-06 reference scene (REQ-024, decided 2026-12-02 after evidence_pack/q06_tradeoff_20261202/)
+Q06_SIDE_M = 400.0
+Q06_TIME_LIMIT_S = {"cpu": 1800.0, "gpu": 30.0}   # median full-chain wall time: CPU 8 workers / GPU
+
+
+def q06_reference_config(backend: str = "cpu", *, workers: int = 8, seed: int = 7,
+                         products: tuple = ("raw", "slc", "beta0_db", "sigma0_db")) -> dict:
+    """REQ-024 reference scene (Q-06): X band GEOM0, sigma0 -10 dB 400 m x 400 m surface, processed aperture
+    0.25 x azimuth 3 dB beamwidth (cell 0.35 x 2.26 m), 10 scatterers per cell (~2.0 M), 1350 pulses, noise on,
+    truth impulse_fft; the grid covers the surface at half the resolution units."""
+    _slant, ground, az = resolution_units("X", 0.25)
+    h = Q06_SIDE_M / 2
+    surface = [{"id": "q06_surface", "kind": "surface", "polygon_m": [[-h, -h], [h, -h], [h, h], [-h, h]],
+                "sigma0_db": -10.0, "density": 10}]
+    return geom0_config("X", targets=surface, aperture_fraction=0.25, noise=True, seed=seed, products=products,
+                        grid_cells=(Q06_SIDE_M / ground, Q06_SIDE_M / az),
+                        extra={"run": {"backend": backend}, "processing": {"workers": workers}})
+
+
 def _deep_update(d: dict, u: dict) -> None:
     for k, v in u.items():
         if isinstance(v, dict) and isinstance(d.get(k), dict):

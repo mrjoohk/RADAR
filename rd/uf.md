@@ -891,7 +891,7 @@
       - platform_state: PlatformState; scatterers: Scatterers
       - radar: (Pt_w, L_a_m, H_a_m, loss_db, f_c_hz, look_angle_rad, look_side)
       - t_axis: (t_win_s, f_s_hz, n_fast); pulse_width_s: float64; gate_db: float64 | None
-      - pulse_block: int ≥ 1; chunk: int, ≤ 2²⁰(기본 4096, 캐시 크기에 맞춤); workers: int ≥ 1(구현 반영 2026-12-01)
+      - pulse_block: int ≥ 1; chunk: int, ≤ 2²⁰(processing.scatterer_chunk = None이면 작업자 1은 4096(캐시 크기에 맞춤), 작업자 2 이상은 16384. 4096 크기 임시 배열을 여러 스레드가 할당·해제하면 Windows 힙이 단편화돼 같은 프로세스의 실행이 점점 느려졌습니다(2026-12-03)); workers: int ≥ 1(구현 반영 2026-12-01)
     Output:
       - contributions: PulseContributionSource, iter_blocks()가 PulseContributions(k slice, scat_index int64 [m], pulse_index int64 [m], amp_sqrt_w, tau0_s, tau_rate, phase0_rad float64 [m])를 펄스 블록 → 청크 오름차순으로 산출, 누적 n_outside_window·n_gated
 - Algorithm Summary:
@@ -907,6 +907,7 @@
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_deterministic_order
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_window_and_gate_counts
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_identical_for_any_chunking
+      - tests/unit/test_raw_echo_radar_equation.py::test_scatterer_chunk_default_follows_worker_count
       - tests/unit/test_raw_echo_radar_equation.py::test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budget
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
@@ -1180,7 +1181,7 @@
 - Algorithm Summary:
     격자와 지연 모델(UF-05-09)을 먼저 정합니다. 펄스 블록마다 raw면 UF-05-01·02로 압축하고 rc면 그대로 씁니다. UF-05-03으로 업샘플한 뒤 타일마다 UF-05-05·07로 누적합니다.
     타일 누산기는 complex128입니다. 모든 펄스를 마친 타일은 complex64로 slc에 씁니다.
-    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01). backend.kind=gpu이면 압축·업샘플·BP를 장치에서 수행하고(UF-05-07 GPU 경로) bp_backend="gpu"로 표시합니다. 격자·지연 모델·커버 검사·이득 계산은 두 경로가 공유합니다(2026-12-01).
+    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01). backend.kind=gpu이면 압축·업샘플·BP를 장치에서 수행하고(UF-05-07 GPU 경로) bp_backend="gpu"로 표시합니다. 격자·지연 모델·커버 검사·이득 계산은 두 경로가 공유합니다(2026-12-01). CPU 경로는 펄스 블록마다 타일(서로 겹치지 않는 행 묶음)을 processing.workers 스레드(None이면 min(코어 수, 8))에 나눕니다. 각 타일은 여전히 펄스 블록 오름차순으로 자기 행에 더하므로 결과는 스레드 수와 무관하게 비트 동일합니다(2026-12-03).
 - Edge Cases:
     - kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음: ImagingError
     - 격자가 수신창 커버 밖(실궤적 재검사 우회): ImagingError(detail=벗어난 경사거리 범위)
@@ -1190,6 +1191,8 @@
     Unit Verification:
       - tests/unit/test_backprojection.py::test_form_slc_rejects_inconsistent_echo
       - tests/unit/test_backprojection.py::test_form_slc_block_size_invariance
+      - tests/unit/test_backprojection.py::test_form_slc_threads_over_tiles_bit_identical
+      - tests/unit/test_backprojection.py::test_form_slc_uses_worker_threads
     Chain Verification:
       - tests/integration/test_rc_to_bp_integration.py::test_bp_vs_direct_reference_minus40db
       - tests/integration/test_waveform_matched_filter_integration.py::test_matched_filter_psf_per_window
@@ -1233,10 +1236,11 @@
     Input:
       - grid: BPGrid (x_m [Nx], y_m [Ny], z_m)
       - platform_state: PlatformState
+      - backend: BackendHandle | None (gpu: 화소당 CUDA 스레드); workers: int ≥ 1 (CPU 행 타일 스레드)(2026-12-03)
     Output:
       - incidence_rad: ndarray float32, rad, [Ny, Nx], ∈ (0, π/2)
 - Algorithm Summary:
-    화소마다 최근접 거리 펄스(최소 경사거리, zero-Doppler 근사)를 찾습니다. 지면 법선 n̂ = ẑ(1단계 평면)과 화소→플랫폼 단위벡터 사이 각 θ_i = acos(n̂·û)를 구합니다. 타일 단위로 계산합니다.
+    화소마다 최근접 거리 펄스(최소 경사거리, zero-Doppler 근사)를 찾습니다. 지면 법선 n̂ = ẑ(1단계 평면)과 화소→플랫폼 단위벡터 사이 각 θ_i = acos(n̂·û)를 구합니다. CPU는 행 타일 단위(스레드 가능), GPU는 화소당 스레드가 펄스 오름차순으로 첫 최솟값을 찾습니다.
 - Edge Cases:
     - θ_i ≤ 0 또는 ≥ π/2(플랫폼이 지면 아래·수평): CalibrationError(detail=화소 범위)
     - z 지도 입력: 1단계는 법선을 ẑ로 고정하고 기울기 무시(가정), 메타데이터에 "flat_normal" 기록
@@ -1246,6 +1250,8 @@
     Unit Verification:
       - tests/unit/test_radiometric_calibration.py::test_incidence_matches_geometry_45deg
       - tests/unit/test_radiometric_calibration.py::test_incidence_rejects_invalid_geometry
+      - tests/unit/test_radiometric_calibration.py::test_kg_and_incidence_threads_are_bit_identical
+      - tests/unit/test_calibration_gpu.py::test_gpu_incidence_and_kg_match_cpu
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1264,15 +1270,17 @@
       - cal_derivation: dict, 식 문자열, 항별 수치(Pt, G0, λ, 압축 이득, 윈도우 손실, 결합점 간격, 보간 오차 추정)
 - Algorithm Summary:
     지상 공간주파수 영역 Parseval로 K_g(x) = Σ_k w_k²·P_k·c²/(4·sin²θ_k·Δψ_k)·∫G(f)²·|H_i(f)|²/(f_c + f) df를 구합니다(구현 반영 2026-12-01). 유도는 docs/calibration_derivation.md에 있습니다. P_k는 단위 σ 수신전력(UF-04-06·08 식), G(f)는 RangeGain.spectrum_density(압축·윈도우를 반영한 거리 스펙트럼 밀도, RangeGain의 선택 필드), H_i는 BP 거리 보간기의 주파수 응답(분수 위치 평균), sinθ_k = |û_h,k|, Δψ_k는 펄스 간 aspect 각 간격, w_k는 UF-05-05 가중입니다.
-    결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간하고, 보간 오차 ≤ 0.01 dB를 확인합니다. cal_map = K_g·sinθ_i입니다.
+    결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간(축별 차수 min(3, 결합점 수 − 1))하고, 보간 오차 ≤ 0.01 dB를 확인합니다. K_g는 CPU에서 펄스 × 점 ≤ 2²¹/스레드 수 쌍씩 점 묶음으로(스레드 가능), GPU에서 점당 CUDA 스레드가 펄스 오름차순으로 계산합니다(점별 합은 묶음·스레드와 무관, 2026-12-03). cal_map = K_g·sinθ_i입니다.
 - Edge Cases:
     - 어떤 화소에서 Σ_k w_k² = 0(처리 개구 밖 화소): CalibrationError(detail="pixel outside processed aperture", 화소 범위)
-    - 결합점 보간 오차 > 0.01 dB: 결합점 간격을 절반으로 줄여 재계산, 4 화소에서도 초과면 화소별 직접 계산
+    - 결합점 보간 오차 > 0.01 dB: 결합점 간격을 절반으로 줄여 재계산, 4 화소에서도 초과면 화소별 직접 계산(균일 윈도우는 개구에 드나드는 펄스 때문에 K_g에 약 0.03 dB 잔물결이 있어 대개 화소별 계산으로 감). 화소별 계산도 점 묶음으로 하므로 메모리는 화소 수와 무관합니다
+    - 한 축의 결합점이 4개 미만(좁은 격자): 그 축의 스플라인 차수를 결합점 수 − 1로 낮춤
     - 비유한·≤ 0 결과: CalibrationError
 - Verification Plan:
-    Ownership: IF-acceptance
+    Ownership: guard-rail+chain
     Unit Verification:
-      - N/A — ownership: IF-acceptance
+      - tests/unit/test_radiometric_calibration.py::test_calibration_map_on_grid_with_few_tie_columns (guard-rail: 좁은 격자)
+      - tests/unit/test_radiometric_calibration.py::test_kg_at_points_chunking_is_bit_identical (guard-rail: 묶음 크기 불변)
     Chain Verification:
       - tests/e2e/test_radiometry_bandset_e2e.py::test_point_rcs_and_sigma0_within_0p5db_all_bands
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
@@ -1337,10 +1345,11 @@
 - I/O Contract:
     Input:
       - slc_image: SLCImage; platform_state: PlatformState; validated_config: ValidatedConfig; array_store: ArrayStore
+      - backend: BackendHandle | None, 없으면 CPU(2026-12-03). CPU 스레드 수 = processing.workers(None이면 min(코어 수, 8))
     Output:
       - calibrated: CalibratedImage, beta0_db·sigma0_db(ArrayStore float32 [Ny, Nx]), incidence_rad, cal_map, cal_derivation, geo: GeoGrid(tie_step_px = 32, lat/lon/h float64 [⌈Ny/32⌉+1, ⌈Nx/32⌉+1])
 - Algorithm Summary:
-    UF-06-01 → 02 → 03을 호출하고, 결합점 ENU 좌표를 UF-06-04로 변환해 GeoGrid를 만듭니다. n_floored > 0이면 DB_FLOOR_APPLIED 경고를 냅니다.
+    UF-06-01 → 02 → 03을 호출하고, 결합점 ENU 좌표를 UF-06-04로 변환해 GeoGrid를 만듭니다. n_floored > 0이면 DB_FLOOR_APPLIED 경고를 냅니다. backend=gpu이면 UF-06-01과 K_g를 GPU에서 계산하고 cal_derivation.calibration_backend에 기록합니다.
 - Edge Cases:
     - 격자가 결합점 간격보다 작음(2 × 2): 꼭짓점 4개만 결합점으로 사용
     - 하위 UF의 CalibrationError: 그대로 전파, 부분 산출물은 IF-09가 정리
@@ -1350,6 +1359,8 @@
     Unit Verification:
       - tests/unit/test_radiometric_calibration.py::test_assemble_geo_tie_points_shape
       - tests/unit/test_radiometric_calibration.py::test_assemble_warns_on_floor
+      - tests/unit/test_calibration_gpu.py::test_gpu_calibrate_slc_matches_cpu_and_is_bit_identical_across_runs
+      - tests/unit/test_calibration_gpu.py::test_cpu_backend_handle_is_the_default
     Chain Verification:
       - tests/integration/test_slc_to_sigma0_integration.py::test_uniform_surface_sigma0_minus10db
       - tests/integration/test_noise_nesz_integration.py::test_noise_only_scene_nesz_matches_prediction
@@ -1919,6 +1930,7 @@
 - Algorithm Summary:
     trace_context 안에서 IF-01 → (IF-02 ‖ IF-03) → IF-04 → IF-05 → IF-06 → IF-07 → (IF-08) 순서로 각 단계를 profile_stage로 감싸 호출합니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트)입니다.
     오류가 나면 .partial을 정리하고 예외를 전파합니다. GPU BackendError + allow면 CPU로 한 번 재실행합니다.
+    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04).
 - Edge Cases:
     - output_dir이 비어 있지 않음: ProductError(path, detail="output_dir not empty"), 실행 전 거부
     - 하위 RadarSimError: 재포장 없이 전파, 그 외 예외는 RadarSimError(code="internal")로 감싸 원인 연결
@@ -1932,6 +1944,11 @@
       - tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_slc_within_1e4_and_backend_used_gpu
       - tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_runs_bit_identical_raw_and_slc
       - tests/integration/test_truth_mode_call_trace_integration.py::test_banned_functions_never_called
+      - tests/integration/test_gpu_fallback_rerun_integration.py::test_gpu_failure_mid_run_reruns_on_cpu_with_warning
+      - tests/integration/test_gpu_fallback_rerun_integration.py::test_gpu_failure_then_cpu_rerun_failure_reports_both
+      - tests/integration/test_gpu_fallback_rerun_integration.py::test_gpu_failure_mid_run_with_forbid_raises
+      - tests/integration/test_output_dir_cleanup_integration.py::test_successful_run_leaves_only_requested_products
+      - tests/integration/test_output_dir_cleanup_integration.py::test_evaluation_still_runs_when_intermediates_are_removed
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -1940,21 +1957,27 @@
 - I/O Contract:
     Input:
       - config: dict | pathlib.Path; output_dir: pathlib.Path
-      - n_warmup: int, = 1; n_repeat: int, ≥ 5; options: dict (backend 등); workers: list[int] | None(작업자 수 sweep, 예: [1, 2, 4, 8])(구현 반영 2026-12-01)
+      - n_warmup: int, = 1; n_repeat: int, ≥ 5; options: dict (backend, profile 기본 true 등); workers: list[int] | None(작업자 수 sweep, 예: [1, 2, 4, 8])(구현 반영 2026-12-01)
+      - time_limit_s: float > 0 | None, 실행별 벽시계 시간 중앙값의 상한 s (Q-06 기준 장면: CPU 1800, GPU 30)(2026-12-03)
     Output:
-      - benchmark_path: pathlib.Path, benchmark.json (단계별 시간 중앙값 s, 피크 메모리 B, backend_used, n_repeat, warmup=true, HW 사양: CPU 모델·코어·RAM, GPU 모델·VRAM·드라이버, 패키지 버전)
+      - benchmark_path: pathlib.Path, benchmark.json (단계별 시간 중앙값 s, 피크 메모리 B, backend_used, n_repeat, warmup=true, HW 사양: CPU 모델·코어·RAM, GPU 모델·VRAM·드라이버, 패키지 버전; total_wall_all_s·total_wall_median_s s, time_limit {limit_s, total_wall_median_s, within_limit: bool | None}, peak_process_rss_b B)
 - Algorithm Summary:
-    작업자 수마다 반복 실행해 run_scenario(profile=true)의 StageRecord를 단계별로 모아 중앙값을 내고, warmup 결과는 버립니다. by_workers(시간·피크 메모리·raw sha256), cost_model(raw ns/쌍, ms/펄스, 확장 효율), 작업자 간 raw 비트 동일 여부, 메모리 예산 준수를 기록합니다. 처리 시간 상한은 Q-06 트레이드오프 뒤 추가합니다(구현 반영 2026-12-01).
+    작업자 수마다 반복 실행해 run_scenario(profile=true)의 StageRecord를 단계별로 모아 중앙값을 내고, warmup 결과는 버립니다. by_workers(시간·피크 메모리·raw sha256), cost_model(raw ns/쌍, ms/펄스, 확장 효율), 작업자 간 raw 비트 동일 여부, 메모리 예산 준수를 기록합니다. 실행별 run_scenario 벽시계 시간의 중앙값을 time_limit_s와 비교해 within_limit을 냅니다. profile=false이면 메모리 판정은 프로세스 피크 working set ≤ 예산입니다(2026-12-03).
 - Edge Cases:
     - n_repeat < 5: ConfigError(key="benchmark.n_repeat", violated_rule="min_repeat_5")
     - 반복 중 backend_used가 바뀜(폴백): 결과를 무효로 표시하고 benchmark.json에 valid=false
     - HW 사양 조회 실패: 해당 필드 "unknown"으로 기록, 증거 인정 불가 표시
+    - time_limit_s 없음: limit_s·within_limit = null(판정 안 함). 중앙값 > 상한: within_limit = false
+    - 프로세스 피크 메모리 조회 실패: peak_process_rss_b = 0, profile=false이면 메모리 판정 false
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
       - tests/e2e/test_benchmark_e2e.py::test_benchmark_json_fields_complete
+      - tests/e2e/test_benchmark_e2e.py::test_benchmark_time_limit_violation_and_unprofiled_memory
+      - tests/e2e/test_benchmark_e2e.py::test_q06_reference_scene_geometry
+      - evidence_pack/req024_reference_20261203/run_req024_reference.py (기준 장면 수락 실행, 시험 묶음 밖)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-07
@@ -1972,6 +1995,7 @@
     - 디스크 여유 < 필요량 × 1.1: ProductError(path=output_dir, detail="insufficient disk", 필요·여유 바이트)
     - 같은 이름 중복 할당: ProductError(detail="duplicate array name")
     - 예외 발생 후 discard_all: .partial 안의 이 ArrayStore 파일만 삭제(다른 파일은 건드리지 않음)
+    - 성공 후 finalize되지 않은 배열(요청되지 않은 중간 산출물): run_scenario가 discard_all로 삭제하고 빈 .partial도 지움(2026-12-04)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:

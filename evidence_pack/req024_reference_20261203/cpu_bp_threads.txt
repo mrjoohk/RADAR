@@ -1,0 +1,5 @@
+backend_used cpu; workers [4]; N 2006178, K 1350; valid True
+wall per run s: 1646.1, 1776.2, 1847.9, 1973.7, 1900.4
+median 1847.9 s, limit 1800 s, within False
+peak process working set 5.63 GiB, within 8.0 GB True
+REQ-024 time-limit acceptance: FAIL

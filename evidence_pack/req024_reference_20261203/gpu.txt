@@ -1,0 +1,5 @@
+backend_used gpu; workers [4]; N 2006178, K 1350; valid True
+wall per run s: 22.9, 22.9, 22.8, 23.1, 22.8
+median 22.9 s, limit 30 s, within True
+peak process working set 0.87 GiB, within 8.0 GB True
+REQ-024 time-limit acceptance: PASS

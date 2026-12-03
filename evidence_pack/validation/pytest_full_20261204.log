@@ -1,0 +1,66 @@
+........................................................................ [ 30%]
+........................................................................ [ 61%]
+.............................................s.......................... [ 92%]
+.................                                                        [100%]
+=============================== tests coverage ================================
+_______________ coverage: platform win32, python 3.14.3-final-0 _______________
+
+Name                                           Stmts   Miss  Cover
+------------------------------------------------------------------
+src\radarsim\__init__.py                           1      0   100%
+src\radarsim\calibration\__init__.py               3      0   100%
+src\radarsim\calibration\calib_gpu.py             39      2    95%
+src\radarsim\calibration\calibrate.py            198      7    96%
+src\radarsim\calibration\geodesy.py               54      3    94%
+src\radarsim\config\__init__.py                    4      0   100%
+src\radarsim\config\audit.py                      46      0   100%
+src\radarsim\config\schema.py                     38      1    97%
+src\radarsim\config\validate.py                  471     23    95%
+src\radarsim\constants.py                         10      0   100%
+src\radarsim\errors.py                            64      1    98%
+src\radarsim\evaluation\__init__.py                4      0   100%
+src\radarsim\evaluation\_physics.py              123      6    95%
+src\radarsim\evaluation\evaluate.py              173     21    88%
+src\radarsim\evaluation\metrics.py               198      4    98%
+src\radarsim\evaluation\oracles.py               183      4    98%
+src\radarsim\imaging\__init__.py                   7      0   100%
+src\radarsim\imaging\bp.py                        44      2    95%
+src\radarsim\imaging\bp_gpu.py                    56      4    93%
+src\radarsim\imaging\compression.py               47      1    98%
+src\radarsim\imaging\delay_model.py               59      0   100%
+src\radarsim\imaging\form_slc.py                 111      2    98%
+src\radarsim\imaging\grid.py                      27      1    96%
+src\radarsim\imaging\interp.py                    73      2    97%
+src\radarsim\kernels.py                           25      0   100%
+src\radarsim\products\__init__.py                  2      0   100%
+src\radarsim\products\metadata.py                248     29    88%
+src\radarsim\runner\__init__.py                    3      0   100%
+src\radarsim\runner\array_store.py                91      8    91%
+src\radarsim\runner\core.py                      326     32    90%
+src\radarsim\scenarios.py                         44      0   100%
+src\radarsim\scene.py                            217     14    94%
+src\radarsim\signal\__init__.py                    9      0   100%
+src\radarsim\signal\conformance.py               172      4    98%
+src\radarsim\signal\contributions.py             169      4    98%
+src\radarsim\signal\echo.py                      106      7    93%
+src\radarsim\signal\fast.py                       58      1    98%
+src\radarsim\signal\frame.py                      32      2    94%
+src\radarsim\signal\geometry.py                  112      4    96%
+src\radarsim\signal\noise.py                      45      2    96%
+src\radarsim\signal\registry.py                   91      5    95%
+src\radarsim\signal\request.py                    16      0   100%
+src\radarsim\signal\synth_direct.py               64      0   100%
+src\radarsim\signal\synth_impulse_fft.py         145      7    95%
+src\radarsim\signal\synth_impulse_fft_gpu.py     217     15    93%
+src\radarsim\signal\waveform.py                   84      3    96%
+src\radarsim\testing.py                           86      1    99%
+src\radarsim\trace.py                             59      1    98%
+src\radarsim\trajectory.py                       141      6    96%
+src\radarsim\types.py                            307     13    96%
+src\radarsim\windows.py                           71      2    97%
+------------------------------------------------------------------
+TOTAL                                           4973    244    95%
+Coverage JSON written to file evidence_pack/validation/coverage_full_20261204.json
+=========================== short test summary info ===========================
+SKIPPED [1] tests\unit\test_raw_synthesizer_impulse_fft.py:37: finufft not installed (optional engine; installation needs approval)
+232 passed, 1 skipped in 360.22s (0:06:00)

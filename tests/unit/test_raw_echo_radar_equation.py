@@ -176,3 +176,17 @@ def test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budg
     assert resolve_workers(8, big, 0.5) == (1, 8)
     with pytest.raises(SignalError):
         resolve_workers(0, 10, 8.0)
+
+
+def test_scatterer_chunk_default_follows_worker_count():
+    """UF-04-14: processing.scatterer_chunk = None picks 4096 for one worker (cache blocking) and 16384 for
+    several. With several threads, [TASK_PULSES, 4096] float64 temporaries (256 KB) fragment the Windows process
+    heap and each run in the same process got slower (200 m scene: 71 -> 89 -> 104 s); 16384 (1 MiB) arrays
+    bypass the heap and stayed flat (51 s). An explicit value is kept; the output never depends on the chunk."""
+    from radarsim.config import validate_config
+    from radarsim.signal.contributions import CHUNK_MULTI_WORKER, CHUNK_ONE_WORKER, TASK_PULSES, resolve_chunk
+    assert validate_config(geom0_config("X"))["processing.scatterer_chunk"] is None
+    assert resolve_chunk(None, 1) == CHUNK_ONE_WORKER == 4096
+    assert resolve_chunk(None, 8) == resolve_chunk(None, 2) == CHUNK_MULTI_WORKER == 16384
+    assert TASK_PULSES * CHUNK_MULTI_WORKER * 8 >= 1 << 20
+    assert resolve_chunk(2048, 8) == 2048 and resolve_chunk(65536, 1) == 65536

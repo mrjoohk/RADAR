@@ -1,0 +1,8 @@
+UF blocks: 72
+  IF-acceptance      PASS   6
+  UF-local           PASS   56
+  UF-local           PASS*  1
+  guard-rail+chain   PASS   9
+non-PASS tokens:
+  UF-04-15 [UF-local] tests/unit/test_raw_synthesizer_impulse_fft.py::test_builtin_and_finufft_engines_agree: SKIP
+PASS* = all declared tokens passed except ones skipped for absent hardware/libraries

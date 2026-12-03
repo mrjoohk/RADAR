@@ -15,6 +15,8 @@ incidence, ψ_k the azimuth of the horizontal line of sight, w_k the azimuth wei
 from __future__ import annotations
 
 import math
+import os
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from scipy.interpolate import RectBivariateSpline
@@ -22,24 +24,36 @@ from scipy.interpolate import RectBivariateSpline
 from ..constants import C0
 from ..errors import CalibrationError, RunLog
 from ..trace import traced
-from ..types import BPGrid, CalibratedImage, GeoGrid, PlatformState, RangeGain, SLCImage, ValidatedConfig, WindowSpec
+from ..types import (BackendHandle, BPGrid, CalibratedImage, GeoGrid, PlatformState, RangeGain, SLCImage,
+                     ValidatedConfig, WindowSpec)
 from ..signal.geometry import antenna_frame, antenna_gain, pulse_scatterer_geometry, radar_equation_amplitude
 from ..imaging.bp import azimuth_weights
 from ..imaging.interp import half_taps, interp_power_response
 from .geodesy import convert_enu_geodetic
 
 DB_FLOOR = -200.0
+KG_CHUNK_ELEMS = 1 << 21   # pulses x points per K_g evaluation chunk (~16 MB per float64 array)
 
 
 # ------------------------------------------------------------------ UF-06-01
-def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows: int = 64):
-    """θ_i per pixel at the closest-range pulse (flat normal ẑ). Returns (incidence float32, n_truncated)."""
+def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows: int = 64,
+                          backend: BackendHandle | None = None, workers: int = 1):
+    """θ_i per pixel at the closest-range pulse (flat normal ẑ). Returns (incidence float32, n_truncated).
+
+    backend gpu: one CUDA thread per pixel (calib_gpu). CPU: row tiles, optionally on `workers` threads; tiles
+    are independent, so the result does not depend on the thread count."""
     ny, nx = grid.shape
-    out = np.zeros((ny, nx), np.float32)
     pos = platform_state.pos_m
     K = pos.shape[0]
-    n_trunc = 0
-    for r0 in range(0, ny, tile_rows):
+    if backend is not None and backend.kind == "gpu":
+        from .calib_gpu import incidence_map_gpu
+        th, n_trunc, first_bad = incidence_map_gpu(backend.xp, pos, grid.tile_xyz((slice(0, ny), slice(0, nx))))
+        if first_bad >= 0:
+            r0 = (first_bad // nx) // tile_rows * tile_rows
+            raise CalibrationError(f"incidence outside (0, pi/2) in rows {r0}..{min(ny, r0 + tile_rows) - 1}")
+        return th.reshape(ny, nx), n_trunc
+
+    def tile(r0):
         rows = slice(r0, min(ny, r0 + tile_rows))
         pix = grid.tile_xyz((rows, slice(0, nx)))
         best = np.full(pix.shape[0], np.inf)
@@ -56,10 +70,22 @@ def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows
         u = pos[bidx] - pix
         cos_t = u[:, 2] / np.linalg.norm(u, axis=1)
         th = np.arccos(np.clip(cos_t, -1.0, 1.0))
-        n_trunc += int(np.count_nonzero((bidx == 0) | (bidx == K - 1)))
-        if np.any(~((th > 0) & (th < math.pi / 2))):
+        ok = bool(np.all((th > 0) & (th < math.pi / 2)))
+        return rows, th.reshape(-1, nx).astype(np.float32), int(np.count_nonzero((bidx == 0) | (bidx == K - 1))), ok
+
+    starts = list(range(0, ny, tile_rows))
+    if workers > 1 and len(starts) > 1:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            results = list(ex.map(tile, starts))
+    else:
+        results = map(tile, starts)
+    out = np.zeros((ny, nx), np.float32)
+    n_trunc = 0
+    for rows, th, nt, ok in results:
+        if not ok:
             raise CalibrationError(f"incidence outside (0, pi/2) in rows {rows.start}..{rows.stop - 1}")
-        out[rows] = th.reshape(-1, nx).astype(np.float32)
+        out[rows] = th
+        n_trunc += nt
     return out, n_trunc
 
 
@@ -74,7 +100,37 @@ def range_response_integral(range_gain: RangeGain, f_c_hz: float, f_up_hz: float
 
 
 def kg_at_points(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedConfig, az_window: WindowSpec,
-                 processed_aperture_rad: float, I_r: float) -> np.ndarray:
+                 processed_aperture_rad: float, I_r: float, backend: BackendHandle | None = None,
+                 workers: int = 1) -> np.ndarray:
+    """K_g [n] at ENU points [n, 3].
+
+    backend gpu: one CUDA thread per point (calib_gpu). CPU: point chunks of <= KG_CHUNK_ELEMS / workers
+    pulse-point pairs, optionally on `workers` threads. Each point's sum over pulses does not depend on the
+    chunking or the threads, so the CPU result is the same for any chunk size and thread count."""
+    pts = np.asarray(pts, dtype=np.float64).reshape(-1, 3)
+    ps = platform_state
+    if backend is not None and backend.kind == "gpu":
+        from .calib_gpu import kg_at_points_gpu
+        frame = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])
+        return kg_at_points_gpu(backend.xp, pts, ps.pos_m, frame, vc["radar.antenna_length_m"],
+                                vc["radar.antenna_height_m"], vc["radar.f_c_hz"], vc["radar.pt_w"],
+                                vc["radar.loss_db"], az_window, processed_aperture_rad, I_r)
+    workers = max(1, int(workers))
+    step = max(1, KG_CHUNK_ELEMS // max(1, ps.n_pulses) // workers)
+    if pts.shape[0] <= step:
+        return _kg_chunk(pts, ps, vc, az_window, processed_aperture_rad, I_r)
+    starts = range(0, pts.shape[0], step)
+
+    def one(i):
+        return _kg_chunk(pts[i:i + step], ps, vc, az_window, processed_aperture_rad, I_r)
+    if workers > 1:
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            return np.concatenate(list(ex.map(one, starts)))
+    return np.concatenate([one(i) for i in starts])
+
+
+def _kg_chunk(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedConfig, az_window: WindowSpec,
+              processed_aperture_rad: float, I_r: float) -> np.ndarray:
     ps = platform_state
     f_c = vc["radar.f_c_hz"]
     lam = C0 / f_c
@@ -99,8 +155,12 @@ def _tie_axis(n: int, s: int) -> np.ndarray:
 def derive_calibration_map(validated_config: ValidatedConfig, platform_state: PlatformState, grid: BPGrid,
                            incidence_rad: np.ndarray, range_gain: RangeGain, az_window: WindowSpec,
                            processed_aperture_rad: float, upsample: int, interp_half_width_cells: float,
-                           tie_step_px: int = 32):
+                           tie_step_px: int = 32, backend: BackendHandle | None = None, workers: int = 1):
     vc = validated_config
+
+    def kg_pts(p):
+        return kg_at_points(p, platform_state, vc, az_window, processed_aperture_rad, I_r, backend, workers)
+
     f_s = vc["radar.f_s_hz"]
     B = vc["radar.bandwidth_hz"]
     f_up = upsample * f_s
@@ -113,7 +173,7 @@ def derive_calibration_map(validated_config: ValidatedConfig, platform_state: Pl
         cols = np.unique(_tie_axis(nx, step))
         pts = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
                         for r in rows for c in cols])
-        kg_t = kg_at_points(pts, platform_state, vc, az_window, processed_aperture_rad, I_r).reshape(rows.size, cols.size)
+        kg_t = kg_pts(pts).reshape(rows.size, cols.size)
         if np.any(~(kg_t > 0)) or not np.all(np.isfinite(kg_t)):
             bad = np.argwhere(~(kg_t > 0) | ~np.isfinite(kg_t))[0]
             raise CalibrationError(f"pixel outside processed aperture or invalid K_g near row {rows[bad[0]]}, "
@@ -122,15 +182,15 @@ def derive_calibration_map(validated_config: ValidatedConfig, platform_state: Pl
             kg = kg_t if (rows.size == ny and cols.size == nx) else None
             interp_err_db = 0.0
             break
-        ky = min(3, rows.size - 1)
-        kx = min(3, cols.size - 1)
+        kx = min(3, rows.size - 1)   # spline x = rows, y = cols
+        ky = min(3, cols.size - 1)
         spl = RectBivariateSpline(rows, cols, np.log(kg_t), kx=kx, ky=ky)
         # check at mid points between ties
         mr = np.unique(np.clip(((rows[:-1] + rows[1:]) // 2), 0, ny - 1))
         mc = np.unique(np.clip(((cols[:-1] + cols[1:]) // 2), 0, nx - 1))
         mid = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
                         for r in mr for c in mc])
-        kg_mid = kg_at_points(mid, platform_state, vc, az_window, processed_aperture_rad, I_r).reshape(mr.size, mc.size)
+        kg_mid = kg_pts(mid).reshape(mr.size, mc.size)
         err = 10.0 / math.log(10.0) * np.max(np.abs(spl(mr, mc) - np.log(kg_mid))) if kg_mid.size else 0.0
         if err <= 0.01:
             kg = np.exp(spl(np.arange(ny), np.arange(nx)))
@@ -157,6 +217,7 @@ def derive_calibration_map(validated_config: ValidatedConfig, platform_state: Pl
         "range_response_integral": I_r, "interp_half_taps": int(h), "upsample": int(upsample),
         "az_window": az_window.as_dict(), "processed_aperture_rad": processed_aperture_rad,
         "tie_step_px": int(step), "tie_interp_error_db": interp_err_db,
+        "calibration_backend": "gpu" if backend is not None and backend.kind == "gpu" else "cpu",
         "kg_min": float(np.min(kg)), "kg_max": float(np.max(kg)),
     }
     return cal, deriv, kg
@@ -200,14 +261,18 @@ def _flags(cal, *a, **k):
     "earth_surface: flat local tangent plane (ENU), normal = z (A3)",
 ))
 def calibrate_slc(slc_image: SLCImage, platform_state: PlatformState, validated_config: ValidatedConfig,
-                  array_store=None, log: RunLog | None = None) -> CalibratedImage:
+                  array_store=None, log: RunLog | None = None, backend: BackendHandle | None = None) -> CalibratedImage:
+    """IF-06 entry point. backend gpu runs the incidence map and K_g on the GPU (calib_gpu); the CPU path uses
+    processing.workers threads (None: min(cores, 8)). The rest (spline, β⁰/σ⁰, geo tie points) is on the CPU."""
+    from ..signal.contributions import DEFAULT_MAX_WORKERS
     vc = validated_config
     grid = slc_image.grid
-    inc, n_trunc = compute_incidence_map(grid, platform_state)
+    workers = vc["processing.workers"] or min(os.cpu_count() or 1, DEFAULT_MAX_WORKERS)
+    inc, n_trunc = compute_incidence_map(grid, platform_state, backend=backend, workers=workers)
     cal, deriv, _kg = derive_calibration_map(vc, platform_state, grid, inc, slc_image.range_gain,
                                              slc_image.az_window, vc.derived.processed_aperture_rad,
                                              slc_image.upsample, slc_image.interp_half_width_cells,
-                                             vc["calibration.tie_step_px"])
+                                             vc["calibration.tie_step_px"], backend, workers)
     deriv["truncated_aperture_pixels"] = int(n_trunc)
     deriv["surface_normal"] = "flat_normal"
     deriv["point_rcs_convention"] = "sigma = sum_chip (sigma0_lin - background) * pixel_area_m2"

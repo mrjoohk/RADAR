@@ -2,7 +2,7 @@
 
 > 입력: `rd/requirements.md` (REQ 19개, Gate G1 PASS), `rd/assumptions_and_constraints.md`, `rd/clarification_log.md`
 > 신호 사슬: config 검증 → 궤적 ‖ 장면 → 신호 합성(raw) → 결상(SLC) → 방사 보정(β⁰/σ⁰) → 산출물 기록. 평가(지표·독립 기준모델)는 사슬 밖에서 산출물을 소비합니다.
-> REQ-024(2026-12-01 갱신): Q-05로 기준 하드웨어(CPU 8코어, 메모리 8 GB)가 정해졌습니다. 이 설계는 benchmark.json 계측, 작업자 수 sweep·비용 모델, 작업자 간 raw 비트 동일, 피크 메모리 ≤ 8 GB를 다룹니다. 처리 시간 상한은 Q-06 트레이드오프 실험 뒤 추가합니다.
+> REQ-024(2026-12-01 갱신): Q-05로 기준 하드웨어(CPU 8코어, 메모리 8 GB)가 정해졌습니다. 이 설계는 benchmark.json 계측, 작업자 수 sweep·비용 모델, 작업자 간 raw 비트 동일, 피크 메모리 ≤ 8 GB를 다룹니다. 2026-12-03 갱신: Q-06으로 기준 장면(X 400 m, 셀 0.35 × 2.26 m)과 처리 시간 상한(CPU 8코어 ≤ 30분, GPU ≤ 30초)이 정해져, benchmark.json에 실행별 벽시계 시간과 시간 상한 판정을 추가했습니다.
 
 ## 공통 규약 (모든 IF에 적용)
 
@@ -181,6 +181,7 @@
     BP 위상 보상은 exp(+j2π·f_c·τ)이고 τ는 IF-04와 같은 지연 함수(UF-04-05)로 계산합니다. 결상 지연 모델은 IF-05가 근사 예산으로 고릅니다. 기본은 stop-and-go이고, 예산이 π/8 rad 또는 0.1 화소를 넘으면 exact로 바꾸고 DELAY_MODEL_EXACT 경고를 남깁니다. exact를 고르면 결상 지연은 raw 합성 지연과 정확히 일치합니다.
     펄스 블록·화소 타일 스트리밍 결과는 일괄 처리 대비 상대오차 ≤ 1e-6입니다.
     GPU 경로(backend.kind=gpu, 2026-12-01 구현): 거리 압축·업샘플은 cuFFT, BP는 같은 식의 float64 커널입니다. 스레드 하나가 화소 하나를 맡아 펄스 오름차순으로 자기 누산기에 더합니다(원자적 연산·스레드 간 리덕션 없음). 그래서 같은 장치·드라이버에서 실행 간 slc가 비트 동일하고, 펄스 블록 크기와도 무관합니다. CPU와는 반올림 수준(complex64 slc에서 상대오차 ≤ 1e-17 실측)으로 같습니다.
+    CPU 병렬(2026-12-03): 화소 타일을 processing.workers 스레드에 나눕니다. 타일은 서로 겹치지 않고 각 타일의 펄스 누적 순서는 그대로라, slc는 스레드 수와 무관하게 비트 동일합니다.
 - Failure Modes:
     - EchoData kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음 → ImagingError
     - 격자가 수신창 커버 범위 밖 → ImagingError(detail에 벗어난 경사거리 범위)
@@ -199,6 +200,7 @@
     slc_image: SLCImage
     platform_state: PlatformState
     validated_config: ValidatedConfig (Pt, L_a, H_a, L, f_c, look 기하)
+    backend: BackendHandle | None (선택, 2026-12-03 추가; 없으면 CPU)
 - Output Contract:
     calibrated: CalibratedImage (beta0_db·sigma0_db float32 [Ny,Nx], incidence_rad, cal_map float64 > 0, cal_derivation, geo)
 - Constraints:
@@ -206,6 +208,7 @@
     cal_map은 화소 타일 단위로 계산합니다. 화소 간 변화가 완만하므로 결합점 격자에서 계산하고 보간할 수 있으나, 보간 오차는 ≤ 0.01 dB여야 하며 결합점 간격을 cal_derivation에 기록합니다.
     σ⁰ = β⁰·sin θ_i, 1단계 지면은 평면(z 상수 또는 지도)이고 θ_i는 합성개구 중심 기준입니다.
     |slc|² = 0인 화소는 −200 dB로 하한을 두고 개수를 DB_FLOOR_APPLIED 경고에 기록합니다.
+    GPU 경로(2026-12-03): backend=gpu이면 입사각 지도와 K_g를 화소당 CUDA 스레드 하나가 펄스 오름차순으로 계산합니다(원자적 덧셈 없음). 같은 장치·드라이버에서 반복 실행은 비트 동일이고, CPU와는 cal_map 상대오차 ≤ 1e-9입니다. CPU 경로는 processing.workers 스레드로 점 묶음·행 타일을 나누며 결과는 스레드 수와 무관합니다. K_g는 펄스 × 점 ≤ 2²¹쌍 묶음으로 계산해 메모리가 화소 수와 무관합니다. cal_derivation.calibration_backend에 경로를 기록합니다.
     ENU↔WGS84는 근사 없는 변환이며 왕복 오차 ≤ 1 mm (수평 50 km, 고도 0~15 km).
 - Failure Modes:
     - cal_map ≤ 0 또는 비유한 → CalibrationError
@@ -278,12 +281,13 @@
     options: {backend ∈ {auto, cpu, gpu}, gpu_fallback ∈ {allow, forbid}, evaluate: bool, profile: bool}
 - Output Contract:
     result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path?, benchmark_path?)
-    benchmark.json (profile=true일 때): 단계별 시간 s(raw·압축·BP·보정), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
+    benchmark.json (run_benchmark): 단계별 시간 s(raw·압축·BP·보정, profile=true일 때), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
+    benchmark.json 선택 필드(2026-12-03 추가): total_wall_all_s·total_wall_median_s(run_scenario 실행별 벽시계 시간 s), time_limit {limit_s, total_wall_median_s, within_limit}(상한을 주지 않으면 limit_s·within_limit = null), peak_process_rss_b(프로세스 피크 working set B)
 - Constraints:
     같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. 같은 장치·드라이버의 GPU 2회 실행 → raw·slc 비트 단위 동일(비결정적 누적 금지). GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4(GPU와 CPU 사이 비트 동일은 요구하지 않음).
     gpu_fallback=allow이면 GPU 실패 시 CPU로 재실행하고 backend_used="cpu"와 GPU_FALLBACK 경고를 남깁니다. forbid이면 BackendError입니다.
     실행 추적은 호출된 모듈 id를 모두 기록하고, truth 모드에서 금지 함수(밝기→RCS, R^n 정규화 이득, 영상 영역 곱셈 스페클)가 새 코어에 존재하지 않음을 시험이 확인할 수 있게 합니다.
-    벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 작업자 수(processing.workers) sweep별 단계 시간·피크 메모리(모든 작업자 합)·raw sha256과 비용 모델(ns/쌍, ms/펄스, 확장 효율)을 기록합니다. 처리 시간 상한은 Q-06 트레이드오프 실험 뒤 추가합니다.
+    벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 작업자 수(processing.workers) sweep별 단계 시간·피크 메모리(모든 작업자 합)·raw sha256과 비용 모델(ns/쌍, ms/펄스, 확장 효율)을 기록합니다. 시간 상한은 실행별 run_scenario 벽시계 시간(산출물 쓰기 포함)의 중앙값으로 판정합니다. 기준 장면(Q-06, scenarios.q06_reference_config) 상한은 CPU 작업자 8 ≤ 1800 s, GPU ≤ 30 s입니다. 시간 판정 실행은 profile=false(tracemalloc 없음)로 하고, 이때 메모리 판정은 프로세스 피크 working set ≤ 예산입니다.
 - Failure Modes:
     - 하위 IF의 RadarSimError → 그대로 전파(재포장하지 않음), 그때까지 쓰인 부분 산출물은 삭제
     - backend=gpu인데 GPU 없음, gpu_fallback=forbid → BackendError(requested="gpu")
@@ -313,7 +317,7 @@
 | REQ-021 | IF-06, IF-08 | ✅ Covered |
 | REQ-022 | IF-04, IF-06, IF-08 | ✅ Covered |
 | REQ-023 | IF-04, IF-05, IF-07, IF-09 | ✅ Covered |
-| REQ-024 | IF-04, IF-09 | ✅ Covered (병렬 raw 합성은 IF-04, 계측은 IF-09; 시간 상한은 Q-06 트레이드오프 뒤 추가) |
+| REQ-024 | IF-04, IF-09 | ✅ Covered (병렬 raw 합성은 IF-04, 계측과 기준 장면 시간 상한은 IF-09) |
 | REQ-025 | IF-01, IF-09 | ✅ Covered |
 
 **IF→REQ 역방향:** 모든 IF가 REQ를 하나 이상 가집니다(ORPHAN 없음).

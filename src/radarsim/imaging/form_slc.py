@@ -4,6 +4,9 @@ backend.kind == "gpu" runs compression, upsampling and BP on the device (bp_gpu,
 run-to-run bit-identical); everything else (grid, delay model, coverage check, gain) is shared."""
 from __future__ import annotations
 
+import os
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 
 from ..constants import C0
@@ -95,23 +98,42 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
                             psi, h, pb, rc_store)
         acc[...] = a.reshape(ny, nx)
     else:
-        for k0 in range(0, K, pb):
-            k1 = min(K, k0 + pb)
-            blk = np.asarray(echo.data[k0:k1])
-            if echo.kind == "raw":
-                rc, _, _ = compress_range(blk, S_rx, n_rep, W_f, echo.t0_s, f_s)
-                if rc_store is not None:
-                    rc_store[k0:k1] = rc.astype(np.complex64)
-            else:
-                rc = blk.astype(np.complex128)
-            rc_up, up_ax = upsample_rc(rc, rc_ax, up)
-            for tile, pix in zip(tiles, pix_tiles):
-                w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
-                if not np.any(w):
-                    continue
-                a = np.zeros(pix.shape[0], np.complex128)
-                backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
-                acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
+        # CPU: pixel tiles are disjoint row bands, so they run on worker threads; each tile still adds its
+        # pulse blocks in ascending order, so the result does not depend on the thread count.
+        from ..signal.contributions import DEFAULT_MAX_WORKERS
+        workers = vc["processing.workers"] or min(os.cpu_count() or 1, DEFAULT_MAX_WORKERS)
+        workers = max(1, min(int(workers), len(tiles)))
+
+        def bp_tile(item, k0, k1, rc_up, up_ax):
+            tile, pix = item
+            w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
+            if not np.any(w):
+                return
+            a = np.zeros(pix.shape[0], np.complex128)
+            backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
+            acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
+
+        pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
+        try:
+            for k0 in range(0, K, pb):
+                k1 = min(K, k0 + pb)
+                blk = np.asarray(echo.data[k0:k1])
+                if echo.kind == "raw":
+                    rc, _, _ = compress_range(blk, S_rx, n_rep, W_f, echo.t0_s, f_s)
+                    if rc_store is not None:
+                        rc_store[k0:k1] = rc.astype(np.complex64)
+                else:
+                    rc = blk.astype(np.complex128)
+                rc_up, up_ax = upsample_rc(rc, rc_ax, up)
+                items = list(zip(tiles, pix_tiles))
+                if pool is None:
+                    for it in items:
+                        bp_tile(it, k0, k1, rc_up, up_ax)
+                else:
+                    list(pool.map(lambda it: bp_tile(it, k0, k1, rc_up, up_ax), items))
+        finally:
+            if pool is not None:
+                pool.shutdown()
     if rc_store is not None:
         rc_store.flush()
         del rc_store

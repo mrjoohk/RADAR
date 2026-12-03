@@ -523,9 +523,12 @@
     Given GPU가 있는 환경에서 BANDSET 점표적·분포면 장면,
     When  CPU와 GPU로 각각 실행하면,
     Then  GPU 실행의 backend_used == "gpu"이고, slc 상대오차 ‖Δ‖/‖ref‖ ≤ 1e-4이다.
+    Given GPU가 있는 환경에서 같은 config와 seed로 GPU 2회 실행(같은 장치·드라이버),
+    When  raw·slc를 비교하면,
+    Then  비트 단위로 같다(원자적 덧셈 순서 등 비결정적 누적 금지).
 - Tests:
-    Unit:        tests/unit/test_backend_selection.py
-    Integration: tests/integration/test_gpu_cpu_equivalence_integration.py
+    Unit:        tests/unit/test_backend_selection.py, tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_raw_bit_identical_over_five_runs
+    Integration: tests/integration/test_gpu_cpu_equivalence_integration.py (등가 ≤ 1e-4; ::test_gpu_runs_bit_identical_raw_and_slc — GPU 3회 raw·slc 비트 동일)
     E2E:         tests/e2e/test_reproducibility_e2e.py
 - Evidence:
     reports/reproducibility/
@@ -535,14 +538,16 @@
 
 ### REQ-024 — 처리 성능 (Performance)
 - ID: REQ-024
-- Title: 기준 하드웨어(CPU 8코어, 메모리 8 GB)에서 처리 시간·메모리·비용 모델을 측정해 보고하고, 메모리 상한을 지킨다
-- Context: 오프라인 배치(Q-04)이므로 정확도가 우선이고, 같은 정확도라면 빠를수록 좋습니다. 기준 하드웨어는 CPU 8코어, 메모리 8 GB이며 확장될 수 있습니다(Q-05). 장면 생성에 필요한 영상 취득 조건은 무인기 경로·임무와 맞물리므로, 시간 목표는 트레이드오프 실험 뒤 정합니다(Q-06).
+- Title: 기준 하드웨어(CPU 8코어, 메모리 8 GB)에서 처리 시간·메모리·비용 모델을 측정해 보고하고, 메모리 상한과 기준 장면 처리 시간 상한을 지킨다
+- Context: 오프라인 배치(Q-04)이므로 정확도가 우선이고, 같은 정확도라면 빠를수록 좋습니다. 기준 하드웨어는 CPU 8코어, 메모리 8 GB이며 확장될 수 있습니다(Q-05). 기준 장면과 시간 상한은 트레이드오프 실험(evidence_pack/q06_tradeoff_20261202/) 뒤 정했습니다(Q-06). 상한은 성능 퇴행 판정선이고, "빠를수록 좋음" 원칙은 그대로입니다.
 - Inputs:
-    성능 측정 장면 집합: 트레이드오프 실험에서 확정 [OPEN Q-06]. 그때까지 review_docs/261128_raw_synthesis_evidence/exp_new_defaults.py의 중간 장면(N 40000, K 64)과 넓은 방위 장면(N 20000, K 256)을 임시 장면으로 씀
+    기준 장면(Q-06): X 대역 GEOM0, σ⁰ −10 dB 400 m × 400 m 면, 처리 개구 = 방위 3 dB 빔폭 × 0.25(셀 0.35 × 2.26 m), 셀당 산란체 10개, 잡음 on, truth 모드 impulse_fft, 산출물 raw·slc·beta0_db·sigma0_db (radarsim.scenarios.q06_reference_config). 산란체 약 200만 개, 펄스 1350개
+    작업자 sweep 장면: 위 장면보다 작은 장면(X GEOM0 면 120 m × 30 m + 점표적, 산란체 45 140개, 펄스 128개)
     기준 하드웨어: CPU 8코어, 메모리 8 GB (Q-05). 확장 하드웨어(더 많은 코어, GPU)는 참고 측정
     병렬 설정: 작업자 수(config), 1 ≤ 작업자 수 ≤ 코어 수
 - Outputs:
     reports/performance/benchmark.json: 단계별 시간(raw·압축·BP·보정), 피크 메모리(모든 작업자 합), backend_used, 작업자 수, 반복 횟수, warmup 여부, HW 사양
+    reports/performance/req024_reference_{cpu,gpu}.json: 기준 장면의 실행별 전체 사슬 벽시계 시간과 중앙값, 시간 상한과 판정, 프로세스 피크 메모리, HW 사양
     비용 모델 계수: 쌍당 시간 [ns/쌍], 펄스당 고정 시간 [ms/펄스], 작업자 수별 확장 효율 — 트레이드오프 실험의 입력
 - Constraints:
     측정 조건(warmup 1회, 반복 ≥ 5회, 중앙값 보고, HW 사양)을 기록하지 않은 수치는 증거로 인정하지 않습니다.
@@ -557,11 +562,16 @@
     Given 같은 장면과 seed,
     When  작업자 1과 작업자 8로 raw를 합성하면,
     Then  두 raw가 비트 동일하다.
-    장면당 처리 시간 상한은 트레이드오프 실험(Q-06)으로 정해지면 이 기준에 추가한다.
+    Given 기준 하드웨어(CPU 8코어, 메모리 8 GB)와 기준 장면(Q-06),
+    When  truth 모드 전체 사슬(run_scenario, 산출물 쓰기 포함)을 작업자 8로 warmup 1회 후 5회 실행하면,
+    Then  실행별 벽시계 시간의 중앙값 ≤ 1800 s(30분)이고, 프로세스 피크 메모리 ≤ 8 GB이다.
+    Given GPU가 있는 확장 하드웨어와 기준 장면(Q-06),
+    When  같은 사슬을 backend=gpu로 warmup 1회 후 5회 실행하면,
+    Then  backend_used == "gpu"이고 실행별 벽시계 시간의 중앙값 ≤ 30 s이다. GPU가 없으면 이 기준은 판정하지 않는다(통과로 세지 않음).
 - Tests:
-    Unit:        N/A — 성능은 단위 수준에서 판정하지 않음
+    Unit:        tests/unit/test_profiling.py::test_peak_process_memory_is_measured — 프로세스 피크 메모리 계측이 실제 값을 낸다
     Integration: tests/integration/test_parallel_determinism_integration.py — 작업자 1 vs 8 raw·SLC 비트 동일 (impulse_fft, direct, 잡음 on 전체 사슬)
-    E2E:         tests/e2e/test_benchmark_e2e.py
+    E2E:         tests/e2e/test_benchmark_e2e.py (benchmark.json 필드, 시간 상한 판정 필드); 기준 장면 수락 실행은 evidence_pack/req024_reference_20261203/run_req024_reference.py (CPU 약 2.5시간, 시험 묶음 밖에서 실행)
 - Evidence:
     reports/performance/
     evidence_pack/performance/

@@ -8,7 +8,7 @@ from ..trace import current_trace, traced
 from ..types import (BackendHandle, EchoData, EchoStats, PlatformState, RadarParams, ReceiverFilterSpec,
                      Scatterers, SynthesisInfo, TimeAxis, ValidatedConfig)
 from .. import windows as win
-from .contributions import make_pulse_contributions, resolve_workers
+from .contributions import make_pulse_contributions, resolve_chunk, resolve_workers
 from .fast import compute_range_gain, mf_fft_length, rc_axis, synthesize_ideal_rc
 from .noise import ThermalNoise
 from .registry import resolve_raw_synthesizer
@@ -68,8 +68,8 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
     if workers < wanted:
         log.warn("WORKERS_CAPPED", f"workers {wanted} -> {workers}: memory_budget_gb "
                  f"{vc['processing.memory_budget_gb']} with {scatterers.n} scatterers")
-    src = make_pulse_contributions(platform_state, scatterers, rp, t_axis, tp, gate,
-                                   vc["processing.pulse_block"], vc["processing.scatterer_chunk"], workers)
+    src = make_pulse_contributions(platform_state, scatterers, rp, t_axis, tp, gate, vc["processing.pulse_block"],
+                                   resolve_chunk(vc["processing.scatterer_chunk"], workers), workers)
     if scatterers.n == 0 and not log.has("EMPTY_SCENE"):
         log.warn("EMPTY_SCENE", "scene has no scatterers")
     enable = bool(vc["noise.enable"])

@@ -74,18 +74,27 @@ def select_backend(requested: str, gpu_fallback: str = "allow", device_probe: Ca
 
 # ------------------------------------------------------------------ UF-09-04
 def _peak_rss() -> int:
+    """Peak working set (Windows) or max RSS of this process in bytes; 0 if the platform call fails."""
     try:
         if sys.platform == "win32":
+            from ctypes import wintypes
+
             class PMC(ctypes.Structure):
-                _fields_ = [("cb", ctypes.c_ulong), ("PageFaultCount", ctypes.c_ulong),
+                _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD),
                             ("PeakWorkingSetSize", ctypes.c_size_t), ("WorkingSetSize", ctypes.c_size_t),
                             ("QuotaPeakPagedPoolUsage", ctypes.c_size_t), ("QuotaPagedPoolUsage", ctypes.c_size_t),
                             ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t), ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
                             ("PagefileUsage", ctypes.c_size_t), ("PeakPagefileUsage", ctypes.c_size_t)]
+            # explicit types: the default int return type truncates the 64-bit pseudo-handle and the call fails
+            k32 = ctypes.WinDLL("kernel32")
+            k32.GetCurrentProcess.restype = wintypes.HANDLE
+            get = ctypes.WinDLL("psapi").GetProcessMemoryInfo
+            get.argtypes = [wintypes.HANDLE, ctypes.POINTER(PMC), wintypes.DWORD]
+            get.restype = wintypes.BOOL
             pmc = PMC()
             pmc.cb = ctypes.sizeof(PMC)
-            h = ctypes.windll.kernel32.GetCurrentProcess()
-            ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb)
+            if not get(k32.GetCurrentProcess(), ctypes.byref(pmc), pmc.cb):
+                return 0
             return int(pmc.PeakWorkingSetSize)
         import resource
         return int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss) * 1024
@@ -221,7 +230,8 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         if products & {"slc", "beta0_db", "sigma0_db"} or opts.get("evaluate"):
             slc, _ = profile_stage("bp", lambda: form_slc(echo, ps, vc, backend, store, log), backend, prof, records)
         if products & {"beta0_db", "sigma0_db"} or opts.get("evaluate"):
-            cal, _ = profile_stage("calibration", lambda: calibrate_slc(slc, ps, vc, store, log), cpu, prof, records)
+            cal, _ = profile_stage("calibration", lambda: calibrate_slc(slc, ps, vc, store, log, backend), backend,
+                                   prof, records)
         tr = current_trace()
         if slc is None and tr is not None:
             tr.flags.setdefault("processing_delay_model", "not imaged")
@@ -244,6 +254,9 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
                 bundle, sc, ps, vc, opts.get("eval_spec", {"metrics": ["psf", "position", "point_rcs",
                                                                        "distributed", "nesz"]})), cpu, prof, records)
             metrics_path = paths.get("metrics")
+        # intermediate arrays that were not requested as products (raw when only slc is asked for, slc and
+        # beta0_db when only sigma0_db is) are deleted with .partial; finalized products are not in the store
+        store.discard_all()
     except BaseException:
         store.discard_all()
         raise
@@ -340,11 +353,15 @@ def _bench_one(config, out: Path, n_warmup: int, n_repeat: int, opts: dict) -> d
     stages: dict[str, list] = {}
     mem: dict[str, list] = {}
     raw_sha = set()
+    walls = []
     for i in range(n_warmup + n_repeat):
         sub = out / (f"warmup_{i}" if i < n_warmup else f"repeat_{i - n_warmup}")
+        t0 = time.perf_counter()
         res = run_scenario(config, None, sub, opts)
+        wall = time.perf_counter() - t0
         if i < n_warmup:
             continue
+        walls.append(wall)
         used.append(res.backend_used)
         for rec in res.stage_records:
             stages.setdefault(rec.stage, []).append(rec.wall_s)
@@ -354,6 +371,7 @@ def _bench_one(config, out: Path, n_warmup: int, n_repeat: int, opts: dict) -> d
             raw_sha.add(md["products"]["raw"]["sha256"])
     return {"stages_median_s": {k: statistics.median(v) for k, v in stages.items()},
             "stages_all_s": stages,
+            "total_wall_median_s": statistics.median(walls), "total_wall_all_s": walls,
             "peak_host_mem_b": {k: int(max(v)) for k, v in mem.items()},
             "peak_host_mem_total_b": int(max((max(v) for v in mem.values()), default=0)),
             "backend_used": used[0] if used else "unknown",
@@ -362,9 +380,14 @@ def _bench_one(config, out: Path, n_warmup: int, n_repeat: int, opts: dict) -> d
 
 
 def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: int = 5,
-                  options: dict | None = None, workers: list[int] | tuple[int, ...] | None = None) -> Path:
+                  options: dict | None = None, workers: list[int] | tuple[int, ...] | None = None,
+                  time_limit_s: float | None = None) -> Path:
     """benchmark.json from n_warmup + n_repeat runs (medians). With `workers`, the runs are repeated for each
-    processing.workers value and per-worker results, raw bit-identity and the cost model are added."""
+    processing.workers value and per-worker results, raw bit-identity and the cost model are added.
+
+    Each run's run_scenario wall time (products written) is recorded; time_limit_s (REQ-024, Q-06) is judged
+    against the median of the first worker setting. options["profile"] (default True) turns the per-stage
+    tracemalloc records off for timing runs; the memory check then uses the process peak working set."""
     if n_repeat < 5:
         raise ConfigError("benchmark.n_repeat", "min_repeat_5", f"n_repeat={n_repeat}", n_repeat)
     from ..config import load_config_source, validate_config
@@ -374,7 +397,7 @@ def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: i
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     opts = dict(options or {})
-    opts["profile"] = True
+    opts.setdefault("profile", True)
     base = load_config_source(config)
     vc = validate_config(base)
     n_pulses = build_platform_state(vc, None).n_pulses
@@ -402,11 +425,17 @@ def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: i
             e.update({"raw_speedup_vs_1": sp, "raw_scaling_efficiency": sp / int(k)})
         cost["by_workers"][k] = e
     shas = {s for r in by_w.values() for s in r["raw_sha256"]}
+    budget_b = vc["processing.memory_budget_gb"] * (1 << 30)
+    rss = _peak_rss()
+    if opts["profile"]:
+        within_mem = all(r["peak_host_mem_total_b"] <= budget_b for r in by_w.values())
+    else:
+        within_mem = 0 < rss <= budget_b
     bench = {
         "stages_median_s": first["stages_median_s"],
         "stages_all_s": first["stages_all_s"],
         "peak_host_mem_b": first["peak_host_mem_b"],
-        "peak_process_rss_b": _peak_rss(),
+        "peak_process_rss_b": rss,
         "backend_used": first["backend_used"],
         "n_repeat": n_repeat, "n_warmup": n_warmup, "warmup": n_warmup >= 1,
         "valid": all(r["valid"] for r in by_w.values()),
@@ -416,9 +445,12 @@ def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: i
         "raw_bit_identical_across_workers": len(shas) <= 1,
         "cost_model": cost,
         "memory_budget_gb": vc["processing.memory_budget_gb"],
-        "peak_host_mem_within_budget": all(r["peak_host_mem_total_b"] <= vc["processing.memory_budget_gb"] * (1 << 30)
-                                           for r in by_w.values()),
-        "time_limit": "not set: scene-size/time targets follow the Q-06 trade-off experiment",
+        "peak_host_mem_within_budget": within_mem,
+        "total_wall_median_s": first["total_wall_median_s"],
+        "total_wall_all_s": first["total_wall_all_s"],
+        "time_limit": {"limit_s": time_limit_s, "total_wall_median_s": first["total_wall_median_s"],
+                       "within_limit": None if time_limit_s is None
+                       else bool(first["total_wall_median_s"] <= time_limit_s)},
     }
     path = out / "benchmark.json"
     path.write_text(json.dumps(bench, indent=1), encoding="utf-8")

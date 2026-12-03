@@ -26,3 +26,12 @@ def test_stage_record_on_exception():
     with pytest.raises(RuntimeError):
         profile_stage("raw", bad, CPU, True, recs)
     assert len(recs) == 1 and recs[0].status == "error" and recs[0].stage == "raw"
+
+
+def test_peak_process_memory_is_measured():
+    """REQ-024: the process peak working set is a real measurement (it was 0 on Windows before the fix)."""
+    from radarsim.runner.core import _peak_rss
+    a = np.ones(8_000_000)  # 64 MB held while measuring
+    peak = _peak_rss()
+    assert a.sum() == 8_000_000.0
+    assert peak >= a.nbytes

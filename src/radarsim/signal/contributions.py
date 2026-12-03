@@ -23,6 +23,19 @@ DEFAULT_MAX_WORKERS = 8           # reference hardware: 8 CPU cores (Q-05)
 WORKER_BYTES_PER_SCATTERER = 800  # measured ~660 B per extra worker and scatterer (N 400k, K 64), +20% margin
 WORKER_BYTES_FIXED = 64 << 20
 BASE_RESERVE_BYTES = 1 << 30      # process, scene and raw buffer outside the per-worker share
+# Scatterer chunk default (processing.scatterer_chunk = None). One worker: 4096 keeps the per-chunk arrays in cache.
+# Several workers: [TASK_PULSES, 4096] float64 temporaries (256 KB) fragment the Windows process heap when 8 threads
+# allocate and free them, and every later run in the same process got slower (200 m scene: 71 -> 89 -> 104 s);
+# 1 MiB arrays bypass the heap (direct virtual allocation) and stayed flat (51 s). The output never depends on it.
+CHUNK_ONE_WORKER = 4096
+CHUNK_MULTI_WORKER = 16384
+
+
+def resolve_chunk(requested: int | None, workers: int) -> int:
+    """Scatterer chunk: the requested value, or CHUNK_ONE_WORKER / CHUNK_MULTI_WORKER by worker count."""
+    if requested is not None:
+        return int(requested)
+    return CHUNK_ONE_WORKER if workers <= 1 else CHUNK_MULTI_WORKER
 
 
 @dataclass

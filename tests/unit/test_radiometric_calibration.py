@@ -87,3 +87,49 @@ def test_assemble_warns_on_floor():
     log = RunLog()
     cal = calibrate_slc(ch["slc"], ch["ps"], ch["vc"], None, log)
     assert log.has("DB_FLOOR_APPLIED") and np.all(np.asarray(cal.sigma0_db) == -200.0)
+
+
+def test_calibration_map_on_grid_with_few_tie_columns():
+    """UF-06-02: a narrow grid (2 tie columns, many tie rows) fits the K_g spline with per-axis degrees
+    (rows: min(3, n_rows-1), cols: min(3, n_cols-1)) instead of failing in the spline fit."""
+    cfg = geom0_config("X", grid_cells=(40, 6), noise=False, az_window="hamming", range_window="hamming",
+                       products=("raw", "slc", "sigma0_db"))
+    ch = run_chain(cfg, "slc")
+    ny, nx = ch["slc"].slc.shape
+    assert nx <= 32 < ny  # one tie step spans all columns
+    cal = calibrate_slc(ch["slc"], ch["ps"], ch["vc"], None, RunLog())
+    assert cal.sigma0_db.shape == (ny, nx) and np.all(np.isfinite(cal.sigma0_db))
+
+
+def test_kg_at_points_chunking_is_bit_identical(monkeypatch):
+    """UF-06-02: K_g is evaluated in point chunks of bounded size (pulses x points); per-point sums over
+    pulses are unchanged, so any chunk size gives the same bytes."""
+    import radarsim.calibration.calibrate as C
+    cfg = geom0_config("X", grid_cells=(8, 8), noise=False, products=("raw", "slc"))
+    ch = run_chain(cfg, "slc")
+    vc, ps, s = ch["vc"], ch["ps"], ch["slc"]
+    g = s.grid
+    pts = np.array([[x, y, 0.0] for y in g.y_m[::3] for x in g.x_m[::3]])
+    args = (ps, vc, s.az_window, vc.derived.processed_aperture_rad, 1.0)
+    ref = C.kg_at_points(pts, *args)
+    monkeypatch.setattr(C, "KG_CHUNK_ELEMS", ps.n_pulses * 7)  # 7 points per chunk
+    assert C.kg_at_points(pts, *args).tobytes() == ref.tobytes()
+    assert ref.shape == (pts.shape[0],) and np.all(ref > 0)
+
+
+def test_kg_and_incidence_threads_are_bit_identical():
+    """UF-06-01/02: CPU threads split points (K_g) and row tiles (incidence); results do not depend on the
+    number of threads."""
+    import radarsim.calibration.calibrate as C
+    cfg = geom0_config("X", grid_cells=(10, 10), noise=False, products=("raw", "slc"))
+    ch = run_chain(cfg, "slc")
+    vc, ps, s = ch["vc"], ch["ps"], ch["slc"]
+    g = s.grid
+    pts = np.array([[x, y, 0.0] for y in g.y_m for x in g.x_m])
+    args = (ps, vc, s.az_window, vc.derived.processed_aperture_rad, 1.0)
+    k1 = C.kg_at_points(pts, *args, workers=1)
+    k4 = C.kg_at_points(pts, *args, workers=4)
+    assert k1.tobytes() == k4.tobytes()
+    i1, n1 = compute_incidence_map(g, ps, tile_rows=4, workers=1)
+    i4, n4 = compute_incidence_map(g, ps, tile_rows=4, workers=4)
+    assert i1.tobytes() == i4.tobytes() and n1 == n4

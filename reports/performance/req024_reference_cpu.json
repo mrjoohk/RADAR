@@ -1,0 +1,77 @@
+{
+ "stages_median_s": {},
+ "stages_all_s": {},
+ "peak_host_mem_b": {},
+ "peak_process_rss_b": 5864898560,
+ "backend_used": "cpu",
+ "n_repeat": 5,
+ "n_warmup": 1,
+ "warmup": true,
+ "valid": true,
+ "hardware": {
+  "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+  "cpu_cores": 16,
+  "ram_bytes": 66095271936,
+  "gpu_model": "NVIDIA GeForce RTX 5080",
+  "gpu_vram_mib": 16303,
+  "gpu_driver": "591.86",
+  "python": "3.14.3",
+  "numpy": "2.4.3",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "scipy": "1.17.1",
+  "evidence_complete": true
+ },
+ "workers": [
+  4
+ ],
+ "by_workers": {
+  "4": {
+   "stages_median_s": {},
+   "stages_all_s": {},
+   "total_wall_median_s": 692.2080372000055,
+   "total_wall_all_s": [
+    751.3221940999938,
+    747.0732079000009,
+    677.2610580000037,
+    678.4969408000034,
+    692.2080372000055
+   ],
+   "peak_host_mem_b": {},
+   "peak_host_mem_total_b": 0,
+   "backend_used": "cpu",
+   "valid": true,
+   "raw_sha256": [
+    "c002b37a493dd6f2b416dd90c7d804f5a36d96fdeec939c822db4d65dd3e99ca"
+   ],
+   "workers_requested": 8,
+   "workers_used": 4
+  }
+ },
+ "raw_bit_identical_across_workers": true,
+ "cost_model": {
+  "n_pulses": 1350,
+  "n_scatterers": 2006178,
+  "pulse_scatterer_pairs": 2708340300,
+  "by_workers": {
+   "4": {
+    "raw_ns_per_pair": 0.0,
+    "raw_ms_per_pulse": 0.0
+   }
+  }
+ },
+ "memory_budget_gb": 8.0,
+ "peak_host_mem_within_budget": true,
+ "total_wall_median_s": 692.2080372000055,
+ "total_wall_all_s": [
+  751.3221940999938,
+  747.0732079000009,
+  677.2610580000037,
+  678.4969408000034,
+  692.2080372000055
+ ],
+ "time_limit": {
+  "limit_s": 1800.0,
+  "total_wall_median_s": 692.2080372000055,
+  "within_limit": true
+ }
+}

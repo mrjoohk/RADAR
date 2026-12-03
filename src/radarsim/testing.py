@@ -13,7 +13,7 @@ CPU = BackendHandle("cpu", np)
 
 def synthesis_setup(config: dict, gate_db=None):
     """(vc, ps, sc, waveform, t_axis, contributions) for driving a RawSynthesizer directly."""
-    from .signal.contributions import make_pulse_contributions, resolve_workers
+    from .signal.contributions import make_pulse_contributions, resolve_chunk, resolve_workers
     from .signal.echo import radar_params, waveform_from_config
     from .types import TimeAxis
     ch = run_chain(config, "scene")
@@ -23,7 +23,8 @@ def synthesis_setup(config: dict, gate_db=None):
     wf = waveform_from_config(vc)
     workers, _ = resolve_workers(vc["processing.workers"], ch["sc"].n, vc["processing.memory_budget_gb"])
     src = make_pulse_contributions(ch["ps"], ch["sc"], radar_params(vc), ta, vc["radar.pulse_width_s"], gate_db,
-                                   vc["processing.pulse_block"], vc["processing.scatterer_chunk"], workers)
+                                   vc["processing.pulse_block"], resolve_chunk(vc["processing.scatterer_chunk"], workers),
+                                   workers)
     return vc, ch["ps"], ch["sc"], wf, ta, src
 
 
