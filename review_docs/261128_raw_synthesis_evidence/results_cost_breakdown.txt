@@ -193,3 +193,12 @@ wide: w1 1.529 s [1.685, 1.529, 1.529]  w8 0.848 s [0.857, 0.848, 0.847]  speedu
 # tests/integration/test_gpu_cpu_equivalence_integration.py:
 1 passed in 4.62s
 
+
+
+################ J. deterministic GPU accumulation (uncommitted src), evidence_pack/perf_workers_20261201/gpu_determinism.py rerun by this session, 2026-12-01 ################
+# reps 5; precision in complex128; timing = complex64 output, median, warmup excluded
+  scene  det runs identical old runs identical rel det-vs-float64atomic   old s   det s det/old
+ medium         5      True              False                 9.59e-16   0.023   0.029    1.24
+   wide         5      True              False                 5.95e-16   0.062   0.075    1.21
+  large         5      True              False                 2.99e-15   0.158   0.213    1.34
+# tests: test_gpu_raw_bit_identical_over_five_runs + test_gpu_cpu_equivalence_integration.py (2 tests): 3 passed
