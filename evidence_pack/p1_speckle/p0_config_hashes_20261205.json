@@ -1,0 +1,7 @@
+{
+ "C_surface_taylor": "3fc76c92caf23edf1528faab33be9588108a966ce669fc2ca8840346311e9400",
+ "L_point_noise": "9d11e4d81b301c31b3bca1a7d011de2b8c40dd1e0e35e975c42a423d4ba22811",
+ "X_point_fast": "dd6c5cd97e391c4629d51897c708fb84139f0193defba4721b030c992f61c843",
+ "X_point_truth": "e3641f9bc79103bb0e79580c91e6c7c28bdcfdaa3ebfa7524b6c715b6161f282",
+ "X_surface_noise": "b0110476c24cf6ea3073914ca12079f3e35ef28ac5e312033068bdaf1ac132e6"
+}

@@ -1,0 +1,68 @@
+{
+ "0.0": {
+  "abs_gamma": 1.0,
+  "b_perp_m": 0.0,
+  "flattened": false,
+  "k_z_rad_per_m": 0.0,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": 0.0,
+  "n_cells": 10000,
+  "power_a": 0.004720380299847378,
+  "power_b": 0.004720380299847378,
+  "predicted": {
+   "geo": 1.0,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 1.0,
+   "volume": 1.0
+  },
+  "step_px": [
+   3,
+   3
+  ]
+ },
+ "110.0": {
+  "abs_gamma": 0.7417917865145464,
+  "b_perp_m": 110.00000000000057,
+  "flattened": false,
+  "k_z_rad_per_m": 8.898957963206886,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": -0.0019875094414661633,
+  "n_cells": 10000,
+  "power_a": 0.004720380299847378,
+  "power_b": 0.004616155803825796,
+  "predicted": {
+   "geo": 0.7498020505901586,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 0.7498020505901586,
+   "volume": 1.0
+  },
+  "step_px": [
+   3,
+   3
+  ]
+ },
+ "220.0": {
+  "abs_gamma": 0.4731942595020412,
+  "b_perp_m": 219.99999999999986,
+  "flattened": false,
+  "k_z_rad_per_m": 17.79791592641367,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": -0.00843136354099888,
+  "n_cells": 10000,
+  "power_a": 0.004720380299847378,
+  "power_b": 0.004227053435163983,
+  "predicted": {
+   "geo": 0.49960410118032017,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 0.49960410118032017,
+   "volume": 1.0
+  },
+  "step_px": [
+   3,
+   3
+  ]
+ }
+}

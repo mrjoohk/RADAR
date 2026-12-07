@@ -15,7 +15,7 @@ from ..trace import traced
 from ..types import BackendHandle, EchoData, PlatformState, SLCImage, ValidatedConfig
 from ..signal.fast import mf_fft_length
 from ..signal.geometry import antenna_frame, two_way_delay
-from .bp import azimuth_weights, backproject_block
+from .bp import azimuth_weights, backproject_block, squint_angles, subaperture_weights
 from .compression import compress_range, make_range_window
 from .delay_model import select_processing_delay_model
 from .grid import make_bp_grid
@@ -27,7 +27,8 @@ def _flags(slc, *a, **k):
             "range_window": slc.range_gain.window.as_dict(),
             "range_compression": "matched_filter" if slc.range_gain.convention == "matched_filter_fft_rx"
             else "ideal_sinc",
-            "az_window": slc.az_window.as_dict()}
+            "az_window": slc.az_window.as_dict(),
+            **({"subaperture": [s.as_dict() for s in slc.subapertures]} if slc.subapertures else {})}
 
 
 @traced("IF-05.form_slc", flags=_flags)
@@ -87,16 +88,22 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
     u_along_all = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])[0]
     pb = pulse_block or vc["processing.pulse_block"]
     psi = d.processed_aperture_rad
+    subs = tuple(d.subapertures)
+    L = len(subs)
+    acc_sub = np.zeros((L, ny, nx), np.complex128) if L else None
     rc_store = None
     if echo.kind == "raw" and array_store is not None and "rc" in vc["output.products"]:
         rc_store = array_store.allocate("rc", (K, rc_ax[2]), np.complex64)  # truth rc product (optional)
     if backend.kind == "gpu":
         from .bp_gpu import backproject_gpu
-        a = backproject_gpu(backend.xp, echo.data, echo.kind, np.conj(S_rx) * W_f if echo.kind == "raw" else None,
-                            n_fft if echo.kind == "raw" else 0, n_rep if echo.kind == "raw" else 1, rc_ax, up,
-                            ps.pos_m, ps.vel_mps, u_along_all, np.concatenate(pix_tiles), model, f_c, kappa, aw,
-                            psi, h, pb, rc_store)
+        a, a_sub = backproject_gpu(backend.xp, echo.data, echo.kind,
+                                   np.conj(S_rx) * W_f if echo.kind == "raw" else None,
+                                   n_fft if echo.kind == "raw" else 0, n_rep if echo.kind == "raw" else 1, rc_ax, up,
+                                   ps.pos_m, ps.vel_mps, u_along_all, np.concatenate(pix_tiles), model, f_c, kappa,
+                                   aw, psi, h, pb, rc_store, subapertures=subs)
         acc[...] = a.reshape(ny, nx)
+        if L:
+            acc_sub[...] = a_sub.reshape(L, ny, nx)
     else:
         # CPU: pixel tiles are disjoint row bands, so they run on worker threads; each tile still adds its
         # pulse blocks in ascending order, so the result does not depend on the thread count.
@@ -106,12 +113,29 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
 
         def bp_tile(item, k0, k1, rc_up, up_ax):
             tile, pix = item
-            w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
-            if not np.any(w):
+            if not L:
+                w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
+                if not np.any(w):
+                    return
+                a = np.zeros(pix.shape[0], np.complex128)
+                backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
+                acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
+                return
+            # UF-05-11: one squint evaluation, full and sub-aperture weights, shared interpolation
+            ang = squint_angles(ps.pos_m[k0:k1], u_along_all[k0:k1], pix)
+            w = azimuth_weights(None, None, None, aw, psi, psi=ang)
+            sw = [subaperture_weights(None, None, None, aw, s, psi=ang) for s in subs]
+            full = bool(np.any(w))
+            if not full and not any(np.any(x) for x in sw):
                 return
             a = np.zeros(pix.shape[0], np.complex128)
-            backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
-            acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
+            a_sub = np.zeros((L, pix.shape[0]), np.complex128)
+            backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h,
+                              sub_w=sw, sub_acc=a_sub)
+            rows = tile[0].stop - tile[0].start
+            if full:
+                acc[tile] += a.reshape(rows, nx)
+            acc_sub[(slice(None),) + tuple(tile)] += a_sub.reshape(L, rows, nx)
 
         pool = ThreadPoolExecutor(max_workers=workers) if workers > 1 else None
         try:
@@ -145,5 +169,15 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
         slc.flush()
     else:
         slc = acc.astype(np.complex64)
+    slc_sub = None
+    if L:
+        if not np.all(np.isfinite(acc_sub)):
+            raise ImagingError("non-finite sub-aperture SLC pixels")
+        if array_store is not None:
+            slc_sub = array_store.allocate("slc_subaperture", (L, ny, nx), np.complex64)
+            slc_sub[...] = acc_sub.astype(np.complex64)
+            slc_sub.flush()
+        else:
+            slc_sub = acc_sub.astype(np.complex64)
     return SLCImage(slc, grid, gain, aw, int(up), model, budget, float(vc["processing.interp_half_width_cells"]),
-                    "gpu" if backend.kind == "gpu" else "cpu")
+                    "gpu" if backend.kind == "gpu" else "cpu", slc_sub, subs)

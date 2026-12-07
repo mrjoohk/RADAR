@@ -84,7 +84,7 @@ def _nufft_finufft(x: np.ndarray, weights: list[np.ndarray], n2: int, tol: float
             r = cufinufft.nufft1d1(cp.asarray(x), cp.asarray(w.astype(np.complex128)), n2, isign=-1, eps=tol)
             res.append(np.fft.ifftshift(cp.asnumpy(r)))
         return res
-    import finufft  # pragma: no cover - optional engine
+    import finufft  # optional engine (extra "nufft")
     res = []
     for w in weights:
         r = finufft.nufft1d1(x, w.astype(np.complex128), n2, isign=-1, eps=tol, modeord=1)

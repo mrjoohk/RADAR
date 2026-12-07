@@ -19,10 +19,10 @@ import yaml
 from ..constants import BANDS, C0, PSF_MARGIN_CELLS
 from ..errors import ConfigError, RunLog
 from ..trace import traced
-from ..types import ConfigValue, DerivedQuantities, ValidatedConfig, WindowSpec
+from ..types import ConfigValue, DerivedQuantities, SubapertureSpec, ValidatedConfig, WindowSpec
 from .. import windows as win
-from .schema import (DEFAULT_SCHEMA, PATTERN_FIELDS, PRODUCT_NAMES, TARGET_FIELDS, ConfigSchema,
-                     KeySpec)
+from .schema import (DEFAULT_SCHEMA, EPOCH_FIELDS, MICROSTRUCTURE_FIELDS, PATTERN_FIELDS, PRODUCT_NAMES,
+                     SUBAPERTURE_FIELDS, TARGET_FIELDS, TEXTURE_FIELDS, ConfigSchema, KeySpec)
 
 
 # ------------------------------------------------------------------ UF-01-01
@@ -204,20 +204,96 @@ def _normalize_targets(targets: list) -> list:
         if "position_m" in tt:
             tt["position_m"] = [float(x) for x in tt["position_m"]]
         if kind == "surface":
-            tt.setdefault("z_m", 0.0)
-            tt.setdefault("density", 10)
-            tt["z_m"] = float(tt["z_m"])
-            tt["sigma0_db"] = float(tt["sigma0_db"])
             poly = tt["polygon_m"]
-            if not all(isinstance(p, (list, tuple)) and len(p) == 2 and all(_is_num(c) for c in p)
-                       for p in poly):
-                raise ConfigError(f"{where}.polygon_m", "type_mismatch", "expected [[x, y], ...]", poly)
-            tt["polygon_m"] = [[float(a), float(b)] for a, b in poly]
+            dim = len(poly[0]) if len(poly) and isinstance(poly[0], (list, tuple)) else 0
+            if dim not in (2, 3) or not all(isinstance(p, (list, tuple)) and len(p) == dim
+                                            and all(_is_num(c) for c in p) for p in poly):
+                raise ConfigError(f"{where}.polygon_m", "type_mismatch", "expected [[x, y], ...] or [[x, y, z], ...]",
+                                  poly)
+            tt["polygon_m"] = [[float(c) for c in p] for p in poly]
+            if dim == 2:
+                tt.setdefault("z_m", 0.0)      # P0 format; a 3D polygon gets no z_m (ambiguous_polygon_height)
+            if "z_m" in tt:
+                tt["z_m"] = float(tt["z_m"])
+            tt.setdefault("density", 10)
+            tt["sigma0_db"] = float(tt["sigma0_db"])
+            if "texture" in tt:
+                tt["texture"] = _normalize_sub(tt["texture"], TEXTURE_FIELDS, f"{where}.texture")
+                tt["texture"].setdefault("model", "gamma")
+                if tt["texture"]["model"] != "gamma":
+                    raise ConfigError(f"{where}.texture.model", "invalid_choice", "only 'gamma'",
+                                      tt["texture"]["model"])
+        if "microstructure" in tt:
+            tt["microstructure"] = _normalize_sub(tt["microstructure"], MICROSTRUCTURE_FIELDS,
+                                                  f"{where}.microstructure")
+            tt["microstructure"]["size_m"] = _vec3(tt["microstructure"]["size_m"], f"{where}.microstructure.size_m")
         if kind == "point":
             tt["sigma_m2"] = float(tt["sigma_m2"])
         if kind == "canonical":
             tt["dims_m"] = [float(x) for x in tt["dims_m"]]
         out.append(tt)
+    return out
+
+
+def _vec3(v, key: str) -> list:
+    """3-vector of numbers as floats; non-finite values pass through to the range rules (out_of_range)."""
+    if not isinstance(v, (list, tuple)) or len(v) != 3 or not all(_is_num(x) for x in v):
+        raise ConfigError(key, "type_mismatch", "expected 3 numbers", v)
+    return [float(x) for x in v]
+
+
+def _normalize_sub(obj, fields: dict, where: str) -> dict:
+    """P1-3 sub-mapping: registered fields only, numbers as float/int, units carried in the field names."""
+    if not isinstance(obj, dict):
+        raise ConfigError(where, "type_mismatch", "expected mapping", obj)
+    for name in obj:
+        if name not in fields:
+            raise ConfigError(f"{where}.{name}", "unknown_key", "", obj[name])
+    out = {}
+    for name, (ftype, _unit, req) in fields.items():
+        if name not in obj:
+            if req:
+                raise ConfigError(f"{where}.{name}", "missing_required", "")
+            continue
+        v = obj[name]
+        if ftype == "float":
+            if not _is_num(v):
+                raise ConfigError(f"{where}.{name}", "type_mismatch", "expected number", v)
+            out[name] = float(v)
+        elif ftype == "int":
+            if not isinstance(v, (int, np.integer)) or isinstance(v, (bool, np.bool_)):
+                raise ConfigError(f"{where}.{name}", "type_mismatch", "expected int", v)
+            out[name] = int(v)
+        elif ftype == "str":
+            if not isinstance(v, str):
+                raise ConfigError(f"{where}.{name}", "type_mismatch", "expected str", v)
+            out[name] = v
+        else:
+            if not isinstance(v, (list, tuple)):
+                raise ConfigError(f"{where}.{name}", "type_mismatch", "expected list", v)
+            out[name] = copy.deepcopy(list(v))
+    return out
+
+
+def _normalize_epoch(v) -> dict | None:
+    if v is None:
+        return None
+    ep = _normalize_sub(v, EPOCH_FIELDS, "scene.epoch")
+    ep["sigma_m"] = _vec3(ep["sigma_m"], "scene.epoch.sigma_m")
+    tg = ep.get("targets")
+    if tg is not None and not all(isinstance(x, str) for x in tg):
+        raise ConfigError("scene.epoch.targets", "type_mismatch", "expected target ids", tg)
+    ep["targets"] = tg
+    return {"sigma_m": ep["sigma_m"], "seed": ep["seed"], "targets": ep["targets"]}
+
+
+def _normalize_subapertures(v) -> list | None:
+    if v is None:
+        return None
+    out = []
+    for i, item in enumerate(v):
+        sa = _normalize_sub(item, SUBAPERTURE_FIELDS, f"processing.subaperture[{i}]")
+        out.append({"center_rad": math.radians(sa["center_deg"]), "width_rad": math.radians(sa["width_deg"])})
     return out
 
 
@@ -247,6 +323,8 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
             v = _coerce(spec, key, flat[key])
             defaulted = False
         else:
+            if spec.omit_when_absent:
+                continue
             if spec.required:
                 raise ConfigError(key, "missing_required", "")
             v = copy.deepcopy(spec.default)
@@ -258,6 +336,10 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
             v = _normalize_targets(v)
         elif key == "scene.patterns":
             v = _normalize_patterns(v)
+        elif key == "scene.epoch":
+            v = _normalize_epoch(v)
+        elif key == "processing.subaperture":
+            v = _normalize_subapertures(v)
         elif key == "output.products":
             for p in v:
                 if p not in PRODUCT_NAMES:
@@ -302,7 +384,8 @@ def _point_in_polygon(x: np.ndarray, y: np.ndarray, poly: np.ndarray) -> np.ndar
 
 
 def scene_regions(values: Mapping[str, ConfigValue]) -> tuple[list, list]:
-    """Return (points [P,3] list, regions list of (poly [n,2], z)) from scene targets and grid."""
+    """Return (points [P,3] list, regions) from scene targets and grid. A region is (poly [n,2], z) for a
+    horizontal polygon (P0 format, grid) or (verts [n,3], None) for a 3D planar polygon (P1-3)."""
     pts = []
     regions = []
     for t in values["scene.targets"].value:
@@ -310,7 +393,10 @@ def scene_regions(values: Mapping[str, ConfigValue]) -> tuple[list, list]:
             pts.append(np.asarray(t["position_m"], float))
         else:
             poly = np.asarray(t["polygon_m"], float)
-            regions.append((poly, float(t["z_m"])))
+            if poly.shape[1] == 3:
+                regions.append((poly, None))
+            else:
+                regions.append((poly, float(t["z_m"])))
     ox, oy = values["grid.origin_m"].value
     dx, dy = values["grid.spacing_m"].value
     nx, ny = values["grid.size"].value
@@ -347,15 +433,40 @@ def range_extent_per_pulse(positions: np.ndarray, pts: list, regions: list) -> t
         rmin = np.minimum(rmin, d)
         rmax = np.maximum(rmax, d)
     for poly, z in regions:
-        verts = np.column_stack([poly, np.full(len(poly), z)])
+        verts = np.column_stack([poly, np.full(len(poly), z)]) if z is not None else poly
         for i in range(len(verts)):
             a, b = verts[i], verts[(i + 1) % len(verts)]
             rmin = np.minimum(rmin, _segment_min_dist(positions, a, b))
             rmax = np.maximum(rmax, np.linalg.norm(positions - a, axis=1))
-        ins = _point_in_polygon(positions[:, 0], positions[:, 1], poly)
-        if np.any(ins):
-            rmin = np.where(ins, np.minimum(rmin, np.abs(positions[:, 2] - z)), rmin)
+        if z is not None:
+            ins = _point_in_polygon(positions[:, 0], positions[:, 1], poly)
+            if np.any(ins):
+                rmin = np.where(ins, np.minimum(rmin, np.abs(positions[:, 2] - z)), rmin)
+        else:
+            # 3D face: the foot of the perpendicular may fall inside the polygon
+            o, eu, ev, n = _plane_axes(verts)
+            uv = np.column_stack([(verts - o) @ eu, (verts - o) @ ev])
+            d = positions - o
+            ins = _point_in_polygon(d @ eu, d @ ev, uv)
+            if np.any(ins):
+                rmin = np.where(ins, np.minimum(rmin, np.abs(d @ n)), rmin)
     return rmin, rmax
+
+
+def _plane_axes(verts: np.ndarray):
+    """(origin, u, v, normal) of a 3D polygon: Newell normal, u = East projected (North if |n·E| > 0.9)."""
+    o = verts.mean(axis=0)
+    n = np.zeros(3)
+    for i in range(len(verts)):
+        n += np.cross(verts[i], verts[(i + 1) % len(verts)])
+    nn = np.linalg.norm(n)
+    if nn == 0.0 or not np.isfinite(nn):
+        raise ConfigError("scene.targets", "degenerate_parameter", "polygon with zero area")
+    n /= nn
+    ref = np.array([1.0, 0.0, 0.0]) if abs(n[0]) <= 0.9 else np.array([0.0, 1.0, 0.0])
+    eu = ref - (ref @ n) * n
+    eu /= np.linalg.norm(eu)
+    return o, eu, np.cross(n, eu), n
 
 
 def range_window_spec(values) -> WindowSpec:
@@ -397,7 +508,8 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
     if V["radar.look_side"].value == "left":
         side = -side
     p_ref = np.asarray(V["platform.position_m"].value, float)
-    all_pts = list(pts) + [np.array([px, py, z]) for poly, z in regions for px, py in poly]
+    all_pts = list(pts) + [np.array([px, py, z]) for poly, z in regions if z is not None for px, py in poly] \
+        + [np.asarray(v, float) for poly, z in regions if z is None for v in poly]
     for q in all_pts:
         if float((q - p_ref) @ side) <= 0.0:
             raise ConfigError("scene", "scene_on_wrong_side",
@@ -433,6 +545,9 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
     az_unit = lam / (2.0 * psi)
     rw = range_window_spec(V)
     aw = az_window_spec(V)
+    sa = V.get("processing.subaperture")
+    subs = tuple(SubapertureSpec(float(x["center_rad"]), float(x["width_rad"])) for x in (sa.value or ())) \
+        if sa is not None else ()
     return DerivedQuantities(
         wavelength_m=lam, theta_az_3db_rad=th_az, theta_el_3db_rad=th_el, doppler_bw_hz=b_d,
         slant_res_m=cell * win.broadening(rw), ground_res_range_m=ground_unit * win.broadening(rw),
@@ -440,7 +555,8 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
         n_fast=n_fast, n_rep=n_rep, n_pulses=int(n_pulses), processed_aperture_rad=float(psi),
         resolution_cell_area_m2=ground_unit * az_unit, chirp_rate_hz_per_s=B / tp,
         slant_res_unit_m=cell, ground_res_unit_m=ground_unit, az_res_unit_m=az_unit,
-        incidence_center_rad=inc, t0_pulse_s=float(t0), speed_mps=v)
+        incidence_center_rad=inc, t0_pulse_s=float(t0), speed_mps=v,
+        density_cell_slant_m2=cell * az_unit, subapertures=subs)
 
 
 # ------------------------------------------------------------------ UF-01-04
@@ -518,6 +634,7 @@ def check_config_rules(normalized: Mapping[str, ConfigValue], derived: DerivedQu
                                 f"{synth.name} supports {sorted(synth.supported_backends)}", req))
     if V["platform.mode"].value == "external" and V["platform.n_pulses"].value is None:
         pass  # pulses derived from nominal geometry; IF-02 checks the external time range
+    viol.extend(_p1_rule_violations(V, derived))
     if viol:
         first = viol[0]
         if len(viol) > 1:
@@ -534,10 +651,93 @@ def check_config_rules(normalized: Mapping[str, ConfigValue], derived: DerivedQu
                 warnings.append(("TAYLOR_NBAR_LOW", f"{name}: nbar={nbar} < 2A^2+0.5={nmin:.3f}"))
     gz = V["grid.z_m"].value
     for t in V["scene.targets"].value:
-        if t["kind"] == "surface" and abs(t["z_m"] - gz) >= 0.1 * derived.ground_res_range_m:
+        if t["kind"] == "surface" and len(t["polygon_m"][0]) == 2 \
+                and abs(t["z_m"] - gz) >= 0.1 * derived.ground_res_range_m:
             warnings.append(("GRID_SURFACE_HEIGHT_MISMATCH",
                              f"target {t['id']}: surface z={t['z_m']} vs grid z={gz}"))
     return warnings
+
+
+def _finite_ge0(vals) -> bool:
+    return all(math.isfinite(x) and x >= 0.0 for x in vals)
+
+
+def _p1_rule_violations(V, derived: DerivedQuantities) -> list:
+    """P1-3 rules (2026-12-05) in fixed order: ranges, microstructure_too_large, unknown_target,
+    ambiguous_polygon_height, outside_beam, outside_processed_aperture, missing_subaperture."""
+    targets = V["scene.targets"].value
+    ep_cv = V.get("scene.epoch")
+    ep = ep_cv.value if ep_cv is not None else None
+    sa_cv = V.get("processing.subaperture")
+    subs = sa_cv.value if sa_cv is not None else None
+    out: list[ConfigError] = []
+    # 1. ranges
+    for i, t in enumerate(targets):
+        w = f"scene.targets[{i}]"
+        tex = t.get("texture")
+        if tex is not None:
+            if not (math.isfinite(tex["nu"]) and 0.5 <= tex["nu"] <= 100.0):
+                out.append(ConfigError(f"{w}.texture.nu", "out_of_range", "nu not in [0.5, 100]", tex["nu"]))
+            if not (math.isfinite(tex["patch_m"]) and tex["patch_m"] > 0.0):
+                out.append(ConfigError(f"{w}.texture.patch_m", "out_of_range", "patch_m must be > 0", tex["patch_m"]))
+        ms = t.get("microstructure")
+        if ms is not None:
+            if not 2 <= ms["m"] <= 64:
+                out.append(ConfigError(f"{w}.microstructure.m", "out_of_range", "m not in [2, 64]", ms["m"]))
+            if not _finite_ge0(ms["size_m"]):
+                out.append(ConfigError(f"{w}.microstructure.size_m", "out_of_range", "size_m must be finite >= 0",
+                                       ms["size_m"]))
+    if ep is not None:
+        if not _finite_ge0(ep["sigma_m"]):
+            out.append(ConfigError("scene.epoch.sigma_m", "out_of_range", "sigma_m must be finite >= 0",
+                                   ep["sigma_m"]))
+        if not 0 <= ep["seed"] < 2 ** 63:
+            out.append(ConfigError("scene.epoch.seed", "out_of_range", "seed must be >= 0", ep["seed"]))
+    if subs is not None:
+        if not 1 <= len(subs) <= 16:
+            out.append(ConfigError("processing.subaperture", "out_of_range", "1 to 16 sub-apertures", len(subs)))
+        for s in subs:
+            if not (math.isfinite(s["center_rad"]) and math.isfinite(s["width_rad"]) and s["width_rad"] > 0.0):
+                out.append(ConfigError("processing.subaperture", "out_of_range", "width must be > 0, finite", s))
+                break
+    # 2. microstructure size (P1-D2, revised by Q-22): surface in-plane <= 0.5 min(ρ_r, ρ_az), point each <= max(ρ_r, ρ_az)
+    rho_r, rho_az = derived.slant_res_unit_m, derived.az_res_unit_m
+    for i, t in enumerate(targets):
+        ms = t.get("microstructure")
+        if ms is None or not _finite_ge0(ms["size_m"]):
+            continue
+        if t["kind"] == "surface":
+            lim, comps, what = 0.5 * min(rho_r, rho_az), ms["size_m"][:2], "half a resolution unit"
+        else:
+            lim, comps, what = max(rho_r, rho_az), ms["size_m"], "a resolution unit"
+        if any(c > lim * (1 + 1e-12) for c in comps):
+            out.append(ConfigError(f"scene.targets[{i}].microstructure.size_m", "microstructure_too_large",
+                                   f"microstructure larger than {what} (limit {lim:.6g} m)", ms["size_m"]))
+    # 3. epoch target ids
+    if ep is not None and ep["targets"] is not None:
+        ids = {t["id"] for t in targets}
+        missing = [x for x in ep["targets"] if x not in ids]
+        if missing:
+            out.append(ConfigError("scene.epoch.targets", "unknown_target", f"{missing}", ep["targets"]))
+    # 4. 3D polygon with z_m
+    for i, t in enumerate(targets):
+        if t["kind"] == "surface" and len(t["polygon_m"][0]) == 3 and "z_m" in t:
+            out.append(ConfigError(f"scene.targets[{i}].z_m", "ambiguous_polygon_height",
+                                   "3D polygon_m with z_m", t["z_m"]))
+    # 5./6. sub-aperture inside the 3 dB beam and the processed aperture (boundary passes)
+    if subs:
+        for rule, half in (("outside_beam", derived.theta_az_3db_rad / 2.0),
+                           ("outside_processed_aperture", derived.processed_aperture_rad / 2.0)):
+            bad = [s for s in subs if math.isfinite(s["center_rad"]) and math.isfinite(s["width_rad"])
+                   and abs(s["center_rad"]) + s["width_rad"] / 2.0 > half * (1 + 1e-12)]
+            if bad:
+                out.append(ConfigError("processing.subaperture", rule,
+                                       f"|center| + width/2 > {half:.6g} rad", bad[0]))
+    # 7. sub-aperture product needs sub-apertures
+    if "slc_subaperture" in V["output.products"].value and not subs:
+        out.append(ConfigError("output.products", "missing_subaperture", "slc_subaperture without "
+                               "processing.subaperture", V["output.products"].value))
+    return out
 
 
 # ------------------------------------------------------------------ UF-01-05

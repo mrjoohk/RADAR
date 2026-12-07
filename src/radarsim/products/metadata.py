@@ -23,7 +23,9 @@ SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "metadata.sch
 SCHEMA_VERSION = "1.0"
 REQUIRED_FLAGS = ("mode", "noise_enabled", "range_window", "range_compression", "receiver_filter",
                   "synthesis_method", "synthesis_engine", "processing_delay_model")
-ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "platform_state")
+ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "platform_state")
+H5_NAME = "products.h5"
+H5_BLOCK_BYTES = 64 << 20  # ArrayStore arrays are copied into HDF5 in row blocks of about this size
 
 
 # ------------------------------------------------------------------ UF-07-01
@@ -54,6 +56,7 @@ def build_model_assumptions(execution_trace: ExecutionTrace) -> dict:
         "synthesis_engine": str(fl["synthesis_engine"]),
         "processing_delay_model": str(fl["processing_delay_model"]),
     }
+    out.update(_p1_assumptions(fl))
     for mid in execution_trace.module_ids:  # only modules that actually ran
         for a in execution_trace.declared_assumptions.get(mid, ()):
             key, _, text = a.partition(":")
@@ -63,6 +66,43 @@ def build_model_assumptions(execution_trace: ExecutionTrace) -> dict:
                 raise ProductError(f"conflicting assumption {key!r}: {out[key]!r} vs {text!r} ({mid})")
             out[key] = text
     return dict(sorted(out.items()))
+
+
+def _num(x) -> str:
+    return f"{float(x):g}"
+
+
+def _p1_assumptions(fl: dict) -> dict:
+    """P1-3 (2026-12-05): sentences from the scene/imaging flags; no flag, no sentence (P0 runs unchanged)."""
+    out = {}
+    rules = fl.get("density_rule")
+    if rules:
+        text = {"slant_cell": "density per slant cell c/2B x lambda/2Psi (trajectory-free)",
+                "ground_cell_p0": "density per ground cell at the grid-centre incidence (P0 rule)"}
+        out["scene_density_rule"] = "; ".join(text[r] for r in sorted(rules))
+    tex = fl.get("texture")
+    if tex:
+        parts = [f"{t['target']}: nu={_num(t['nu'])}, patch={_num(t['patch_m'])} m" for t in tex]
+        out["speckle_texture"] = ("gamma texture per patch multiplies sub-scatterer sigma, K-distributed single-look "
+                                  "intensity (" + "; ".join(parts) + ")")
+    ms = fl.get("microstructure")
+    if ms:
+        parts = [f"{t['target']}: m={int(t['m'])}, D=[{', '.join(_num(c) for c in t['size_m'])}] m ({t['axes']} axes)"
+                 for t in ms]
+        out["scatterer_microstructure"] = ("micro-clusters of m points uniform in a box, sigma/m each, independent "
+                                           "uniform phases (" + "; ".join(parts) + ")")
+    ep = fl.get("epoch")
+    if ep:
+        tg = "all targets" if ep.get("targets") is None else ", ".join(ep["targets"])
+        sig = ", ".join(_num(c) for c in ep["sigma_m"])
+        out["epoch_displacement"] = (f"inter-pass displacement N(0, diag sigma^2), sigma=[{sig}] m, "
+                                     f"from the epoch stream (seed {int(ep['seed'])}) on {tg}")
+    sa = fl.get("subaperture")
+    if sa:
+        parts = [f"centre {_num(s['center_rad'])} rad, width {_num(s['width_rad'])} rad" for s in sa]
+        out["subaperture_looks"] = (f"{len(sa)} sub-apertures backprojected from the same raw on the same grid "
+                                    "(" + "; ".join(parts) + ")")
+    return out
 
 
 # ------------------------------------------------------------------ UF-07-02
@@ -98,6 +138,13 @@ def _jsonable(obj: Any) -> Any:
     return obj
 
 
+def _file_ref(entry: FileEntry) -> dict:
+    """{"file"} for an npy product; {"file", "dataset"} for a dataset inside products.h5."""
+    if entry.path.name == H5_NAME:
+        return {"file": entry.path.name, "dataset": entry.name}
+    return {"file": entry.path.name}
+
+
 def collect_metadata(validated_config, platform_state, echo, slc_image, calibrated, scatterers, run_info: dict,
                      model_assumptions: dict, files: list, platform_entry: FileEntry) -> dict:
     vc = validated_config
@@ -117,7 +164,7 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
                   "look_angle_rad": vc["radar.look_angle_rad"], "look_side": vc["radar.look_side"],
                   "wavelength_m": d.wavelength_m},
         "platform": {"source": platform_state.source, "n_pulses": platform_state.n_pulses,
-                     "file": platform_entry.path.name, "sha256": platform_entry.sha256,
+                     **_file_ref(platform_entry), "sha256": platform_entry.sha256,
                      "columns": ["t_s", "x_m", "y_m", "z_m", "vx_mps", "vy_mps", "vz_mps"],
                      "frame": {"lat0_deg": platform_state.frame.lat0_deg, "lon0_deg": platform_state.frame.lon0_deg,
                                "h0_m": platform_state.frame.h0_m}},
@@ -128,11 +175,19 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
                        "pulse_peak_amp_max": float(np.max(echo.stats.pulse_peak_amp)) if echo.stats.pulse_peak_amp.size else 0.0},
         "model_assumptions": model_assumptions,
         "scene_truth": [r.summary() for r in scatterers.targets],
-        "products": {f.name: {"file": f.path.name, "shape": list(f.shape), "dtype": f.dtype, "sha256": f.sha256}
+        "products": {f.name: {**_file_ref(f), "shape": list(f.shape), "dtype": f.dtype, "sha256": f.sha256}
                      for f in files if f.name != "platform_state"},
         "warnings": [[c, dd] for c, dd in run_info["warnings"]],
         "config_values": {k: _jsonable(v.value) for k, v in vc.values.items()},
     }
+    # P1-3 optional fields (2026-12-05): only when the keys were given
+    if vc.get("scene.seed") is not None:
+        md["scene_seed"] = int(vc.get("scene.seed"))
+    ep = vc.get("scene.epoch")
+    if ep is not None:
+        md["epoch"] = {"seed": int(ep["seed"]), "sigma_m": list(ep["sigma_m"]), "targets": ep["targets"]}
+    if d.subapertures:
+        md["subapertures"] = [s.as_dict() for s in d.subapertures]
     if echo.synthesis is not None:
         md["synthesis"] = echo.synthesis.as_dict()
     rg = slc_image.range_gain if slc_image is not None else echo.rc_gain
@@ -236,15 +291,78 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
     return h.hexdigest()
 
 
+def load_product_array(output_dir: Path | str, entry: dict) -> np.ndarray:
+    """Array for a metadata product or platform entry: a read-only memmap for npy, the dataset read into memory
+    for a {"file": "products.h5", "dataset": name} entry."""
+    path = Path(output_dir) / entry["file"]
+    if "dataset" not in entry:
+        return np.load(path, mmap_mode="r")
+    import h5py  # optional dependency (extra "hdf5"); only hdf5 bundles reach here
+    with h5py.File(path, "r") as f:
+        return f[entry["dataset"]][()]
+
+
+def _stored_shape_dtype(entry: FileEntry) -> tuple:
+    if entry.path.name == H5_NAME:
+        import h5py
+        with h5py.File(entry.path, "r") as f:
+            ds = f[entry.name]
+            return tuple(int(s) for s in ds.shape), str(ds.dtype)
+    mm = np.load(entry.path, mmap_mode="r")
+    out = tuple(int(s) for s in mm.shape), str(mm.dtype)
+    del mm
+    return out
+
+
+def _write_hdf5(arrays: dict, out_dir: Path, array_store) -> list:
+    """All arrays in one products.h5 (one dataset each), written in .partial and moved with os.replace.
+    sha256 = SHA-256 of the dataset's C-order data bytes; ArrayStore arrays are copied in H5_BLOCK_BYTES row blocks."""
+    try:
+        import h5py
+    except ImportError as exc:
+        raise ProductError("h5py not installed", str(out_dir)) from exc
+    for name in arrays:
+        if name not in ARRAY_NAMES:
+            raise ProductError(f"unknown product {name!r}", str(out_dir))
+    dst = out_dir / H5_NAME
+    if dst.exists():
+        raise ProductError("output exists", str(dst))
+    partial = out_dir / ".partial"
+    partial.mkdir(parents=True, exist_ok=True)
+    tmp = partial / H5_NAME
+    meta = []
+    done = False
+    try:
+        with h5py.File(tmp, "w") as f:
+            for name, arr in arrays.items():
+                src = array_store.get(name) if isinstance(arr, str) and arr == "store" else np.asarray(arr)
+                ds = f.create_dataset(name, shape=src.shape, dtype=src.dtype, track_times=False)
+                h = hashlib.sha256()
+                step = max(1, H5_BLOCK_BYTES // max(1, src[:1].nbytes))  # product arrays are >= 1-D
+                for i in range(0, src.shape[0], step):
+                    blk = np.ascontiguousarray(src[i:i + step])
+                    ds[i:i + blk.shape[0]] = blk
+                    h.update(blk.tobytes())
+                meta.append((name, tuple(int(s) for s in src.shape), str(src.dtype), h.hexdigest()))
+                del src
+        os.replace(tmp, dst)
+        done = True
+    except OSError as exc:
+        raise ProductError(f"write failed: {exc}", str(out_dir)) from exc
+    finally:
+        if not done:
+            tmp.unlink(missing_ok=True)
+    return [FileEntry(name, dst, shape, dtype, sha) for name, shape, dtype, sha in meta]
+
+
 def write_arrays(arrays: dict, output_dir: Path | str, format: str = "npy", array_store=None) -> list:
-    """arrays: name -> ndarray, or the string "store" to finalize the ArrayStore array of that name."""
+    """arrays: name -> ndarray, or the string "store" to finalize the ArrayStore array of that name.
+
+    format "hdf5" writes one products.h5 (UF-07-04, D-F implemented 2026-12-05); ArrayStore arrays are copied
+    into it and stay in .partial for the caller to discard."""
     out_dir = Path(output_dir)
     if format == "hdf5":
-        try:
-            import h5py  # noqa: F401
-        except ImportError as exc:
-            raise ProductError("h5py not installed", str(out_dir)) from exc
-        raise ProductError("hdf5 output not implemented in phase 1 build (h5py present)", str(out_dir))
+        return _write_hdf5(arrays, out_dir, array_store)
     if format != "npy":
         raise ProductError(f"unknown format {format!r}", str(out_dir))
     partial = out_dir / ".partial"
@@ -309,14 +427,17 @@ def write_products(products: dict, execution_trace: ExecutionTrace, run_info: di
         in_store = array_store is not None and name in array_store
         src = {"raw": echo if echo is not None and echo.kind == "raw" else None,
                "rc": echo if echo is not None and (echo.kind == "rc" or in_store) else None,
-               "slc": slc_image, "beta0_db": cal, "sigma0_db": cal}[name]
+               "slc": slc_image, "beta0_db": cal, "sigma0_db": cal,
+               "slc_subaperture": slc_image if slc_image is not None and slc_image.slc_subaperture is not None
+               else None}[name]
         if src is None:
             raise ProductError(f"requested product {name!r} not available", str(out_dir))
         if in_store:
             arrays[name] = "store"
         else:
             arrays[name] = {"raw": lambda: echo.data, "rc": lambda: echo.data, "slc": lambda: slc_image.slc,
-                            "beta0_db": lambda: cal.beta0_db, "sigma0_db": lambda: cal.sigma0_db}[name]()
+                            "beta0_db": lambda: cal.beta0_db, "sigma0_db": lambda: cal.sigma0_db,
+                            "slc_subaperture": lambda: slc_image.slc_subaperture}[name]()
     ps = platform_state
     arrays["platform_state"] = np.column_stack([ps.t_s, ps.pos_m, ps.vel_mps]).astype(np.float64)
     files = write_arrays(arrays, out_dir, format, array_store)
@@ -340,9 +461,8 @@ def write_products(products: dict, execution_trace: ExecutionTrace, run_info: di
     tmp.write_text(json.dumps(md, indent=1, sort_keys=True), encoding="utf-8")
     os.replace(tmp, meta_path)
     for f in files:
-        mm = np.load(f.path, mmap_mode="r")
-        ok = tuple(mm.shape) == tuple(f.shape) and str(mm.dtype) == f.dtype
-        del mm
+        shape, dtype = _stored_shape_dtype(f)
+        ok = shape == tuple(f.shape) and dtype == f.dtype
         if f.name != "platform_state":
             m = md["products"][f.name]
             ok = ok and tuple(m["shape"]) == tuple(f.shape) and m["dtype"] == f.dtype

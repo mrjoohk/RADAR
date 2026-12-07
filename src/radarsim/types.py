@@ -78,6 +78,19 @@ class DerivedQuantities:
     incidence_center_rad: float = 0.0
     t0_pulse_s: float = 0.0             # first pulse time
     speed_mps: float = 0.0
+    # P1-3 (2026-12-05): trajectory-free cell area c/2B · λ/2Ψ and the processed sub-apertures
+    density_cell_slant_m2: float = 0.0
+    subapertures: tuple = ()
+
+
+@dataclass(frozen=True)
+class SubapertureSpec:
+    """Sub-aperture: pulses with |ψ − center| ≤ width/2 (ψ sign as UF-05-05: pixel ahead of platform is +)."""
+    center_rad: float
+    width_rad: float
+
+    def as_dict(self) -> dict:
+        return {"center_rad": float(self.center_rad), "width_rad": float(self.width_rad)}
 
 
 @dataclass(frozen=True)
@@ -145,6 +158,14 @@ class TargetRecord:
     sigma0_db: float | None = None
     polygon_m: np.ndarray | None = None
     pattern: str | None = None
+    # P1-3 optional fields (2026-12-05)
+    normal: np.ndarray | None = None
+    area_true_m2: float | None = None
+    density_rule: str | None = None
+    n_points: int | None = None
+    texture: dict | None = None
+    microstructure: dict | None = None
+    epoch_sigma_m: np.ndarray | None = None
 
     def summary(self) -> dict:
         d = {"id": self.id, "kind": self.kind, "index": [self.index.start, self.index.stop],
@@ -154,10 +175,56 @@ class TargetRecord:
         if self.sigma0_db is not None:
             d["sigma0_db"] = float(self.sigma0_db)
         if self.polygon_m is not None:
-            d["polygon_m"] = [[float(a), float(b)] for a, b in self.polygon_m]
+            d["polygon_m"] = [[float(c) for c in v] for v in self.polygon_m]
         if self.pattern is not None:
             d["pattern"] = self.pattern
+        for name in ("normal", "epoch_sigma_m"):
+            v = getattr(self, name)
+            if v is not None:
+                d[name] = [float(c) for c in v]
+        if self.area_true_m2 is not None:
+            d["area_true_m2"] = float(self.area_true_m2)
+        if self.density_rule is not None:
+            d["density_rule"] = self.density_rule
+        if self.n_points is not None:
+            d["n_points"] = int(self.n_points)
+        if self.texture is not None:
+            d["texture"] = _plain(self.texture)
+        if self.microstructure is not None:
+            d["microstructure"] = _plain(self.microstructure)
         return d
+
+
+def _plain(v):
+    if isinstance(v, dict):
+        return {k: _plain(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple, np.ndarray)):
+        return [_plain(x) for x in (v.tolist() if isinstance(v, np.ndarray) else v)]
+    if isinstance(v, (np.integer,)):
+        return int(v)
+    if isinstance(v, (np.floating,)):
+        return float(v)
+    return v
+
+
+@dataclass(frozen=True)
+class FaceFrame:
+    """Planar face frame (UF-03-06): right-handed orthonormal u, v, normal; normal = Newell (CCW front side)."""
+    origin_m: np.ndarray
+    u: np.ndarray
+    v: np.ndarray
+    normal: np.ndarray
+    uv_m: np.ndarray
+    area_m2: float
+    planarity_m: float
+
+    def to_uv(self, pos_m: np.ndarray) -> np.ndarray:
+        d = np.asarray(pos_m, dtype=np.float64) - self.origin_m
+        return np.column_stack([d @ self.u, d @ self.v])
+
+    def to_xyz(self, uv: np.ndarray) -> np.ndarray:
+        uv = np.asarray(uv, dtype=np.float64)
+        return self.origin_m + uv[:, :1] * self.u + uv[:, 1:2] * self.v
 
 
 @dataclass(frozen=True)
@@ -348,6 +415,9 @@ class SLCImage:
     delay_budget: DelayBudget
     interp_half_width_cells: float = 1.0
     bp_backend: str = "cpu"       # "cpu" | "gpu": where UF-05-07 accumulated the pixels
+    # P1-3 (2026-12-05): complex64 [L, Ny, Nx] sub-aperture SLCs (UF-05-11) in subapertures order, else None
+    slc_subaperture: np.ndarray | None = None
+    subapertures: tuple = ()
 
 
 # --------------------------------------------------------------------- IF-06
@@ -408,6 +478,19 @@ class RunResult:
     metrics_path: Path | None = None
     benchmark_path: Path | None = None
     stage_records: tuple = ()
+
+
+@dataclass(frozen=True)
+class CoherenceEstimate:
+    """IF-08 (2026-12-05): |γ| ∈ [0, 1], mean phase ∈ (−π, π], independent cells and their pixel step."""
+    abs_gamma: float
+    mean_phase_rad: float
+    n_cells: int
+    step_px: tuple
+
+    def as_dict(self) -> dict:
+        return {"abs_gamma": float(self.abs_gamma), "mean_phase_rad": float(self.mean_phase_rad),
+                "n_cells": int(self.n_cells), "step_px": [int(s) for s in self.step_px]}
 
 
 @dataclass(frozen=True)

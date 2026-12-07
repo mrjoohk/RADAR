@@ -2,6 +2,7 @@
 
 > 입력: `rd/problem_statement.md`, `rd/clarification_log.md`, `rd/assumptions_and_constraints.md`
 > 범위: 검토 문서(`review_docs/261128_sar_reference_review.md`) §5.2의 P0와, Q-01~Q-04 답변으로 앞당긴 항목(raw 산출, 2D 파라미터형 안테나, 분포 표적 σ⁰).
+> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
 > 표기: θ_az/θ_el = 3 dB 단방향 빔폭, R = 경사거리, λ = c/f_c, k = 볼츠만 상수, T0 = 290 K.
 > 기준 대역 시험 세트 **BANDSET** = { L: 1.3 GHz / 80 MHz, C: 5.4 GHz / 300 MHz, X: 9.65 GHz / 600 MHz }.
 > 기준 기하 **GEOM0** = 고도 5 km, look 45°, 속도 100 m/s, 직선 수평 비행, 방위각 0°.
@@ -416,6 +417,216 @@
 - Evidence:
     reports/platform_trajectory/
     evidence_pack/platform_trajectory/
+
+---
+
+## Functional Requirements — P1-3 원인 수준 스페클과 탈상관 (2026-12-05)
+
+> 입력: `rd/problem_statement.md` P1-3 절, `rd/clarification_log.md` Q-16 ~ Q-21, `rd/assumptions_and_constraints_p1.md`.
+> 공통 조건: 수락 수치는 X 대역 × GEOM0 기준입니다(R ≈ 7071 m, θ = 45°, ρ_r = 0.25 m, ρ_az ≈ 2.26 m). 상관은 화소 값 s₁·s₂로 |γ| = |Σ s₁s₂*| / √(Σ|s₁|²·Σ|s₂|²)를 해상도 단위 간격의 독립 셀에서 구합니다. 예측값은 IF-08의 독립 기준식으로 계산합니다(사슬 모듈 import 금지, IF-08 독립성 규칙).
+
+### REQ-014 — 기울어진 평면 분포면과 셀 밀도 규칙
+- ID: REQ-014
+- Title: 임의 법선의 3D 평면 다각형에 σ⁰ 분포면을 만들고, 방사량과 스페클 통계가 면 기울기와 다각형 분할에 맞게 나온다
+- Context: P0 분포면은 수평 다각형(z 고정)뿐입니다. 레퍼런스는 면당 산란체 1개라 스페클 통계가 격자 간격에 종속되었습니다(L-16). 기울어진 면은 국부 입사각과 면적 투영이 달라지므로 방사량 규칙을 따로 고정해야 합니다.
+- Inputs:
+    surface: polygon float64 m [M, 3] (3D 꼭짓점, 동일 평면 오차 ≤ 1 mm) 또는 P0 형식 [M, 2] + z_m
+    sigma0_db float ∈ [−60, 10] (참 면적 기준, P1-A2), density int ≥ 10 /해상도 셀, scene seed int
+- Outputs:
+    Scatterers (REQ-008 계약). 면 부산란체는 면 법선 halfspace 패턴을 가집니다.
+- Constraints:
+    부산란체 σ의 합은 σ⁰ × 참 면적입니다. 영상 해상도 셀 하나에 대응하는 면 위 면적 ρ_r·ρ_az / |n̂·n̂_sp|마다 평균 density개 이상이 들어가도록 개수를 정합니다(개구 안에서 가장 불리한 값 기준).
+    통계 수락(지수·K 분포 K-S, ν̂)은 density = 40에서 판정합니다. 부산란체 수가 유한하면 단일 look ENL ≈ 1/(1 + 1/N_eff)이고(X × GEOM0에서 N_eff ≈ 3.2·density), density 10에서는 ENL ≈ 0.97이라 독립 셀 10⁴개 K-S가 이 편차를 검출합니다(Q-22).
+    펄스마다 n̂·LOS ≤ 0이면 그 펄스에서 면의 기여는 0입니다. 다른 물체의 그림자는 다루지 않습니다(P1-A1, P1-1).
+    새 키를 쓰지 않은 config는 P0와 비트 동일합니다.
+- Acceptance Criteria:
+    Given σ⁰ = −10 dB 평면 3개(수평, 레이더 쪽으로 거리 방향 +20° 기울기, 반대쪽 −20° 기울기), density = 40, 잡음 off, X × GEOM0,
+    When  결상하고, 각 면을 레이더 기하로 격자에 투영한 영역에서 경계로부터 3 해상도 단위 안쪽의 β⁰ 평균을 구하면,
+    Then  각 면의 β⁰ 평균이 σ⁰ / |n̂·n̂_sp| 대비 ±0.5 dB이고, 단일 look 강도 표본(독립 셀 ≥ 10⁴개)의 지수분포 적합 K-S p ≥ 0.05이다.
+    Given 개구의 모든 펄스에서 n̂·LOS < 0인(레이더를 등진) 면을 표적 목록 끝에, 다른 표적의 거리·방위 범위 안에 넣은 장면(수신창·펄스 수가 같도록, 설계 결정 P1-D3),
+    When  raw와 SLC를 만들면,
+    Then  그 면을 뺀 장면의 raw·SLC와 비트 동일하다.
+    Given 같은 400 m × 400 m 수평 영역을 다각형 1개와 삼각형 64개로 각각 정의한 두 장면(density = 10, 잡음 off),
+    When  각 장면의 단일 look ENL과 평균 β⁰를 구하면,
+    Then  ENL 차 ≤ 0.1이고 평균 β⁰ 차 ≤ 0.2 dB이다.
+    Given 꼭짓점 하나가 평면에서 1 mm 넘게 벗어난 다각형,
+    When  장면을 만들면,
+    Then  SceneError("non-planar polygon")가 발생하고 산출물은 생성되지 않는다.
+    Given P0의 기준 config 세트(새 키 없음),
+    When  run_scenario를 실행하면,
+    Then  raw·SLC의 sha256이 P1-3 작업 전에 기록한 기준 해시와 같다.
+- Tests:
+    Unit:        tests/unit/test_tilted_surface.py
+    Integration: tests/integration/test_tilted_surface_radiometry_integration.py
+    E2E:         tests/e2e/test_tessellation_independence_e2e.py
+- Evidence:
+    reports/p1_speckle/tilted_surface/
+    evidence_pack/p1_speckle/tilted_surface/
+
+---
+
+### REQ-015 — 개구 내 aspect 탈상관 (부개구 look)과 공간 상관
+- ID: REQ-015
+- Title: 한 촬영 안의 두 부개구 영상 상관이 도플러 스펙트럼 겹침을 따르고, 다중 look ENL과 강도 공간 상관이 이론과 맞는다
+- Context: 레퍼런스의 영상 영역 스페클은 화소별 백색이라 해상도 상관 길이가 없었습니다(M-06). 원인 수준 스페클이면 aspect가 달라질 때의 탈상관과 공간 상관이 기하에서 저절로 생겨야 합니다.
+- Inputs:
+    부개구 선택: 중심 각 φ_c rad(정측면 기준 방위 사각), 폭 Ψ_sub rad (> 0, 3 dB 빔 안)
+    분포면 장면 (REQ-009, REQ-014)
+- Outputs:
+    부개구 SLC (같은 지상 격자, complex64)
+    평가 지표: 복소 상관 |γ|, N-look ENL, 강도 정규화 자기공분산 C_I(Δr, Δa)
+- Constraints:
+    부개구 영상은 같은 격자에 결상하므로 영상 정합을 하지 않습니다.
+    상관 예측은 방위 안테나 패턴(왕복)과 방위 윈도우를 가중한 두 부개구 도플러 스펙트럼의 겹침 적분입니다.
+    다중 look은 각 look을 자기 평균 강도로 정규화한 뒤 평균합니다.
+- Acceptance Criteria:
+    Given σ⁰ = −10 dB 수평면, density = 10, 잡음 off, 3 dB 빔 안에서 폭이 같은 두 부개구를 겹침 비율 {0, 0.25, 0.5, 0.75}로 결상,
+    When  독립 셀 ≥ 10⁴개에서 두 부개구 SLC의 |γ|를 추정하면,
+    Then  각 |γ|가 가중 스펙트럼 겹침 예측 대비 ±0.05이다(겹침 0이면 |γ| ≤ 0.05).
+    Given 같은 장면에서 겹치지 않는 부개구 4개를 정규화해 평균한 강도 영상,
+    When  독립 셀 ≥ 10⁴개로 ENL을 구하면,
+    Then  ENL = 4.0 ± 0.4이다.
+    Given 전체 개구·균일 윈도우의 단일 look SLC,
+    When  거리·방위 지연 0 ~ 3 해상도 단위에서 강도 정규화 자기공분산을 구하면,
+    Then  이론값 |R_h(Δ)|²(정규화 PSF 자기상관의 크기 제곱) 대비 절대오차 ≤ 0.05이다.
+    Given 3 dB 빔을 벗어나는 부개구 중심 각,
+    When  config를 검증하면,
+    Then  ConfigError(key="processing.subaperture", violated_rule="outside_beam")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_speckle_metrics.py
+    Integration: tests/integration/test_subaperture_decorrelation_integration.py
+    E2E:         tests/e2e/test_multilook_enl_e2e.py
+- Evidence:
+    reports/p1_speckle/aspect_decorrelation/
+    evidence_pack/p1_speckle/aspect_decorrelation/
+
+---
+
+### REQ-016 — K-분포 텍스처 스페클
+- ID: REQ-016
+- Title: 분포면의 σ⁰를 감마 텍스처로 변조해, 단일 look 강도가 형상 ν의 K-분포를 따르게 한다
+- Context: 도심·해면 같은 불균질 클러터는 강도 꼬리가 지수분포보다 두껍습니다. 텍스처를 영상이 아니라 부산란체 σ에 넣어야 원인 수준 생성 원칙(M-06)을 지킵니다(Q-17, Q-21).
+- Inputs:
+    surface.texture: {model: "gamma", nu float ∈ [0.5, 100], patch_m float > 0}
+- Outputs:
+    Scatterers: 패치별 텍스처 τ를 곱한 부산란체 σ
+- Constraints:
+    면 좌표의 한 변 patch_m 정사각 패치마다 τ ~ Gamma(형상 ν, 척도 1/ν)를 독립으로 뽑습니다(P1-A4). 그래서 면 σ 합의 기댓값은 σ⁰ × 참 면적입니다.
+    texture 키가 없으면 난수를 뽑지 않으며 P0와 비트 동일합니다.
+- Acceptance Criteria:
+    Given σ⁰ = −10 dB 수평면, ν ∈ {1, 4}, patch_m ≥ 4·ρ_az, density = 40(REQ-014 통계 수락 조건), 잡음 off,
+    When  패치 중심에서 단일 look 강도를 패치당 하나씩, 장면마다 2000개 이상 모으고, seed가 다른 독립 장면 4개를 실행하면,
+    Then  첫 장면의 K-분포(형상 ν, 평균 σ⁰ 환산값) 적합 K-S p ≥ 0.05이고, 장면 4개의 패치를 합친 모멘트 추정 ν̂ = 1/(⟨I²⟩/(2⟨I⟩²) − 1)가 ν 대비 ±25%이며(Q-23), 첫 장면의 면 평균 β⁰가 무텍스처 예측 대비 ±0.5 dB이다.
+    Given nu = 0 또는 patch_m = 0인 config,
+    When  config를 검증하면,
+    Then  ConfigError(violated_rule="out_of_range")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_texture_field.py
+    Integration: tests/integration/test_k_distribution_speckle_integration.py
+    E2E:         N/A — 통합 시험이 장면 → raw → SLC → 평가 전 사슬을 실행함
+- Evidence:
+    reports/p1_speckle/texture/
+    evidence_pack/p1_speckle/texture/
+
+---
+
+### REQ-017 — 두 촬영의 장면 공유와 기선(InSAR) 탈상관
+- ID: REQ-017
+- Title: 같은 장면을 두 평행 궤적으로 촬영한 SLC 쌍의 간섭 coherence와 위상이 기선 이론을 따른다
+- Context: 레퍼런스는 영상 위상을 균일 난수로 덮어써 InSAR가 불가능했습니다(M-06). 원인 수준 장면이면 같은 장면을 다른 궤적에서 볼 때 coherence와 높이 위상이 기하에서 나와야 합니다.
+- Inputs:
+    scene.seed int ≥ 0 (기본 = run.seed)
+    두 config: 장면 정의와 scene.seed는 같고, 궤적(평행 직선, 수직 기선 B⊥ m)과 run.seed는 다름
+- Outputs:
+    같은 격자의 SLC 두 개. 평가 지표로 간섭 coherence |γ|와 간섭 위상 φ = arg(s₁s₂*)
+- Constraints:
+    부산란체 집합은 장면 정의와 scene.seed만의 함수입니다. 궤적, 레이더 외 설정, run.seed, 백엔드에 무관하게 비트 동일합니다.
+    잡음 난수는 run.seed에서 따로 만듭니다. BP가 두 영상을 같은 지상 격자에 결상하므로 영상 정합을 하지 않습니다(P1-A3).
+- Acceptance Criteria:
+    Given 장면 정의·scene.seed가 같고 궤적·run.seed가 다른 두 config,
+    When  각각 장면을 만들면,
+    Then  두 Scatterers의 모든 배열이 비트 동일하다.
+    Given σ⁰ = −10 dB 수평면, 잡음 off, 균일 거리 윈도우, 평행 궤적 B⊥ ∈ {0, 110 m, 220 m},
+    When  두 SLC의 |γ|를 독립 셀 ≥ 10⁴개로 추정하면,
+    Then  |γ|가 1 − Δf/B (Δf = f_c·B⊥ / (R·tan θ_loc), 예측 1.00 / 0.75 / 0.50) 대비 ±0.05이고, B⊥ = 0이면 |γ| ≥ 0.99이다.
+    Given B⊥ = 0, 잡음 on, run.seed가 서로 다르고, σ⁰를 NESZ 예측값과 같게 둔 수평면(SNR = 1),
+    When  |γ|를 추정하면,
+    Then  |γ| = SNR/(1 + SNR) = 0.50 ± 0.05이다.
+    Given 거리 방향 +10° 기울기 면과 수평면, B⊥ = 110 m, 잡음 off,
+    When  기울어진 면의 간섭 위상을 면 위 높이 h에 대해 선형 적합하면,
+    Then  기울기가 k_z = 4πB⊥ / (λ·R·sin θ) 대비 ±5%이고, 수평면의 평균 위상 |φ̄| ≤ 0.05 rad이다.
+- Tests:
+    Unit:        tests/unit/test_scene_seed_sharing.py
+    Integration: tests/integration/test_baseline_decorrelation_integration.py
+    E2E:         tests/e2e/test_insar_pair_e2e.py
+- Evidence:
+    reports/p1_speckle/baseline_decorrelation/
+    evidence_pack/p1_speckle/baseline_decorrelation/
+
+---
+
+### REQ-018 — 촬영 간 시간 탈상관 (부산란체 변위)
+- ID: REQ-018
+- Title: 두 촬영 사이에 부산란체를 seed 고정 가우시안으로 변위시키면, coherence가 LOS 변위 분산의 이론식을 따르고 변위한 영역에만 국한된다
+- Context: 변화 탐지(CCD)와 시간 탈상관 분석은 촬영 사이 장면 변화가 원인 수준이어야 합니다(Q-20). 촬영 안에서는 장면이 정지해 있다고 둡니다.
+- Inputs:
+    scene.epoch: {sigma_m: [σ_x, σ_y, σ_z] float64 m ≥ 0, seed: int ≥ 0, targets: list[str] (기본 전체)}
+- Outputs:
+    변위된 Scatterers (위치만 바뀜, σ·위상·패턴은 같음)
+- Constraints:
+    변위는 장면 seed와 분리된 epoch seed 스트림으로 점(미세점 포함)마다 독립으로 뽑습니다(P1-A6).
+    sigma_m = 0이거나 epoch 키가 없으면 변위가 없고 원 장면과 비트 동일합니다.
+- Acceptance Criteria:
+    Given B⊥ = 0, 잡음 off, σ⁰ = −10 dB 수평면, 등방 변위 σ = 1.65 mm와 2.91 mm(예측 |γ| = 0.80, 0.50),
+    When  변위 전후 두 SLC의 |γ|를 독립 셀 ≥ 10⁴개로 추정하면,
+    Then  |γ|가 exp(−½·(4π/λ)²·σ_LOS²) 대비 ±0.05이고, 두 영상의 평균 강도 차 ≤ 0.2 dB이다.
+    Given 면 A만 변위(σ = 2.91 mm)하고 면 B는 정지시킨 장면 쌍,
+    When  면별로 |γ|를 구하면,
+    Then  A는 0.50 ± 0.05, B는 ≥ 0.99이다.
+    Given sigma_m에 음수 또는 비유한 값이 있는 config,
+    When  config를 검증하면,
+    Then  ConfigError(violated_rule="out_of_range")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_epoch_displacement.py
+    Integration: tests/integration/test_temporal_decorrelation_integration.py
+    E2E:         tests/e2e/test_insar_pair_e2e.py
+- Evidence:
+    reports/p1_speckle/temporal_decorrelation/
+    evidence_pack/p1_speckle/temporal_decorrelation/
+
+---
+
+### REQ-019 — 미세 군집 부산란체 (고유 이방성)
+- ID: REQ-019
+- Title: 부산란체를 크기 D 안의 미세점 M개로 만들어, 고립 표적의 aspect 탈상관과 높이 폭에 의한 기선 탈상관이 이론대로 나온다
+- Context: 실제 산란 요소는 점이 아니라 크기가 있어 보는 방향에 따라 응답이 바뀝니다(Q-19). 균질 분포면에서는 이 구조가 2차 통계를 바꾸지 않으므로(P1-A8), 고립 표적과 높이 폭이 있는 면에서 효과를 확인합니다.
+- Inputs:
+    microstructure: {m: int ∈ [2, 64], size_m: [D_u, D_v, D_n] float64 m ≥ 0 (면 좌표 두 축과 법선)}. 분포면 또는 점표적에 붙임
+- Outputs:
+    Scatterers: 부산란체마다 미세점 m개(상자 안 균일 위치, 독립 균일 위상, σ는 m등분)
+- Constraints:
+    σ 합은 보존합니다. 분포면에 붙인 군집은 면 내 크기 D_u, D_v가 각각 0.5·min(ρ_r, ρ_az) 이하, 점표적에 붙인 군집은 세 성분이 각각 max(ρ_r, ρ_az) 이하이고(설계 결정 P1-D2, Q-22로 개정), 미세점까지 센 총수는 10⁷개 이하입니다.
+    microstructure 키가 없으면 P0·REQ-014와 비트 동일합니다.
+- Acceptance Criteria:
+    Given 미세 군집 점표적 1000개 이상(m = 16, 방위 크기 D = 1 m, 다른 축 0, 서로 8 해상도 단위 이상 간격), 처리 개구 0.5·θ_az(ρ_az ≈ 1.13 m), 잡음 off,
+    When  방위 각 간격이 부개구 폭 Ψ인 인접 두 부개구 SLC에서 표적 피크 복소 진폭의 상관을 구하면,
+    Then  |γ|가 균일 상자 특성함수를 두 부개구에 걸쳐 적분한 예측(약 0.7) 대비 ±0.05이고, D = 0(점)이면 |γ| ≥ 0.99이다.
+    Given 높이 폭 D_n = 0.3 m의 미세 군집 수평면, B⊥ = 110 m, 잡음 off,
+    When  두 촬영 SLC의 |γ|를 추정하면,
+    Then  |γ|가 γ_geo·|sinc(k_z·D_n/2)| (sinc(x) = sin x / x, 예측 약 0.75 × 0.73 = 0.55) 대비 ±0.05이다.
+    Given 같은 수평면에 높이 폭 0의 미세 군집을 붙인 장면과 붙이지 않은 장면(같은 density),
+    When  두 부개구 look의 |γ|(겹침 0.5)와 평균 β⁰를 비교하면,
+    Then  |γ| 차 ≤ 0.03이고 평균 β⁰ 차 ≤ 0.2 dB이다.
+    Given m = 1 또는 면 내 크기가 해상도 단위의 절반을 넘는 config,
+    When  config를 검증하면,
+    Then  ConfigError가 발생하고 산출물은 생성되지 않는다.
+- Tests:
+    Unit:        tests/unit/test_microcluster.py
+    Integration: tests/integration/test_microcluster_anisotropy_integration.py
+    E2E:         tests/e2e/test_insar_pair_e2e.py
+- Evidence:
+    reports/p1_speckle/microcluster/
+    evidence_pack/p1_speckle/microcluster/
 
 ---
 

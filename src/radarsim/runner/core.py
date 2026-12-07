@@ -31,11 +31,28 @@ from .array_store import ArrayStore
 
 
 # ------------------------------------------------------------------ UF-09-01
-def make_rng_streams(seed: int):
+def _check_seed(seed, key: str) -> int:
     if not isinstance(seed, (int, np.integer)) or isinstance(seed, bool) or not (0 <= int(seed) < 2 ** 63):
-        raise ConfigError("run.seed", "invalid_seed", f"{seed!r}", seed)
-    s_scene, s_noise = np.random.SeedSequence(int(seed)).spawn(2)
+        raise ConfigError(key, "invalid_seed", f"{seed!r}", seed)
+    return int(seed)
+
+
+def make_rng_streams(seed: int, scene_seed: int | None = None):
+    """(scene, noise) host PCG64 streams. scene = SeedSequence(scene_seed or seed).spawn(2)[0],
+    noise = SeedSequence(seed).spawn(2)[1]; scene_seed None (or = seed) gives the P0 streams."""
+    s = _check_seed(seed, "run.seed")
+    s_scene_seed = s if scene_seed is None else _check_seed(scene_seed, "scene.seed")
+    _, s_noise = np.random.SeedSequence(s).spawn(2)
+    s_scene = np.random.SeedSequence(s_scene_seed).spawn(2)[0]
     return np.random.Generator(np.random.PCG64(s_scene)), np.random.Generator(np.random.PCG64(s_noise))
+
+
+def make_epoch_rng(epoch_seed: int | None):
+    """P1-3 epoch stream SeedSequence(epoch_seed).spawn(3)[2] (distinct spawn key from scene/noise); None -> None."""
+    if epoch_seed is None:
+        return None
+    s = _check_seed(epoch_seed, "scene.epoch.seed")
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence(s).spawn(3)[2]))
 
 
 # ------------------------------------------------------------------ UF-09-02
@@ -173,7 +190,7 @@ def _cleanup_outputs(out: Path, store: ArrayStore | None, pre_existing: bool) ->
                 p.unlink()
             except OSError:
                 pass
-    for p in (out / "metadata.json",):
+    for p in (out / "metadata.json", out / "products.h5"):
         if p.exists():
             p.unlink()
     shutil.rmtree(out / ".partial", ignore_errors=True)
@@ -217,10 +234,12 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     backend, used, reason = select_backend(backend_req, fallback, opts.get("device_probe", probe_gpu), method_backends)
     if reason and backend_req == "gpu":
         log.warn("GPU_FALLBACK", reason)
-    rng_scene, rng_noise = make_rng_streams(vc["run.seed"])
+    rng_scene, rng_noise = make_rng_streams(vc["run.seed"], vc.get("scene.seed"))
+    epoch = vc.get("scene.epoch")
+    rng_epoch = make_epoch_rng(epoch["seed"] if epoch is not None else None)
     set_flag("mode", vc["run.mode"])
     ps, _ = profile_stage("trajectory", lambda: build_platform_state(vc, state_vectors), cpu, prof, records)
-    sc, _ = profile_stage("scene", lambda: build_scene(vc, rng_scene, log), cpu, prof, records)
+    sc, _ = profile_stage("scene", lambda: build_scene(vc, rng_scene, log, rng_epoch), cpu, prof, records)
     store = ArrayStore(out)
     try:
         echo, _ = profile_stage("raw", lambda: synthesize_echo(vc, ps, sc, rng_noise, backend, store, log),
@@ -241,7 +260,7 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         run_info = {"config_hash": vc.config_hash, "input_hash": ih, "seed": vc["run.seed"], "backend_used": used,
                     "code_version": code_version(), "warnings": list(log.entries)}
         # release memmap views so ArrayStore.finalize can rename (Windows); metadata needs shapes only
-        prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc"),
+        prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc", "slc_subaperture"),
                  "calibrated": _shape_only(cal, "beta0_db", "sigma0_db")}
         del echo, slc, cal
         gc.collect()
@@ -401,7 +420,7 @@ def run_benchmark(config, output_dir: Path | str, n_warmup: int = 1, n_repeat: i
     base = load_config_source(config)
     vc = validate_config(base)
     n_pulses = build_platform_state(vc, None).n_pulses
-    n_scat = build_scene(vc, make_rng_streams(vc["run.seed"])[0], RunLog()).n
+    n_scat = build_scene(vc, make_rng_streams(vc["run.seed"], vc.get("scene.seed"))[0], RunLog()).n
     sweep = list(workers) if workers else [vc["processing.workers"]]
     by_w = {}
     for w in sweep:

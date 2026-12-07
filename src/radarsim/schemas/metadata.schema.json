@@ -75,6 +75,15 @@
                                                          "dtype": {"type": "string"},
                                                          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}}}},
     "warnings": {"type": "array", "items": {"type": "array", "items": {"type": "string"}}},
-    "config_values": {"type": "object"}
+    "config_values": {"type": "object"},
+    "scene_seed": {"type": "integer", "minimum": 0},
+    "epoch": {"type": "object", "required": ["seed", "sigma_m", "targets"],
+              "properties": {"seed": {"type": "integer", "minimum": 0},
+                             "sigma_m": {"type": "array", "items": {"type": "number", "minimum": 0}},
+                             "targets": {"type": ["array", "null"], "items": {"type": "string"}}}},
+    "subapertures": {"type": "array",
+                     "items": {"type": "object", "required": ["center_rad", "width_rad"],
+                               "properties": {"center_rad": {"type": "number"},
+                                              "width_rad": {"type": "number", "exclusiveMinimum": 0}}}}
   }
 }

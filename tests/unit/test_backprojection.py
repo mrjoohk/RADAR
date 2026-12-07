@@ -134,3 +134,20 @@ def test_form_slc_uses_worker_threads(monkeypatch):
     ch = run_chain(cfg, "echo")
     form_slc(ch["echo"], ch["ps"], ch["vc"], CPU)
     assert seen == [3]
+
+
+def test_form_slc_full_aperture_bytes_unchanged_with_subapertures():
+    """UF-05-08 P1-3: sub-apertures ride along in the same pulse-block/tile loop and leave slc bytes unchanged."""
+    pts = [{"id": f"p{i}", "kind": "point", "position_m": [x, y, 0.0], "sigma_m2": 1.0}
+           for i, (x, y) in enumerate([(0.0, 0.0), (-3.0, 1.5), (4.0, -2.0)])]
+    base = {"platform": {"n_pulses": 96}, "processing": {"workers": 4, "tile_pixels": 1024, "pulse_block": 32}}
+    with_sub = {"platform": {"n_pulses": 96},
+                "processing": {"workers": 4, "tile_pixels": 1024, "pulse_block": 32,
+                               "subaperture": [{"center_deg": 0.0, "width_deg": 0.1}]}}
+    out = []
+    for extra in (base, with_sub):
+        ch = run_chain(geom0_config("X", grid_cells=(40, 20), targets=pts, noise=True, seed=3, az_window="hamming",
+                                    extra=extra), "echo")
+        out.append(form_slc(ch["echo"], ch["ps"], ch["vc"], CPU))
+    assert out[0].slc.tobytes() == out[1].slc.tobytes()
+    assert out[0].slc_subaperture is None and out[1].slc_subaperture.shape == (1,) + out[1].slc.shape

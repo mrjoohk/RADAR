@@ -1,0 +1,23 @@
+{
+ "abs_gamma": 0.5087861833366963,
+ "b_perp_m": 0.0,
+ "flattened": false,
+ "k_z_rad_per_m": 0.0,
+ "local_incidence_rad": 0.7853981633974483,
+ "mean_phase_rad": 0.006072901446305695,
+ "n_cells": 10000,
+ "nesz_db": -42.8969405946879,
+ "power_a": 4.786314720883117e-06,
+ "power_b": 4.8643354458502516e-06,
+ "predicted": {
+  "geo": 1.0,
+  "snr": 0.5,
+  "temporal": 1.0,
+  "total": 0.5,
+  "volume": 1.0
+ },
+ "step_px": [
+  3,
+  3
+ ]
+}

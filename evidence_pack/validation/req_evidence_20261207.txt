@@ -1,0 +1,26 @@
+REQ-001 tokens  3 -> PASS
+REQ-002 tokens  3 -> PASS
+REQ-003 tokens  4 -> PASS
+REQ-004 tokens  3 -> PASS
+REQ-005 tokens  3 -> PASS
+REQ-006 tokens  3 -> PASS
+REQ-007 tokens  3 -> PASS
+REQ-008 tokens  3 -> PASS
+REQ-009 tokens  3 -> PASS
+REQ-010 tokens  3 -> PASS
+REQ-011 tokens  3 -> PASS
+REQ-012 tokens  3 -> PASS
+REQ-013 tokens  3 -> PASS
+REQ-014 tokens  3 -> PASS
+REQ-015 tokens  3 -> PASS
+REQ-016 tokens  2 -> PASS
+REQ-017 tokens  3 -> PASS
+REQ-018 tokens  3 -> PASS
+REQ-019 tokens  3 -> PASS
+REQ-020 tokens  2 -> PASS
+REQ-021 tokens  3 -> PASS
+REQ-022 tokens  3 -> PASS
+REQ-023 tokens  4 -> PASS
+REQ-024 tokens  3 -> PASS
+REQ-025 tokens  2 -> PASS
+PASS = every declared test token has junit evidence and none failed or was skipped

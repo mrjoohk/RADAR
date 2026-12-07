@@ -3,6 +3,7 @@ import copy
 import dataclasses
 import json
 import math
+from pathlib import Path
 
 import pytest
 import yaml
@@ -295,3 +296,197 @@ def test_normalize_rejects_malformed_values_and_targets():
     good["scene"]["patterns"] = [{"name": "h", "kind": "halfspace", "normal": [1, 0, 0]}]
     n = normalize_config(good)
     assert n["scene.targets"].value[0]["dims_m"] == [1.0] and n["scene.patterns"].value[0]["normal"] == [1.0, 0.0, 0.0]
+
+
+# ---------------------------------------------------------------- P1-3 (2026-12-05)
+_BASE_HASHES = json.loads((Path(__file__).resolve().parents[2] / "evidence_pack" / "p1_speckle"
+                           / "p0_config_hashes_20261205.json").read_text(encoding="utf-8"))
+_P1_TOP_KEYS = ("scene.seed", "scene.epoch", "processing.subaperture")
+
+
+def _surf(**kw):
+    t = {"id": "s0", "kind": "surface", "polygon_m": [[-6.0, -10.0], [6.0, -10.0], [6.0, 10.0], [-6.0, 10.0]],
+         "sigma0_db": -10.0, "density": 10}
+    t.update(kw)
+    return t
+
+
+def _tilted(deg=20.0, half=10.0, sid="t0"):
+    """Square face tilted by `deg` about the x (azimuth) axis; positive tilts the normal towards the radar (+y),
+    normal = (0, sin deg, cos deg) (counter-clockwise seen from the front side)."""
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return {"id": sid, "kind": "surface", "sigma0_db": -10.0, "density": 10,
+            "polygon_m": [[-half, -half * c, half * s], [half, -half * c, half * s],
+                          [half, half * c, -half * s], [-half, half * c, -half * s]]}
+
+
+def test_p1_keys_normalized_with_units():
+    cfg = geom0_config("X", targets=[_surf(texture={"model": "gamma", "nu": 4.0, "patch_m": 10.0},
+                                           microstructure={"m": 4, "size_m": [0.1, 0.1, 0.3]}),
+                                     {"id": "p", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 1.0,
+                                      "microstructure": {"m": 16, "size_m": [1.0, 0.0, 0.0]}}],
+                       extra={"scene": {"seed": 9, "epoch": {"sigma_m": [0.001, 0.002, 0.0], "seed": 3,
+                                                             "targets": ["s0"]}},
+                              "processing": {"subaperture": [{"center_deg": -0.05, "width_deg": 0.1},
+                                                             {"center_deg": 0.05, "width_deg": 0.1}]}})
+    vc = validate_config(cfg)
+    assert vc.values["scene.seed"].value == 9 and vc.values["scene.seed"].unit == "1"
+    ep = vc.values["scene.epoch"]
+    assert ep.unit == "m" and ep.value == {"sigma_m": [0.001, 0.002, 0.0], "seed": 3, "targets": ["s0"]}
+    sa = vc.values["processing.subaperture"]
+    assert sa.unit == "rad"
+    assert sa.value == [{"center_rad": math.radians(-0.05), "width_rad": math.radians(0.1)},
+                        {"center_rad": math.radians(0.05), "width_rad": math.radians(0.1)}]
+    t0, t1 = vc["scene.targets"]
+    assert t0["texture"] == {"model": "gamma", "nu": 4.0, "patch_m": 10.0}
+    assert t0["microstructure"] == {"m": 4, "size_m": [0.1, 0.1, 0.3]}
+    assert t1["microstructure"] == {"m": 16, "size_m": [1.0, 0.0, 0.0]}
+    # 3D polygon keeps three coordinates and gets no z_m default
+    vc3 = validate_config(geom0_config("X", targets=[_tilted()]))
+    t = vc3["scene.targets"][0]
+    assert all(len(v) == 3 for v in t["polygon_m"]) and "z_m" not in t
+    # epoch targets default to all targets
+    vc4 = validate_config(geom0_config("X", targets=[_surf()], extra={"scene": {"epoch": {"sigma_m": [0, 0, 0.001],
+                                                                                           "seed": 1}}}))
+    assert vc4["scene.epoch"]["targets"] is None
+
+
+def test_p1_keys_absent_keep_p0_normalized_keys():
+    vc = validate_config(geom0_config("X", targets=[_surf()]))
+    assert not set(_P1_TOP_KEYS) & set(vc.values)
+    assert vc.get("scene.seed") is None and vc.get("processing.subaperture") is None
+    t = vc["scene.targets"][0]
+    assert set(t) == {"id", "kind", "polygon_m", "sigma0_db", "density", "z_m"}
+    assert vc.derived.subapertures == ()
+
+
+def test_derived_includes_slant_cell_and_subapertures():
+    cfg = geom0_config("X", extra={"processing": {"subaperture": [{"center_deg": 0.1, "width_deg": 0.15}]}})
+    d = validate_config(cfg).derived
+    slant, _ground, az = resolution_units("X", 0.25)
+    assert d.density_cell_slant_m2 == pytest.approx(slant * az, rel=1e-12)
+    assert d.density_cell_slant_m2 == d.slant_res_unit_m * d.az_res_unit_m
+    assert len(d.subapertures) == 1
+    assert d.subapertures[0].center_rad == math.radians(0.1) and d.subapertures[0].width_rad == math.radians(0.15)
+    # trajectory-free: another altitude/look geometry gives the same slant cell
+    cfg2 = copy.deepcopy(cfg)
+    cfg2["platform"]["position_m"] = [0.0, 4000.0, 6000.0]
+    assert validate_config(cfg2).derived.density_cell_slant_m2 == d.density_cell_slant_m2
+    # P0 derived fields are unchanged by the new keys
+    d0 = validate_config(geom0_config("X")).derived
+    assert dataclasses.replace(d, subapertures=()) == d0
+
+
+def test_receive_window_covers_3d_polygon_vertices():
+    from radarsim.config.validate import nominal_positions
+    from radarsim.constants import PSF_MARGIN_CELLS
+    tg = _tilted(30.0, 40.0)
+    vc = validate_config(geom0_config("X", targets=[tg]))
+    d = vc.derived
+    pos, _, _ = nominal_positions(vc.values, d.n_pulses)
+    verts = [vv for vv in __import__("numpy").asarray(tg["polygon_m"], float)]
+    import numpy as np
+    dist = np.array([np.linalg.norm(pos - v, axis=1) for v in verts])
+    cell = C0 / (2 * vc["radar.bandwidth_hz"])
+    assert d.r_max_m >= dist.max() + PSF_MARGIN_CELLS * cell - 1e-6
+    assert d.r_min_m <= dist.min() - PSF_MARGIN_CELLS * cell + 1e-6
+    # the raised vertices change the window compared with the flat footprint
+    flat = validate_config(geom0_config("X", targets=[_surf(polygon_m=[[v[0], v[1]] for v in tg["polygon_m"]])]))
+    assert (d.r_min_m, d.r_max_m) != (flat.derived.r_min_m, flat.derived.r_max_m)
+    # a 3D vertex on the wrong side is rejected
+    bad = _tilted()
+    bad["polygon_m"][2] = [10.0, 6000.0, 0.0]
+    assert _rule(geom0_config("X", targets=[bad])) == ("scene", "scene_on_wrong_side")
+
+
+def test_p1_rule_violations_each_raise_matching_rule():
+    tex = {"model": "gamma", "nu": 4.0, "patch_m": 10.0}
+    cases = [
+        (geom0_config("X", targets=[_surf(texture={**tex, "nu": 0.0})]),
+         ("scene.targets[0].texture.nu", "out_of_range")),
+        (geom0_config("X", targets=[_surf(texture={**tex, "patch_m": 0.0})]),
+         ("scene.targets[0].texture.patch_m", "out_of_range")),
+        (geom0_config("X", targets=[_surf(texture={**tex, "nu": 101.0})]),
+         ("scene.targets[0].texture.nu", "out_of_range")),
+        (geom0_config("X", targets=[_surf(microstructure={"m": 1, "size_m": [0.0, 0.0, 0.0]})]),
+         ("scene.targets[0].microstructure.m", "out_of_range")),
+        (geom0_config("X", targets=[_surf(microstructure={"m": 4, "size_m": [-0.1, 0.0, 0.0]})]),
+         ("scene.targets[0].microstructure.size_m", "out_of_range")),
+        (geom0_config("X", targets=[_surf(microstructure={"m": 4, "size_m": [0.2, 0.0, 0.0]})]),
+         ("scene.targets[0].microstructure.size_m", "microstructure_too_large")),
+        (geom0_config("X", targets=[_surf()], extra={"scene": {"epoch": {"sigma_m": [-0.001, 0, 0], "seed": 1}}}),
+         ("scene.epoch.sigma_m", "out_of_range")),
+        (geom0_config("X", targets=[_surf()], extra={"scene": {"epoch": {"sigma_m": [float("nan"), 0, 0],
+                                                                         "seed": 1}}}),
+         ("scene.epoch.sigma_m", "out_of_range")),
+        (geom0_config("X", targets=[_surf()], extra={"scene": {"epoch": {"sigma_m": [0, 0, 0], "seed": 1,
+                                                                         "targets": ["nope"]}}}),
+         ("scene.epoch.targets", "unknown_target")),
+        (geom0_config("X", targets=[{**_tilted(), "z_m": 0.0}]),
+         ("scene.targets[0].z_m", "ambiguous_polygon_height")),
+        (geom0_config("X", extra={"processing": {"subaperture": [{"center_deg": 0.0, "width_deg": 0.0}]}}),
+         ("processing.subaperture", "out_of_range")),
+        (geom0_config("X", extra={"processing": {"subaperture": [{"center_deg": 0.15, "width_deg": 0.2}]}}),
+         ("processing.subaperture", "outside_processed_aperture")),
+        (geom0_config("X", products=("slc", "slc_subaperture")),
+         ("output.products", "missing_subaperture")),
+    ]
+    for cfg, expected in cases:
+        assert _rule(cfg) == expected, expected
+    # unregistered sub-keys are unknown keys (normalization)
+    assert _rule(geom0_config("X", targets=[_surf(texture={**tex, "sigma": 1.0})])) == \
+        ("scene.targets[0].texture.sigma", "unknown_key")
+    assert _rule(geom0_config("X", targets=[_surf()], extra={"scene": {"epoch": {"sigma_m": [0, 0, 0], "seed": 1,
+                                                                                 "rate": 2}}})) == \
+        ("scene.epoch.rate", "unknown_key")
+
+
+def test_subaperture_outside_beam_rejected():
+    vc = validate_config(geom0_config("X", aperture_fraction=1.0))
+    half_beam = math.degrees(vc.derived.theta_az_3db_rad) / 2
+    ok = geom0_config("X", aperture_fraction=1.0,
+                      extra={"processing": {"subaperture": [{"center_deg": half_beam - 0.1, "width_deg": 0.2}]}})
+    assert len(validate_config(ok).derived.subapertures) == 1    # |center| + width/2 = θ_az/2 passes (≤)
+    bad = geom0_config("X", aperture_fraction=1.0,
+                       extra={"processing": {"subaperture": [{"center_deg": half_beam, "width_deg": 0.2}]}})
+    assert _rule(bad) == ("processing.subaperture", "outside_beam")
+    # outside the beam also outside the processed aperture: the beam rule is reported
+    bad2 = geom0_config("X", extra={"processing": {"subaperture": [{"center_deg": -half_beam, "width_deg": 0.1}]}})
+    assert _rule(bad2) == ("processing.subaperture", "outside_beam")
+
+
+def test_point_microcluster_1m_accepted_surface_limit_enforced():
+    # point limit max(ρ_r, ρ_az) (P1-D2 revised by Q-22): D = 1 m passes at the REQ-019 aperture fraction 0.5
+    slant, _g, az = resolution_units("X", 0.5)
+    pt = {"id": "p", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 1.0,
+          "microstructure": {"m": 16, "size_m": [1.0, 0.0, 0.0]}}
+    assert 0.5 * max(slant, az) < 1.0 <= max(slant, az)                       # rejected by the old 0.5·max rule
+    validate_config(geom0_config("X", targets=[pt], aperture_fraction=0.5))   # REQ-019 isolated target config
+    edge = {**pt, "microstructure": {"m": 16, "size_m": [max(slant, az), 0.0, 0.0]}}
+    validate_config(geom0_config("X", targets=[edge], aperture_fraction=0.5))  # boundary passes (≤)
+    big = {**pt, "microstructure": {"m": 16, "size_m": [0.0, 0.0, max(slant, az) * 1.01]}}
+    with pytest.raises(ConfigError) as ei:
+        validate_config(geom0_config("X", targets=[big], aperture_fraction=0.5))
+    assert (ei.value.key, ei.value.violated_rule) == ("scene.targets[0].microstructure.size_m",
+                                                      "microstructure_too_large")
+    assert "larger than a resolution unit" in ei.value.detail
+    slant, _g, az = resolution_units("X", 0.25)
+    lim = 0.5 * min(slant, az)
+    validate_config(geom0_config("X", targets=[_surf(microstructure={"m": 4, "size_m": [lim, lim, 0.3]})]))
+    assert _rule(geom0_config("X", targets=[_surf(microstructure={"m": 4, "size_m": [0.0, lim * 1.01, 0.0]})])) \
+        == ("scene.targets[0].microstructure.size_m", "microstructure_too_large")
+
+
+def test_config_hash_unchanged_without_p1_keys():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evidence_pack" / "p1_speckle"))
+    from record_p0_regression_hashes import P0_REGRESSION_CONFIGS
+    assert set(P0_REGRESSION_CONFIGS) == set(_BASE_HASHES)
+    for name, make in P0_REGRESSION_CONFIGS.items():
+        assert validate_config(make()).config_hash == _BASE_HASHES[name], name
+    # giving a P1 key changes the hash; its value is hashed with its unit
+    base = geom0_config("X")
+    h0 = validate_config(base).config_hash
+    h1 = validate_config(geom0_config("X", extra={"scene": {"seed": 1}})).config_hash
+    h2 = validate_config(geom0_config("X", extra={"scene": {"seed": 2}})).config_hash
+    assert len({h0, h1, h2}) == 3

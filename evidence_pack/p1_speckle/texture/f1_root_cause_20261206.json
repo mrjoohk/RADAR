@@ -1,0 +1,118 @@
+{
+ "purpose": "F-1 root-cause investigation (2026-12-06): is the low nu_hat at nu = 4 a chain defect?",
+ "stage_isolation": {
+  "method": "aperture-centre direct sum over the scene's own scatterers (separable Hamming PSF, slant-range phase) at 312 patch centres, seed 3",
+  "abs_gamma_vs_chain_slc": 0.998,
+  "residual_power_fraction": 0.0064,
+  "top12_outliers_reproduced": true,
+  "conclusion": "raw synthesis and imaging reproduce the scatterer sum; the tail is in the scatterer set"
+ },
+ "scene_randomness_seed3": {
+  "duplicate_positions": 0,
+  "cell_count_var_over_mean_0p1m": 1.0006,
+  "phase_cluster_abs_sum2_over_n_0p02_to_0p5m": [
+   0.9999,
+   1.0,
+   1.0001,
+   1.0005,
+   0.9992
+  ],
+  "raw_pcg64_fourier_dependence_phase_vs_other_draws_max": 0.00051,
+  "noise_level": 0.00033
+ },
+ "phase_swap_seed3": {
+  "orig": 2.956,
+  "fresh_40": {
+   "mean": 4.255,
+   "median": 4.193,
+   "sd": 0.52,
+   "p5": 3.548,
+   "p95": 5.25
+  },
+  "roll1": 4.737,
+  "roll1000": 3.945,
+  "reversed": 4.304,
+  "seed4_phases": 3.93,
+  "iid_exponential_mc_sd_same_tau": 0.512
+ },
+ "ideal_model_independent_scatterers": {
+  "realizations": 15,
+  "mean_nu_hat_per_block": [
+   3.976,
+   4.205,
+   4.009
+  ]
+ },
+ "replication_new_seeds_direct_sum": {
+  "columns": "seed: orig nu_hat, fresh-phase mean (8), fresh sd, rank of orig among 8 fresh",
+  "rows": {
+   "8": [
+    3.841,
+    4.214,
+    0.978,
+    2
+   ],
+   "9": [
+    3.27,
+    3.933,
+    0.361,
+    0
+   ],
+   "10": [
+    3.923,
+    3.845,
+    0.44,
+    5
+   ],
+   "11": [
+    3.598,
+    4.007,
+    0.388,
+    2
+   ],
+   "12": [
+    3.256,
+    3.782,
+    0.568,
+    1
+   ],
+   "13": [
+    3.855,
+    3.759,
+    0.196,
+    4
+   ],
+   "14": [
+    4.264,
+    3.899,
+    0.543,
+    7
+   ],
+   "15": [
+    3.949,
+    3.916,
+    0.438,
+    5
+   ],
+   "16": [
+    3.845,
+    4.105,
+    0.657,
+    3
+   ],
+   "17": [
+    3.814,
+    4.25,
+    0.327,
+    0
+   ]
+  },
+  "orig_mean": 3.761,
+  "fresh_mean": 3.971,
+  "paired_diff_mean": -0.21,
+  "paired_diff_se": 0.105,
+  "rank_sum": 29,
+  "rank_sum_expected": 40,
+  "rank_sum_sd": 8.2
+ }
+}

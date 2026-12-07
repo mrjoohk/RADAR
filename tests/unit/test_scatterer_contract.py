@@ -108,3 +108,58 @@ def test_aspect_sigma_rejects_negative_pattern_output():
     with pytest.raises(SignalError) as ei:
         aspect_sigma(np.array([1.0]), np.array([3]), (Bad(),), np.zeros((1, 1, 3)))
     assert "unknown pattern_id" in ei.value.detail
+
+
+# ---------------------------------------------------------------- P1-3 (2026-12-05)
+def _cfg(targets, **extra):
+    from radarsim.scenarios import geom0_config
+    return geom0_config("X", targets=targets, extra=extra or None)
+
+
+def test_assemble_adds_face_halfspace_pattern():
+    from radarsim.config import validate_config
+    from radarsim.scene import build_scene
+    face = {"id": "f", "kind": "surface", "sigma0_db": -10.0, "density": 10,
+            "polygon_m": [[-5.0, -5.0, 1.0], [5.0, -5.0, 1.0], [5.0, 5.0, -1.0], [-5.0, 5.0, -1.0]]}
+    pt = {"id": "p", "kind": "point", "position_m": [0.0, 20.0, 0.0], "sigma_m2": 1.0, "pattern": "hs"}
+    cfg = _cfg([pt, face], scene={"patterns": [{"name": "hs", "kind": "halfspace", "normal": [0.0, 1.0, 1.0]}]})
+    sc = build_scene(validate_config(cfg), np.random.default_rng(0))
+    assert [p.name for p in sc.patterns] == ["hs", "face:f"]
+    n_expected = np.array([0.0, 2.0, 10.0]) / np.linalg.norm([0.0, 2.0, 10.0])
+    assert np.allclose(sc.patterns[1].normal, n_expected, atol=1e-14)
+    rec = sc.targets[1]
+    assert np.all(sc.pattern_id[rec.index] == 1) and np.all(sc.pattern_id[sc.targets[0].index] == 0)
+    assert rec.pattern == "face:f" and np.allclose(rec.normal, n_expected)
+    assert rec.area_true_m2 == pytest.approx(10.0 * np.hypot(10.0, 2.0), rel=1e-12)
+    assert rec.density_rule == "slant_cell" and rec.n_points == rec.index.stop - rec.index.start
+    # back side (LOS opposite the normal) contributes nothing; front side keeps sigma
+    los = np.array([[0.0, -1.0, -1.0], [0.0, 1.0, 1.0]]) / np.sqrt(2)
+    out = aspect_sigma(sc.sigma_m2, sc.pattern_id, sc.patterns, np.broadcast_to(los[:, None, :], (2, sc.n, 3)))
+    assert np.all(out[0, rec.index] == 0.0) and np.allclose(out[1, rec.index], sc.sigma_m2[rec.index])
+    # user pattern names may not use the reserved prefix
+    bad = _cfg([pt], scene={"patterns": [{"name": "face:x", "kind": "halfspace", "normal": [0.0, 1.0, 1.0]}]})
+    bad["scene"]["targets"][0]["pattern"] = "face:x"
+    with pytest.raises(SceneError) as ei:
+        build_scene(validate_config(bad), np.random.default_rng(0))
+    assert ei.value.detail == "reserved pattern name"
+
+
+def test_assemble_scene_total_limit_with_microclusters():
+    from radarsim.config import validate_config
+    from radarsim.scene import build_scene
+    from radarsim.scenarios import resolution_units
+    slant, _g, az = resolution_units("X", 0.25)
+    cell = slant * az
+    # each surface plans 10 * A / cell * m = 6e6 points (<= 1e7 alone), together 1.2e7 > 1e7
+    side = float(np.sqrt(6e6 / 64 / 10 * cell))
+    ms = {"m": 64, "size_m": [0.0, 0.0, 0.0]}
+    tg = [{"id": f"s{i}", "kind": "surface", "sigma0_db": -10.0, "density": 10, "microstructure": ms,
+           "polygon_m": [[x0, -side / 2], [x0 + side, -side / 2], [x0 + side, side / 2], [x0, side / 2]]}
+          for i, x0 in enumerate((-side - 1.0, 1.0))]
+    vc = validate_config(_cfg(tg))
+    rng = np.random.default_rng(0)
+    st = rng.bit_generator.state
+    with pytest.raises(SceneError) as ei:
+        build_scene(vc, rng)
+    assert ei.value.detail.startswith("too many sub-scatterers")
+    assert rng.bit_generator.state == st                       # checked before sampling

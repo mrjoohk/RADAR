@@ -2,9 +2,12 @@
 
 UF-03-01 canonical_rcs           UF-03-02 point_targets_to_scatterers  UF-03-03 sample_surface
 UF-03-04 build_aspect_patterns   UF-03-05 assemble_scatterers (entry point), build_scene (wrapper)
+P1-3 (2026-12-05): UF-03-06 .. UF-03-11 live in scene_structure; build_scene calls them per target in the
+fixed order face frame -> density rule -> sample -> texture -> microstructure, then the epoch displacement.
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from dataclasses import dataclass
 
@@ -12,7 +15,7 @@ import numpy as np
 
 from .constants import C0
 from .errors import RunLog, SceneError
-from .trace import traced
+from .trace import set_flag, traced
 from .types import Scatterers, TargetRecord, ValidatedConfig, _ro
 
 MAX_SUB_SCATTERERS = 10_000_000
@@ -134,6 +137,28 @@ def _ear_clip(poly: np.ndarray) -> list[tuple[int, int, int]]:
     return tris
 
 
+def _sample_polygon_points(poly: np.ndarray, n: int, rng: np.random.Generator) -> tuple:
+    """n uniform points in a CCW simple 2D polygon and their phases.
+
+    RNG order: triangle selection (N) -> barycentric (2N) -> phase (N) (shared by UF-03-03 and UF-03-08)."""
+    tris = np.array(_ear_clip(poly))
+    a, b, c = poly[tris[:, 0]], poly[tris[:, 1]], poly[tris[:, 2]]
+    tri_area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
+    cdf = np.cumsum(tri_area / tri_area.sum())
+    cdf[-1] = 1.0
+    sel = np.searchsorted(cdf, rng.random(n), side="right")
+    sel = np.minimum(sel, len(tris) - 1)
+    r = rng.random(2 * n).reshape(2, n)
+    r1, r2 = r[0], r[1]
+    fold = r1 + r2 > 1.0
+    r1 = np.where(fold, 1.0 - r1, r1)
+    r2 = np.where(fold, 1.0 - r2, r2)
+    xy = a[sel] + r1[:, None] * (b[sel] - a[sel]) + r2[:, None] * (c[sel] - a[sel])
+    phase = 2.0 * math.pi * rng.random(n)
+    phase = np.where(phase >= 2.0 * math.pi, 0.0, phase)
+    return xy, phase
+
+
 def sample_surface(polygon_m, z_m: float, sigma0_db: float, density: int, cell_area_m2: float,
                    rng: np.random.Generator, target_id: str = "surface") -> Scatterers:
     """Uniform random sub-scatterers in a simple polygon; sum(sigma) = sigma0·A.
@@ -158,21 +183,7 @@ def sample_surface(polygon_m, z_m: float, sigma0_db: float, density: int, cell_a
     n = int(math.ceil(density * area / cell_area_m2))
     if n > MAX_SUB_SCATTERERS:
         raise SceneError(f"too many sub-scatterers: {n} (~{n * 64 / 1e9:.2f} GB)", target_id)
-    tris = np.array(_ear_clip(poly))
-    a, b, c = poly[tris[:, 0]], poly[tris[:, 1]], poly[tris[:, 2]]
-    tri_area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
-    cdf = np.cumsum(tri_area / tri_area.sum())
-    cdf[-1] = 1.0
-    sel = np.searchsorted(cdf, rng.random(n), side="right")
-    sel = np.minimum(sel, len(tris) - 1)
-    r = rng.random(2 * n).reshape(2, n)
-    r1, r2 = r[0], r[1]
-    fold = r1 + r2 > 1.0
-    r1 = np.where(fold, 1.0 - r1, r1)
-    r2 = np.where(fold, 1.0 - r2, r2)
-    xy = a[sel] + r1[:, None] * (b[sel] - a[sel]) + r2[:, None] * (c[sel] - a[sel])
-    phase = 2.0 * math.pi * rng.random(n)
-    phase = np.where(phase >= 2.0 * math.pi, 0.0, phase)
+    xy, phase = _sample_polygon_points(poly, n, rng)
     sigma_each = 10.0 ** (sigma0_db / 10.0) * area / n
     pos = np.column_stack([xy, np.full(n, float(z_m))])
     centroid = np.array([xy[:, 0].mean(), xy[:, 1].mean(), float(z_m)]) if n else np.zeros(3)
@@ -239,8 +250,7 @@ def assemble_scatterers(partials: list, patterns: tuple, name_to_id: dict,
                 if ref not in name_to_id:
                     raise SceneError("unknown pattern name", rec.id)
                 ids[rec.index] = name_to_id[ref]
-            recs.append(TargetRecord(rec.id, rec.kind, sl, rec.nominal_pos_m, rec.sigma_m2, rec.sigma0_db,
-                                     rec.polygon_m, rec.pattern))
+            recs.append(dataclasses.replace(rec, index=sl))
         pos.append(part.pos_m)
         sig.append(part.sigma_m2)
         ph.append(part.phase0_rad)
@@ -259,22 +269,86 @@ def assemble_scatterers(partials: list, patterns: tuple, name_to_id: dict,
                       patterns, tuple(recs))
 
 
-def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None) -> Scatterers:
-    """IF-03 wrapper: config targets -> partials (targets list order) -> assembled Scatterers."""
+def _with_record(part: Scatterers, **fields) -> Scatterers:
+    return dataclasses.replace(part, targets=tuple(dataclasses.replace(r, **fields) for r in part.targets))
+
+
+def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None,
+                rng_epoch: np.random.Generator | None = None) -> Scatterers:
+    """IF-03 wrapper: config targets -> partials (targets list order) -> assembled Scatterers.
+
+    P1-3: per target face frame (3D) -> density rule -> sample -> texture -> microstructure (scene stream);
+    after assembly the scene.epoch displacement (epoch stream). A config without P1 keys takes the P0 path."""
+    from . import scene_structure as ss
     patterns, name_to_id = build_aspect_patterns(vc["scene.patterns"])
+    for name in name_to_id:
+        if isinstance(name, str) and name.startswith("face:"):
+            raise SceneError("reserved pattern name", name)
+    targets = vc["scene.targets"]
+    seed_given = vc.get("scene.seed") is not None
+    epoch = vc.get("scene.epoch")
+    p1 = seed_given or epoch is not None or any(ss.target_uses_p1(t) for t in targets)
+    d = vc.derived
+    if p1:
+        total = sum(ss.planned_points(t, seed_given, d) for t in targets)
+        if total > MAX_SUB_SCATTERERS:
+            raise SceneError(f"too many sub-scatterers: {total} in the scene (limit {MAX_SUB_SCATTERERS})")
     partials = []
     f_c = vc["radar.f_c_hz"]
-    for t in vc["scene.targets"]:
+    for t in targets:
         if t["kind"] in ("point", "canonical"):
-            partials.append(point_targets_to_scatterers([t], f_c))
+            part = point_targets_to_scatterers([t], f_c)
+            if "microstructure" in t:
+                part = ss.make_microclusters(part, ss.ENU_AXES, t["microstructure"], rng_scene, "enu")
+            elif p1:
+                part = _with_record(part, n_points=part.n)
+            partials.append(part)
+            continue
+        cell, rule = ss.select_density_rule(t, seed_given, d) if p1 else (d.resolution_cell_area_m2, None)
+        poly = np.asarray(t["polygon_m"], dtype=np.float64)
+        face = None
+        if poly.shape[1] == 3:
+            if t.get("pattern") is not None:
+                raise SceneError("a 3D face carries its own face pattern", t["id"])
+            face = ss.face_frame(poly, t["id"])
+            part = ss.sample_face(face, t["sigma0_db"], t["density"], cell, rng_scene, t["id"])
+            name = f"face:{t['id']}"
+            name_to_id[name] = len(patterns)
+            patterns = patterns + (HalfspacePattern(name, tuple(face.normal.tolist())),)
         else:
-            part = sample_surface(t["polygon_m"], t["z_m"], t["sigma0_db"], t["density"],
-                                  vc.derived.resolution_cell_area_m2, rng_scene, t["id"])
+            part = sample_surface(t["polygon_m"], t["z_m"], t["sigma0_db"], t["density"], cell, rng_scene, t["id"])
             if t.get("pattern") is not None:
                 part = Scatterers(part.pos_m, part.sigma_m2, part.phase0_rad, part.pattern_id, (),
                                   part.targets, (t["pattern"],))
-            partials.append(part)
+            if p1:
+                face = ss.face_frame(poly, t["id"], z_m=t["z_m"])
+        if "texture" in t:
+            sig, trec = ss.apply_texture(part.sigma_m2, part.pos_m, face, t["texture"], rng_scene)
+            part = _with_record(dataclasses.replace(part, sigma_m2=sig), texture=trec)
+        if "microstructure" in t:
+            part = ss.make_microclusters(part, (face.u, face.v, face.normal), t["microstructure"], rng_scene, "face")
+        if p1:
+            part = _with_record(part, normal=face.normal.copy(), area_true_m2=float(face.area_m2), density_rule=rule,
+                                n_points=part.n)
+        partials.append(part)
     ids = [r.id for p in partials for r in p.targets]
     if len(ids) != len(set(ids)):
         raise SceneError("duplicate target id")
-    return assemble_scatterers(partials, patterns, name_to_id, log)
+    sc = assemble_scatterers(partials, patterns, name_to_id, log)
+    if p1:   # execution-trace flags for the model_assumptions sentences (UF-07-01)
+        set_flag("density_rule", sorted({r.density_rule for p in partials for r in p.targets if r.density_rule}))
+        tex = [{"target": r.id, "nu": r.texture["nu"], "patch_m": r.texture["patch_m"]}
+               for p in partials for r in p.targets if r.texture]
+        mss = [{"target": r.id, **r.microstructure} for p in partials for r in p.targets if r.microstructure]
+        if tex:
+            set_flag("texture", tex)
+        if mss:
+            set_flag("microstructure", mss)
+        if epoch is not None:
+            set_flag("epoch", {"sigma_m": list(epoch["sigma_m"]), "seed": int(epoch["seed"]),
+                               "targets": epoch["targets"]})
+    if epoch is not None:
+        if rng_epoch is None:
+            rng_epoch = np.random.Generator(np.random.PCG64(np.random.SeedSequence(int(epoch["seed"])).spawn(3)[2]))
+        sc = ss.apply_epoch_displacement(sc, epoch, rng_epoch)
+    return sc

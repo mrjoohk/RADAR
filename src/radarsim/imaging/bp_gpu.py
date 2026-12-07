@@ -33,7 +33,7 @@ void bp_block(const double* __restrict__ rc, const long long n_up, const double 
               const double* __restrict__ pos, const double* __restrict__ vel, const double* __restrict__ ual,
               const int kb, const double* __restrict__ pix, const long long n_pix,
               const int exact, const int couple, const double f_c, const double kappa, const double two_pi_fc,
-              const double psi_ap, const double* __restrict__ wa, const int n_wa,
+              const double psi_ap, const double psi_c, const double* __restrict__ wa, const int n_wa,
               const double* __restrict__ T, const int taps, const int lo, const int n_frac,
               double* __restrict__ acc)
 {
@@ -50,8 +50,9 @@ void bp_block(const double* __restrict__ rc, const long long n_up, const double 
         double s = (d0 / R) * ual[3 * k] + (d1 / R) * ual[3 * k + 1] + (d2 / R) * ual[3 * k + 2];
         s = fmin(fmax(s, -1.0), 1.0);
         const double psi = asin(s);
-        if (!(fabs(psi) <= psi_ap / 2.0)) continue;
-        const double xn = psi / psi_ap + 0.5;
+        /* window centre psi_c: 0 for the full aperture, the sub-aperture centre for UF-05-11 */
+        if (!(fabs(psi - psi_c) <= psi_ap / 2.0)) continue;
+        const double xn = (psi - psi_c) / psi_ap + 0.5;
         if (!(xn >= 0.0 && xn <= 1.0)) continue;
         double w = 0.0;
         for (int m = 0; m < n_wa; ++m) w += wa[m] * cos(2.0 * pi * m * (xn - 0.5));
@@ -115,11 +116,14 @@ def _kernel(cp):
 def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep: int, rc_ax: tuple, up: int,
                     pos_m: np.ndarray, vel_mps: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.ndarray,
                     model: str, f_c_hz: float, chirp_rate: float | None, az_window, processed_aperture_rad: float,
-                    h_taps: int, pulse_block: int, rc_store=None) -> np.ndarray:
-    """acc complex128 [n_pix] = Σ_k (ascending) w·interp(rc_up_k, τ_q)·exp(+j2π f_c τ0) on the GPU.
+                    h_taps: int, pulse_block: int, rc_store=None, subapertures: tuple = ()) -> tuple:
+    """(acc complex128 [n_pix], acc_sub complex128 [L, n_pix] | None): Σ_k (ascending)
+    w·interp(rc_up_k, τ_q)·exp(+j2π f_c τ0) on the GPU.
 
     data: [K, n] complex (raw for kind 'raw', rc otherwise); H = conj(S_rx)·W_f for kind 'raw'.
     rc_store (optional, kind 'raw'): receives the truth rc product as complex64 per pulse block.
+    subapertures (UF-05-11): one extra launch per sub-aperture and pulse block on the same rc_up, with the
+    window centre and width as arguments; each launch owns its accumulator, so determinism is unchanged.
     """
     if model not in ("stop_and_go", "exact"):
         raise ImagingError(f"invalid delay model {model!r}")
@@ -129,8 +133,9 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
     vel = np.ascontiguousarray(vel_mps, dtype=np.float64)
     if model == "exact" and np.any(np.einsum("ki,ki->k", vel, vel) >= C0 * C0):
         raise SignalError("platform speed must be below c")
+    L = len(subapertures)
     if n_pix == 0 or K == 0:
-        return np.zeros(n_pix, np.complex128)
+        return np.zeros(n_pix, np.complex128), (np.zeros((L, n_pix), np.complex128) if L else None)
     taps = 2 * int(h_taps)
     lo = -taps // 2 + 1
     T_d = cp.asarray(np.ascontiguousarray(_table(taps, float(KAISER_BETA), lo, N_FRAC)))
@@ -140,6 +145,7 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
     vel_d = cp.asarray(vel)
     ual_d = cp.asarray(np.ascontiguousarray(u_along, dtype=np.float64))
     acc_d = cp.zeros(n_pix, cp.complex128)
+    sub_d = [cp.zeros(n_pix, cp.complex128) for _ in range(L)]
     H_d = cp.asarray(H) if kind == "raw" else None
     n_rc = rc_ax[2]
     couple = int(model == "exact" and bool(chirp_rate))
@@ -157,13 +163,15 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
             rc = blk
         rc_up, (t0, f_up, n_up) = upsample_rc(rc, rc_ax, up, xp=cp)
         rc_up = cp.ascontiguousarray(rc_up)
-        kern(grid, (THREADS,),
-             (rc_up, np.int64(n_up), np.float64(t0), np.float64(f_up),
-              pos_d[k0:k1], vel_d[k0:k1], ual_d[k0:k1], np.int32(k1 - k0), pix_d, np.int64(n_pix),
-              np.int32(model == "exact"), np.int32(couple), np.float64(f_c_hz),
-              np.float64(chirp_rate if couple else 1.0), np.float64(2.0 * math.pi * f_c_hz),
-              np.float64(processed_aperture_rad), wa_d, np.int32(wa_d.size),
-              T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC), acc_d))
-        if not bool(cp.isfinite(acc_d).all()):
+        for (center, width), out in [((0.0, processed_aperture_rad), acc_d)] + \
+                [((s.center_rad, s.width_rad), d) for s, d in zip(subapertures, sub_d)]:
+            kern(grid, (THREADS,),
+                 (rc_up, np.int64(n_up), np.float64(t0), np.float64(f_up),
+                  pos_d[k0:k1], vel_d[k0:k1], ual_d[k0:k1], np.int32(k1 - k0), pix_d, np.int64(n_pix),
+                  np.int32(model == "exact"), np.int32(couple), np.float64(f_c_hz),
+                  np.float64(chirp_rate if couple else 1.0), np.float64(2.0 * math.pi * f_c_hz),
+                  np.float64(width), np.float64(center), wa_d, np.int32(wa_d.size),
+                  T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC), out))
+        if not bool(cp.isfinite(acc_d).all()) or not all(bool(cp.isfinite(d).all()) for d in sub_d):
             raise ImagingError(f"non-finite accumulation (pulse block from {k0})")
-    return cp.asnumpy(acc_d)
+    return cp.asnumpy(acc_d), (cp.stack(sub_d).get() if L else None)

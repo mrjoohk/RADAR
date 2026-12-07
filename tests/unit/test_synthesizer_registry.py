@@ -1,5 +1,6 @@
 """UF-04-02 resolve_raw_synthesizer (plug-in registry, swap boundary)."""
 import importlib.util
+import sys
 
 import numpy as np
 import pytest
@@ -80,9 +81,11 @@ def test_builtin_params_schema_units_and_ranges():
         unregister_raw_synthesizer("test_unitless")
 
 
-def test_finufft_engine_unavailable_rejected():
-    if importlib.util.find_spec("finufft") is not None:
-        pytest.skip("finufft installed; the unavailable path cannot be exercised")
+def test_finufft_engine_unavailable_rejected(monkeypatch):
+    """Given finufft cannot be imported (simulated with a None entry in sys.modules, so the path is exercised whether
+    or not the library is installed), When the finufft engine is requested, Then ConfigError engine_unavailable."""
+    installed = importlib.util.find_spec("finufft") is not None
+    monkeypatch.setitem(sys.modules, "finufft", None)
     with pytest.raises(ConfigError) as ei:
         resolve_raw_synthesizer("impulse_fft", {"engine": "finufft"}, CPU)
     assert (ei.value.key, ei.value.violated_rule) == ("synthesis.params.engine", "engine_unavailable")
@@ -90,4 +93,5 @@ def test_finufft_engine_unavailable_rejected():
     with pytest.raises(ConfigError) as ei:
         validate_config(cfg)
     assert ei.value.violated_rule == "engine_unavailable"
-    assert importlib.util.find_spec("finufft") is None  # nothing was installed as a side effect
+    monkeypatch.delitem(sys.modules, "finufft")
+    assert (importlib.util.find_spec("finufft") is not None) == installed  # nothing was installed as a side effect

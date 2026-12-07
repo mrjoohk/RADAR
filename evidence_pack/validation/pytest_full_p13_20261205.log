@@ -1,0 +1,63 @@
+..................................F...................F................. [ 21%]
+........................................................................ [ 43%]
+........................................................................ [ 65%]
+........................................................................ [ 86%]
+............................................                             [100%]
+================================== FAILURES ===================================
+___________________ test_isolated_cluster_aspect_coherence ____________________
+
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-111/test_isolated_cluster_aspect_c0')
+
+    @pytest.mark.slow
+    def test_isolated_cluster_aspect_coherence(tmp_path):
+        """Given ≥ 1000 isolated micro-cluster targets (m = 16, azimuth size D = 1 m, other axes 0, ≥ 8 resolution
+        units apart), noise off, When the peak values of two adjacent sub-apertures (centre spacing = width) are
+        correlated, Then |γ| is the box characteristic-function prediction (≈ 0.7) ± 0.05; with D = 0, |γ| ≥ 0.99."""
+        out = {}
+        # D = 1 m passes the P1-D2 point limit 0.5·max(ρ_r, ρ_az) only for Ψ <= λ/4 (aperture fraction 0.25 here)
+        for name, size in (("D1m", (1.0, 0.0, 0.0)), ("D0", (0.0, 0.0, 0.0))):
+            res, ch = run(_cluster_scene(size, frac=0.25), tmp_path / name,
+                          {"metrics": ["target_aspect"], "aspect_pair": (0, 1)})
+            out[name] = metrics(res)["target_aspect"]
+        record("microcluster", "isolated_cluster_aspect", out)
+        t = out["D1m"]
+        assert t["n_targets"] >= 1000
+>       assert 0.65 <= t["predicted"] <= 0.8
+E       assert 0.9230889519394766 <= 0.8
+
+tests\integration\test_microcluster_anisotropy_integration.py:60: AssertionError
+__________________ test_tilted_face_beta0_follows_projection __________________
+
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-111/test_tilted_face_beta0_follows0')
+
+    @pytest.mark.slow
+    def test_tilted_face_beta0_follows_projection(tmp_path):
+        """Given σ⁰ = −10 dB faces (horizontal, +20° towards the radar, −20° away), density 10, noise off, X × GEOM0,
+        When the faces are imaged and projected onto the grid (3 resolution units inside), Then each face's β⁰ mean
+        is σ⁰/|n̂·n̂_sp| ± 0.5 dB and the single-look intensity fits an exponential (K-S p ≥ 0.05, ≥ 10⁴ cells)."""
+        frac = 0.5
+        slant, gr, az = resolution_units("X", frac)
+        half_az = 60 * az
+        faces = []
+        for tid, deg, yc in (("flat", 0.0, 0.0), ("fore20", 20.0, -55.0), ("back20", -20.0, 55.0)):
+            loc = np.radians(45.0 - deg)
+            half_rg = 0.5 * 112 * gr * np.sin(np.radians(45.0)) / np.sin(loc)       # 112 ground units in the image
+            faces.append(tilted_face(tid, deg, half_az, half_rg, center=(0.0, yc, 0.0)))
+        cfg = geom0_config("X", targets=faces, aperture_fraction=frac, grid_cells=(180 / gr * 1.0, 2 * half_az / az + 12),
+                           products=("slc", "beta0_db"), extra={"run": {"backend": backend()}})
+        res, ch = run(cfg, tmp_path / "run", {"metrics": ["face_radiometry"]})
+        m = metrics(res)
+        record("tilted_surface", "beta0_per_face", {"faces": m["faces"], "skipped": m["skipped"]})
+        assert set(m["faces"]) == {"flat", "fore20", "back20"}, m["skipped"]
+        for tid, f in m["faces"].items():
+            assert f["n_cells"] >= 10_000, (tid, f)
+            assert abs(f["beta0_mean_db"] - f["predicted_beta0_db"]) <= 0.5, (tid, f)
+>           assert f["ks_p"] >= 0.05, (tid, f)
+E           AssertionError: ('flat', {'beta0_mean_db': -8.573862420468803, 'enl': 0.9552988439652548, 'ks_p': 0.019, 'n_cells': 11970, ...})
+E           assert 0.019 >= 0.05
+
+tests\integration\test_tilted_surface_radiometry_integration.py:39: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/integration/test_microcluster_anisotropy_integration.py::test_isolated_cluster_aspect_coherence
+FAILED tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
+2 failed, 330 passed in 622.13s (0:10:22)

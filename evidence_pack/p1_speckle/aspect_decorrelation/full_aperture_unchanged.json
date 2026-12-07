@@ -1,0 +1,11 @@
+{
+ "with": {
+  "raw": "04b745b08efb6c580c8909e4bd191c27328212761bccaa8d71bc7bfbea42b1c6",
+  "slc": "e3ee0139b99755d74c55b5d7d7d5c11e0fd0f248278404a9ca94c3ddd60e15fe",
+  "slc_subaperture": "8571f22875cf8d4177d68aabc6eebae203c0ed96678108f751ce097541d4fbad"
+ },
+ "without": {
+  "raw": "04b745b08efb6c580c8909e4bd191c27328212761bccaa8d71bc7bfbea42b1c6",
+  "slc": "e3ee0139b99755d74c55b5d7d7d5c11e0fd0f248278404a9ca94c3ddd60e15fe"
+ }
+}

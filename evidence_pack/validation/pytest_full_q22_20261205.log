@@ -1,0 +1,51 @@
+................................F....................................... [ 21%]
+........................................................................ [ 43%]
+........................................................................ [ 65%]
+........................................................................ [ 86%]
+............................................                             [100%]
+================================== FAILURES ===================================
+______________ test_textured_surface_intensity_is_k_distributed _______________
+
+tmp_path = WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pytest-116/test_textured_surface_intensit0')
+
+    @pytest.mark.slow
+    def test_textured_surface_intensity_is_k_distributed(tmp_path):
+        """Given σ⁰ = −10 dB flat faces with gamma texture ν ∈ {1, 4}, patch_m ≥ 4·ρ_az, density 40 (Q-22), noise off,
+        When one single-look intensity per patch centre is collected (≥ 2000 patches), Then the K(ν, σ⁰-equivalent mean)
+        fit has K-S p ≥ 0.05, ν̂ = 1/(⟨I²⟩/(2⟨I⟩²) − 1) is within ±25 % of ν and the face β⁰ mean is the untextured
+        prediction ± 0.5 dB.
+    
+        Windows: REQ-016 leaves them open; Hamming in range and azimuth keeps the PSF sidelobes of bright neighbour
+        patches out of a dark patch centre (with uniform windows ~5 % of the PSF energy lies beyond ±2.25 resolution
+        units and fills the lower tail at ν = 1; evidence_pack/p1_speckle/texture/README.md)."""
+        _s, gr, az = resolution_units("X", 1.0)
+        L = 4.5 * az
+        wx, wy = N_PATCH[0] * L, N_PATCH[1] * L
+        out = {}
+        for nu in (1, 4):       # one face per scene: at density 40 each face holds ~9.2e6 of the 10⁷ scene limit
+            tg = [rect(f"nu{nu}", -wx / 2, wx / 2, -wy / 2, wy / 2, density=40,
+                       texture={"model": "gamma", "nu": float(nu), "patch_m": L})]
+            cfg = geom0_config("X", targets=tg, aperture_fraction=1.0, grid_cells=((wy + 20) / gr, wx / az + 12),
+                               products=("slc", "beta0_db"), seed=3, range_window="hamming", az_window="hamming",
+                               extra={"run": {"backend": backend()}})
+            res, _ch = run(cfg, tmp_path / f"nu{nu}", {"metrics": ["texture", "face_radiometry"]})
+            m = metrics(res)
+            out[nu] = {"texture": m["texture"][f"nu{nu}"], "face": m["faces"][f"nu{nu}"], "skipped": m["skipped"]}
+        record("texture", "k_distribution_fit", {"patch_m": L, "density": 40,
+                                                 "texture": {f"nu{k}": v["texture"] for k, v in out.items()},
+                                                 "faces": {f"nu{k}": v["face"] for k, v in out.items()},
+                                                 "skipped": {f"nu{k}": v["skipped"] for k, v in out.items()}})
+        for nu in (1, 4):
+            t = out[nu]["texture"]
+            f = out[nu]["face"]
+            assert t["n_patches"] >= 2000, t
+            assert t["ks_p"] >= 0.05, (nu, t)
+>           assert abs(t["nu_hat"] - nu) <= 0.25 * nu, (nu, t)
+E           AssertionError: (4, {'ks_p': 0.6156435258703064, 'n_patches': 4896, 'nu_hat': 2.986406999962582})
+E           assert 1.0135930000374178 <= (0.25 * 4)
+E            +  where 1.0135930000374178 = abs((2.986406999962582 - 4))
+
+tests\integration\test_k_distribution_speckle_integration.py:47: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/integration/test_k_distribution_speckle_integration.py::test_textured_surface_intensity_is_k_distributed
+1 failed, 331 passed in 744.13s (0:12:24)

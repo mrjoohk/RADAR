@@ -5,7 +5,10 @@ import sys
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parents[2] / "src" / "radarsim"
-ORACLES = [PKG / "evaluation" / "_physics.py", PKG / "evaluation" / "oracles.py"]
+ORACLES = [PKG / "evaluation" / "_physics.py", PKG / "evaluation" / "oracles.py",
+           # P1-3 (2026-12-05): measurements and predictions keep the same rule
+           PKG / "evaluation" / "speckle.py", PKG / "evaluation" / "coherence_pred.py",
+           PKG / "evaluation" / "face_projection.py"]
 BANNED = ("radarsim.signal", "radarsim.imaging", "radarsim.calibration", "radarsim.windows")
 
 
@@ -29,7 +32,8 @@ def test_oracles_do_not_import_chain():
     for f in ORACLES:
         bad = {m for m in _imports(f) if m.startswith(BANNED) or m in ("radarsim.windows",)}
         assert not bad, (f.name, bad)
-    code = ("import sys; sys.path.insert(0, %r); import radarsim.evaluation.oracles, radarsim.evaluation._physics; "
+    code = ("import sys; sys.path.insert(0, %r); import radarsim.evaluation.oracles, radarsim.evaluation._physics, "
+            "radarsim.evaluation.speckle, radarsim.evaluation.coherence_pred, radarsim.evaluation.face_projection; "
             "print(sorted(m for m in sys.modules if m.startswith(%r)))" % (str(PKG.parent), BANNED))
     loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert loaded == "[]", loaded

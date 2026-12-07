@@ -9,6 +9,7 @@ from pathlib import Path
 import numpy as np
 
 from ..errors import EvaluationError
+from ..products.metadata import load_product_array
 from ..trace import traced
 from ..types import ProductBundle
 from . import _physics as ph
@@ -24,9 +25,8 @@ def load_bundle(bundle: ProductBundle) -> tuple[dict, dict]:
     md = json.loads(Path(bundle.metadata_path).read_text(encoding="utf-8"))
     arrays = {}
     for name, ent in md["products"].items():
-        arrays[name] = np.load(Path(bundle.output_dir) / ent["file"], mmap_mode="r")
-    pf = Path(bundle.output_dir) / md["platform"]["file"]
-    arrays["platform_state"] = np.load(pf, mmap_mode="r")
+        arrays[name] = load_product_array(bundle.output_dir, ent)
+    arrays["platform_state"] = load_product_array(bundle.output_dir, md["platform"])
     return md, arrays
 
 
@@ -88,7 +88,7 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
         sig = 10.0 ** (np.asarray(arr["sigma0_db"], np.float64) / 10.0) if "sigma0_db" in arr else None
         dx, dy = float(x[1] - x[0]), float(y[1] - y[0])
         height_mm = any(c == "GRID_SURFACE_HEIGHT_MISMATCH" for c, _ in md["warnings"])
-        for t in points:
+        for t in (points if want & {"psf", "position", "point_rcs"} else []):   # chips only when asked for
             rec = {}
             th, R = _incidence(pos, t.nominal_pos_m)
             theory = theoretical_psf(vc, rw, aw, th)
@@ -109,7 +109,10 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                         rec["position_offset_px"] = {"range": o_r, "azimuth": o_a}
                     except Skipped as s:
                         metrics["skipped"].append({"target": t.id, "metric": "position", "reason": s.reason})
-                if "point_rcs" in want and sig is not None:
+                if "point_rcs" in want and sig is None:
+                    metrics["skipped"].append({"target": t.id, "metric": "point_rcs",
+                                               "reason": "sigma0_db product required"})
+                elif "point_rcs" in want:
                     if near:
                         metrics["skipped"].append({"target": t.id, "metric": "point_rcs",
                                                    "reason": "neighbor target in chip"})
@@ -130,8 +133,15 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
             except Skipped as s:
                 metrics["skipped"].append({"target": t.id, "metric": "psf", "reason": s.reason})
             metrics["targets"][t.id] = rec
-        if "distributed" in want and sig is not None:
+        if "distributed" in want and sig is None:     # IF-08: unmet condition -> skipped with reason (2026-12-07)
+            metrics["skipped"] += [{"target": t.id, "metric": "distributed", "reason": "sigma0_db product required"}
+                                   for t in surfaces]
+        elif "distributed" in want:
             for t in surfaces:
+                if np.asarray(t.polygon_m).shape[1] == 3:
+                    metrics["skipped"].append({"target": t.id, "metric": "distributed",
+                                               "reason": "3D face: see face_radiometry"})
+                    continue
                 th, _ = _incidence(pos, t.nominal_pos_m)
                 theory = theoretical_psf(vc, rw, aw, th)
                 try:
@@ -141,7 +151,9 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     metrics["targets"][t.id] = {"distributed": st}
                 except EvaluationError as e:
                     metrics["skipped"].append({"target": t.id, "metric": "distributed", "reason": e.detail})
-        if "nesz" in want and sig is not None:
+        if "nesz" in want and sig is None:
+            metrics["skipped"].append({"metric": "nesz", "reason": "sigma0_db product required"})
+        elif "nesz" in want:
             yy, xx = np.meshgrid(y, x, indexing="ij")
             mask = np.ones(sig.shape, bool)
             for t in points:
@@ -150,7 +162,7 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                 mask &= np.hypot(xx - t.nominal_pos_m[0], yy - t.nominal_pos_m[1]) > rad
             for t in surfaces:
                 from .metrics import _edge_dist, _inside
-                p = np.asarray(t.polygon_m)
+                p = np.asarray(t.polygon_m)[:, :2]
                 mask &= ~(_inside(xx, yy, p) | (_edge_dist(xx, yy, p) < 2.0))
             val, reason = measure_nesz(sig, mask, noise_on)
             if val is None:
@@ -176,6 +188,15 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     if 0 <= ri < a.shape[0] and 0 <= ci < a.shape[1]:
                         tpx.append((ri, ci))
                 comparison.update(compare_to_reference(np.asarray(slc), ref, tpx))
+        p1_want = want & {"face_radiometry", "speckle", "texture", "target_aspect"}
+        if p1_want:   # P1-3 (2026-12-05): optional keys faces / speckle / texture / target_aspect
+            from .p1_eval import p1_metrics
+            try:
+                p1_metrics(p1_want, md, arr, scatterers, platform_state, vc, eval_spec, (x, y, z), metrics)
+            except EvaluationError as e:
+                if e.detail != "trajectory not straight":
+                    raise
+                metrics["skipped"].append({"metric": sorted(p1_want), "reason": "trajectory not straight"})
     else:
         metrics["skipped"].append({"metric": "image", "reason": "no slc product"})
     if "delay_budget" in want:

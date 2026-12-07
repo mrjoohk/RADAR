@@ -1,0 +1,13 @@
+runtime smoke P1-3: GEOM0 X, aperture 0.5, tilted textured face + flat face + micro-cluster point, scene.seed 7
+python 3.14.3 numpy 2.4.3 | runs ['cpu', 'gpu', 'gpu']
+[cpu] elapsed 4.4 s | warnings [] | skipped ['insufficient independent cells: 50 < 1000', 'insufficient independent cells: 55 < 1000', 'insufficient patches: 1 < 200']
+[cpu] faces {}
+[cpu] checks {'backend': True, 'no_warnings': True, 'finite': True, 'scene_seed': True, 'texture_record': True, 'normal_record': True, 'microstructure_record': True, 'density_rule': True, 'assumptions_mention_p1': True, 'faces_evaluated': True} -> PASS
+[gpu] elapsed 0.8 s | warnings [] | skipped ['insufficient independent cells: 50 < 1000', 'insufficient independent cells: 55 < 1000', 'insufficient patches: 1 < 200']
+[gpu] faces {}
+[gpu] checks {'backend': True, 'no_warnings': True, 'finite': True, 'scene_seed': True, 'texture_record': True, 'normal_record': True, 'microstructure_record': True, 'density_rule': True, 'assumptions_mention_p1': True, 'faces_evaluated': True} -> PASS
+[gpu] elapsed 0.4 s | warnings [] | skipped ['insufficient independent cells: 50 < 1000', 'insufficient independent cells: 55 < 1000', 'insufficient patches: 1 < 200']
+[gpu] faces {}
+[gpu] checks {'backend': True, 'no_warnings': True, 'finite': True, 'scene_seed': True, 'texture_record': True, 'normal_record': True, 'microstructure_record': True, 'density_rule': True, 'assumptions_mention_p1': True, 'faces_evaluated': True} -> PASS
+GPU run-to-run bit-identical: True | CPU vs GPU max |ΔSLC|/max|SLC| = 1.48e-10 (REQ-023 ≤ 1e-4)
+runtime smoke P1-3: PASS

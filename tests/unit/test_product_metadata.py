@@ -3,6 +3,7 @@ import copy
 import dataclasses
 import hashlib
 import json
+import sys
 
 import numpy as np
 import pytest
@@ -127,13 +128,14 @@ def test_write_arrays_no_overwrite(tmp_path):
     assert np.all(np.load(tmp_path / "slc.npy") == 0)
 
 
-def test_write_arrays_cleanup_on_failure(tmp_path):
+def test_write_arrays_cleanup_on_failure(tmp_path, monkeypatch):
     with pytest.raises(ProductError):
         write_arrays({"slc": np.zeros((2, 2), np.complex64), "bogus": np.zeros(2)}, tmp_path)
     assert not (tmp_path / "slc.npy").exists()
+    monkeypatch.setitem(sys.modules, "h5py", None)  # h5py absent, whether or not it is installed
     with pytest.raises(ProductError) as ei:
         write_arrays({"slc": np.zeros((2, 2), np.complex64)}, tmp_path / "h", "hdf5")
-    assert "h5py" in ei.value.detail
+    assert "h5py not installed" in ei.value.detail
 
 
 def test_schema_reports_type_range_and_pattern_violations(tmp_path):
@@ -165,3 +167,70 @@ def test_write_arrays_rejects_unknown_format(tmp_path):
         write_arrays({"slc": np.zeros((2, 2), np.complex64)}, tmp_path / "z", "zarr")
     assert "unknown format" in ei.value.detail
     assert not (tmp_path / "z" / "slc.npy").exists()
+
+
+# ---------------------------------------------------------------- P1-3 (2026-12-05)
+P1_FLAGS = {"density_rule": ["slant_cell"],
+            "texture": [{"target": "s", "nu": 4.0, "patch_m": 10.0}],
+            "microstructure": [{"target": "p", "m": 16, "size_m": [1.0, 0.0, 0.0], "axes": "enu"}],
+            "epoch": {"sigma_m": [0.0, 0.0, 0.003], "seed": 5, "targets": ["s"]},
+            "subaperture": [{"center_rad": -0.001, "width_rad": 0.002}, {"center_rad": 0.001, "width_rad": 0.002}]}
+
+
+def test_model_assumptions_include_p1_flags():
+    p0 = build_model_assumptions(ExecutionTrace(flags=dict(FLAGS)))
+    a = build_model_assumptions(ExecutionTrace(flags={**FLAGS, **P1_FLAGS}))
+    new = set(a) - set(p0)
+    assert new == {"scene_density_rule", "speckle_texture", "scatterer_microstructure", "epoch_displacement",
+                   "subaperture_looks"}
+    assert "K-distributed" in a["speckle_texture"] and "nu=4" in a["speckle_texture"]
+    assert "slant cell" in a["scene_density_rule"] and "m=16" in a["scatterer_microstructure"]
+    assert "epoch stream" in a["epoch_displacement"] and a["subaperture_looks"].startswith("2 sub-apertures")
+    assert all(a[k] == p0[k] for k in p0) and list(a) == sorted(a)
+    # only the flags that ran produce sentences
+    b = build_model_assumptions(ExecutionTrace(flags={**FLAGS, "subaperture": P1_FLAGS["subaperture"]}))
+    assert set(b) - set(p0) == {"subaperture_looks"}
+
+
+def test_metadata_records_p1_scene_fields(full_run, tmp_path):
+    _res, md0, _tr = full_run
+    for key in ("scene_seed", "epoch", "subapertures"):
+        assert key not in md0
+    assert all(set(r) <= {"id", "kind", "index", "nominal_pos_m", "sigma_m2", "sigma0_db", "polygon_m", "pattern"}
+               for r in md0["scene_truth"])
+    face = {"id": "s", "kind": "surface", "sigma0_db": -10.0, "density": 10,
+            "polygon_m": [[-4.0, -4.0, 0.5], [4.0, -4.0, 0.5], [4.0, 4.0, -0.5], [-4.0, 4.0, -0.5]],
+            "texture": {"model": "gamma", "nu": 4.0, "patch_m": 2.0}}
+    cfg = geom0_config("X", grid_cells=(20, 8), targets=[face], products=("slc", "slc_subaperture"),
+                       extra={"platform": {"n_pulses": 140},
+                              "scene": {"seed": 11, "epoch": {"sigma_m": [0.0, 0.0, 0.001], "seed": 5}},
+                              "processing": {"subaperture": [{"center_deg": -0.05, "width_deg": 0.1},
+                                                             {"center_deg": 0.05, "width_deg": 0.1}]}})
+    res = run_scenario(cfg, output_dir=tmp_path / "p1")
+    md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+    assert validate_metadata(md)
+    assert md["scene_seed"] == 11
+    assert md["epoch"] == {"seed": 5, "sigma_m": [0.0, 0.0, 0.001], "targets": None}
+    assert len(md["subapertures"]) == 2 and md["subapertures"][0]["width_rad"] == pytest.approx(np.radians(0.1))
+    ny, nx = md["products"]["slc"]["shape"]
+    assert md["products"]["slc_subaperture"]["shape"] == [2, ny, nx]
+    assert md["products"]["slc_subaperture"]["dtype"] == "complex64"
+    rec = md["scene_truth"][0]
+    assert rec["density_rule"] == "slant_cell" and rec["n_points"] == rec["index"][1] - rec["index"][0]
+    assert rec["texture"]["nu"] == 4.0 and rec["texture"]["n_patches"] == [4, 5]   # tilted side 8.06 m
+    assert rec["epoch_sigma_m"] == [0.0, 0.0, 0.001] and len(rec["normal"]) == 3 and rec["pattern"] == "face:s"
+    for key in ("scene_density_rule", "speckle_texture", "epoch_displacement", "subaperture_looks"):
+        assert key in md["model_assumptions"]
+
+
+@pytest.mark.parametrize("fmt", ["npy", "hdf5"])
+def test_write_arrays_accepts_slc_subaperture(tmp_path, fmt):
+    a = (np.arange(2 * 3 * 4, dtype=np.float32).reshape(2, 3, 4) * (1 + 1j)).astype(np.complex64)
+    files = write_arrays({"slc_subaperture": a}, tmp_path, fmt)
+    f = files[0]
+    assert f.name == "slc_subaperture" and f.shape == (2, 3, 4) and f.dtype == "complex64"
+    from radarsim.products import load_product_array
+    back = load_product_array(tmp_path, {"file": f.path.name, **({"dataset": f.name} if fmt == "hdf5" else {})})
+    assert np.array_equal(np.asarray(back), a)
+    if fmt == "npy":
+        assert f.sha256 == hashlib.sha256(f.path.read_bytes()).hexdigest()

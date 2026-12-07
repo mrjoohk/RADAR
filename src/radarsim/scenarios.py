@@ -93,6 +93,33 @@ def q06_reference_config(backend: str = "cpu", *, workers: int = 8, seed: int = 
                         extra={"run": {"backend": backend}, "processing": {"workers": workers}})
 
 
+def insar_pair_configs(base: dict, b_perp_m: float, *, scene_seed: int | None = None,
+                       run_seed_b: int | None = None) -> tuple:
+    """Two configs of one scene for a pass pair (P1-D6, REQ-017): same scene definition and scene.seed, the
+    second track shifted by b_perp_m perpendicular to the line of sight at the grid centre (in the cross-track
+    plane, upward component >= 0), different run.seed. Evaluate with evaluation.evaluate_pair."""
+    import numpy as np
+    a = copy.deepcopy(base)
+    seed = int(a["run"].get("seed", 0))
+    a.setdefault("scene", {})["seed"] = int(scene_seed if scene_seed is not None
+                                            else a["scene"].get("seed", seed))
+    b = copy.deepcopy(a)
+    b["run"]["seed"] = int(run_seed_b if run_seed_b is not None else seed + 1)
+    g = a["grid"]
+    ctr = np.array([g["origin_m"][0] + (g["size"][0] - 1) * g["spacing_m"][0] / 2,
+                    g["origin_m"][1] + (g["size"][1] - 1) * g["spacing_m"][1] / 2, g.get("z_m", 0.0)])
+    p = np.asarray(a["platform"]["position_m"], float)
+    h = math.radians(a["platform"].get("heading_deg", 0.0))
+    ua = np.array([math.cos(h), math.sin(h), 0.0])
+    los = (p - ctr) / np.linalg.norm(p - ctr)
+    n = np.cross(ua, los)
+    n /= np.linalg.norm(n)
+    if n[2] < 0:
+        n = -n
+    b["platform"]["position_m"] = (p + b_perp_m * n).tolist()
+    return a, b
+
+
 def _deep_update(d: dict, u: dict) -> None:
     for k, v in u.items():
         if isinstance(v, dict) and isinstance(d.get(k), dict):

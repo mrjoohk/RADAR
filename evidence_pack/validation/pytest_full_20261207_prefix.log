@@ -1,0 +1,160 @@
+============================= test session starts =============================
+platform win32 -- Python 3.14.3, pytest-9.0.2, pluggy-1.6.0
+rootdir: K:\01.workspace\AI_workspace\RADAR
+configfile: pyproject.toml
+plugins: anyio-4.12.1, cov-7.0.0
+collected 333 items
+
+tests\conformance\test_raw_synthesizer.py ..                             [  0%]
+tests\e2e\test_benchmark_e2e.py ...                                      [  1%]
+tests\e2e\test_curved_trajectory_focus_e2e.py .                          [  1%]
+tests\e2e\test_fast_mode_e2e.py .                                        [  2%]
+tests\e2e\test_insar_pair_e2e.py .                                       [  2%]
+tests\e2e\test_invalid_scenario_rejected_e2e.py .                        [  2%]
+tests\e2e\test_multilook_enl_e2e.py .                                    [  3%]
+tests\e2e\test_nesz_bandset_e2e.py .                                     [  3%]
+tests\e2e\test_point_target_chain_e2e.py .                               [  3%]
+tests\e2e\test_products_e2e.py .                                         [  3%]
+tests\e2e\test_psf_bandset_e2e.py .                                      [  4%]
+tests\e2e\test_radiometry_bandset_e2e.py .                               [  4%]
+tests\e2e\test_reproducibility_e2e.py .                                  [  4%]
+tests\e2e\test_rotation_invariance_e2e.py .                              [  5%]
+tests\e2e\test_tessellation_independence_e2e.py .                        [  5%]
+tests\integration\test_aspect_coupling_integration.py .                  [  5%]
+tests\integration\test_baseline_decorrelation_integration.py ..          [  6%]
+tests\integration\test_config_to_pipeline_integration.py .               [  6%]
+tests\integration\test_external_trajectory_integration.py .              [  6%]
+tests\integration\test_fast_vs_truth_integration.py .                    [  7%]
+tests\integration\test_geolocation_integration.py .                      [  7%]
+tests\integration\test_gpu_cpu_equivalence_integration.py ..             [  8%]
+tests\integration\test_gpu_fallback_rerun_integration.py ...             [  9%]
+tests\integration\test_hdf5_output_integration.py ..                     [  9%]
+tests\integration\test_k_distribution_speckle_integration.py .           [  9%]
+tests\integration\test_metrics_on_chain_integration.py .                 [ 10%]
+tests\integration\test_microcluster_anisotropy_integration.py ...        [ 11%]
+tests\integration\test_model_assumptions_integration.py .                [ 11%]
+tests\integration\test_noise_nesz_integration.py .                       [ 11%]
+tests\integration\test_output_dir_cleanup_integration.py .....           [ 13%]
+tests\integration\test_parallel_determinism_integration.py ..            [ 13%]
+tests\integration\test_raw_to_range_compression_integration.py .         [ 14%]
+tests\integration\test_rc_to_bp_integration.py .                         [ 14%]
+tests\integration\test_slc_to_sigma0_integration.py .                    [ 14%]
+tests\integration\test_subaperture_decorrelation_integration.py ..       [ 15%]
+tests\integration\test_surface_speckle_integration.py .                  [ 15%]
+tests\integration\test_temporal_decorrelation_integration.py ..          [ 16%]
+tests\integration\test_tilted_surface_radiometry_integration.py ....     [ 17%]
+tests\integration\test_truth_mode_call_trace_integration.py .            [ 17%]
+tests\integration\test_waveform_matched_filter_integration.py .          [ 18%]
+tests\unit\test_antenna_gain.py .....                                    [ 19%]
+tests\unit\test_array_store.py ....                                      [ 20%]
+tests\unit\test_azimuth_weights.py ..                                    [ 21%]
+tests\unit\test_backend_selection.py ....                                [ 22%]
+tests\unit\test_backprojection.py ........                               [ 24%]
+tests\unit\test_backprojection_gpu.py ....                               [ 26%]
+tests\unit\test_bp_grid.py ..                                            [ 26%]
+tests\unit\test_calibration_gpu.py ....                                  [ 27%]
+tests\unit\test_coherence_predictions.py .........                       [ 30%]
+tests\unit\test_config_schema_units.py ...                               [ 31%]
+tests\unit\test_config_validation.py .........................           [ 39%]
+tests\unit\test_epoch_displacement.py ....                               [ 40%]
+tests\unit\test_execution_trace.py ..                                    [ 40%]
+tests\unit\test_face_projection.py ....                                  [ 42%]
+tests\unit\test_fast_mode.py ....                                        [ 43%]
+tests\unit\test_geodesy.py ...                                           [ 44%]
+tests\unit\test_microcluster.py ....                                     [ 45%]
+tests\unit\test_nesz_prediction.py ..                                    [ 45%]
+tests\unit\test_platform_trajectory.py ..............                    [ 50%]
+tests\unit\test_product_hdf5.py .......                                  [ 52%]
+tests\unit\test_product_metadata.py ................                     [ 57%]
+tests\unit\test_profiling.py ...                                         [ 57%]
+tests\unit\test_pulse_geometry.py ......                                 [ 59%]
+tests\unit\test_quality_metrics.py ................                      [ 64%]
+tests\unit\test_radiometric_calibration.py .........                     [ 67%]
+tests\unit\test_range_compression.py .....                               [ 68%]
+tests\unit\test_range_interpolation.py ......                            [ 70%]
+tests\unit\test_raw_echo_radar_equation.py .........                     [ 73%]
+tests\unit\test_raw_synthesizer_direct.py ....                           [ 74%]
+tests\unit\test_raw_synthesizer_impulse_fft.py ......                    [ 76%]
+tests\unit\test_reference_bp.py ..                                       [ 76%]
+tests\unit\test_reference_independence.py .                              [ 77%]
+tests\unit\test_rng_streams.py ....                                      [ 78%]
+tests\unit\test_scatterer_contract.py ...........                        [ 81%]
+tests\unit\test_scene_seed_sharing.py .                                  [ 81%]
+tests\unit\test_speckle_metrics.py ...............                       [ 86%]
+tests\unit\test_stop_and_go_budget.py ...                                [ 87%]
+tests\unit\test_subaperture_weights.py .......                           [ 89%]
+tests\unit\test_synthesizer_registry.py .....                            [ 90%]
+tests\unit\test_target_library.py .....                                  [ 92%]
+tests\unit\test_texture_field.py ....                                    [ 93%]
+tests\unit\test_thermal_noise.py ....                                    [ 94%]
+tests\unit\test_tilted_surface.py .........                              [ 97%]
+tests\unit\test_two_way_delay.py ....                                    [ 98%]
+tests\unit\test_waveform_lfm.py ....                                     [100%]
+
+- generated xml file: K:\01.workspace\AI_workspace\RADAR\evidence_pack\validation\junit_full_20261207.xml -
+=============================== tests coverage ================================
+_______________ coverage: platform win32, python 3.14.3-final-0 _______________
+
+Name                                           Stmts   Miss  Cover
+------------------------------------------------------------------
+src\radarsim\__init__.py                           1      0   100%
+src\radarsim\calibration\__init__.py               3      0   100%
+src\radarsim\calibration\calib_gpu.py             39      2    95%
+src\radarsim\calibration\calibrate.py            198      7    96%
+src\radarsim\calibration\geodesy.py               54      3    94%
+src\radarsim\config\__init__.py                    4      0   100%
+src\radarsim\config\audit.py                      46      0   100%
+src\radarsim\config\schema.py                     43      1    98%
+src\radarsim\config\validate.py                  625     37    94%
+src\radarsim\constants.py                         10      0   100%
+src\radarsim\errors.py                            64      1    98%
+src\radarsim\evaluation\__init__.py                5      0   100%
+src\radarsim\evaluation\_physics.py              123      6    95%
+src\radarsim\evaluation\coherence_pred.py        107      4    96%
+src\radarsim\evaluation\evaluate.py              185     27    85%
+src\radarsim\evaluation\face_projection.py       117      4    97%
+src\radarsim\evaluation\metrics.py               198      4    98%
+src\radarsim\evaluation\oracles.py               183      4    98%
+src\radarsim\evaluation\p1_eval.py               164     26    84%
+src\radarsim\evaluation\pair.py                  109      9    92%
+src\radarsim\evaluation\speckle.py               147      8    95%
+src\radarsim\imaging\__init__.py                   7      0   100%
+src\radarsim\imaging\bp.py                        72      3    96%
+src\radarsim\imaging\bp_gpu.py                    59      4    93%
+src\radarsim\imaging\compression.py               47      1    98%
+src\radarsim\imaging\delay_model.py               59      0   100%
+src\radarsim\imaging\form_slc.py                 140      4    97%
+src\radarsim\imaging\grid.py                      27      1    96%
+src\radarsim\imaging\interp.py                    73      2    97%
+src\radarsim\kernels.py                           25      0   100%
+src\radarsim\products\__init__.py                  2      0   100%
+src\radarsim\products\metadata.py                336     27    92%
+src\radarsim\runner\__init__.py                    3      0   100%
+src\radarsim\runner\array_store.py                91      8    91%
+src\radarsim\runner\core.py                      338     32    91%
+src\radarsim\scenarios.py                         63      1    98%
+src\radarsim\scene.py                            277     16    94%
+src\radarsim\scene_structure.py                  171      7    96%
+src\radarsim\signal\__init__.py                    9      0   100%
+src\radarsim\signal\conformance.py               172      4    98%
+src\radarsim\signal\contributions.py             169      4    98%
+src\radarsim\signal\echo.py                      106      6    94%
+src\radarsim\signal\fast.py                       58      1    98%
+src\radarsim\signal\frame.py                      32      2    94%
+src\radarsim\signal\geometry.py                  112      4    96%
+src\radarsim\signal\noise.py                      45      2    96%
+src\radarsim\signal\registry.py                   91      5    95%
+src\radarsim\signal\request.py                    16      0   100%
+src\radarsim\signal\synth_direct.py               64      0   100%
+src\radarsim\signal\synth_impulse_fft.py         146      0   100%
+src\radarsim\signal\synth_impulse_fft_gpu.py     217     15    93%
+src\radarsim\signal\waveform.py                   84      3    96%
+src\radarsim\testing.py                           87      1    99%
+src\radarsim\trace.py                             59      1    98%
+src\radarsim\trajectory.py                       141      6    96%
+src\radarsim\types.py                            371      7    98%
+src\radarsim\windows.py                           71      2    97%
+------------------------------------------------------------------
+TOTAL                                           6265    312    95%
+Coverage JSON written to file evidence_pack/validation/coverage_full_20261207.json
+====================== 333 passed in 1240.84s (0:20:40) =======================

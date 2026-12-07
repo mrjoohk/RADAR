@@ -18,6 +18,8 @@ IF-09 run_scenario
 
 공유 UF: `UF-04-05 compute_two_way_delay`는 IF-04(에코 합성)와 IF-05(BP 위상 보상)가 같은 구현을 호출합니다(복제 금지). IF-04는 항상 exact로 호출하고, IF-05는 근사 예산(UF-05-09)에 따라 stop_and_go 또는 exact로 호출합니다. 따라서 결상 근사 오차는 의도한 stop-and-go 선택에서만 생깁니다. `UF-05-05 compute_azimuth_weights`는 IF-06의 보정 지도 도출에서도 재사용합니다.
 
+P1-3(2026-12-05): IF-03 안에서는 표적마다 기본 표본 → 텍스처 → 미세 군집 순서이고, 조립 뒤 촬영 간 변위를 적용합니다. IF-05는 전체 개구와 부개구를 같은 펄스 블록 순회에서 누적합니다. 촬영 쌍은 run_scenario 2회 → IF-08 UF-08-24 evaluate_pair입니다.
+
 ---
 
 ## IF-01: 시나리오 config 검증과 파생량 산출
@@ -61,6 +63,14 @@ Output: validated_config (ValidatedConfig), config_usage.json (개발 도구)
       Input:  schema, source_tree (Path) → Output: config_usage.json (키별 정의·읽기 위치, 단위 선언 여부)
       Note: AST 정적 분석으로 키 문자열 읽기 지점을 수집해 사문 키·단위 누락 키를 보고(REQ-025).
       Verification Owner: UF-local
+
+
+P1-3 개정 (2026-12-05, 새 UF 없음, 기존 경로 불변)
+
+- UF-01-02 normalize_with_schema: scene.seed, scene.epoch, 분포면 polygon_m [M,3]·texture·microstructure, 점표적 microstructure, processing.subaperture 키를 단위와 함께 등록합니다(deg → rad 변환 포함).
+- UF-01-03 derive_radar_quantities: 3D 꼭짓점을 수신창·측면 검사에 넣고, DerivedQuantities에 density_cell_slant_m2와 subapertures를 더합니다.
+- UF-01-04 check_config_rules: out_of_range(texture·microstructure·epoch), microstructure_too_large, unknown_target, ambiguous_polygon_height, outside_beam, outside_processed_aperture, missing_subaperture 규칙을 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다.
+- UF-01-05 hash_config: 사용자가 주지 않은 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 해시 직렬화에서 빼서 P0 config의 config_hash를 유지합니다.
 
 ---
 
@@ -134,6 +144,43 @@ Output: scatterers (Scatterers)
       Input:  partial Scatterers 목록, patterns → Output: scatterers (Scatterers, targets 기록 포함)
       Note: 연결·TargetRecord 인덱스 부여, 0개면 EMPTY_SCENE 경고.
       Verification Owner: guard-rail + IF-chain
+
+
+P1-3 추가 (2026-12-05)
+
+[→ sequential: 표적 목록 순서. 표적 안에서는 면 좌표계 → 개수 규칙 → 기본 표본 → 텍스처 → 미세 군집. 장면 조립 뒤 촬영 간 변위]
+
+├── UF-03-06: build_face_frame
+│     Input:  polygon_m float64 [M,3] m (M ≥ 3), 또는 P0 형식 [M,2] + z_m → Output: FaceFrame | SceneError
+│     Note: Newell 법선(꼭짓점이 반시계로 보이는 쪽이 앞면), 꼭짓점의 평면 거리 최대 ≤ 1 mm, u = East의 면 투영(|n·East| > 0.9면 North), v = n × u, 면 좌표 꼭짓점과 참 면적. 동일 평면 위반은 "non-planar polygon", 자기교차·면적 0은 "invalid polygon".
+│     Verification Owner: UF-local
+│
+├── UF-03-07: select_density_cell_area
+│     Input:  target spec, scene.seed 유무 (bool), DerivedQuantities → Output: cell_area_m2 (float64 > 0), density_rule ∈ {ground_cell_p0, slant_cell}
+│     Note: 3D 다각형·texture·microstructure 중 하나를 쓰거나 scene.seed가 있으면 slant_cell(density_cell_slant_m2), 아니면 ground_cell_p0(resolution_cell_area_m2).
+│     Verification Owner: UF-local
+│
+├── UF-03-08: sample_face_scatterers          [depends on UF-03-06, UF-03-07]
+│     Input:  FaceFrame, sigma0_db, density, cell_area_m2, rng_scene → Output: partial Scatterers (pos float64 [N,3], σ, phase0, 패턴 참조 face:<id>)
+│     Note: N = ceil(density·A/cell), 면 좌표 ear-clip 삼각형을 면적 비례로 고른 뒤 균일 표본, pos = origin + a·u + b·v. σ_i = σ⁰·A/N(합 상대오차 ≤ 1e-12), phase0 균일 [0, 2π). P0 형식 면은 UF-03-03을 그대로 씀.
+│     Verification Owner: UF-local
+│
+├── UF-03-09: apply_gamma_texture             [depends on UF-03-08 또는 UF-03-03]
+│     Input:  σ float64 [N], pos float64 [N,3], FaceFrame, texture {nu, patch_m}, rng_scene → Output: σ_tex float64 [N], texture record
+│     Note: 면 좌표 bbox를 patch_m 격자로 나누고 패치마다 τ ~ Gamma(ν, 1/ν)를 행 우선으로 뽑아 σ_i·τ(patch(i)). 패치 수 > 10⁷이면 SceneError.
+│     Verification Owner: UF-local
+│
+├── UF-03-10: expand_microclusters            [depends on UF-03-08/09 또는 UF-03-02]
+│     Input:  partial Scatterers (N), axes (u, v, n) float64 [3] ×3, microstructure {m, size_m}, rng_scene → Output: partial Scatterers (m·N)
+│     Note: 점 i를 m개로 바꿈: pos_i + 축 변환한 U(−D/2, D/2)³, 위상 독립 U[0, 2π), σ_i/m. 부모 i의 미세점은 연속 배치(부모 순서 유지).
+│     Verification Owner: UF-local
+│
+└── UF-03-11: apply_epoch_displacement        [depends on UF-03-05]
+      Input:  Scatterers, epoch {sigma_m [3], targets}, rng_epoch → Output: Scatterers (pos만 바뀜)
+      Note: 지정 표적의 index slice 순서대로 N(0, diag σ²) [n,3]을 뽑아 더함. sigma_m가 모두 0이면 뽑지 않고 입력과 비트 동일.
+      Verification Owner: UF-local
+
+개정: UF-03-05 assemble_scatterers — 3D 면에 halfspace 패턴 `face:<id>`(FaceFrame.normal)를 자동으로 붙이고, TargetRecord 추가 필드를 채우고, P1 키를 쓰면 장면 전체 점 수 ≤ 10⁷를 검사합니다(Verification Owner 그대로).
 
 ---
 
@@ -226,6 +273,9 @@ Output: echo (EchoData)
       Note: REQ-003의 방식 적합성 기준(direct os_factor 16 대비 raw 오차 에너지 ≤ −60 dB, 대역 내 ≤ −70 dB, 피크 위상 ≤ 0.01 rad, 시각 ≤ 0.01 표본, 레이더 방정식 3개 Acceptance)과 불변식(CPU 비트 재현, 난수 미사용, GPU 등가 1e-4)을 판정. 새 방식은 이것을 통과해야 레지스트리에 기본값 후보로 오름.
       Verification Owner: IF-acceptance — 방식의 정확성은 같은 입력에서 기준 방식과의 대조로만 판정
 
+
+P1-3 (2026-12-05): 변경 없음. 레이더를 등진 면은 UF-04-07 evaluate_aspect_sigma가 halfspace로 σ_eff = 0을 내고, UF-04-14가 amp > 0인 쌍만 남기므로 누적에서 빠집니다. REQ-014 수락 2(비트 동일)는 IF-chain 시험 tests/integration/test_tilted_surface_radiometry_integration.py가 판정합니다.
+
 ---
 
 ## IF-05: SAR 결상 (거리 압축 → 백프로젝션)
@@ -279,6 +329,21 @@ Output: slc_image (SLCImage)
       Input:  echo, platform_state, validated_config, backend → Output: slc_image (SLCImage)
       Note: kind 분기, 펄스 블록 × 타일 스트리밍 조립, complex64 변환, 이득 기록.
       Verification Owner: guard-rail + IF-chain
+
+
+P1-3 추가 (2026-12-05)
+
+├── UF-05-10: compute_subaperture_weights
+│     Input:  pos_m float64 [k,3], u_along float64 [k,3], pix_xyz_m float64 [n_pix,3], az_window, SubapertureSpec → Output: w float64 [k, n_pix] ≥ 0
+│     Note: ψ = asin(d·u_along)(UF-05-05와 같은 정의), w = window((ψ − center)/width + 1/2), |ψ − center| > width/2이면 0.
+│     Verification Owner: UF-local
+│
+└── UF-05-11: form_subaperture_slcs           [depends on UF-05-10, UF-05-07]
+      Input:  rc_up 펄스 블록, PlatformState, BPGrid 타일, subapertures tuple[SubapertureSpec], backend, ArrayStore → Output: slc_subaperture complex64 [L, Ny, Nx]
+      Note: 전체 개구와 같은 펄스 블록·화소 타일 순회에서 부개구 누산기(complex128)를 함께 갱신, 펄스 오름차순. GPU 커널은 창 중심·폭 인자. 전체 개구 누산 순서는 바꾸지 않음.
+      Verification Owner: guard-rail + IF-chain — 부개구 상관·다중 look(REQ-015)은 tests/integration/test_subaperture_decorrelation_integration.py
+
+개정: UF-05-08 form_slc_image — processing.subaperture가 있으면 UF-05-11을 같은 순회에 넣고 slc_subaperture를 함께 돌려줍니다(없으면 기존 경로 그대로).
 
 ---
 
@@ -347,6 +412,13 @@ Output: bundle (ProductBundle), metadata.json
       Input:  products, execution_trace, run_info, output_dir, format → Output: bundle (ProductBundle)
       Note: 배열 기록 → 메타데이터 생성·검증 → metadata.json 기록, 파일 shape·dtype과 메타데이터 대조.
       Verification Owner: IF-acceptance — shape·dtype·스키마 일치와 model_assumptions 정확성은 실제 조합 실행(REQ-011 E2E)으로 판정
+
+
+P1-3 개정 (2026-12-05, 새 UF 없음, 선택 필드 추가만)
+
+- UF-07-01 build_model_assumptions: 실행 추적 플래그(density_rule, texture, microstructure, epoch, subaperture)에서 가정 문장을 자동으로 만듭니다.
+- UF-07-02 build_run_metadata: subapertures, scene_seed, epoch, TargetRecord 추가 필드를 기록합니다. 스키마는 선택 필드만 더합니다.
+- UF-07-04 write_product_arrays: 산출물 이름 slc_subaperture(complex64 [L, Ny, Nx])를 등록합니다. npy·hdf5 모두 같은 규칙입니다.
 
 ---
 
@@ -417,6 +489,73 @@ Output: metrics.json, comparison.json, approximation_budget.json
       Note: eval_spec에 따른 지표 선택, 성립 조건 판정·skipped 기록, 보고서 기록.
       Verification Owner: IF-acceptance — 전 대역 PSF·방사·기하 수락(REQ-020, REQ-021, REQ-022)과 fast/truth 차이 보고(REQ-010)는 사슬 전체 실행에서만 판정
 
+
+P1-3 추가 (2026-12-05)
+
+[‖ parallel: 측정 UF-08-13 ~ 15·20 ~ 23과 예측 UF-08-16 ~ 19는 서로 독립. 단일 실행은 UF-08-12, 촬영 쌍은 UF-08-24가 합류. 모두 사슬 모듈 import 금지]
+
+├── UF-08-13: estimate_complex_coherence
+│     Input:  s1, s2 complex (같은 shape), mask bool (같은 shape), step_px (int, int) → Output: CoherenceEstimate
+│     Note: 마스크 안 해상도 단위 간격 점에서 |Σ s1·s2*| / √(Σ|s1|²·Σ|s2|²), 평균 위상 arg(Σ s1·s2*). shape가 다르면 EvaluationError.
+│     Verification Owner: UF-local
+│
+├── UF-08-14: estimate_multilook_enl
+│     Input:  looks complex64 [L,Ny,Nx], mask bool [Ny,Nx], step_px → Output: enl (float64), n_cells (int)
+│     Note: look마다 마스크 평균 강도로 정규화한 뒤 평균, ENL = ⟨I⟩²/var(I).
+│     Verification Owner: UF-local
+│
+├── UF-08-15: estimate_intensity_autocovariance
+│     Input:  slc complex64 [Ny,Nx], mask, lags_px list[(int, int)] → Output: C_I float64 [n_lag]
+│     Note: C_I(Δ) = (⟨I(x)I(x+Δ)⟩ − ⟨I⟩²)/(⟨I²⟩ − ⟨I⟩²), 두 화소가 모두 마스크 안인 쌍만 씀.
+│     Verification Owner: UF-local
+│
+├── UF-08-16: predict_subaperture_coherence
+│     Input:  validated_config (L_a, λ, 방위 윈도우), SubapertureSpec ×2 → Output: gamma_pred float64 ∈ [0, 1]
+│     Note: H_l(ψ) = 왕복 방위 진폭 패턴 sinc²(L_a·sinψ/λ) × 윈도우 × 부개구 지시함수, γ = |∫H₁H₂| / √(∫H₁²·∫H₂²) 수치 적분(ψ 표본 ≥ 4096).
+│     Verification Owner: UF-local
+│
+├── UF-08-17: predict_speckle_autocovariance
+│     Input:  validated_config, 격자 간격 (m, m), lags_px → Output: |R_h(Δ)|² float64 [n_lag]
+│     Note: 거리는 대역 B·거리 윈도우 스펙트럼, 방위는 H(ψ) 스펙트럼(파수 2k·sinψ)의 정규화 자기상관, 두 축 곱.
+│     Verification Owner: UF-local
+│
+├── UF-08-18: predict_pair_coherence
+│     Input:  B, f_c, R, θ_loc, B⊥ (float64), D_n, SNR_a, SNR_b, σ_LOS → Output: {geo, volume, snr, temporal, total, k_z, critical_b_perp_m}
+│     Note: γ_geo = max(0, 1 − f_c·B⊥/(R·tanθ_loc·B)), γ_vol = |sinc(k_z·D_n/2)|, k_z = 4πB⊥/(λR sinθ), γ_snr = 1/√((1+1/SNR_a)(1+1/SNR_b)), γ_tmp = exp(−½(4π/λ)²σ_LOS²). B⊥ ≥ B⊥c이면 geo = 0과 경고.
+│     Verification Owner: UF-local
+│
+├── UF-08-19: predict_microcluster_aspect_coherence
+│     Input:  size_m float64 [3], λ, 축 단위벡터, SubapertureSpec ×2, 방위 윈도우 → Output: gamma_pred float64
+│     Note: 미세점 쌍의 기댓값이 상자 특성함수 Π sinc(Δq_i·D_i/2)(Δq = 2k(ℓ(ψ₁) − ℓ(ψ₂)))이므로 두 부개구 가중으로 이중 적분 후 정규화.
+│     Verification Owner: UF-local
+│
+├── UF-08-20: project_face_to_grid
+│     Input:  polygon_m float64 [M,3], platform_state (직선 궤적), BPGrid, inset_res float = 3 → Output: mask bool [Ny,Nx], h_m float64 [Ny,Nx] (마스크 밖 NaN)
+│     Note: 화소와 방위 좌표·궤적선 거리가 같은 면 위 점(면과 원의 교점 중 레이더 쪽)을 구해 면 안이면 마스크에 넣고, 경계에서 3 해상도 단위 안쪽만 남김. 직선 궤적이 아니면 EvaluationError(metric="face_projection").
+│     Verification Owner: UF-local
+│
+├── UF-08-21: fit_k_distribution
+│     Input:  intensity float64 [n] (패치당 1개), mean_pred float64 > 0, nu float64 > 0 → Output: {ks_p, nu_hat, n}
+│     Note: CDF F(I) = 1 − (2/Γ(ν))·(νI/μ)^{ν/2}·K_ν(2√(νI/μ)) (scipy.special.kv), ν̂ = 1/(⟨I²⟩/(2⟨I⟩²) − 1). 분모 ≤ 0이면 ν̂ = inf.
+│     Verification Owner: UF-local
+│
+├── UF-08-22: fit_phase_height_slope
+│     Input:  interferogram complex128 [n], h_m float64 [n], k_z_hint float64 → Output: {slope_rad_per_m, n_bins}
+│     Note: 폭 ≤ π/(2|k_z|) 높이 구간별 평균 복소값을 구하고, 인접 구간 위상차 / 구간 간격을 가중 평균(위상 펼침 없음).
+│     Verification Owner: UF-local
+│
+├── UF-08-23: sample_target_values
+│     Input:  slc complex64 [Ny,Nx] 또는 [L,Ny,Nx], BPGrid, positions_m float64 [n,3] → Output: complex128 [n] 또는 [L,n]
+│     Note: 표적이 격자 절점 위(간격의 1e-3 이내)이면 그 화소 값, 아니면 EvaluationError(metric="target_values").
+│     Verification Owner: UF-local
+│
+└── UF-08-24: evaluate_pair                  [depends on UF-08-13, UF-08-18, UF-08-20, UF-08-22]
+      Input:  bundle_a, bundle_b, 각 실행의 scatterers·platform_state·validated_config, pair_spec → Output: pair_metrics.json
+      Note: 격자 동일 확인, 두 궤적에서 B⊥·R·θ_loc 계산, 영역별 측정 |γ|·평균 위상과 예측 요인 기록, 기울어진 면은 위상-높이 기울기.
+      Verification Owner: IF-acceptance — 기선·시간·높이 폭 탈상관(REQ-017, REQ-018, REQ-019)은 두 실행의 전 사슬에서만 판정(tests/e2e/test_insar_pair_e2e.py)
+
+개정: UF-08-12 evaluate_run — eval_spec.metrics의 face_radiometry(UF-08-20 + UF-08-09), speckle(UF-08-13 ~ 17), texture(UF-08-21), target_aspect(UF-08-23 + UF-08-13 + UF-08-19)를 처리해 metrics.json 선택 키로 기록합니다(기존 키 불변).
+
 ---
 
 ## IF-09: 실행 조정 (공개 API)
@@ -460,6 +599,12 @@ Output: result (RunResult), benchmark.json (profile=true)
       Input:  config, output_dir, n_warmup=1, n_repeat ≥ 5 → Output: benchmark.json
       Note: 반복 실행 중앙값과 측정 조건·HW 사양, 작업자 수 sweep별 시간·피크 메모리·raw sha256, 비용 모델 기록. 실행별 벽시계 시간 중앙값을 시간 상한과 비교(Q-06 기준 장면: CPU 8코어 ≤ 30분, GPU ≤ 30초).
       Verification Owner: IF-acceptance — 성능은 실제 기준 HW·장면에서만 의미가 있음(REQ-024)
+
+
+P1-3 개정 (2026-12-05, 새 UF 없음)
+
+- UF-09-01 derive_rng_streams: (run_seed, scene_seed = None, epoch_seed = None) → rng_scene, rng_noise, rng_epoch | None. scene = SeedSequence(scene_seed 또는 run_seed).spawn(2)[0], noise = SeedSequence(run_seed).spawn(2)[1], epoch = SeedSequence(epoch_seed).spawn(3)[2]. 선택 인자를 주지 않으면 P0와 같은 두 스트림입니다.
+- UF-09-05 run_scenario: rng_epoch를 IF-03에 넘기고 slc_subaperture를 ArrayStore에 할당합니다. 촬영 쌍 API는 두지 않습니다(run_scenario 2회 + UF-08-24).
 
 ---
 
@@ -539,8 +684,30 @@ Output: result (RunResult), benchmark.json (profile=true)
 | UF-09-05 | IF-09 | run_scenario | config, StateVectors, Path, options | RunResult | IF-acceptance |
 | UF-09-06 | IF-09 | run_benchmark | config, Path, int ×2 | benchmark.json | IF-acceptance |
 | UF-09-07 | IF-09 | allocate_array_store | Path, 배열 명세 | ArrayStore | UF-local |
+| UF-03-06 | IF-03 | build_face_frame | float64 [M,3] | FaceFrame | UF-local |
+| UF-03-07 | IF-03 | select_density_cell_area | target spec, bool, DerivedQuantities | float64, enum | UF-local |
+| UF-03-08 | IF-03 | sample_face_scatterers | FaceFrame, σ⁰, density, Generator | partial Scatterers | UF-local |
+| UF-03-09 | IF-03 | apply_gamma_texture | float64 [N], float64 [N,3], FaceFrame, texture, Generator | float64 [N] | UF-local |
+| UF-03-10 | IF-03 | expand_microclusters | partial Scatterers, axes, spec, Generator | partial Scatterers | UF-local |
+| UF-03-11 | IF-03 | apply_epoch_displacement | Scatterers, epoch, Generator | Scatterers | UF-local |
+| UF-05-10 | IF-05 | compute_subaperture_weights | float64 [k,3] ×2, float64 [n_pix,3], SubapertureSpec | float64 [k, n_pix] | UF-local |
+| UF-05-11 | IF-05 | form_subaperture_slcs | rc_up, PlatformState, BPGrid, SubapertureSpec[] | complex64 [L,Ny,Nx] | guard-rail + IF-chain |
+| UF-08-13 | IF-08 | estimate_complex_coherence | complex ×2, bool, step | CoherenceEstimate | UF-local |
+| UF-08-14 | IF-08 | estimate_multilook_enl | complex64 [L,Ny,Nx], bool, step | float64, int | UF-local |
+| UF-08-15 | IF-08 | estimate_intensity_autocovariance | complex64, bool, lags | float64 [n_lag] | UF-local |
+| UF-08-16 | IF-08 | predict_subaperture_coherence | ValidatedConfig, SubapertureSpec ×2 | float64 | UF-local |
+| UF-08-17 | IF-08 | predict_speckle_autocovariance | ValidatedConfig, spacing, lags | float64 [n_lag] | UF-local |
+| UF-08-18 | IF-08 | predict_pair_coherence | float64 parameters | dict (geo, volume, snr, temporal, total) | UF-local |
+| UF-08-19 | IF-08 | predict_microcluster_aspect_coherence | float64 [3], λ, SubapertureSpec ×2 | float64 | UF-local |
+| UF-08-20 | IF-08 | project_face_to_grid | float64 [M,3], PlatformState, BPGrid | bool, float64 [Ny,Nx] | UF-local |
+| UF-08-21 | IF-08 | fit_k_distribution | float64 [n], float64 ×2 | ks_p, nu_hat | UF-local |
+| UF-08-22 | IF-08 | fit_phase_height_slope | complex128 [n], float64 [n], float64 | slope | UF-local |
+| UF-08-23 | IF-08 | sample_target_values | complex64, BPGrid, float64 [n,3] | complex128 [n] | UF-local |
+| UF-08-24 | IF-08 | evaluate_pair | ProductBundle ×2, pair_spec | pair_metrics.json | IF-acceptance |
 
 **Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
+
+**P1-3 추가(2026-12-05):** 20개(UF-local 18, guard-rail + IF-chain 1, IF-acceptance 1), 누계 92개. 개정한 기존 UF는 UF-01-02, UF-01-03, UF-01-04, UF-01-05, UF-03-05, UF-05-08, UF-07-01, UF-07-02, UF-07-04, UF-08-12, UF-09-01, UF-09-05입니다. 모두 선택 필드나 분기를 더한 것이고 기존 경로는 바뀌지 않습니다.
 
 ## REQ → UF 추적 (요약)
 
@@ -565,3 +732,9 @@ Output: result (RunResult), benchmark.json (profile=true)
 | REQ-023 | UF-09-01, UF-09-02, UF-09-05 |
 | REQ-024 | UF-04-12, UF-04-14, UF-04-15, UF-09-04, UF-09-06 (기준 장면 시간 상한 포함) |
 | REQ-025 | UF-01-07, UF-09-03 |
+| REQ-014 | UF-01-03, UF-01-04, UF-03-05 ~ UF-03-08, UF-08-09, UF-08-20 |
+| REQ-015 | UF-01-04, UF-05-10, UF-05-11, UF-08-13 ~ UF-08-17 |
+| REQ-016 | UF-01-04, UF-03-09, UF-08-21 |
+| REQ-017 | UF-09-01, UF-03-07, UF-08-13, UF-08-18, UF-08-20, UF-08-22, UF-08-24 |
+| REQ-018 | UF-01-04, UF-09-01, UF-03-11, UF-08-18, UF-08-24 |
+| REQ-019 | UF-01-04, UF-03-10, UF-05-11, UF-08-18, UF-08-19, UF-08-23, UF-08-24 |

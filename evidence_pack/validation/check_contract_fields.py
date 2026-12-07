@@ -54,7 +54,7 @@ sect = text.split("## 공통 데이터형", 1)[1].split("\n---", 1)[0]
 fail = 0
 rows = 0
 for line in sect.splitlines():
-    m = re.match(r"\| `?([^|`]+?)`?(?: / `([^|`]+)`)? \| [^|]+ \| (.*) \|$", line)
+    m = re.match(r"\| `?([^|`]+?)`?(?: 추가 필드)?(?: / `([^|`]+)`)? \| [^|]+ \| (.*) \|$", line)
     if not m or m.group(1).strip() in ("형",):
         continue
     label = m.group(1).strip()

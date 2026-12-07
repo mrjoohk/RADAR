@@ -1,6 +1,6 @@
 # UF Blocks — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 
-> 입력: `rd/if_decomposition.md` (IF 9개, UF 72개), `rd/if_list.md` (공통 규약·공통 데이터형), `rd/requirements.md`
+> 입력: `rd/if_decomposition.md` (IF 9개, UF 92개 — P1-3 추가 20개와 기존 UF 12개 개정, 2026-12-05), `rd/if_list.md` (공통 규약·공통 데이터형), `rd/requirements.md`
 > 공통 규약은 다시 적지 않습니다: SI 단위, ENU 좌표계, 기하·위상·누적은 float64/complex128, 실패는 `RadarSimError` 하위 예외, 진행 가능한 이상은 `RunLog.warn`, 난수는 IF-09의 호스트 Generator만 사용.
 > 상수: c = 299 792 458 m/s, k = 1.380 649e-23 J/K, T0 = 290 K, WGS84 a = 6 378 137 m, f = 1/298.257 223 563.
 > 표기: "해상도 단위"는 거리 c/(2B), 방위 λ/(2·Ψ) (Ψ = 처리 개구 각)입니다. IRW는 해상도 단위 × 윈도우별 3 dB 폭 계수입니다.
@@ -46,19 +46,23 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01).
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다.
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
     - 타입 불일치(문자열 숫자, bool을 숫자로): ConfigError(violated_rule="type_mismatch"), 암묵 변환 없음
     - NaN·Inf 값: ConfigError(violated_rule="non_finite")
     - synthesis.method가 레지스트리에 없음: ConfigError(key="synthesis.method", violated_rule="unknown_synthesis_method")
+    - (P1-3) 새 키를 주지 않은 P0 config: 정규화본의 키 집합과 값이 P0와 같음
+    - (P1-3) 표적 항목의 미등록 하위 키(예: texture.sigma): ConfigError(violated_rule="unknown_key")
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_config_validation.py::test_normalize_flags_defaulted_keys
       - tests/unit/test_config_validation.py::test_normalize_rejects_unknown_key
       - tests/unit/test_config_validation.py::test_normalize_converts_deg_to_rad
+      - tests/unit/test_config_validation.py::test_p1_keys_normalized_with_units
+      - tests/unit/test_config_validation.py::test_p1_keys_absent_keep_p0_normalized_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -75,18 +79,22 @@
 - Algorithm Summary:
     λ = c/f_c, θ_az = 0.886·λ/L_a, θ_el = 0.886·λ/H_a, B_D = 2v·θ_az/λ를 계산합니다. 해상도 단위는 거리 c/(2B)(지상 ÷ sinθ_i), 방위 λ/(2Ψ)이고 Ψ 기본값은 θ_az입니다.
     공칭 궤적의 첫·끝 펄스 위치에서 장면∪격자 꼭짓점까지 거리로 R_min/R_max를 구합니다. t_win = 2R_min/c − tp/2 − 16/B, 창 끝 = 2R_max/c + tp/2 + 16/B, n_fast = ceil(창 길이·f_s)입니다.
-    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다.
+    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다.
 - Edge Cases:
     - B = 0, v = 0, L_a·H_a ≤ 0 (스키마 범위를 통과했더라도): ZeroDivision 대신 ConfigError(violated_rule="degenerate_parameter")
     - 장면·격자 꼭짓점이 공칭 궤적의 반대편(look_side 반대쪽)에 있음: ConfigError(key="scene", violated_rule="scene_on_wrong_side")
     - 장면 크기 0(점표적 1개): 격자 범위만으로 R_min/R_max를 정하고 PSF 여유 ±16 단위가 그대로 보장됨
     - n_fast > 2³¹−1 또는 메모리 추정 초과: ConfigError(violated_rule="window_too_large", detail=추정 바이트)
+    - (P1-3) 3D 꼭짓점이 레이더 반대쪽: ConfigError(violated_rule="scene_on_wrong_side")
+    - (P1-3) 부개구가 없으면 subapertures = 빈 튜플
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_config_validation.py::test_derived_beamwidth_and_doppler_bandwidth
       - tests/unit/test_config_validation.py::test_receive_window_covers_scene_and_grid_with_margin
       - tests/unit/test_config_validation.py::test_single_point_scene_keeps_psf_margin
+      - tests/unit/test_config_validation.py::test_derived_includes_slant_cell_and_subapertures
+      - tests/unit/test_config_validation.py::test_receive_window_covers_3d_polygon_vertices
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -104,13 +112,16 @@
 - Algorithm Summary:
     REQ-001의 9개 규칙(B ≤ 0.15f_c, 대역 범위, f_s ≥ 1.2B, 격자 ≤ 해상도/2, PRF ≥ 1.2B_D, tp ≤ 0.5/PRF, 고도, 단일 PRI, 미등록 키)과 fast 모드 raw 금지를 고정 순서로 판정합니다. 첫 위반에서 ConfigError를 냅니다.
     Taylor nbar < 2A²+0.5(A = acosh(10^(−sll/20))/π)이면 TAYLOR_NBAR_LOW 경고, 분포면 z와 격자 z 차이가 0.1·지상 해상도 이상이면 GRID_SURFACE_HEIGHT_MISMATCH 경고를 냅니다.
-    선택된 합성 방식의 supported_backends에 요청 backend가 없으면 거부하고, receiver.filter가 raised_cosine이면 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 확인합니다.
+    선택된 합성 방식의 supported_backends에 요청 backend가 없으면 거부하고, receiver.filter가 raised_cosine이면 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 확인합니다. P1-3 개정(2026-12-05): texture·microstructure·epoch 범위(out_of_range), microstructure_too_large(분포면 면 내 ≤ 0.5·min(ρ_r, ρ_az), 점표적 각 성분 ≤ max(ρ_r, ρ_az), P1-D2·Q-22), unknown_target, ambiguous_polygon_height, outside_beam(|center| + width/2 > θ_az/2), outside_processed_aperture, missing_subaperture 규칙을 기존 규칙 뒤에 고정 순서로 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다.
 - Edge Cases:
     - 경계값 정확히 일치(f_s = 1.2B, PRF = 1.2B_D): 통과(≥ 비교), 시험으로 고정
     - raised_cosine 통과 대역 < B/2(예: rolloff 0.2, f_s = 1.2B): ConfigError(key="receiver.filter", violated_rule="receiver_passband_below_band")
     - 규칙 여러 개 동시 위반: 고정 순서상 첫 규칙만 보고하고 detail에 나머지 위반 수 기재
     - fast 모드 + output.products에 raw 포함: ConfigError(key="output.products", violated_rule="raw unavailable in fast mode")
     - backend="gpu"인데 방식이 cpu만 지원: ConfigError(key="synthesis.method", violated_rule="backend_not_supported")
+    - (P1-3) 부개구 경계 정확히 |center| + width/2 = θ_az/2: 통과(≤ 비교)
+    - (P1-3) m = 1 또는 nu = 0 또는 patch_m = 0: ConfigError(violated_rule="out_of_range")
+    - (P1-3) 점표적 D = 1 m(GEOM0 X 처리 개구 0.5 빔, max(ρ_r, ρ_az) ≈ 1.13 m): 통과(REQ-019 고립 표적 시험 config)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -119,6 +130,9 @@
       - tests/unit/test_config_validation.py::test_taylor_nbar_and_height_mismatch_warnings
       - tests/unit/test_fast_mode.py::test_fast_mode_raw_request_rejected
       - tests/unit/test_config_validation.py::test_receiver_filter_passband_rule
+      - tests/unit/test_config_validation.py::test_p1_rule_violations_each_raise_matching_rule
+      - tests/unit/test_config_validation.py::test_subaperture_outside_beam_rejected
+      - tests/unit/test_config_validation.py::test_point_microcluster_1m_accepted_surface_limit_enforced
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -135,15 +149,18 @@
 - Algorithm Summary:
     (키, 값, 단위)를 키 정렬 JSON으로 직렬화합니다. 부동소수는 repr 최단 왕복 표기, 구분자는 (",", ":"), ensure_ascii=True입니다. 그 UTF-8 바이트의 SHA-256을 구합니다.
     defaulted 플래그는 해시에 넣지 않습니다. 명시값과 기본값이 같으면 해시도 같습니다.
+    P1-3 개정(2026-12-05): `omit_when_absent` 키는 사용자가 주지 않았으면 해시 직렬화에서 뺍니다. 그래서 새 키가 없는 P0 config의 config_hash는 P1-3 전과 같습니다. 주면 값과 단위가 그대로 해시에 들어갑니다.
 - Edge Cases:
     - −0.0과 0.0: 0.0으로 정규화한 뒤 직렬화
     - 키 삽입 순서만 다른 두 config: 같은 해시
     - ndarray·tuple 값: list로 바꿔 직렬화하고, 그 밖의 비직렬화 형은 ConfigError(violated_rule="unhashable_value")
+    - (P1-3) P0 기준 config 5종: config_hash가 P1-3 전 기록값과 같음
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_config_validation.py::test_hash_stable_under_key_order
       - tests/unit/test_config_validation.py::test_hash_differs_on_value_change
+      - tests/unit/test_config_validation.py::test_config_hash_unchanged_without_p1_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -487,17 +504,212 @@
       - scatterers: Scatterers, N = Σn, float64, targets의 slice가 연결 후 인덱스를 가리킴
 - Algorithm Summary:
     부분 집합을 targets 목록 순서대로 이어 붙이고 TargetRecord slice를 오프셋만큼 옮깁니다. 패턴 이름을 pattern_id로 풀고, 결과를 읽기 전용 배열로 동결합니다.
+    P1-3 개정(2026-12-05): IF-03 진입점이 표적마다 UF-03-06(3D 면) → UF-03-07 → UF-03-08 또는 UF-03-03 → UF-03-09(texture) → UF-03-10(microstructure)을 고정 순서로 호출하고, 조립 뒤 scene.epoch이 있으면 UF-03-11을 호출합니다. 3D 면에는 halfspace 패턴 `face:<id>`(FaceFrame.normal)를 자동으로 붙이고, TargetRecord 추가 필드(normal, area_true_m2, density_rule, n_points, texture, microstructure, epoch_sigma_m)를 채웁니다. P1 키를 쓰면 장면 전체 점 수 ≤ 10⁷를 검사합니다.
 - Edge Cases:
     - 전체 N = 0: 빈 Scatterers 반환, EMPTY_SCENE 경고
     - 미정의 패턴 이름 참조: SceneError(target_id, detail="unknown pattern name")
     - 부분 집합 dtype 불일치(float32 섞임): SceneError(detail="dtype must be float64"), 암묵 변환 없음
+    - (P1-3) P1 키 장면의 전체 점 수 > 10⁷: SceneError(detail="too many sub-scatterers")
+    - (P1-3) 사용자 패턴 이름이 `face:`로 시작: SceneError(detail="reserved pattern name")
+    - (P1-3) 레이더를 등진 면을 표적 목록 끝에 둔 장면: 앞 표적들의 배열이 그 면이 없는 장면과 비트 동일
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
       - tests/unit/test_scatterer_contract.py::test_assemble_offsets_target_slices
       - tests/unit/test_scatterer_contract.py::test_assemble_empty_scene_warns
+      - tests/unit/test_scatterer_contract.py::test_assemble_adds_face_halfspace_pattern
+      - tests/unit/test_scatterer_contract.py::test_assemble_scene_total_limit_with_microclusters
+      - tests/unit/test_scene_seed_sharing.py::test_scene_identical_across_trajectories_and_run_seed
     Chain Verification:
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
+      - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
+      - tests/integration/test_tilted_surface_radiometry_integration.py::test_backfacing_face_leaves_raw_bit_identical
+      - tests/e2e/test_tessellation_independence_e2e.py::test_one_polygon_vs_64_triangles_enl_and_beta0
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+### P1-3 추가 (2026-12-05)
+
+- UF-ID: UF-03-06
+- Parent IF: IF-03
+- Goal: 3D 평면 다각형을 검증하고 면 좌표계·법선·참 면적(FaceFrame)을 만든다
+- I/O Contract:
+    Input:
+      - polygon_m: ndarray float64, m, [M, 3] ENU 꼭짓점, M ≥ 3; 또는 P0 형식 [M, 2] + z_m float64
+      - target_id: str
+    Output:
+      - face: FaceFrame — origin_m float64 [3], u·v·normal float64 [3] 단위벡터(오른손 직교), uv_m float64 [M, 2], area_m2 float64 > 0, planarity_m float64 ∈ [0, 1e-3]
+- Algorithm Summary:
+    Newell 법 n = Σ v_i × v_(i+1)을 정규화해 법선으로 씁니다(꼭짓점이 반시계로 보이는 쪽이 앞면). origin은 꼭짓점 평균, planarity는 꼭짓점마다 나머지 꼭짓점의 Newell 평면까지 거리의 최댓값입니다(구현 반영 2026-12-05: 평균 평면 기준은 한 꼭짓점의 이탈을 약 1/4로 줄여 보이므로 REQ-014의 "꼭짓점 하나가 1 mm 넘게 벗어남"과 맞지 않음).
+    u는 East를 면에 투영해 정규화하고(|n·East| > 0.9이면 North), v = n × u입니다. uv = ((v_i − o)·u, (v_i − o)·v), 면적은 uv 신발끈 공식입니다. P0 형식은 n = Up, u = East, v = North로 같은 출력을 냅니다.
+- Edge Cases:
+    - planarity > 1 mm: SceneError(target_id, detail="non-planar polygon")
+    - uv 기준 자기교차, 면적 < 1e-9 m², M < 3, 비유한 꼭짓점: SceneError(detail="invalid polygon")
+    - 꼭짓점 순서가 반대(시계 방향으로 보임): 오류 아님, normal이 반대쪽을 가리킴(앞면 규약을 시험으로 고정)
+    - 법선이 East와 거의 평행(|n·East| > 0.9, 동서를 향한 수직 벽): u = North 투영으로 바꿈
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_tilted_surface.py::test_face_frame_normal_follows_vertex_order
+      - tests/unit/test_tilted_surface.py::test_face_frame_axes_orthonormal_and_trajectory_free
+      - tests/unit/test_tilted_surface.py::test_face_frame_rejects_non_planar_over_1mm
+      - tests/unit/test_tilted_surface.py::test_face_frame_rejects_self_intersecting
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-07
+- Parent IF: IF-03
+- Goal: 표적과 config에 맞는 부산란체 개수 규칙과 셀 면적을 고른다
+- I/O Contract:
+    Input:
+      - target_spec: dict, kind = surface (polygon_m [M,2] 또는 [M,3], texture·microstructure 선택)
+      - scene_seed_given: bool, config에 scene.seed 키가 있는지
+      - derived: DerivedQuantities (resolution_cell_area_m2, density_cell_slant_m2)
+    Output:
+      - cell_area_m2: float64, m², > 0
+      - density_rule: str, ∈ {ground_cell_p0, slant_cell}
+- Algorithm Summary:
+    표적이 polygon_m [M,3]·texture·microstructure 중 하나를 쓰거나 scene_seed_given이면 slant_cell이고 cell = density_cell_slant_m2(c/2B · λ/2Ψ, 궤적 무관)입니다.
+    그 밖에는 ground_cell_p0이고 cell = resolution_cell_area_m2(P0 규칙)입니다. 설계 결정 P1-D1.
+- Edge Cases:
+    - 고른 셀 면적이 ≤ 0 또는 비유한: SceneError(target_id, detail="cell area must be > 0")
+    - kind ≠ surface: SceneError(detail="not a surface target")
+    - 새 키가 없는 P0 config: 반드시 ground_cell_p0(회귀 비트 동일, 시험으로 고정)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_tilted_surface.py::test_density_rule_selection_matrix
+      - tests/unit/test_tilted_surface.py::test_slant_cell_independent_of_trajectory
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-08
+- Parent IF: IF-03
+- Goal: FaceFrame 위에 σ⁰ 지정 분포면 부산란체를 균일 무작위로 표본화한다
+- I/O Contract:
+    Input:
+      - face: FaceFrame
+      - sigma0_db: float64, dB, [−60, +10] (참 면적 기준, P1-A2)
+      - density: int, ≥ 10
+      - cell_area_m2: float64, m², > 0 (UF-03-07)
+      - rng_scene: numpy.random.Generator (PCG64)
+      - target_id: str
+    Output:
+      - partial: Scatterers, N = ceil(density·A/cell_area), pos_m float64 [N, 3] (면 위), σ_i = 10^(σ⁰/10)·A/N, phase0 ~ U[0, 2π), pattern 참조 이름 `face:<id>`
+- Algorithm Summary:
+    uv 꼭짓점을 ear-clip으로 삼각분할하고, 면적 비례 범주 추출 → 무게중심 균일 표본 → 위상 순서로 난수를 소비합니다(UF-03-03과 같은 순서).
+    3D 위치는 pos = origin + a·u + b·v입니다. Σσ_i = σ⁰·A이고 상대오차 ≤ 1e-12입니다. P0 형식 면은 이 UF가 아니라 UF-03-03을 그대로 씁니다.
+- Edge Cases:
+    - density < 10: SceneError(detail="density below 10 per resolution cell")
+    - σ⁰ 범위 밖: SceneError(detail="sigma0_db outside [-60, 10]")
+    - N > 10⁷: SceneError(detail="too many sub-scatterers")
+    - 모든 점이 면 위(평면 거리 ≤ 1e-9 m)이고 다각형 안: 시험으로 확인
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_tilted_surface.py::test_face_sigma_sum_equals_sigma0_true_area
+      - tests/unit/test_tilted_surface.py::test_face_points_on_plane_and_inside_polygon
+      - tests/unit/test_tilted_surface.py::test_face_sampling_deterministic_for_seed
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-09
+- Parent IF: IF-03
+- Goal: 분포면 부산란체 σ에 패치별 감마 텍스처를 곱한다
+- I/O Contract:
+    Input:
+      - sigma_m2: ndarray float64, m², [N], ≥ 0
+      - pos_m: ndarray float64, m, [N, 3] (면 위 점)
+      - face: FaceFrame (패치 격자 기준, P0 형식 면은 u = East, v = North)
+      - texture: dict {model: "gamma", nu: float64 ∈ [0.5, 100], patch_m: float64 > 0}
+      - rng_scene: numpy.random.Generator (PCG64)
+    Output:
+      - sigma_tex: ndarray float64, m², [N], ≥ 0
+      - record: dict {nu, patch_m, origin_m [3], u [3], v [3], n_patches (n_u, n_v)}
+- Algorithm Summary:
+    꼭짓점 uv의 최솟값 (u0, v0)에서 시작해 n_u = ceil((u_max − u0)/L), n_v = ceil((v_max − v0)/L) 패치를 둡니다.
+    τ = gamma(형상 ν, 척도 1/ν, size = (n_v, n_u))를 행 우선으로 한 번에 뽑고, 점마다 uv = ((pos − o)·u, (pos − o)·v)의 패치 τ를 σ에 곱합니다. 패치 격자는 꼭짓점만으로 정하므로 점 개수와 무관합니다.
+- Edge Cases:
+    - n_u·n_v > 10⁷: SceneError(detail="too many texture patches")
+    - ν 또는 patch_m 범위 밖(IF-01 우회): SceneError(detail="texture out of range")
+    - 점이 bbox 상한 경계 정확히 위: 마지막 패치로 자름
+    - N = 0: 빈 배열 반환. τ는 패치 수만큼 그대로 뽑음(난수 소비가 점 개수와 무관)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_texture_field.py::test_texture_patch_gamma_mean_and_shape
+      - tests/unit/test_texture_field.py::test_texture_constant_within_patch
+      - tests/unit/test_texture_field.py::test_texture_absent_draws_no_random
+      - tests/unit/test_texture_field.py::test_texture_patch_count_limit
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-10
+- Parent IF: IF-03
+- Goal: 부산란체마다 크기 D 상자 안의 미세점 m개로 이루어진 미세 군집을 만든다
+- I/O Contract:
+    Input:
+      - partial: Scatterers, N개 점 (pos_m [N,3], sigma_m2 [N], pattern 참조)
+      - axes: tuple(u, v, n), float64 [3] ×3, 정규 직교 (분포면은 FaceFrame 축, 점표적은 ENU)
+      - microstructure: dict {m: int ∈ [2, 64], size_m: float64 [3] ≥ 0 (D_u, D_v, D_n)}
+      - rng_scene: numpy.random.Generator (PCG64)
+    Output:
+      - partial: Scatterers, m·N개 점. 부모 i의 미세점은 행 i·m ~ i·m + m − 1, σ = σ_i/m, phase0 ~ U[0, 2π) 독립, pattern은 부모와 같음
+- Algorithm Summary:
+    오프셋 = (U[0,1)^(N×m×3) − 1/2)·D를 축 행렬 [u; v; n]로 변환해 부모 위치에 더합니다. 난수는 위치 3mN개 → 위상 mN개 순서로 뽑습니다.
+    σ 합은 정확히 보존합니다(m등분).
+- Edge Cases:
+    - m·N > 10⁷: SceneError(detail="too many sub-scatterers")
+    - D = 0 (모든 성분): 미세점이 부모 위치에 겹침(오류 아님, 위상만 독립)
+    - 축이 정규 직교가 아님(|AᵀA − I| > 1e-12): SceneError(detail="invalid microstructure axes")
+    - N = 0: 빈 partial 반환, 난수를 뽑지 않음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_microcluster.py::test_microcluster_sigma_conserved_and_points_in_box
+      - tests/unit/test_microcluster.py::test_microcluster_phases_independent_uniform
+      - tests/unit/test_microcluster.py::test_microcluster_order_keeps_parent_blocks
+      - tests/unit/test_microcluster.py::test_microcluster_rejects_over_limit
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-11
+- Parent IF: IF-03
+- Goal: 두 촬영 사이 지정 표적의 모든 점을 seed 고정 가우시안으로 변위시킨다
+- I/O Contract:
+    Input:
+      - scatterers: Scatterers (조립 완료)
+      - epoch: dict {sigma_m: float64 [3] ≥ 0 유한, targets: list[str] | None (None = 전체)}
+      - rng_epoch: numpy.random.Generator (PCG64), SeedSequence(epoch.seed).spawn(3)[2]
+    Output:
+      - scatterers: Scatterers, 지정 표적의 pos_m만 바뀜. σ·phase0·pattern_id·targets는 비트 동일, TargetRecord.epoch_sigma_m 기록
+- Algorithm Summary:
+    장면의 표적 순서대로(목록 순서가 아님) 지정 표적 slice마다 N(0, 1) [n, 3]을 뽑아 σ를 곱해 더합니다.
+    sigma_m가 모두 0이면 난수를 뽑지 않고 입력을 그대로 돌려줍니다.
+- Edge Cases:
+    - 없는 표적 id(IF-01 우회): SceneError(detail="unknown epoch target")
+    - σ 음수·비유한(IF-01 우회): SceneError(detail="epoch sigma out of range")
+    - 지정 표적의 점이 0개: 건너뜀, 난수를 뽑지 않음
+    - scene 스트림 소비량과 무관: epoch 스트림만 씀(시험으로 확인)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_epoch_displacement.py::test_displacement_std_matches_sigma
+      - tests/unit/test_epoch_displacement.py::test_only_listed_targets_move
+      - tests/unit/test_epoch_displacement.py::test_zero_sigma_is_bit_identical
+      - tests/unit/test_epoch_displacement.py::test_displacement_independent_of_scene_stream
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-04 — 신호 합성 (파형 → 에코 → 잡음)
@@ -1178,14 +1390,16 @@
       - backend: BackendHandle; array_store: ArrayStore
     Output:
       - slc_image: SLCImage, slc = ArrayStore complex64 [Ny, Nx], grid, range_gain, az_window, upsample, processing_delay_model, delay_budget, bp_backend ∈ {cpu, gpu}
+      - (2026-12-05 선택) slc_subaperture: ArrayStore complex64 [L, Ny, Nx], processing.subaperture가 있을 때만
 - Algorithm Summary:
     격자와 지연 모델(UF-05-09)을 먼저 정합니다. 펄스 블록마다 raw면 UF-05-01·02로 압축하고 rc면 그대로 씁니다. UF-05-03으로 업샘플한 뒤 타일마다 UF-05-05·07로 누적합니다.
     타일 누산기는 complex128입니다. 모든 펄스를 마친 타일은 complex64로 slc에 씁니다.
-    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01). backend.kind=gpu이면 압축·업샘플·BP를 장치에서 수행하고(UF-05-07 GPU 경로) bp_backend="gpu"로 표시합니다. 격자·지연 모델·커버 검사·이득 계산은 두 경로가 공유합니다(2026-12-01). CPU 경로는 펄스 블록마다 타일(서로 겹치지 않는 행 묶음)을 processing.workers 스레드(None이면 min(코어 수, 8))에 나눕니다. 각 타일은 여전히 펄스 블록 오름차순으로 자기 행에 더하므로 결과는 스레드 수와 무관하게 비트 동일합니다(2026-12-03).
+    kind=raw이고 output.products에 "rc"가 있으면 truth 압축 결과 rc를 ArrayStore에 함께 기록합니다(구현 반영 2026-12-01). backend.kind=gpu이면 압축·업샘플·BP를 장치에서 수행하고(UF-05-07 GPU 경로) bp_backend="gpu"로 표시합니다. 격자·지연 모델·커버 검사·이득 계산은 두 경로가 공유합니다(2026-12-01). CPU 경로는 펄스 블록마다 타일(서로 겹치지 않는 행 묶음)을 processing.workers 스레드(None이면 min(코어 수, 8))에 나눕니다. 각 타일은 여전히 펄스 블록 오름차순으로 자기 행에 더하므로 결과는 스레드 수와 무관하게 비트 동일합니다(2026-12-03). P1-3 개정(2026-12-05): processing.subaperture가 있으면 같은 펄스 블록·타일 순회 안에서 UF-05-11을 호출해 slc_subaperture를 함께 만듭니다. 전체 개구 누산과 그 순서는 바뀌지 않으므로 slc는 부개구 유무와 관계없이 바이트가 같습니다.
 - Edge Cases:
     - kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음: ImagingError
     - 격자가 수신창 커버 밖(실궤적 재검사 우회): ImagingError(detail=벗어난 경사거리 범위)
     - 블록 크기를 바꿔도 결과가 일괄 처리 대비 상대오차 ≤ 1e-6이어야 함: 블록 크기만 다른 두 실행을 시험으로 비교
+    - (P1-3) 부개구 L개 누산기 메모리(complex128 L × 타일 화소): 타일 크기 계산에 포함
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
@@ -1193,10 +1407,12 @@
       - tests/unit/test_backprojection.py::test_form_slc_block_size_invariance
       - tests/unit/test_backprojection.py::test_form_slc_threads_over_tiles_bit_identical
       - tests/unit/test_backprojection.py::test_form_slc_uses_worker_threads
+      - tests/unit/test_backprojection.py::test_form_slc_full_aperture_bytes_unchanged_with_subapertures
     Chain Verification:
       - tests/integration/test_rc_to_bp_integration.py::test_bp_vs_direct_reference_minus40db
       - tests/integration/test_waveform_matched_filter_integration.py::test_matched_filter_psf_per_window
       - tests/e2e/test_point_target_chain_e2e.py::test_point_target_timing_phase_power_and_geolocation
+      - tests/integration/test_subaperture_decorrelation_integration.py::test_subaperture_coherence_follows_spectral_overlap
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-05-09
@@ -1223,6 +1439,71 @@
       - N/A — ownership: IF-acceptance
     Chain Verification:
       - tests/integration/test_geolocation_integration.py::test_delay_model_selection_matches_reference_budget
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+### P1-3 추가 (2026-12-05)
+
+- UF-ID: UF-05-10
+- Parent IF: IF-05
+- Goal: 부개구 하나의 펄스×화소 방위 가중을 계산한다
+- I/O Contract:
+    Input:
+      - pos_m: ndarray float64, m, [k, 3]
+      - u_along: ndarray float64, [k, 3] 단위벡터 (UF-04-03)
+      - pix_xyz_m: ndarray float64, m, [n_pix, 3]
+      - az_window: WindowSpec
+      - sub: SubapertureSpec (center_rad, width_rad > 0)
+    Output:
+      - w: ndarray float64, [k, n_pix], ∈ [0, 1]
+- Algorithm Summary:
+    ψ = asin(d·u_along), d = (x − p)/|x − p|로 UF-05-05와 같은 사각을 씁니다.
+    w = window((ψ − center)/width + 1/2)이고 |ψ − center| > width/2이면 0입니다.
+- Edge Cases:
+    - n_pix = 0: shape [k, 0] 반환
+    - width ≤ 0 또는 비유한: ImagingError(detail="invalid subaperture width")
+    - center = 0, width = Ψ: UF-05-05 가중과 비트 동일(시험으로 고정)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_subaperture_weights.py::test_subaperture_weights_zero_outside_window
+      - tests/unit/test_subaperture_weights.py::test_full_width_subaperture_equals_azimuth_weights
+      - tests/unit/test_subaperture_weights.py::test_subaperture_weights_reject_bad_width
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-05-11
+- Parent IF: IF-05
+- Goal: 전체 개구와 같은 펄스 블록·화소 타일 순회에서 부개구 SLC를 함께 누적한다
+- I/O Contract:
+    Input:
+      - rc_up: ndarray complex128, √W, [k, N_up] 펄스 블록 + up_axis (UF-05-03)
+      - pos_m, vel_mps: ndarray float64, [k, 3] (같은 펄스 블록)
+      - pix_xyz_m: ndarray float64, m, [n_pix, 3] (타일)
+      - subapertures: tuple[SubapertureSpec, ...], L ≥ 1
+      - processing_delay_model: str ∈ {stop_and_go, exact}; backend: BackendHandle
+      - acc: ndarray complex128, [L, n_pix] (타일 누산기, 호출 사이 유지)
+    Output:
+      - acc: 갱신된 누산기 complex128 [L, n_pix]
+      - (모든 펄스 후) slc_subaperture: ArrayStore complex64 [L, Ny, Nx]
+- Algorithm Summary:
+    부개구 l마다 UF-05-10으로 w_l을 만들고 UF-05-07과 같은 BP 식으로 acc[l]에 펄스 오름차순으로 더합니다. 전체 개구 누산기와 순서는 건드리지 않습니다.
+    GPU 경로는 같은 커널에 창 중심·폭을 인자로 넘깁니다. 타일이 모든 펄스를 마치면 complex64로 씁니다.
+- Edge Cases:
+    - L = 0 (부개구 없음): 호출하지 않음, 배열 할당 없음
+    - ArrayStore 할당 실패(디스크 부족): ProductError(path), .partial 정리
+    - GPU 커널 실패: IF-09 백엔드 정책(조용한 폴백 없음)
+    - 누산기 shape가 [L, n_pix]가 아님: ImagingError(detail="subaperture accumulator shape")
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/unit/test_subaperture_weights.py::test_subaperture_accumulator_shape_and_dtype
+      - tests/unit/test_subaperture_weights.py::test_subaperture_cpu_gpu_equivalent
+    Chain Verification:
+      - tests/integration/test_subaperture_decorrelation_integration.py::test_subaperture_coherence_follows_spectral_overlap
+      - tests/integration/test_subaperture_decorrelation_integration.py::test_full_aperture_slc_unchanged_with_subapertures
+      - tests/e2e/test_multilook_enl_e2e.py::test_four_look_enl_and_autocovariance
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-06 — 방사 보정과 지리좌표 부여
@@ -1378,15 +1659,18 @@
       - model_assumptions: dict[str, str], 키 정렬, 값은 실행 플래그와 선언 가정에서 생성한 문장
 - Algorithm Summary:
     flags 항목을 고정 규칙 표로 문장화합니다(예: noise → "thermal noise k·T0·F·f_s" 또는 "noise disabled"). 호출된 모듈의 declared_assumptions를 합집합으로 더합니다. 수동 문자열 입력 경로는 없습니다.
+    P1-3 개정(2026-12-05): 실행 추적 플래그 density_rule·texture·microstructure·epoch·subaperture에서 가정 문장(예: "speckle texture: gamma per patch, K-distributed intensity")을 자동으로 만듭니다. 플래그가 없으면 P0와 같은 항목입니다.
 - Edge Cases:
     - flags 필수 항목 누락: ProductError(detail="trace missing flag <name>")
     - 같은 가정 키를 두 모듈이 다른 문장으로 선언: ProductError(detail="conflicting assumption")
     - 호출되지 않은 모듈의 가정: 포함하지 않음(시험으로 확인)
+    - (P1-3) P1 플래그가 하나도 없는 실행: model_assumptions가 P0와 같음
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_product_metadata.py::test_assumptions_reflect_flags
       - tests/unit/test_product_metadata.py::test_assumptions_exclude_unexecuted_modules
+      - tests/unit/test_product_metadata.py::test_model_assumptions_include_p1_flags
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1402,16 +1686,19 @@
       - metadata: dict, schemas/metadata.schema.json 구조, 배열은 list(float), 산출물 항목마다 shape·dtype 기재
 - Algorithm Summary:
     고정 매핑 표로 필드를 채웁니다. 펄스별 t_k·위치·속도는 별도 npy(platform_state.npy)로 쓰고 metadata에는 파일 참조와 sha256만 둡니다. scene_truth는 TargetRecord 요약입니다.
+    P1-3 개정(2026-12-05): 선택 필드 subapertures(center_rad·width_rad, slc_subaperture 첫 축 순서), scene_seed, epoch(seed·sigma_m·targets), scene_truth의 TargetRecord 추가 필드를 기록합니다. 스키마는 선택 필드만 더합니다.
 - Edge Cases:
     - 선택 산출물이 없음(rc 미요청): 해당 항목 생략, 스키마의 선택 필드로 처리
     - 비유한 수치(NaN): ProductError(detail="non-finite metadata value", 필드 경로)
     - 대용량 배열을 metadata에 직접 넣으려는 시도(> 10⁴ 원소): 파일 참조로 대체
+    - (P1-3) P1 키 없는 실행: 새 필드를 쓰지 않음(스키마 검증 통과)
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
       - tests/unit/test_product_metadata.py::test_metadata_fields_present_for_full_run
       - tests/unit/test_product_metadata.py::test_metadata_rejects_non_finite
       - tests/unit/test_product_metadata.py::test_metadata_records_range_gain_without_imaging
+      - tests/unit/test_product_metadata.py::test_metadata_records_p1_scene_fields
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
@@ -1454,12 +1741,14 @@
       - files: list[FileEntry(name, path, shape, dtype, sha256)]
 - Algorithm Summary:
     ArrayStore 배열은 flush 후 .partial에서 최종 경로로 os.replace만 합니다(복사 없음). 메모리 배열은 .partial에 쓴 뒤 os.replace합니다. sha256은 1 MiB 단위 스트리밍으로 구합니다.
-    hdf5는 h5py로 단일 파일에 데이터셋별로 기록합니다. [미구현 — D-F] 1단계 구현은 npy만 지원하고, format=hdf5는 ProductError로 거부합니다. h5py 설치를 결정한 뒤 구현합니다.
-    Windows에서는 memmap 뷰가 열려 있으면 os.replace가 실패합니다. 그래서 호출자(run_scenario)는 기록 전에 대용량 배열 대신 shape·dtype만 담은 대체 객체를 넘기고 뷰를 해제합니다(구현 반영 2026-12-01).
+    hdf5는 h5py로 단일 파일 `products.h5`에 산출물 이름별 데이터셋으로 기록합니다(구현 반영 2026-12-05, D-F 해결). 파일은 .partial에 쓴 뒤 os.replace합니다. ArrayStore 배열은 약 64 MiB 행 묶음으로 복사하고, 복사 뒤 .partial에 남은 원본은 호출자가 삭제합니다(run_scenario는 성공 후 discard_all). hdf5의 sha256은 컨테이너 바이트가 아니라 데이터셋의 C 순서 데이터 바이트에 대해 구하므로, 같은 배열이면 npy 실행의 데이터와 같은 값입니다. metadata의 산출물·platform 항목에는 file = "products.h5"와 dataset 이름을 함께 기록하고, 소비자(평가 IF-08, 기록 후 대조 UF-07-05)는 `load_product_array`로 두 형식을 같은 방식으로 읽습니다.
+    Windows에서는 memmap 뷰가 열려 있으면 os.replace가 실패합니다. 그래서 호출자(run_scenario)는 기록 전에 대용량 배열 대신 shape·dtype만 담은 대체 객체를 넘기고 뷰를 해제합니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): 산출물 이름 slc_subaperture(complex64 [L, Ny, Nx])를 등록합니다. npy·hdf5 모두 같은 규칙이고, sha256은 데이터 바이트에 대해 구합니다.
 - Edge Cases:
     - 디스크 공간 부족·쓰기 실패: ProductError(path), 이번 호출에서 만든 .partial 파일 삭제
     - format=hdf5인데 h5py 없음: ProductError(detail="h5py not installed")
+    - format=hdf5에서 기록 도중 실패: .partial/products.h5 삭제 후 ProductError, 최종 products.h5는 만들지 않음
     - 최종 경로에 이미 파일 존재: 덮어쓰지 않고 ProductError(detail="output exists")
+    - (P1-3) 3차원 배열을 ArrayStore에서 hdf5로 복사: 첫 축 행 묶음 복사(H5_BLOCK_BYTES)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -1467,6 +1756,16 @@
       - tests/unit/test_product_metadata.py::test_write_arrays_no_overwrite
       - tests/unit/test_product_metadata.py::test_write_arrays_cleanup_on_failure
       - tests/unit/test_product_metadata.py::test_write_arrays_rejects_unknown_format
+      - tests/unit/test_product_hdf5.py::test_write_arrays_hdf5_single_file_with_datasets_and_data_hash
+      - tests/unit/test_product_hdf5.py::test_write_arrays_hdf5_copies_array_store_arrays_in_blocks
+      - tests/unit/test_product_hdf5.py::test_write_arrays_hdf5_no_overwrite
+      - tests/unit/test_product_hdf5.py::test_write_arrays_hdf5_cleanup_on_failure
+      - tests/unit/test_product_hdf5.py::test_write_arrays_hdf5_without_h5py_rejected
+      - tests/unit/test_product_hdf5.py::test_load_product_array_reads_npy_and_hdf5_entries
+      - tests/unit/test_product_hdf5.py::test_write_arrays_hdf5_write_failure_leaves_no_file
+      - tests/integration/test_hdf5_output_integration.py::test_hdf5_run_matches_npy_run_and_records_datasets
+      - tests/integration/test_hdf5_output_integration.py::test_hdf5_run_with_evaluation_writes_metrics
+      - tests/unit/test_product_metadata.py::test_write_arrays_accepts_slc_subaperture
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1796,10 +2095,15 @@
       - report_paths: dict, metrics.json·comparison.json·approximation_budget.json 경로, 각 파일에 skipped 목록과 사유
 - Algorithm Summary:
     산출물을 memmap으로 열고, 표적 종류별로 해당 UF를 호출합니다. 성립 조건(잡음, 격자 간격, 칩 범위)이 안 되는 지표는 skipped에 기록합니다. fast 모드 실행이면 fast/truth 비교 보고(reports/fast_mode/)를 함께 씁니다.
+    P1-3 개정(2026-12-05): eval_spec.metrics의 face_radiometry(3D 면마다 UF-08-20 마스크 + UF-08-09, 예측 β⁰ = σ⁰/|n̂·n̂_sp|), speckle(UF-08-13 ~ 17: 부개구 쌍 |γ|·다중 look ENL·자기공분산), texture(패치 중심 강도 → UF-08-21), target_aspect(UF-08-23 → UF-08-13, 예측 UF-08-19)를 처리해 metrics.json 선택 키 faces·speckle·texture·target_aspect로 기록합니다. 기존 키는 바뀌지 않습니다. 점표적 칩은 psf·position·point_rcs를 요청했을 때만 추출합니다(구현 반영 2026-12-05).
 - Edge Cases:
     - 요청 지표의 필수 산출물 없음(reference_bp인데 raw 없음): 해당 지표 skipped(reason)
     - 표적 0개 장면: psf·position·point_rcs는 skipped, distributed·nesz만 평가
     - 같은 output_dir에 보고서가 이미 있음: 덮어쓰지 않고 EvaluationError(metric="report", detail="exists")
+    - (P1-3) slc_subaperture가 없는데 speckle·target_aspect 요청: 해당 지표 skipped(reason)
+    - (P1-3) 직선 궤적이 아닌 실행의 face_radiometry: skipped(reason="trajectory not straight")
+    - (2026-12-07) sigma0_db 산출물 없이 point_rcs·distributed·nesz 요청: 해당 지표 skipped(reason="sigma0_db product required"). 이전에는 기록 없이 빠졌습니다.
+    - (2026-12-07) speckle 추정기의 성립 조건 미충족(영역이 작아 lag 쌍이 없음, 독립 셀 부족 등): speckle.autocovariance 또는 speckle.subaperture를 skipped(reason=EvaluationError detail)로 기록하고 평가를 계속함. 이전에는 실행 전체가 실패했습니다.
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
@@ -1809,6 +2113,363 @@
       - tests/e2e/test_nesz_bandset_e2e.py::test_nesz_matches_prediction_within_0p5db
       - tests/integration/test_metrics_on_chain_integration.py::test_metrics_json_on_chain_products
       - tests/integration/test_fast_vs_truth_integration.py::test_fast_vs_truth_irw_rcs_differences_reported
+      - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
+      - tests/integration/test_k_distribution_speckle_integration.py::test_textured_surface_intensity_is_k_distributed
+      - tests/integration/test_microcluster_anisotropy_integration.py::test_isolated_cluster_aspect_coherence
+      - tests/integration/test_microcluster_anisotropy_integration.py::test_flat_microcluster_keeps_second_order_statistics
+      - tests/e2e/test_multilook_enl_e2e.py::test_four_look_enl_and_autocovariance
+      - tests/e2e/test_tessellation_independence_e2e.py::test_one_polygon_vs_64_triangles_enl_and_beta0
+      - tests/integration/test_eval_skipped_reasons_integration.py::test_uf_08_12_missing_products_are_skipped_with_reason
+      - tests/integration/test_eval_skipped_reasons_integration.py::test_uf_08_12_curved_track_skips_p1_metrics
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+### P1-3 추가 (2026-12-05)
+
+- UF-ID: UF-08-13
+- Parent IF: IF-08
+- Goal: 두 복소 영상의 복소 상관 크기와 평균 위상을 독립 셀에서 추정한다
+- I/O Contract:
+    Input:
+      - s1, s2: ndarray complex64 또는 complex128, 같은 shape (2D 영상 또는 1D 표적 값)
+      - mask: ndarray bool, 같은 shape
+      - step_px: tuple[int, ...], ≥ 1, 축마다 해상도 단위 간격(화소)
+    Output:
+      - estimate: CoherenceEstimate (abs_gamma ∈ [0, 1], mean_phase_rad ∈ (−π, π], n_cells int, step_px)
+- Algorithm Summary:
+    마스크 bbox 시작점부터 step 간격 격자에서 마스크 안 셀만 고릅니다.
+    num = Σ s1·conj(s2)(complex128), |γ| = |num| / √(Σ|s1|²·Σ|s2|²), 평균 위상은 arg(num)입니다.
+- Edge Cases:
+    - shape 불일치: EvaluationError(metric="coherence", detail="shape mismatch")
+    - 고른 셀 0개 또는 분모 0: EvaluationError(metric="coherence", detail="no valid cells")
+    - step < 1: EvaluationError(metric="coherence")
+    - 같은 영상 두 번: |γ| = 1, 위상 0(시험으로 고정)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_speckle_metrics.py::test_coherence_of_identical_images_is_one
+      - tests/unit/test_speckle_metrics.py::test_coherence_of_mixed_gaussian_fields_matches_rho
+      - tests/unit/test_speckle_metrics.py::test_coherence_rejects_shape_mismatch
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-14
+- Parent IF: IF-08
+- Goal: look별로 정규화한 다중 look 강도의 ENL을 추정한다
+- I/O Contract:
+    Input:
+      - looks: ndarray complex, [L, Ny, Nx], L ≥ 1
+      - mask: ndarray bool, [Ny, Nx]
+      - step_px: tuple[int, int], ≥ 1
+    Output:
+      - enl: float64, > 0 (분산 0이면 inf)
+      - n_cells: int
+- Algorithm Summary:
+    독립 셀마다 I_l = |s_l|²를 구하고 look별 마스크 평균으로 나눈 뒤 L개를 평균합니다.
+    ENL = ⟨I⟩² / var(I)입니다.
+- Edge Cases:
+    - 평균 강도 0인 look: EvaluationError(metric="enl", detail="zero-power look")
+    - 분산 0: enl = inf 기록(오류 아님)
+    - look 전력이 서로 달라도 정규화 후 같은 결과: 시험으로 확인
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_speckle_metrics.py::test_enl_of_n_independent_exponential_looks
+      - tests/unit/test_speckle_metrics.py::test_enl_normalizes_unequal_look_power
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-15
+- Parent IF: IF-08
+- Goal: 단일 look 강도의 정규화 공간 자기공분산을 지연별로 계산한다
+- I/O Contract:
+    Input:
+      - slc: ndarray complex, [Ny, Nx]
+      - mask: ndarray bool, [Ny, Nx]
+      - lags_px: list[tuple[int, int]], 각 성분 ≥ 0 (행, 열)
+    Output:
+      - c_i: ndarray float64, [n_lag], (0, 0)에서 1
+- Algorithm Summary:
+    지연마다 두 화소가 모두 마스크 안인 쌍을 모아 C_I(Δ) = (⟨I(x)I(x+Δ)⟩ − ⟨I⟩²) / (⟨I²⟩ − ⟨I⟩²)를 구합니다. ⟨I⟩·⟨I²⟩는 마스크 전체 값입니다.
+- Edge Cases:
+    - 음수 지연: EvaluationError(metric="autocovariance")
+    - 지연에 맞는 쌍이 0개: EvaluationError(metric="autocovariance", detail="no pairs for lag")
+    - 강도 분산 0: EvaluationError(detail="zero variance")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_speckle_metrics.py::test_autocovariance_lag0_is_one
+      - tests/unit/test_speckle_metrics.py::test_autocovariance_of_filtered_gaussian_field_matches_theory
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-16
+- Parent IF: IF-08
+- Goal: 두 부개구 SLC의 상관을 가중 도플러 스펙트럼 겹침으로 예측한다
+- I/O Contract:
+    Input:
+      - antenna_length_m: float64, m, > 0; wavelength_m: float64, m, > 0
+      - az_window: dict (IF-08 자체 윈도우 정의, 결상 사슬 import 금지)
+      - sub1, sub2: SubapertureSpec
+    Output:
+      - gamma_pred: float64, ∈ [0, 1]
+- Algorithm Summary:
+    두 부개구 합집합 구간을 ψ 표본 ≥ 4096개로 나눕니다. H_l(ψ) = sinc²(L_a·sinψ/λ) × 윈도우 × 부개구 l 지시함수입니다(sinc(x) = sin πx/πx, 왕복 진폭 패턴).
+    γ = |∫H₁H₂ dψ| / √(∫H₁²dψ·∫H₂²dψ)를 사다리꼴 적분으로 구합니다.
+- Edge Cases:
+    - 겹침 없음: 0(≤ 1e-12)
+    - 같은 부개구: 1
+    - width ≤ 0 또는 비유한 입력: EvaluationError(metric="subaperture_prediction")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_coherence_predictions.py::test_subaperture_prediction_identical_is_one_disjoint_is_zero
+      - tests/unit/test_coherence_predictions.py::test_subaperture_prediction_uniform_overlap_fraction
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-17
+- Parent IF: IF-08
+- Goal: 단일 look 강도 자기공분산의 이론값 |R_h(Δ)|²를 계산한다
+- I/O Contract:
+    Input:
+      - bandwidth_hz, f_c_hz: float64, Hz; incidence_rad: float64 ∈ (0, π/2)
+      - antenna_length_m, processed_aperture_rad: float64 > 0
+      - range_window, az_window: dict (IF-08 자체 정의)
+      - spacing_m: tuple(Δ_ground_range, Δ_azimuth), m, > 0
+      - lags_px: list[tuple[int, int]]
+    Output:
+      - rh2: ndarray float64, [n_lag], ∈ [0, 1]
+- Algorithm Summary:
+    SLC는 무작위 장에 PSF를 컨벌루션한 것이므로 장 자기상관은 |H(K)|²의 역변환입니다. 거리는 지상 파수 K = 4πf·sinθ/c에서 |W_r|², 방위는 K = 2k·sinψ에서 |H(ψ)|²(패턴 × 윈도우, 처리 개구 안)를 씁니다.
+    R_h(Δ) = Σ|H(K)|²e^(jKΔ) / Σ|H(K)|²를 축마다 구하고 |R_h|² = |R_r·R_a|²입니다.
+- Edge Cases:
+    - 지연 (0, 0): 1
+    - 간격 ≤ 0: EvaluationError(metric="autocovariance_prediction")
+    - 균일 대역·균일 윈도우: 거리 축이 sinc²와 1e-6 이내로 일치(시험)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_coherence_predictions.py::test_autocovariance_prediction_uniform_band_is_sinc_squared
+      - tests/unit/test_coherence_predictions.py::test_autocovariance_prediction_lag0_is_one
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-18
+- Parent IF: IF-08
+- Goal: 촬영 쌍 coherence를 기하·체적·SNR·시간 요인의 곱으로 예측한다
+- I/O Contract:
+    Input:
+      - bandwidth_hz, f_c_hz: float64, Hz, > 0
+      - slant_range_m: float64, m, > 0; look_rad, local_incidence_rad: float64 ∈ (0, π/2)
+      - b_perp_m: float64, m, ≥ 0; d_n_m: float64, m, ≥ 0
+      - snr_a, snr_b: float64, > 0 또는 inf
+      - sigma_los_m: float64, m, ≥ 0
+    Output:
+      - pred: dict {geo, volume, snr, temporal, total: float64 ∈ [0, 1], k_z_rad_per_m: float64, critical_b_perp_m: float64, above_critical: bool}
+- Algorithm Summary:
+    γ_geo = max(0, 1 − f_c·B⊥/(R·tan θ_loc·B)), B⊥c = B·R·tan θ_loc/f_c, k_z = 4πB⊥/(λ·R·sin θ), γ_vol = |sinc(k_z·D_n/2)|(sinc x = sin x / x).
+    γ_snr = 1/√((1 + 1/SNR_a)(1 + 1/SNR_b)), γ_tmp = exp(−½(4π/λ)²σ_LOS²), total은 네 요인의 곱입니다.
+- Edge Cases:
+    - B⊥ ≥ B⊥c: geo = 0, above_critical = true(호출자가 BASELINE_ABOVE_CRITICAL 경고)
+    - SNR = inf: snr = 1
+    - 음수·비유한 입력: EvaluationError(metric="pair_prediction")
+    - B⊥ = 0: k_z = 0, volume = 1
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_coherence_predictions.py::test_pair_prediction_geo_values_geom0
+      - tests/unit/test_coherence_predictions.py::test_pair_prediction_volume_and_temporal_values
+      - tests/unit/test_coherence_predictions.py::test_pair_prediction_above_critical_flag
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-19
+- Parent IF: IF-08
+- Goal: 미세 군집 고립 표적의 두 부개구 피크 상관을 예측한다
+- I/O Contract:
+    Input:
+      - size_m: float64 [3], m, ≥ 0; axes: (u, v, n) float64 [3] ×3
+      - wavelength_m: float64, m, > 0
+      - los_center: float64 [3] 단위벡터(산란체 → 레이더, 개구 중심); u_along: float64 [3] 단위벡터
+      - sub1, sub2: SubapertureSpec; antenna_length_m: float64; az_window: dict
+    Output:
+      - gamma_pred: float64, ∈ [0, 1]
+- Algorithm Summary:
+    ℓ(ψ)를 경사면에서 ψ만큼 돌린 시선으로 두면, 미세점의 위상이 독립이라 E[P₁P₂*] ∝ ∫∫H₁(ψ₁)H₂(ψ₂)·χ(Δq) dψ₁dψ₂이고 χ = Π_i sinc(Δq·a_i·D_i/2), Δq = 2k(ℓ(ψ₁) − ℓ(ψ₂))입니다.
+    |γ| = |E[P₁P₂*]| / √(E|P₁|²·E|P₂|²)를 ψ 격자(≥ 512 × 512) 이중 적분으로 구합니다.
+- Edge Cases:
+    - D = 0: 1
+    - 같은 부개구: 1
+    - 비유한 입력: EvaluationError(metric="microcluster_prediction")
+    - 몬테카를로 군집 모의(10⁴개)와 0.01 이내 일치: 시험으로 확인
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_coherence_predictions.py::test_microcluster_prediction_point_is_one
+      - tests/unit/test_coherence_predictions.py::test_microcluster_prediction_matches_monte_carlo
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-20
+- Parent IF: IF-08
+- Goal: 3D 평면 면을 레이더 기하로 영상 격자에 투영해 마스크와 화소별 높이를 만든다
+- I/O Contract:
+    Input:
+      - polygon_m: ndarray float64, m, [M, 3]
+      - platform_pos_m: ndarray float64, m, [K, 3] (직선 궤적)
+      - grid: x_m float64 [Nx], y_m float64 [Ny], z_m float64 스칼라
+      - res_m: tuple(ρ_ground, ρ_az), m, > 0; inset_res: float64 ≥ 0 (기본 3)
+    Output:
+      - mask: ndarray bool, [Ny, Nx]
+      - h_m: ndarray float64, m, [Ny, Nx] (마스크 밖 NaN)
+- Algorithm Summary:
+    위치에 직선 p(s) = p0 + s·û를 맞추고, 화소 g의 방위 좌표 s_g와 궤적선 거리 ρ_g를 구합니다. 면 위에서 같은 s_g·같은 ρ_g인 점(면과 원의 교점 중 g와 같은 쪽)을 찾아 다각형 안이면 마스크에 넣고 높이를 기록합니다.
+    마스크를 축마다 ceil(inset·ρ/Δ) 화소만큼 침식합니다. 결상 사슬·IF-03 모듈을 import하지 않습니다.
+- Edge Cases:
+    - 직선 잔차 > 1 mm: EvaluationError(metric="face_projection", detail="trajectory not straight")
+    - 교점 없음(면이 그 단면과 평행): 그 화소 제외
+    - 마스크가 비어 있음: 빈 마스크 반환(호출자가 skipped 기록)
+    - 동일 평면 오차 > 1 mm: EvaluationError(metric="face_projection")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_face_projection.py::test_horizontal_face_projects_to_itself
+      - tests/unit/test_face_projection.py::test_tilted_face_layover_matches_range_geometry
+      - tests/unit/test_face_projection.py::test_projection_inset_erodes_three_resolution_units
+      - tests/unit/test_face_projection.py::test_projection_rejects_curved_track
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-21
+- Parent IF: IF-08
+- Goal: 독립 강도 표본을 K-분포에 적합하고 형상 모수를 모멘트로 추정한다
+- I/O Contract:
+    Input:
+      - intensity: ndarray float64, [n], ≥ 0 (패치당 1개)
+      - mean_pred: float64, > 0 (예측 평균 강도)
+      - nu: float64, ∈ [0.5, 100] (설정 형상)
+    Output:
+      - fit: dict {ks_p: float64 ∈ [0, 1], nu_hat: float64 > 0 또는 inf, n: int, m1: float64 ≥ 0 (⟨I⟩), m2: float64 ≥ 0 (⟨I²⟩)}
+- Algorithm Summary:
+    K-분포 CDF F(I) = 1 − (2/Γ(ν))·x^(ν/2)·K_ν(2√x), x = νI/μ로 단일 표본 K-S 검정을 합니다(scipy.special.kve, 로그 영역 계산).
+    ν̂ = 1/(⟨I²⟩/(2⟨I⟩²) − 1)입니다. m1·m2를 함께 내보내므로 독립 장면의 ν̂를 Σn·m / Σn으로 합칠 수 있습니다(Q-23).
+- Edge Cases:
+    - n < 2: EvaluationError(metric="k_distribution")
+    - ⟨I²⟩/(2⟨I⟩²) − 1 ≤ 0: nu_hat = inf
+    - ν = 100에서 수치 안정: kve로 오버플로 없이 계산(시험)
+    - I = 0: F = 0
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_speckle_metrics.py::test_k_distribution_fit_accepts_simulated_k_samples
+      - tests/unit/test_speckle_metrics.py::test_k_distribution_fit_rejects_exponential_when_nu_small
+      - tests/unit/test_speckle_metrics.py::test_nu_moment_estimate_within_25pct
+      - tests/unit/test_speckle_metrics.py::test_k_fit_moments_pool_to_the_whole_sample_nu_hat
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-22
+- Parent IF: IF-08
+- Goal: 간섭 위상의 높이 기울기를 위상 펼침 없이 추정한다
+- I/O Contract:
+    Input:
+      - interferogram: ndarray complex128, [n] (s₁·s₂*)
+      - h_m: ndarray float64, m, [n], 유한
+      - k_z_hint: float64, rad/m, ≠ 0 (UF-08-18)
+    Output:
+      - fit: dict {slope_rad_per_m: float64, n_bins: int}
+- Algorithm Summary:
+    높이 구간 폭 Δh = π/(2|k_z_hint|)로 나누고 구간별 복소 합 c_b와 평균 높이 h̄_b를 구합니다. 인접한 두 구간이 모두 비어 있지 않을 때 기울기 = Σw·arg(c_(b+1)·conj(c_b)) / Σw·(h̄_(b+1) − h̄_b), w = |c_(b+1)||c_b|입니다(구현 반영 2026-12-05: 화소 행으로 양자화된 높이에서 Δh로 나누면 약 4% 치우침).
+    참 기울기가 hint와 Δh 안에서 π 이내로 다르면 접힘 없이 맞습니다.
+- Edge Cases:
+    - 비어 있지 않은 구간 < 3: EvaluationError(metric="phase_height", detail="height range too small")
+    - k_z_hint = 0: EvaluationError(metric="phase_height")
+    - 빈 구간을 사이에 둔 쌍: 사용하지 않음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_speckle_metrics.py::test_phase_slope_recovers_kz_with_wrapping
+      - tests/unit/test_speckle_metrics.py::test_phase_slope_rejects_flat_height
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-23
+- Parent IF: IF-08
+- Goal: 격자 절점 위 표적 위치의 복소 화소 값을 읽는다
+- I/O Contract:
+    Input:
+      - slc: ndarray complex, [Ny, Nx] 또는 [L, Ny, Nx]
+      - grid: x_m float64 [Nx], y_m float64 [Ny] (등간격)
+      - positions_m: ndarray float64, m, [n, 3]
+      - tol_frac: float64, 기본 1e-3 (간격 대비)
+    Output:
+      - values: ndarray complex128, [n] 또는 [L, n]
+- Algorithm Summary:
+    ix = round((x − x0)/Δx), iy = round((y − y0)/Δy)로 가장 가까운 절점을 찾고, 절점과의 차가 tol_frac·간격 이내이면 그 화소 값을 돌려줍니다.
+- Edge Cases:
+    - 격자 밖 표적: EvaluationError(metric="target_values", detail에 표적 번호)
+    - 절점에서 벗어남: EvaluationError(metric="target_values", detail="off grid node")
+    - n = 0: 빈 배열
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_speckle_metrics.py::test_target_values_read_on_node_pixels
+      - tests/unit/test_speckle_metrics.py::test_target_values_reject_off_node
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-24
+- Parent IF: IF-08
+- Goal: 두 촬영 산출물의 영역별 coherence·위상을 측정하고 예측과 함께 pair_metrics.json으로 기록하는 쌍 평가 진입점을 제공한다
+- I/O Contract:
+    Input:
+      - bundle_a, bundle_b: ProductBundle (slc 필수, 같은 격자)
+      - scatterers_a, scatterers_b: Scatterers; platform_a, platform_b: PlatformState; config_a, config_b: ValidatedConfig
+      - pair_spec: dict {regions: list[str], metrics ⊆ {coherence, phase_height}, snr: float | None}
+      - out_dir: Path (쓰기 가능)
+    Output:
+      - pair_metrics_path: Path — {b_perp_m, critical_b_perp_m, k_z_rad_per_m, regions{id: CoherenceEstimate, predicted{geo, volume, snr, temporal, total}, phase_height_slope_rad_per_m?}, warnings}
+- Algorithm Summary:
+    두 격자(x, y, z)가 비트 단위로 같은지 확인합니다. 개구 중심에서 B⊥(LOS_a에 수직인 기선 성분), R, θ_loc를 구합니다.
+    영역마다 UF-08-20 마스크(3 단위 안쪽)에서 UF-08-13으로 측정하고, TargetRecord의 microstructure.D_n·epoch_sigma_m(LOS 투영)·pair_spec.snr로 UF-08-18 예측을 붙입니다. phase_height면 UF-08-22로 기울기를 구합니다. 높이 폭이 3 구간 이상인 영역은 UF-08-22 기울기로 간섭 위상을 평탄화한 뒤 |γ|를 구하고 두 영상의 평균 전력을 함께 기록합니다(구현 반영 2026-12-05: 평탄화하지 않으면 지형 줄무늬가 합을 상쇄).
+- Edge Cases:
+    - 격자 불일치: EvaluationError(metric="pair", detail="grid mismatch")
+    - 영역 id가 한쪽 장면에 없음: EvaluationError(metric="pair", detail="unknown region")
+    - pair_metrics.json이 이미 있음: EvaluationError(metric="report", detail="exists")
+    - B⊥ ≥ B⊥c: warnings에 BASELINE_ABOVE_CRITICAL, 예측 geo = 0
+- Verification Plan:
+    Ownership: IF-acceptance
+    Unit Verification:
+      - N/A — ownership: IF-acceptance
+    Chain Verification:
+      - tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
+      - tests/integration/test_baseline_decorrelation_integration.py::test_baseline_coherence_matches_spectral_shift
+      - tests/integration/test_baseline_decorrelation_integration.py::test_snr_coherence_half_at_unit_snr
+      - tests/integration/test_temporal_decorrelation_integration.py::test_temporal_coherence_follows_los_displacement
+      - tests/integration/test_temporal_decorrelation_integration.py::test_decorrelation_confined_to_displaced_face
+      - tests/integration/test_microcluster_anisotropy_integration.py::test_height_spread_volume_decorrelation
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-09 — 실행 조정 (공개 API)
@@ -1819,20 +2480,27 @@
 - I/O Contract:
     Input:
       - seed: int, ≥ 0, < 2⁶³
+      - (2026-12-05 선택) scene_seed: int | None, ≥ 0; epoch_seed: int | None, ≥ 0
     Output:
       - rng_scene: numpy.random.Generator (PCG64), SeedSequence(seed).spawn(2)[0]
       - rng_noise: numpy.random.Generator (PCG64), SeedSequence(seed).spawn(2)[1]
+      - (2026-12-05 선택) rng_epoch: numpy.random.Generator (PCG64) | None
 - Algorithm Summary:
     SeedSequence(seed).spawn(2)로 두 하위 시퀀스를 만들어 각각 PCG64 Generator로 감쌉니다. 장치(GPU) 난수는 만들지 않습니다.
+    P1-3 개정(2026-12-05): 선택 인자 scene_seed·epoch_seed를 받습니다. rng_scene = SeedSequence(scene_seed 또는 seed).spawn(2)[0], rng_noise = SeedSequence(seed).spawn(2)[1], rng_epoch = SeedSequence(epoch_seed).spawn(3)[2](epoch_seed가 없으면 None)입니다. 선택 인자를 주지 않으면 P0와 같은 두 스트림입니다. 구현(2026-12-05): 반환 개수를 바꾸지 않도록 make_rng_streams(seed, scene_seed=None) → (scene, noise)와 make_epoch_rng(epoch_seed) → Generator | None 두 함수로 나눴습니다.
 - Edge Cases:
     - 음수·비정수 seed: ConfigError(key="run.seed", violated_rule="invalid_seed")
     - 같은 seed 두 번: 두 스트림의 처음 10⁴ 표본이 비트 단위로 같음
     - 장면 스트림 소비량이 잡음 스트림에 영향 없음(독립 스트림): 시험으로 확인
+    - (P1-3) scene_seed = seed: P0 스트림과 비트 동일
+    - (P1-3) epoch_seed = scene_seed = seed: 세 스트림이 서로 다름(spawn 키가 다름)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_rng_streams.py::test_streams_reproducible_for_seed
       - tests/unit/test_rng_streams.py::test_streams_independent_of_consumption
+      - tests/unit/test_rng_streams.py::test_scene_seed_equal_run_seed_matches_p0_streams
+      - tests/unit/test_rng_streams.py::test_epoch_stream_differs_from_scene_and_noise
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1930,11 +2598,12 @@
 - Algorithm Summary:
     trace_context 안에서 IF-01 → (IF-02 ‖ IF-03) → IF-04 → IF-05 → IF-06 → IF-07 → (IF-08) 순서로 각 단계를 profile_stage로 감싸 호출합니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트)입니다.
     오류가 나면 .partial을 정리하고 예외를 전파합니다. GPU BackendError + allow면 CPU로 한 번 재실행합니다.
-    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04).
+    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04). P1-3 개정(2026-12-05): scene.seed·scene.epoch.seed를 UF-09-01에 넘기고 rng_epoch를 IF-03에 전달합니다. slc_subaperture가 요청되면 ArrayStore에 할당합니다. 촬영 쌍은 이 함수를 두 번 호출하고 UF-08-24로 평가합니다(쌍 API 없음, P1-D6).
 - Edge Cases:
     - output_dir이 비어 있지 않음: ProductError(path, detail="output_dir not empty"), 실행 전 거부
     - 하위 RadarSimError: 재포장 없이 전파, 그 외 예외는 RadarSimError(code="internal")로 감싸 원인 연결
     - GPU 재실행 후에도 실패: 원래 예외와 재실행 예외를 함께 보고
+    - (P1-3) 새 키가 없는 P0 기준 config 5종: raw·slc·sigma0_db sha256이 P1-3 전 기록값과 같음
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
@@ -1949,6 +2618,8 @@
       - tests/integration/test_gpu_fallback_rerun_integration.py::test_gpu_failure_mid_run_with_forbid_raises
       - tests/integration/test_output_dir_cleanup_integration.py::test_successful_run_leaves_only_requested_products
       - tests/integration/test_output_dir_cleanup_integration.py::test_evaluation_still_runs_when_intermediates_are_removed
+      - tests/integration/test_tilted_surface_radiometry_integration.py::test_p0_configs_match_recorded_hashes
+      - tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06

@@ -1,0 +1,49 @@
+{
+ "setup": "X GEOM0, aperture 1.0, one 70x72-patch face, nu = 4, patch 4.5 rho_az, density 40, Hamming, noise off, GPU; seed = run.seed",
+ "runs": {
+  "3": {
+   "nu_hat_evaluator": 2.986406999962582,
+   "nu_hat_interior": 2.9657396235146574,
+   "n_interior": 4760,
+   "nu_of_realized_tau": 3.9957979254272393,
+   "speckle_enl": 0.9723443880535036
+  },
+  "4": {
+   "nu_hat_evaluator": 3.4225293777001307,
+   "nu_hat_interior": 3.348149270206683,
+   "n_interior": 4760,
+   "nu_of_realized_tau": 4.029987919016824,
+   "speckle_enl": 0.9861880496938592
+  },
+  "5": {
+   "nu_hat_evaluator": 3.4695811168077006,
+   "nu_hat_interior": 3.379170378042654,
+   "n_interior": 4760,
+   "nu_of_realized_tau": 4.062547390414576,
+   "speckle_enl": 0.988788018830639
+  },
+  "6": {
+   "nu_hat_evaluator": 3.5803072477869646,
+   "nu_hat_interior": 3.5048176670412627,
+   "n_interior": 4760,
+   "nu_of_realized_tau": 4.05237506671807,
+   "speckle_enl": 0.9802972084789451
+  },
+  "7": {
+   "nu_hat_evaluator": 3.8124885995699045,
+   "nu_hat_interior": 3.8149677557218484,
+   "n_interior": 4760,
+   "nu_of_realized_tau": 4.017751940114175,
+   "speckle_enl": 0.9783072636464313
+  }
+ },
+ "pooled": {
+  "n": 23800,
+  "nu_hat": 3.3801276662267252
+ },
+ "monte_carlo_given_realized_tau_speckle_enl_0p99": {
+  "trials": 2000,
+  "median": 3.9345502702339883,
+  "p_le_observed": 0.005
+ }
+}

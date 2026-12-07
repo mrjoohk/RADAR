@@ -26,6 +26,9 @@ class KeySpec:
     consumers: tuple = ()
     truth: bool = True             # used by truth-mode path
     doc: str = ""
+    # P1-3 (2026-12-05): a key the user did not give is left out of the normalized config (and so out of
+    # config_hash); P0 configs keep their key set and hash
+    omit_when_absent: bool = False
 
     @property
     def required(self) -> bool:
@@ -94,6 +97,11 @@ _SPECS = [
     _k("scene.targets", "list", "1", (), consumers=("IF-03",),
        doc="list of target dicts; field units are carried in the field names"),
     _k("scene.patterns", "list", "1", (), consumers=("IF-03",)),
+    # P1-3 (2026-12-05, optional, omitted when absent)
+    _k("scene.seed", "int", "1", None, lo=0, hi=2 ** 63 - 1, nullable=True, omit_when_absent=True,
+       consumers=("IF-03", "IF-09"), doc="scene stream seed; default run.seed (REQ-017)"),
+    _k("scene.epoch", "dict", "m", None, nullable=True, omit_when_absent=True, consumers=("IF-03", "IF-09"),
+       doc="{sigma_m: [3] m >= 0, seed: int >= 0, targets: list[str] | None}: inter-pass displacement (REQ-018)"),
     # grid
     _k("grid.origin_m", "vec2", "m", consumers=("IF-05",)),
     _k("grid.spacing_m", "vec2", "m", consumers=("IF-05",)),
@@ -122,6 +130,8 @@ _SPECS = [
     # None = min(os.cpu_count(), 8); the raw output is bit-identical for every value (REQ-023, REQ-024)
     _k("processing.workers", "int", "1", None, lo=1, hi=256, nullable=True, consumers=("IF-04",)),
     _k("processing.memory_budget_gb", "float", "GB", 8.0, lo=0.0, lo_open=True, consumers=("IF-04",)),
+    _k("processing.subaperture", "list", "rad", None, nullable=True, omit_when_absent=True, consumers=("IF-05",),
+       doc="[{center_deg, width_deg > 0}] (1..16), stored as {center_rad, width_rad} (REQ-015)"),
     # noise
     _k("noise.enable", "bool", "1", True, consumers=("IF-04",)),
     # synthesis
@@ -138,16 +148,23 @@ _SPECS = [
 
 DEFAULT_SCHEMA = ConfigSchema({s.key: s for s in _SPECS})
 
-PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db")
+PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture")
 
 # Per-kind target field schema: field -> (type, unit, required)
 TARGET_FIELDS = {
     "point": {"id": ("str", "1", True), "kind": ("str", "1", True), "position_m": ("vec3", "m", True),
-              "sigma_m2": ("float", "m^2", True), "pattern": ("str", "1", False)},
+              "sigma_m2": ("float", "m^2", True), "pattern": ("str", "1", False),
+              "microstructure": ("dict", "m", False)},
     "canonical": {"id": ("str", "1", True), "kind": ("str", "1", True), "position_m": ("vec3", "m", True),
                   "shape": ("str", "1", True), "dims_m": ("list", "m", True), "pattern": ("str", "1", False)},
     "surface": {"id": ("str", "1", True), "kind": ("str", "1", True), "polygon_m": ("list", "m", True),
                 "z_m": ("float", "m", False), "sigma0_db": ("float", "dB", True),
-                "density": ("int", "1", False), "pattern": ("str", "1", False)},
+                "density": ("int", "1", False), "pattern": ("str", "1", False),
+                "texture": ("dict", "m", False), "microstructure": ("dict", "m", False)},
 }
+# P1-3 sub-fields (2026-12-05): field -> (type, unit, required)
+TEXTURE_FIELDS = {"model": ("str", "1", False), "nu": ("float", "1", True), "patch_m": ("float", "m", True)}
+MICROSTRUCTURE_FIELDS = {"m": ("int", "1", True), "size_m": ("list", "m", True)}
+EPOCH_FIELDS = {"sigma_m": ("list", "m", True), "seed": ("int", "1", True), "targets": ("list", "1", False)}
+SUBAPERTURE_FIELDS = {"center_deg": ("float", "deg", True), "width_deg": ("float", "deg", True)}
 PATTERN_FIELDS = {"name": ("str", "1", True), "kind": ("str", "1", True), "normal": ("vec3", "1", False)}
