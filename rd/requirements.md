@@ -2,7 +2,7 @@
 
 > 입력: `rd/problem_statement.md`, `rd/clarification_log.md`, `rd/assumptions_and_constraints.md`
 > 범위: 검토 문서(`review_docs/261128_sar_reference_review.md`) §5.2의 P0와, Q-01~Q-04 답변으로 앞당긴 항목(raw 산출, 2D 파라미터형 안테나, 분포 표적 σ⁰).
-> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
+> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. P1-2 물리 산란 모델과 편파(2026-12-07~)는 REQ-026 ~ REQ-030입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
 > 표기: θ_az/θ_el = 3 dB 단방향 빔폭, R = 경사거리, λ = c/f_c, k = 볼츠만 상수, T0 = 290 K.
 > 기준 대역 시험 세트 **BANDSET** = { L: 1.3 GHz / 80 MHz, C: 5.4 GHz / 300 MHz, X: 9.65 GHz / 600 MHz }.
 > 기준 기하 **GEOM0** = 고도 5 km, look 45°, 속도 100 m/s, 직선 수평 비행, 방위각 0°.
@@ -627,6 +627,192 @@
 - Evidence:
     reports/p1_speckle/microcluster/
     evidence_pack/p1_speckle/microcluster/
+
+---
+
+## Functional Requirements — P1-2 물리 산란 모델과 편파 (2026-12-07)
+
+> 입력: `rd/problem_statement.md` P1-2 절, `rd/clarification_log.md` Q-24 ~ Q-27, `rd/assumptions_and_constraints_p1.md` P1-2 절(P1-A9 ~ P1-A16).
+> 공통 조건: 수락 수치는 X 대역(f_c 9.65 GHz, λ ≈ 3.11 cm) × GEOM0 기준입니다. 이 절에서 k는 볼츠만 상수가 아니라 파수 k = 2π/λ(X 대역 ≈ 202 rad/m)입니다. 편파 지표는 같은 config에서 radar.polarization만 바꾼 실행들의 SLC로 구합니다. 상관 |γ|와 독립 셀은 P1-3 공통 정의를 따릅니다. 예측값은 IF-08의 독립 기준식으로 계산합니다(사슬 모듈 import 금지). 기준 토양 SOIL0 = {m_v 0.20, 모래 40 %, 점토 20 %}입니다. config의 복소수는 [실수부, 허수부] 두 원소 목록으로 씁니다(YAML·JSON에 복소 리터럴이 없음).
+> 기하 기호: k̂ = −LOS(레이더 → 산란체 단위 벡터, 기존 계약의 LOS는 산란체 → 레이더), n̂ = 면 법선, θ_loc = arccos(n̂·LOS) = 국부 입사각입니다.
+
+### REQ-026 — 재질 유전율과 프레넬 계수
+- ID: REQ-026
+- Title: 재질 이름이나 물리 변수에서 복소 유전율을 구하고, 그 유전율로 H·V 프레넬 반사 계수를 계산한다
+- Context: 분포면 산란 모델(REQ-027)의 세기와 편파비는 유전율과 프레넬 계수로 정해집니다. 지금은 재질 개념이 없어 토양 수분이나 재질 차이를 영상에 반영할 수 없습니다(L-15, Q-26).
+- Inputs:
+    surface.material: {name ∈ {soil, water, concrete, asphalt, metal}, soil: {...}, water: {...}} 또는 {eps: [ε′ float ≥ 1, ε″ float ≥ 0]}
+    surface.material.soil: {mv float cm³/cm³ ∈ [0, 0.5], sand_pct float ∈ [0, 100], clay_pct float ∈ [0, 100], 합 ≤ 100}(name = soil일 때 필수)
+    surface.material.water: {salinity_ppt float ∈ [0, 40], temp_c float ∈ [0, 40]}(name = water일 때 필수)
+    f_c: float Hz, θ: float rad ∈ [0, π/2)
+- Outputs:
+    eps: complex128, ε′ − jε″ (e^{jωt} 규약), metal은 완전 도체 표시
+    R_h(θ), R_v(θ): complex128, |R| ≤ 1
+- Constraints:
+    토양은 Hallikainen(1985) 다항식이고, 표 주파수 사이에서는 계수를 주파수에 대해 선형 보간합니다. 1.0 ≤ f_c < 1.4 GHz(L 대역 하한은 REQ-001)는 1.4 GHz 계수로 외삽하고 경고합니다. 물은 Debye형 Klein-Swift(1977)이고, 원문이 X 대역 아래에서의 정확도를 밝히므로 f_c ≥ 8 GHz에서 외삽 경고를 남깁니다. 콘크리트·아스팔트는 대역별 고정값 표입니다. 계수표와 고정값에는 원문 표 번호·쪽을 함께 기록하고, 출처를 확인하지 못한 재질은 이름 목록에서 뺍니다(P1-A13).
+    R_h = (cos θ − √(ε − sin²θ)) / (cos θ + √(ε − sin²θ)), R_v = (ε cos θ − √(ε − sin²θ)) / (ε cos θ + √(ε − sin²θ))입니다. 완전 도체는 R_h = −1, R_v = +1입니다.
+- Acceptance Criteria:
+    Given 실수 ε = 4,
+    When  θ ∈ [0°, 89°]를 0.01° 간격으로 R_h, R_v를 계산하고, 해석 브루스터각 θ_B = arctan √ε(63.435°)에서 따로 R_v를 계산하면,
+    Then  격자 위 |R_v| 최솟값의 위치가 θ_B ± 0.01° 안에 있고, |R_v(θ_B)| ≤ 1e-9이며, R_v(0) = −R_h(0) = 1/3(오차 ≤ 1e-12)이고, 모든 격자점에서 |R_h|, |R_v| ≤ 1이다.
+    Given 토양(SOIL0와 원문 표의 토양 조직 하나, 원문 계수표에 있는 주파수, m_v ∈ {0.1, 0.3}),
+    When  유전율을 계산하면,
+    Then  IF-08이 원문에서 따로 옮긴 계수로 계산한 값과 ε′·ε″ 상대 오차 ≤ 1e-12이다(옮김 오류 검출). 원문이 측정값을 보고한 조합은 측정값 대비 편차를 `evidence_pack/p1_scattering/dielectric/reference_values.json`에 출처와 함께 기록한다(다항식 적합 잔차, 판정 아님).
+    Given 순수한 물과 바닷물(35 ‰, 20 °C), BANDSET 세 주파수,
+    When  유전율을 계산하면,
+    Then  L 대역은 Klein-Swift 원문에 실린 값 대비 ε′·ε″ 각각 ±2 %이고, C·X 대역은 독립 모델 Meissner·Wentz(2004) 대비 ±10 %이며(차이를 evidence에 기록), X 대역 실행에는 경고 `DIELECTRIC_EXTRAPOLATED`가 남는다.
+    Given 콘크리트·아스팔트 고정값 표,
+    When  표를 읽으면,
+    Then  모든 값에 출처(문헌, 표 번호·쪽)가 있고 IF-08이 따로 옮긴 값과 같다.
+    Given f_c = 1.3 GHz의 토양, m_v = 0.6인 토양, 등록되지 않은 재질 이름(예: "granite"), name 필드가 없는 material,
+    When  config를 검증하면,
+    Then  첫째는 경고 `DIELECTRIC_EXTRAPOLATED`가 metadata.warnings에 기록되고, 둘째는 ConfigError(violated_rule="out_of_range"), 셋째는 ConfigError(violated_rule="invalid_choice"), 넷째는 ConfigError(violated_rule="missing_required")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_dielectric.py, tests/unit/test_fresnel.py  (PLANNED P1-2)
+    Integration: N/A — 유전율이 영상에 미치는 영향은 REQ-027 통합 시험이 확인함
+    E2E:         N/A — 사슬 전체는 REQ-027·REQ-029가 확인함
+- Evidence:
+    reports/p1_scattering/dielectric/
+    evidence_pack/p1_scattering/dielectric/
+
+---
+
+### REQ-027 — 분포면 거칠기 산란 모델과 입사각 의존 σ⁰ (SPM, Oh)
+- ID: REQ-027
+- Title: 분포면의 채널별 σ⁰를 재질·거칠기·펄스별 국부 입사각에서 SPM 또는 Oh 모델로 구한다
+- Context: 지금 σ⁰는 사용자 지정 상수라 입사각·재질·편파와 무관합니다(P1-A2). 실제 분포면은 입사각이 커질수록 어두워지고, 거칠기와 수분에 따라 HH/VV/HV 세기가 다릅니다(L-14, L-19, Q-25).
+- Inputs:
+    surface.scattering(spm): {model "spm", rms_height_m float > 0, corr_length_m float > 0, correlation ∈ {gaussian, exponential}} — 모두 필수, 기본값 없음
+    surface.scattering(oh): {model "oh", rms_height_m float > 0, corr_length_m float > 0(선택, kl 경고에만 씀), rho_hhvv [re, im](선택, |ρ| ≤ 1)}
+    surface.material: REQ-026
+    radar.polarization: REQ-028, f_c: float Hz
+- Outputs:
+    펄스별 σ⁰_pq(θ_loc): float64 선형 ≥ 0, pq ∈ {hh, vv, hv}
+    SPM 동일 편파 위상 arg(R_s·R_p*): float64 rad
+- Constraints:
+    SPM(1차): σ⁰_pp = 4k⁴s²l²cos⁴θ|α_pp|²·exp(−k²l²sin²θ)(gaussian), 8k⁴s²l²cos⁴θ|α_pp|² / (1 + 4k²l²sin²θ)^{3/2}(exponential). α_hh = R_s = (cos θ − √(ε − sin²θ)) / (cos θ + √(ε − sin²θ)), α_vv = R_p = (ε − 1)(sin²θ − ε(1 + sin²θ)) / (ε cos θ + √(ε − sin²θ))². metal은 극한 α_hh = −1, α_vv = −(1 + sin²θ)/cos²θ를 씁니다. σ⁰_hv = 0. 유효 범위는 ks < 0.3이고, gaussian은 rms 기울기 √2·s/l < 0.3도 요구합니다(exponential은 rms 기울기가 정의되지 않아 ks만 봅니다).
+    Oh(1992): √p = 1 − (2θ/π)^{1/(3Γ0)}·e^{−ks}, q = 0.23·√Γ0·(1 − e^{−ks}), g = 0.7·[1 − exp(−0.65(ks)^{1.8})], σ⁰_vv = g·cos³θ·(Γ_v + Γ_h)/√p, σ⁰_hh = p·σ⁰_vv, σ⁰_hv = q·σ⁰_vv. Γ0 = |(1 − √ε)/(1 + √ε)|², Γ_h = |R_h|², Γ_v = |R_v|²입니다. 유효 범위 0.1 ≤ ks ≤ 6이고, 맨땅 토양 측정에서 만든 경험식이라 재질은 soil만 허용합니다.
+    θ는 펄스별 국부 입사각 θ_loc입니다. config 단계에서 면이 레이더를 향하는 펄스(n̂·LOS > 0)만으로 θ_loc 범위를 구해, SPM 0°~70°, Oh 10°~70°를 벗어나면 거부합니다. 레이더를 등지는 펄스는 P1-3처럼 기여 0이고 범위 검사에서 뺍니다.
+    키 조합 규칙(경계 조건표, P1-2 절): 면은 sigma0_db와 scattering 중 정확히 하나를 가지고, scattering에는 material이 필요하며, scattering 면이 있으면 radar.polarization이 필요합니다. water는 SPM 면의 재질로만 쓰고, 해면 파랑 스펙트럼은 P1-5입니다.
+- Acceptance Criteria:
+    Given SPM, θ ∈ {20°, 40°, 60°}, 재질 metal(완전 도체)과 ε = 10¹⁰,
+    When  σ⁰_hh, σ⁰_vv를 계산하고 s를 유효 범위 안에서 두 배로 하면,
+    Then  σ⁰_vv/σ⁰_hh가 [(1 + sin²θ)/cos²θ]² 대비 metal은 ±1e-9 dB, ε = 10¹⁰은 ±0.01 dB이고, s를 두 배로 하면 두 채널이 각각 6.02 ± 0.01 dB 커진다.
+    Given SOIL0 수평면, density 10, 잡음 off, look ∈ {30°, 45°, 60°}, SPM(s = 1 mm, l = 10 mm, gaussian, ks ≈ 0.20, 독립 셀 ≥ 2000)과 Oh(s = 5 mm, ks ≈ 1.0, 독립 셀 ≥ 10⁴) 면 각각,
+    When  HH·VV(Oh는 HV도) 실행의 σ⁰ 산출물을 독립 셀에서 평균하면,
+    Then  채널별 평균 σ⁰가 셀별 θ_loc에서 구한 모델 예측의 평균 대비 ±0.5 dB이고, σ⁰_hh/σ⁰_vv(Oh는 σ⁰_hv/σ⁰_vv도)가 예측 대비 ±0.3 dB이며, look 30° → 60°에서 σ⁰가 예측과 같은 방향으로 감소한다.
+    Given SPM 면 s = 3 mm(X 대역 ks ≈ 0.61), Oh 면의 재질이 concrete, rms_height_m = 0, radar.polarization 없이 scattering 면을 둔 config, sigma0_db와 scattering을 함께 둔 면, |rho_hhvv| = 1.2,
+    When  config를 검증하면,
+    Then  차례로 ConfigError(violated_rule="model_out_of_validity"), ConfigError("model_out_of_validity"), ConfigError("out_of_range"), ConfigError("missing_required"), ConfigError("conflicting_fields"), ConfigError("out_of_range")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_surface_scattering_models.py  (PLANNED P1-2)
+    Integration: tests/integration/test_incidence_dependent_sigma0_integration.py  (PLANNED P1-2)
+    E2E:         N/A — 통합 시험이 장면 → raw → SLC → σ⁰ → 평가 전 사슬을 실행함
+- Evidence:
+    reports/p1_scattering/surface_models/
+    evidence_pack/p1_scattering/surface_models/
+
+---
+
+### REQ-028 — 편파 채널 실행과 채널 간 간섭성
+- ID: REQ-028
+- Title: 실행마다 편파 채널 하나를 만들고, 같은 장면의 채널 실행들이 서로 간섭 가능하게 한다
+- Context: 편파 분해·HH-VV 상관 분석에는 같은 장면의 여러 채널이 위상까지 맞아야 합니다. 실행당 채널 하나로 두면 산출물·평가 계약을 바꾸지 않고, 장면 seed로 채널 간 간섭성을 얻습니다(Q-24).
+- Inputs:
+    radar.polarization: str ∈ {HH, HV, VH, VV}, 없으면 편파 무관 실행(P0·P1-3과 같음)
+    scene.seed: int ≥ 0
+- Outputs:
+    raw·SLC·β⁰·σ⁰: 그 채널의 산출물(형태는 지금과 같음)
+    metadata.polarization: {channel str, basis "BSA"}. 편파 무관 실행에서는 키를 생략합니다
+    metadata.model_assumptions: 편파 기준(BSA), 면별 산란 모델·유전율 모델 항목을 실행 경로에서 자동 생성(REQ-011)
+- Constraints:
+    부산란체의 채널별 복소 진폭은 P1-A10으로 만듭니다. φ′·φ″는 IF-09가 scene 스트림과 따로 만든 전용 스트림에서, 채널과 무관하게 항상 같은 순서·개수로 뽑습니다. 그래서 polarization만 다른 실행들이 같은 진폭 기반을 공유합니다. 상호성 S_hv = S_vh입니다. 열잡음 스트림은 채널마다 독립으로 유도합니다(유도식은 IF-09 설계에서 고정). REQ-023의 CPU·GPU 등가와 실행 간 재현성은 채널마다 성립합니다.
+    polarization 키가 없으면 새 난수를 뽑지 않으며, P0·P1-3과 비트 동일합니다. 점표적 scattering_matrix, 정준 표적 orientation_deg, scattering 면은 polarization이 있어야 씁니다(없으면 ConfigError(missing_required)).
+- Acceptance Criteria:
+    Given SOIL0 SPM 수평면(s = 1 mm, l = 10 mm, 독립 셀 ≥ 10⁴), 잡음 off,
+    When  polarization만 HH와 VV로 바꿔 두 번 실행하고 두 SLC의 상관을 구하면,
+    Then  |γ_hhvv| ≥ 0.98이고 arg⟨s_hh·s_vv*⟩가 예측 arg(R_s·R_p*) 대비 ±5°이다.
+    Given SOIL0 Oh 수평면(s = 5 mm, 독립 셀 ≥ 10⁴), 잡음 off,
+    When  HH·HV 실행의 상관과, rho_hhvv = [0.5, 0]으로 둔 HH·VV 실행의 상관을 구하면,
+    Then  |γ_hhhv| ≤ 0.05이고 |γ_hhvv| = 0.50 ± 0.05이다.
+    Given SOIL0 Oh 면(교차 편파가 0이 아님)과, 면 밖에 독립 셀 ≥ 10⁴개인 빈 영역이 있는 장면,
+    When  HV와 VH를 잡음 off로 각각 실행하고, 잡음 on으로 다시 각각 실행하면,
+    Then  잡음 off의 두 SLC는 비트 동일하고, 잡음 on에서 빈 영역의 두 SLC 상관은 |γ| ≤ 0.05이다.
+    Given P0 기준 config 5종(`evidence_pack/p1_speckle/p0_regression_hashes_20261205.json`)과, P1-3 수락 장면 config 6종(REQ-014 ~ REQ-019마다 하나, P1-2 코드 변경 전에 해시를 `evidence_pack/p1_scattering/p13_regression_hashes.json`에 기록),
+    When  P1-2 구현 뒤 실행하면,
+    Then  산출물 해시가 두 기록과 같다.
+    Given polarization = "RR", 또는 polarization 없이 scattering_matrix를 준 점표적,
+    When  config를 검증하면,
+    Then  각각 ConfigError(violated_rule="invalid_choice"), ConfigError("missing_required")가 발생하고, 편파 실행의 metadata는 스키마 검증을 통과하며 polarization.channel·basis와 model_assumptions의 새 항목을 담는다.
+- Tests:
+    Unit:        tests/unit/test_polarimetric_amplitudes.py  (PLANNED P1-2)
+    Integration: tests/integration/test_polarimetric_coherence_integration.py  (PLANNED P1-2)
+    E2E:         N/A — 통합 시험이 채널별 전 사슬 실행을 포함함. 네 채널 장면은 REQ-029 E2E가 다룸
+- Evidence:
+    reports/p1_scattering/polarimetric_coherence/
+    evidence_pack/p1_scattering/polarimetric_coherence/
+
+---
+
+### REQ-029 — 정준·점 표적의 산란 행렬
+- ID: REQ-029
+- Title: 정준 표적은 도체 이론 산란 행렬을, 점표적은 사용자가 준 산란 행렬을 채널별 진폭으로 쓴다
+- Context: 삼면각·이면각은 편파 SAR 보정과 분해 검증의 표준 표적입니다. 홀수 반사(삼면각)와 짝수 반사(이면각)의 위상 차이가 재현돼야 편파 분해 알고리즘을 시험할 수 있습니다(Q-27).
+- Inputs:
+    canonical: shape ∈ {plate, dihedral, trihedral, sphere}, dims_m, orientation_deg float(dihedral만, 시선축 회전 ψ)
+    point: scattering_matrix [[hh, hv], [vh, vv]](원소마다 [re, im], 선택), sigma_m2
+- Outputs:
+    Scatterers: 채널별 복소 진폭(σ_pq = 크기 × |S_pq|², 위상 arg S_pq)
+- Constraints:
+    BSA 기준 이론 행렬입니다. 삼면각·평판·구 diag(1, 1), 이면각 [[cos 2ψ, sin 2ψ], [sin 2ψ, −cos 2ψ]]입니다. 크기는 REQ-009 canonical_rcs입니다(P1-A15). scattering_matrix는 S_hv = S_vh(상대 오차 ≤ 1e-12)여야 합니다. dihedral이 아닌 정준 표적의 orientation_deg는 알 수 없는 키로 거부합니다(REQ-001).
+- Acceptance Criteria:
+    Given 삼면각(a = 1 m), 이면각(1 m × 1 m, ψ = 0°), 이면각(ψ = 22.5°)을 서로 거리·방위 각각 40 해상도 단위 이상 떨어뜨린 X 대역 GEOM0 장면, 거리·방위 Taylor 윈도우(n̄ = 5, −35 dB), 잡음 off,
+    When  HH·HV·VH·VV 네 번 실행하고, 표적 위치마다 REQ-012 규약(칩 ≥ 8배 보간)의 피크 복소값을 읽으면,
+    Then  삼면각은 |s_hh|²/|s_vv|² = 0 ± 0.1 dB, arg(s_hh·s_vv*) = 0 ± 5°이고 HH 피크가 canonical_rcs 기준 ±0.5 dB이며, 이면각 ψ = 0°는 arg(s_hh·s_vv*) = 180 ± 5°이고 그 위치의 HV 피크 ≤ HH 피크 −40 dB이며, 이면각 ψ = 22.5°는 |s_hv|²/|s_hh|² = 0 ± 0.2 dB이다.
+    Given scattering_matrix = [[1, 0.5j], [0.5j, −0.5]]인 점표적,
+    When  네 채널을 실행하면,
+    Then  피크 세기비가 |S_pq|²비 대비 ±0.1 dB, 채널 간 위상차가 arg 차 대비 ±5°이고, [[1, 0.5j], [0.4j, −0.5]]이면 ConfigError(violated_rule="non_reciprocal"), 삼면각에 orientation_deg를 주면 ConfigError("unknown_key")가 발생한다.
+    Given 위 정준 표적 셋과 SOIL0 SPM 수평면이 함께 있는 장면,
+    When  네 채널을 실행해 Pauli 성분 |s_hh + s_vv|², |s_hh − s_vv|²를 구하면,
+    Then  삼면각 위치에서 |s_hh − s_vv|²/|s_hh + s_vv|² ≤ −30 dB, 이면각 ψ = 0° 위치에서 |s_hh + s_vv|²/|s_hh − s_vv|² ≤ −30 dB이고, 수평면 독립 셀 평균에서 |s_hh + s_vv|²가 |s_hh − s_vv|²보다 크다.
+- Tests:
+    Unit:        tests/unit/test_scattering_matrix.py  (PLANNED P1-2)
+    Integration: tests/integration/test_canonical_polarimetry_integration.py  (PLANNED P1-2)
+    E2E:         tests/e2e/test_quad_pol_scene_e2e.py  (PLANNED P1-2)
+- Evidence:
+    reports/p1_scattering/canonical_polarimetry/
+    evidence_pack/p1_scattering/canonical_polarimetry/
+
+---
+
+### REQ-030 — 기울어진 면의 편파 기준 회전과 편파 방위각
+- ID: REQ-030
+- Title: 기울어진 면은 국부 입사면 기준 산란 행렬을 레이더 h/v 기준으로 회전해, 방위 경사에 따른 편파 방위각 이동을 재현한다
+- Context: 방위 방향으로 기운 지형은 국부 입사면이 레이더 입사면과 달라 편파 방위각이 이동하고 교차 편파가 생깁니다. 편파 SAR 지형 보정 알고리즘의 시험 입력입니다(Lee 외 2000, P1-A12). P1-3의 기울어진 면(REQ-014)에 편파를 얹을 때 필요합니다.
+- Inputs:
+    surface: 기울어진 평면 다각형(REQ-014), scattering(REQ-027), material(REQ-026)
+    펄스별 시선 k̂ = −LOS, 면 법선 n̂
+- Outputs:
+    레이더 BSA 기준 채널별 복소 진폭(교차 편파 포함)
+- Constraints:
+    국부 입사면(n̂와 k̂가 펼치는 면) 기준으로 S를 계산하고, 그 면과 레이더 입사면(ẑ와 k̂가 펼치는 면) 사이의 시선축 회전각으로 레이더 기준에 옮깁니다. σ⁰는 θ_loc = arccos(n̂·LOS)에서 구합니다. 수평면이면 회전각이 0이라 REQ-027과 같습니다.
+- Acceptance Criteria:
+    Given SOIL0 SPM 면(s = 1 mm, l = 10 mm), 거리 경사 η = 0, 방위 경사 ω ∈ {0°, 10°, 20°}, X 대역 GEOM0(look φ = 45°), 잡음 off, 면마다 독립 셀 ≥ 2000,
+    When  HH·HV·VV를 실행하고, 원편파 추정량 θ̂_or = ¼[arg⟨s_RR·s_LL*⟩ + π]를 구한 뒤 θ̂_or > π/4이면 θ̂_or − π/2로 접어((−π/4, π/4]) 편파 방위각을 얻으면(Lee 외 2002; s_RR = (s_hh − s_vv + 2j·s_hv)/2, s_LL = (s_vv − s_hh + 2j·s_hv)/2, 부호 규약은 IF 설계에서 고정),
+    Then  |θ̂_or|가 Lee 외(2000) 예측 tan θ_or = tan ω / (−tan η·cos φ + sin φ)(η = 0, φ = 45°에서 0°, 14.0°, 27.2°) 대비 ±2°이고, ω = 20°의 σ⁰_hv/σ⁰_vv가 회전한 SPM 예측 대비 ±0.5 dB이다.
+    Given 위 세 면,
+    When  REQ-014 방식(면 투영 영역에서 경계로부터 3 해상도 단위 안쪽)으로 VV 실행의 β⁰ 평균을 구하면,
+    Then  각 면의 β⁰ 평균이 σ⁰_vv,radar / |n̂·n̂_sp| 대비 ±0.5 dB이다. σ⁰_vv,radar는 θ_loc에서 구한 국부 산란 행렬을 레이더 h/v 기준으로 회전한 뒤의 VV 세기입니다(ω = 20°에서 회전 전 국부 σ⁰_vv보다 약 1 dB 낮음).
+    Given ω = 0°인 면,
+    When  위와 같이 실행하면,
+    Then  σ⁰_hv가 σ⁰_vv 대비 −40 dB 이하이고(1차 SPM 수평면은 교차 편파 0), 접기를 거친 |θ̂_or| ≤ 2°이다.
+- Tests:
+    Unit:        tests/unit/test_polarization_basis.py  (PLANNED P1-2)
+    Integration: tests/integration/test_orientation_angle_integration.py  (PLANNED P1-2)
+    E2E:         N/A — 통합 시험이 장면 → raw → SLC → 평가 전 사슬을 실행함
+- Evidence:
+    reports/p1_scattering/orientation_angle/
+    evidence_pack/p1_scattering/orientation_angle/
 
 ---
 
