@@ -1,0 +1,24 @@
+{
+ "REQ014_tilted_faces": {
+  "beta0_db": "aa03582dc27c5e79002c6bf0eefcd964f6202619803e9897b95b88adf2a441c3",
+  "slc": "fa27ccfb9e8ed4e7457e3d95ad63aa92475e002f5a2d275d8d3ccfe272046dfc"
+ },
+ "REQ015_subaperture_overlap": {
+  "slc": "bf8f6f0201c0700dc3b8b25120055324892b0c0d3fdcfd1071b88ed712aed32a",
+  "slc_subaperture": "5bbc0fc4a2b2f36fdf2cff7478877322f9a5ca082d7b490d71cb06ec7bf341f0"
+ },
+ "REQ016_texture_nu4_seed3": {
+  "beta0_db": "7a3e15367b3c9fa3d4840ee0576d20f431b94765206e7555719b0772a4623b75",
+  "slc": "f7a62e7b5801aa10d3b345144140ebdb71c48c69d08eca97639968c4823c7d3c"
+ },
+ "REQ017_baseline_110m_pass_b": {
+  "slc": "d65109956f7e68c0b92078f4b03aa50177f9b76cffdc99c98e7a550b2f1288dc"
+ },
+ "REQ018_temporal_1p65mm_pass_b": {
+  "slc": "eb2c5e4835fd1b030bd0883dee496d75ac8ba0aee1bdad79e7b0e8c794a9b34f"
+ },
+ "REQ019_isolated_clusters_D1m": {
+  "slc": "b09ab22ef8b25f37eaa16046fbd7e9b5fd58130dddc623f76af8272d934fa8f7",
+  "slc_subaperture": "37afb1abaaa6a8f6f614e9816df9e7bee2afd679ea9171449a388fa0e65080a9"
+ }
+}

@@ -1,0 +1,48 @@
+{
+ "REQ014_tilted_faces": {
+  "backend_used": "cpu",
+  "products": [
+   "beta0_db",
+   "slc"
+  ],
+  "seconds": 396.2
+ },
+ "REQ015_subaperture_overlap": {
+  "backend_used": "cpu",
+  "products": [
+   "slc",
+   "slc_subaperture"
+  ],
+  "seconds": 86.1
+ },
+ "REQ016_texture_nu4_seed3": {
+  "backend_used": "cpu",
+  "products": [
+   "beta0_db",
+   "slc"
+  ],
+  "seconds": 5225.6
+ },
+ "REQ017_baseline_110m_pass_b": {
+  "backend_used": "cpu",
+  "products": [
+   "slc"
+  ],
+  "seconds": 91.7
+ },
+ "REQ018_temporal_1p65mm_pass_b": {
+  "backend_used": "cpu",
+  "products": [
+   "slc"
+  ],
+  "seconds": 88.1
+ },
+ "REQ019_isolated_clusters_D1m": {
+  "backend_used": "cpu",
+  "products": [
+   "slc",
+   "slc_subaperture"
+  ],
+  "seconds": 218.6
+ }
+}
