@@ -1,11 +1,12 @@
 # UF→IF Coverage Review (Stage 7.5, Gate G2)
 
-> 입력: `rd/uf.md` (UF 92개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 9개), `rd/if_decomposition.md`, `rd/requirements.md`
-> 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 4건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 2건을 찾았고 둘 다 고쳤습니다.
+> 입력: `rd/uf.md` (UF 106개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 9개), `rd/if_decomposition.md`, `rd/requirements.md`
+> 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 9건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 5건을 찾았고 모두 고쳤습니다(회차별 내역은 §4).
 > 개정(2026-11-28, Q-14 반영): 수신기 필터 H_rx, 대역 제한 direct(os_factor 16), 대역 내 −70 dB 기준, 게이트 기본값 없음, impulse_fft 엔진 선택지에 맞춰 IF-01·IF-04·IF-05·IF-07·IF-08 항목과 간선을 갱신했습니다. UF 수와 Verification Owner는 바뀌지 않았습니다.
 > 사슬 검증 반영(2026-11-28, `rd/uf_chain_validation_report.md`): 형·shape 누락 2건, 암묵 변환 1건, fast 모드 입력 1건, 분해 트리 의존 2건을 고쳤습니다. REQ 시험 모듈 9개를 조립·수락 UF의 사슬 검증에 연결했습니다.
 > 남은 제약(2026-12-01 갱신): Q-05가 정해져 REQ-024의 GATE-BLOCKED가 풀렸습니다. 2026-12-03: Q-06으로 기준 장면과 처리 시간 상한이 정해져 UF-09-06에 시간 판정을 넣었습니다.
 > P1-3 개정(2026-12-05): REQ-014 ~ REQ-019 수락 항목 23개, 새 간선 20개, 공유 UF 3개, 중복 후보 4개를 검토했습니다. CHAIN BREAK 1건(UF-03-08/03-03 → 03-09의 uv 입력)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
+> P1-2 개정(2026-12-07): REQ-026 ~ REQ-030 수락 항목과 IF 제약 23개, 새 간선 24개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 1건(UF-03-18 → 03-02의 σ·phase0 적용 시점)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다. 편파 회전·추정량의 부호 규약을 uf.md IF-03 §P1-2 머리말에 고정했습니다.
 
 ## 1. IF 수락 항목 × UF 커버리지
 
@@ -147,6 +148,34 @@
 | m = 1·면 내 크기 초과 → ConfigError (REQ-019, P1-D2) | UF-01-04 | PASS |
 | 새 예측식·면 투영의 사슬 독립(import 금지) (IF-08 제약) | UF-08-16 ~ 08-20 + test_reference_independence 대상 확장 | PASS |
 
+### P1-2 — 물리 산란 모델과 편파 (REQ-026 ~ REQ-030, 2026-12-07)
+
+| 수락 항목 | 담당 UF | 상태 |
+|---|---|---|
+| 실수 ε = 4의 브루스터 격자 최솟값 θ_B ± 0.01°, \|R_v(θ_B)\| ≤ 1e-9, R_v(0) = −R_h(0) = 1/3, \|R\| ≤ 1 (REQ-026) | UF-03-13 | PASS |
+| 토양 유전율이 독립 옮김 대비 ≤ 1e-12, 측정값 편차 기록 (REQ-026) | UF-03-12, 08-25 | PASS |
+| 물 L ±2 %(Klein-Swift), C·X ±10 %(Meissner·Wentz), X 경고 (REQ-026) | UF-03-12, 08-25, 01-04(경고), 07-02(metadata.warnings) | PASS |
+| 콘크리트·아스팔트 값마다 출처, 독립 옮김과 같음 (REQ-026) | UF-03-12, 08-25 | PASS |
+| 1.3 GHz 토양 경고, m_v 0.6·granite·name 누락 오류 (REQ-026) | UF-01-02(invalid_choice), 01-04, 07-02 | PASS |
+| SPM 도체 극한 비 ±1e-9 dB(metal)·±0.01 dB(ε = 10¹⁰), s 두 배 → 6.02 dB (REQ-027) | UF-03-13, 03-14 | PASS |
+| SOIL0 SPM·Oh 채널 σ⁰ ±0.5 dB, 비 ±0.3 dB, look 증가 시 감소 방향 (REQ-027) | UF-03-12 ~ 03-17, 03-05, 03-07, 03-08, 04-07, 04-14, 08-25, 08-26, 08-12 (사슬: test_incidence_dependent_sigma0_integration) | PASS |
+| 유효 범위·재질·키 조합 오류 6종 (REQ-027) | UF-01-02, 01-03, 01-04, 01-08 | PASS |
+| SPM \|γ_hhvv\| ≥ 0.98, 위상 arg(R_s·R_p*) ±5° (REQ-028) | UF-03-14, 03-16, 03-17, 03-05, 04-07, 04-14, 09-01, 08-13, 08-30 | PASS |
+| Oh \|γ_hhhv\| ≤ 0.05, rho_hhvv = 0.5 → \|γ_hhvv\| = 0.50 ± 0.05 (REQ-028) | UF-03-14, 03-17, 08-13, 08-30 | PASS |
+| HV·VH 잡음 off 비트 동일, 잡음 on 빈 영역 \|γ\| ≤ 0.05 (REQ-028) | UF-03-17((0,1) 식 공유), 04-15(GPU 같은 식), 09-01(채널별 noise), 04-11, 08-30 | PASS |
+| P0 5종·P1-3 6종 산출물 해시 불변 (REQ-028 회귀) | UF-01-02, 01-05, 03-05, 04-07, 04-14, 09-01, 09-05 | PASS |
+| "RR" invalid_choice, polarization 없는 scattering_matrix missing_required, metadata 스키마·가정 (REQ-028) | UF-01-02, 01-04, 07-01, 07-02, 07-03 | PASS |
+| 삼면각 비 0 ± 0.1 dB·위상 0 ± 5°·RCS ±0.5 dB, 이면각 0° 위상 180 ± 5°·HV ≤ −40 dB, 22.5° HV/HH 0 ± 0.2 dB (REQ-029) | UF-03-01, 03-02, 03-18, 03-05, 08-05, 08-30(zero_peak 규약) | PASS |
+| 사용자 산란 행렬 점표적 세기비 ±0.1 dB·위상 ±5°, non_reciprocal, 삼면각 orientation_deg unknown_key (REQ-029) | UF-03-18, 01-04, 08-05, 08-30 | PASS |
+| Pauli 분리 ≤ −30 dB, 수평면 홀수 > 짝수 (REQ-029) | UF-08-29, 08-30 (e2e: test_quad_pol_scene_e2e) | PASS |
+| 편파 방위각 ±2°(Lee 2000), ω = 20° HV/VV ±0.5 dB (REQ-030) | UF-03-15, 03-17, 08-27, 08-28, 08-30 | PASS |
+| β⁰ 평균 vs 회전 후 σ⁰_vv/\|n̂·n̂_sp\| ±0.5 dB (REQ-030) | UF-03-06, 03-08, 03-17, 08-20, 08-27, 08-12 | PASS |
+| 수평면 HV ≤ −40 dB, \|θ̂_or\| ≤ 2° (REQ-030) | UF-03-14(σ⁰_hv = 0), 03-15(β = 0), 08-28, 08-30 | PASS |
+| θ_loc 유효 범위를 실궤적으로 재판정 (IF-02 제약) | UF-01-08, 02-05 | PASS |
+| 독립 기준식의 사슬 import 금지·계수표 따로 옮김 (IF-08 제약, P12-D8) | UF-08-25 ~ 08-29 (각 module_imports_no_chain_module 시험) | PASS |
+| 채널마다 CPU·GPU 등가와 GPU 실행 간 비트 동일 (IF-04 제약, REQ-023) | UF-04-15 | PASS |
+| 묶음 불일치 오류·채널 부족 skipped (IF-08 Failure Modes) | UF-08-30 | PASS |
+
 ## 2. I/O 연결 검사 (DAG 간선)
 
 IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대신 실제 생산자 → 소비자 간선마다 형·shape를 대조했습니다.
@@ -218,6 +247,35 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-08-13 / 18 / 20 / 22 → 08-24 | CoherenceEstimate, 예측 dict, mask·h_m, slope | 같음 | OK |
 | UF-01-05 → 07-02 | config_hash (새 키 없으면 P0와 같음) | 같음 | OK |
 
+**P1-2 간선 (2026-12-07):**
+
+| 간선 | 생산 출력 | 소비 입력 | 상태 |
+|---|---|---|---|
+| UF-03-06 → 01-08 | FaceFrame(origin, normal, u, v, uv_m) | face | OK |
+| UF-01-03(공칭 궤적) / IF-02 pos_m → 01-08 | pos_m float64 [K,3] | pos_m | OK |
+| UF-01-08 → 01-03 → 01-04 | (θ_min, θ_max) \| None → derived.face_incidence_rad dict | derived | OK |
+| UF-01-08 → 02-05 | 실궤적 θ_loc 범위 | 재판정 | OK |
+| UF-03-12 → 03-14 / 03-04 / 07-02 | MaterialRecord | material | OK |
+| UF-03-13 → 03-14 | R_h, R_v complex128 [n] | Fresnel 항 | OK |
+| UF-03-14 → 03-17 | σ⁰ ×3 float64 [n], u_hh·u_vv·ρ complex128 [n] | 국부 성분 | OK |
+| UF-03-15 → 03-17 | θ_loc, β float64 [n], front bool [n] | 같음 | OK |
+| UF-09-01 → 03-05 → 03-16 | rng_pol Generator | rng_pol | OK |
+| UF-03-16 → 03-05 → Scatterers | pol_phase_rad float64 [N,2] | Scatterers.pol_phase_rad | OK |
+| UF-03-17 → 03-04 | 본체 함수 | ChannelPattern.evaluate_complex | OK |
+| Scatterers → 04-07 | pol_phase_rad 청크 [n_c,2], phase0_rad [n_c] | 같음 | OK |
+| ChannelPattern → 04-07 | (sigma_eff, phase) [n] | [k, n_c]로 되돌림(기존 evaluate 호출과 같은 펼침·브로드캐스트 규칙) | OK |
+| UF-04-07 → 04-14 | phase_rad float64 [k, n_c] | PulseContributions.phase0_rad [m](선택 쌍) | OK |
+| UF-03-18 → 03-02 / 03-05 | S complex128 [2,2], gain, phase_shift | TargetRecord, 최종 점 σ·phase0 | **FIXED** (분해 단계는 UF-03-02에서 σ·phase0를 정했으나, UF-03-10 미세 군집이 미세점 위상을 새로 뽑아 기본 위상을 대체하므로 채널 위상이 사라짐 → 출력을 gain·phase_shift로 바꾸고 적용을 UF-03-05의 미세 군집 뒤로 옮김) |
+| UF-09-01 → 04-11 | 채널별 rng_noise | rng_noise | OK |
+| UF-08-25 → 08-26 / 08-27 | eps complex128 \| "pec" | eps | OK |
+| UF-08-26 → 08-27 | σ⁰ ×3, ρ [n] | 국부 공분산 | OK |
+| UF-08-20 → 08-30 | mask, h_m [Ny,Nx] | 독립 셀 위치 cells_m [n,3](격자 x·y + h) | OK |
+| UF-08-05 → 08-30 | 보간 칩 complex128 | 채널 피크 복소값 | OK |
+| UF-08-13 → 08-30 | CoherenceEstimate | copol·cross·noise 상관 | OK |
+| UF-08-27 / 28 / 29 → 08-30 | 예측 dict, θ̂_or, Pauli [n] | pol_metrics.json | OK |
+| UF-08-25 ~ 27 → 08-12 | σ⁰ 예측 | predicted_sigma0_db·predicted_beta0_db | OK |
+| UF-03-12·03-18 → 07-02 | MaterialRecord, S | scene_truth TargetRecord | OK |
+
 **IF 간 공유 UF (복제 금지):**
 
 | UF | 공유 위치 | 사유 |
@@ -230,6 +288,9 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-05-05 | IF-05 UF-05-10 (ψ 정의) | 부개구 가중이 전체 개구와 같은 사각 정의를 써야 부개구 상관 예측과 맞음 |
 | UF-05-07 | IF-05 UF-05-11 (BP 식) | 부개구 영상이 전체 개구와 같은 보간·위상 보상을 써야 함 |
 | UF-03-03 | IF-03 P0 형식 면(텍스처·미세 군집 포함) | P0 표본기를 그대로 써야 회귀 비트 동일이 유지됨 |
+| UF-01-08 | IF-01 UF-01-03(공칭 궤적), IF-02 UF-02-05(실궤적) | θ_loc 유효 범위 판정이 두 IF에서 같은 식이어야 함(P12-D6) |
+| UF-03-06 | IF-01 UF-01-03, IF-02 UF-02-05 (FaceFrame) | 입사각 범위가 장면 구성과 같은 면 정의를 써야 함. 궤적과 무관한 함수라 IF-02 ‖ IF-03 병렬 실행에 지장 없음 |
+| UF-03-17 | IF-04 UF-04-07(ChannelPattern.evaluate_complex), UF-04-15(GPU는 같은 식을 장치로 옮기고 REQ-023 등가로 묶음) | 채널 진폭 식이 하나여야 CPU·GPU·합성 방식 간 결과가 같음 |
 
 ## 3. 중복 책임 검사
 
@@ -245,14 +306,20 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-05-10(부개구 가중) ↔ UF-08-16(부개구 상관 예측) | INTENTIONAL | 예측이 결상 가중 구현의 오류를 공유하지 않도록 함(REQ-015) |
 | UF-03-06(FaceFrame) ↔ UF-08-20(면 투영) | INTENTIONAL | 면 방사량·위상 기울기 판정이 장면 구성 코드와 독립이어야 함(REQ-014, REQ-017) |
 | UF-08-13(상관) ↔ UF-08-09(분포면 통계) | NOT REDUNDANT | 두 영상의 복소 상관과 한 영상의 강도 통계, 출력이 다름 |
+| UF-03-12(유전율) ↔ UF-08-25(기준 유전율) | INTENTIONAL | 계수표 옮김 오류를 잡으려면 원문에서 따로 옮긴 독립 구현이 필요함(REQ-026, P12-D8) |
+| UF-03-13·03-14(프레넬·산란 모델) ↔ UF-08-26 | INTENTIONAL | σ⁰ 예측이 사슬 식 구현의 오류를 공유하지 않도록 함(REQ-027) |
+| UF-03-15·03-17(기준 회전) ↔ UF-08-27(회전·경사 두 경로) | INTENTIONAL | 방위각 예측은 Lee 경사식으로, 채널 σ⁰는 따로 구현한 기저 변환으로 냄(REQ-030) |
+| UF-04-15 GPU 채널 식 ↔ UF-03-13 ~ 03-17 | NOT REDUNDANT | 같은 식의 장치 이식. 채널마다 CPU 기준과 REQ-023 등가 시험으로 묶음 |
+| UF-08-27 Lee 경로 ↔ UF-08-28(추정량) | NOT REDUNDANT | 하나는 기하 예측, 하나는 영상 측정. 수락 판정이 둘을 비교함 |
+| UF-08-29(Pauli) ↔ UF-08-28(원편파) | NOT REDUNDANT | 같은 입력에서 서로 다른 분해 지표를 냄 |
 
-REDUNDANT 판정은 0건입니다(P1-3 후보 4건 포함).
+REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건 포함).
 
 ## 4. Gate G2 판정
 
 - UNCOVERED: 0건
-- REDUNDANT: 0건 (의도적 독립 중복 4건은 사유 기록)
-- CHAIN BREAK: 4건 발견, 4건 수정(UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로)
-- Verification Owner: `if_decomposition.md`와 92개 모두 일치. P0 72개(UF-local 57, guard-rail+chain 8, IF-acceptance 7) + P1-3 20개(UF-local 18, guard-rail+chain 1, IF-acceptance 1)
-- `validate_uf_design.py`: 통과(92 UF blocks, 2026-12-05)
-- **Gate G2: PASS.** 구현(`uf-implementor`)에 들어갈 수 있습니다. REQ-024 시간 상한은 Q-06 기준 장면에서 UF-09-06이 판정합니다(2026-12-03). P1-3 UF 20개와 개정 12개도 PASS입니다(2026-12-05). 이 UF들의 시험은 아직 없으므로 구현 단계에서 먼저 써서 실패를 확인합니다.
+- REDUNDANT: 0건 (의도적 독립 중복 9건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건)
+- CHAIN BREAK: 5건 발견, 5건 수정(UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로)
+- Verification Owner: `if_decomposition.md`와 106개 모두 일치. P0 72개(UF-local 57, guard-rail+chain 8, IF-acceptance 7) + P1-3 20개(UF-local 18, guard-rail+chain 1, IF-acceptance 1) + P1-2 14개(UF-local 13, IF-acceptance 1)
+- `validate_uf_design.py`: 통과(106 UF blocks, 2026-12-07)
+- **Gate G2: PASS.** 구현(`uf-implementor`)에 들어갈 수 있습니다. REQ-024 시간 상한은 Q-06 기준 장면에서 UF-09-06이 판정합니다(2026-12-03). P1-3 UF 20개와 개정 12개도 PASS입니다(2026-12-05). 이 UF들의 시험은 아직 없으므로 구현 단계에서 먼저 써서 실패를 확인합니다. P1-2 UF 14개와 개정 19개(UF-04-11은 무변경 주석)도 PASS입니다(2026-12-07, 독립 감사 반영 2026-12-08: review_docs/261208_fresh_eyes_audit.md). 단, 유전율 UF(UF-03-12, UF-08-25)의 계수는 원문에서 옮긴 값만 쓰고 원문 대조(P1-A13) 전 수락 판정은 unvalidated로 표시하며, 편파 시험은 구현 단계에서 먼저 써서 실패를 확인합니다.

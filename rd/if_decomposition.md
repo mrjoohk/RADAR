@@ -20,6 +20,8 @@ IF-09 run_scenario
 
 P1-3(2026-12-05): IF-03 안에서는 표적마다 기본 표본 → 텍스처 → 미세 군집 순서이고, 조립 뒤 촬영 간 변위를 적용합니다. IF-05는 전체 개구와 부개구를 같은 펄스 블록 순회에서 누적합니다. 촬영 쌍은 run_scenario 2회 → IF-08 UF-08-24 evaluate_pair입니다.
 
+P1-2(2026-12-07): polarization이 있으면 IF-03이 표적마다 기본 표본 → 텍스처 → 미세 군집을 마친 뒤, scattering 면의 점에 pol 스트림의 φ′·φ″를 붙이고 ChannelPattern을 만듭니다. 점·정준 표적의 산란 행렬은 조립 시점에 채널 원소로 접습니다. IF-04는 쌍마다 ChannelPattern을 평가해 amp·phase를 채웁니다. 네 채널은 run_scenario를 채널마다 호출한 뒤 IF-08 UF-08-30 evaluate_polarimetric_set입니다. 공유 UF `UF-01-08 compute_face_incidence_range`는 IF-01(공칭 궤적)과 IF-02(실궤적)가 함께 호출합니다.
+
 ---
 
 ## IF-01: 시나리오 config 검증과 파생량 산출
@@ -72,6 +74,21 @@ P1-3 개정 (2026-12-05, 새 UF 없음, 기존 경로 불변)
 - UF-01-04 check_config_rules: out_of_range(texture·microstructure·epoch), microstructure_too_large, unknown_target, ambiguous_polygon_height, outside_beam, outside_processed_aperture, missing_subaperture 규칙을 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다.
 - UF-01-05 hash_config: 사용자가 주지 않은 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 해시 직렬화에서 빼서 P0 config의 config_hash를 유지합니다.
 
+
+P1-2 추가 (2026-12-07)
+
+└── UF-01-08: compute_face_incidence_range    [UF-03-06 FaceFrame 사용] (IF-01·IF-02 공유)
+      Input:  FaceFrame (origin, normal float64 [3], uv float64 [M,2] m), pos_m float64 [K,3] m (공칭 또는 실궤적) → Output: (θ_min, θ_max) float64 rad | None (앞면 펄스 없음), n_front_pulses int
+      Note: 면 위 모든 점에서 cos θ = h_k/|p_k − x|(h_k = n̂·(p_k − origin))라 앞뒤 판정은 면 전체에 같음. 앞면 펄스마다 θ_max는 꼭짓점 최대 거리, θ_min은 면에 내린 발이 다각형 안이면 0, 밖이면 경계 최단거리로 정확히 구함(UF 설계 2026-12-07: 펄스·꼭짓점 표본 근사를 정확 극값으로 바꿈).
+      Verification Owner: UF-local
+
+P1-2 개정 (2026-12-07, 기존 경로 불변)
+
+- UF-01-02 normalize_with_schema: radar.polarization(enum, 기본값 없음), 분포면 scattering·material 하위 키, 정준 표적 orientation_deg, 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형 [re, im]을 더합니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다.
+- UF-01-03 derive_radar_quantities: DerivedQuantities.polarization과 face_incidence_rad(scattering 면마다 공칭 궤적으로 UF-01-08)를 더합니다.
+- UF-01-04 check_config_rules: conflicting_fields(material의 name·eps 공존 포함), missing_required(키 조합·polarization 필요·material의 name과 eps 모두 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal, degenerate_parameter, model_out_of_validity(ks·기울기·재질·θ_loc), out_of_range·non_finite(새 수치 키) 규칙과 경고 DIELECTRIC_EXTRAPOLATED·OH_KL_OUTSIDE_DATA를 더합니다.
+- UF-01-05 hash_config: P1-2 키는 기본값이 없어 주지 않으면 정규화본에 없으므로 기존 config_hash가 그대로입니다.
+
 ---
 
 ## IF-02: 플랫폼 궤적 생성·보간
@@ -110,6 +127,8 @@ Output: platform_state (PlatformState)
       Input:  validated_config, state_vectors → Output: platform_state (PlatformState)
       Note: mode 분기와 UF-02-01~05 조립, frame 부착, 입력 출처 모호성 검사.
       Verification Owner: guard-rail + IF-chain
+
+P1-2 개정 (2026-12-07): UF-02-05 check_trajectory_geometry — scattering 면의 θ_loc 범위를 실궤적으로 UF-01-08에서 다시 구해, IF-01과 같은 규칙(model_out_of_validity)으로 재판정합니다.
 
 ---
 
@@ -181,6 +200,58 @@ P1-3 추가 (2026-12-05)
       Verification Owner: UF-local
 
 개정: UF-03-05 assemble_scatterers — 3D 면에 halfspace 패턴 `face:<id>`(FaceFrame.normal)를 자동으로 붙이고, TargetRecord 추가 필드를 채우고, P1 키를 쓰면 장면 전체 점 수 ≤ 10⁷를 검사합니다(Verification Owner 그대로).
+
+
+P1-2 추가 (2026-12-07)
+
+[→ sequential: 유전율은 실행마다 한 번. 면 점의 φ′·φ″는 표적 목록 순서. 채널 진폭은 IF-04가 펄스마다 UF-03-17을 부름]
+
+├── UF-03-12: compute_dielectric_constant
+│     Input:  material spec ({name, soil{mv, sand_pct, clay_pct} | water{salinity_ppt, temp_c}} | {eps: [ε′, ε″]}), f_c_hz float64 → Output: MaterialRecord
+│     Note: 토양 Hallikainen 1985 다항식(표 주파수 사이 계수 선형 보간, 1.0 ~ 1.4 GHz는 1.4 GHz 행 + extrapolated), 물 Klein-Swift 1977 Debye(염도·온도, f_c ≥ 8 GHz면 extrapolated), 콘크리트·아스팔트 출처 표(출처 키 기록), metal → pec, 사용자 ε 그대로. 계수표는 원문 표 번호·쪽과 함께 둠(P1-A13).
+│     Verification Owner: UF-local
+│
+├── UF-03-13: compute_fresnel_coefficients
+│     Input:  eps complex128 | pec, theta_rad float64 [n] ∈ [0, π/2) → Output: R_h, R_v complex128 [n]
+│     Note: R_h = (cos θ − √(ε − sin²θ))/(cos θ + √(ε − sin²θ)), R_v = (ε cos θ − √(ε − sin²θ))/(ε cos θ + √(ε − sin²θ)), 감쇠 쪽 분기의 복소 제곱근. pec면 R_h = −1, R_v = +1.
+│     Verification Owner: UF-local
+│
+├── UF-03-14: compute_surface_backscatter     [depends on UF-03-12, UF-03-13]
+│     Input:  ScatteringSpec, MaterialRecord, k_rad_per_m float64, theta_loc float64 [n] → Output: sigma0_hh, sigma0_vv, sigma0_hv float64 [n] ≥ 0, u_hh, u_vv complex128 [n] (|u| = 1, Bragg 위상), rho complex128 [n] (|ρ| ≤ 1)
+│     Note: SPM 1차(gaussian·exponential, α_hh = R_s, α_vv = R_p, pec 극한 α_hh = −1, α_vv = −(1 + sin²θ)/cos²θ, σ⁰_hv = 0, ρ = 1), Oh 1992(p, q, g, Γ0, Γ_h, Γ_v; u는 같은 θ·ε의 SPM 위상, ρ = rho_hhvv 또는 1).
+│     Verification Owner: UF-local
+│
+├── UF-03-15: compute_local_polarization_frame
+│     Input:  normal float64 [3], los_unit float64 [n,3] (산란체 → 레이더) → Output: theta_loc float64 [n], beta_rad float64 [n], front bool [n]
+│     Note: k̂ = −los, θ_loc = arccos(n̂·los), 국부 h_l = n̂ × k̂ / |n̂ × k̂|와 레이더 h = ẑ × k̂ / |ẑ × k̂| 사이의 k̂축 회전각 β(부호 규약은 BSA, UF 설계에서 고정). 수평면이면 β = 0, 법선과 시선이 평행하면 β = 0으로 둠.
+│     Verification Owner: UF-local
+│
+├── UF-03-16: draw_polarimetric_phases
+│     Input:  표적별 점 수 (scattering 면만, 미세점 포함, 표적 목록 순서), N int, rng_pol (Generator) → Output: pol_phase_rad float64 [N,2]
+│     Note: 표적마다 [n] φ′ → [n] φ″를 U[0, 2π)로 뽑아 그 표적의 index slice에 둠. 나머지 행은 0. 채널과 무관한 순서.
+│     Verification Owner: UF-local
+│
+├── UF-03-17: evaluate_channel_amplitude      [depends on UF-03-14, UF-03-15] (ChannelPattern.evaluate_complex 본체, IF-04가 펄스마다 호출)
+│     Input:  channel ∈ {HH, HV, VH, VV}, ScatteringSpec, MaterialRecord, k, normal float64 [3], los_unit float64 [n,3], sigma_m2 float64 [n], phase0_rad float64 [n], pol_phase_rad float64 [n,2] → Output: sigma_eff_m2 float64 [n] ≥ 0, phase_rad float64 [n]
+│     Note: 국부 성분 a_hh = √σ⁰_hh·u_hh·e^{jφ}, a_vv = √σ⁰_vv·u_vv·(|ρ|·e^{jφ} + √(1 − |ρ|²)·e^{jφ′})(ρ의 위상은 u에 반영), a_hv = √σ⁰_hv·e^{jφ″}(P1-A10·P1-A11). S_radar = R(β)·S_loc·R(β)ᵀ에서 채널 원소 m을 골라 sigma_eff = sigma_m2·|m|², phase = arg m. front가 아니면 sigma_eff = 0.
+│     Verification Owner: UF-local
+│
+└── UF-03-18: apply_target_scattering_matrix
+      Input:  point·canonical spec (shape, orientation_deg | None, scattering_matrix | None), channel → Output: S complex128 [2,2], gain float64 = |S_pq|² ≥ 0, phase_shift_rad float64 = arg S_pq
+      Note: 정준 표적은 BSA 이론 행렬(삼면각·평판·구 diag(1, 1), 이면각 [[cos 2ψ, sin 2ψ], [sin 2ψ, −cos 2ψ]]), 점표적은 사용자 행렬 또는 diag(1, 1). S_pq = 0이면 phase_shift = 0. 적용(σ_i·gain, phase0_i + phase_shift)은 UF-03-05가 미세 군집 뒤 최종 점에 함(UF 설계 2026-12-07: 미세점 위상이 기본 위상을 대체하므로 UF-03-02 시점 적용은 미세 군집 표적의 채널 위상을 잃음 — CHAIN BREAK 수정).
+      Verification Owner: UF-local
+
+P1-2 개정 (2026-12-07, polarization이 없으면 경로 불변)
+
+- UF-03-02 build_point_targets: polarization이 있으면 점·정준 표적마다 UF-03-18로 S·channel을 정해 TargetRecord에 기록합니다. σ·위상 적용은 UF-03-05가 합니다.
+- UF-03-04 build_aspect_patterns: scattering 면마다 ChannelPattern(채널, ScatteringSpec, MaterialRecord, k, 면 법선)을 만듭니다. 그 면에는 halfspace `face:<id>` 대신 이 패턴을 붙입니다.
+- UF-03-07 select_density_cell_area: scattering 면은 slant_cell 규칙을 씁니다.
+- UF-03-08 sample_face_scatterers: scattering 면이면 σ_i = A_true/N(단위 σ⁰)입니다. P0 형식 수평 다각형도 scattering이면 FaceFrame 경로로 표본화합니다.
+- UF-03-05 assemble_scatterers:
+  - polarization이 있으면 UF-03-12로 재질마다 MaterialRecord를 만들고, UF-03-16으로 pol_phase_rad를 붙입니다.
+  - 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다.
+  - sigma0_db 면은 HV·VH면 σ = 0으로 둡니다(P1-A16).
+  - TargetRecord에 material·scattering·scattering_matrix·channel을 기록합니다.
 
 ---
 
@@ -275,6 +346,14 @@ Output: echo (EchoData)
 
 
 P1-3 (2026-12-05): 변경 없음. 레이더를 등진 면은 UF-04-07 evaluate_aspect_sigma가 halfspace로 σ_eff = 0을 내고, UF-04-14가 amp > 0인 쌍만 남기므로 누적에서 빠집니다. REQ-014 수락 2(비트 동일)는 IF-chain 시험 tests/integration/test_tilted_surface_radiometry_integration.py가 판정합니다.
+
+
+P1-2 개정 (2026-12-07, 새 UF 없음, RawSynthesizer·PulseContributions 계약 불변)
+
+- UF-04-07 evaluate_aspect_sigma: ChannelPattern인 패턴은 evaluate_complex(los, σ, phase0, pol_phase)를 불러 (sigma_eff, phase)를 돌려줍니다. 다른 패턴은 phase = 산란체 phase0입니다. 출력에 쌍별 phase float64 [k, n_c]를 더합니다.
+- UF-04-14 build_pulse_contributions: PulseContributions.phase0_rad를 UF-04-07의 쌍별 phase로 채웁니다. ChannelPattern이 없으면 지금처럼 산란체 phase0를 모읍니다(비트 동일).
+- UF-04-15 synthesize_raw_impulse_fft(GPU 경로): 장치 진폭 계산에 ChannelPattern을 장치 식으로 넣습니다. 식은 UF-03-13 ~ UF-03-17과 같고, CPU 기준과의 등가는 채널마다 REQ-023으로 판정합니다.
+- UF-04-11 inject_thermal_noise: 변경 없음. 채널별 noise 스트림은 IF-09가 넘깁니다.
 
 ---
 
@@ -420,6 +499,12 @@ P1-3 개정 (2026-12-05, 새 UF 없음, 선택 필드 추가만)
 - UF-07-02 build_run_metadata: subapertures, scene_seed, epoch, TargetRecord 추가 필드를 기록합니다. 스키마는 선택 필드만 더합니다.
 - UF-07-04 write_product_arrays: 산출물 이름 slc_subaperture(complex64 [L, Ny, Nx])를 등록합니다. npy·hdf5 모두 같은 규칙입니다.
 
+P1-2 개정 (2026-12-07, 새 UF 없음, 선택 필드 추가만)
+
+- UF-07-01 build_model_assumptions: 실행 추적 플래그(polarization, scattering 모델, 유전율 모델, sigma0_db 면의 편파 규칙)에서 가정 문장을 자동으로 만듭니다.
+- UF-07-02 build_run_metadata: polarization {channel, basis "BSA"}(없으면 키 생략), TargetRecord의 material·scattering·scattering_matrix·channel을 기록합니다.
+- UF-07-03 validate_metadata_schema: 스키마에 선택 속성(polarization, scene_truth 추가 필드)만 더합니다.
+
 ---
 
 ## IF-08: 영상 품질 평가와 독립 기준모델
@@ -556,6 +641,44 @@ P1-3 추가 (2026-12-05)
 
 개정: UF-08-12 evaluate_run — eval_spec.metrics의 face_radiometry(UF-08-20 + UF-08-09), speckle(UF-08-13 ~ 17), texture(UF-08-21), target_aspect(UF-08-23 + UF-08-13 + UF-08-19)를 처리해 metrics.json 선택 키로 기록합니다(기존 키 불변).
 
+
+P1-2 추가 (2026-12-07) — 독립 기준식(UF-08-25 ~ UF-08-29)은 IF-03 모듈을 import하지 않음
+
+├── UF-08-25: reference_dielectric_constant
+│     Input:  material spec, f_c_hz float64, model ∈ {hallikainen1985, klein_swift1977, meissner_wentz2004, table} → Output: eps complex128 | pec
+│     Note: IF-08이 원문에서 따로 옮긴 계수로 계산. Meissner·Wentz 2004는 물의 C·X 대역 대조 전용. 측정값 편차 기록용 원문 측정값 표도 함께 둠.
+│     Verification Owner: UF-local
+│
+├── UF-08-26: predict_surface_backscatter
+│     Input:  ScatteringSpec, eps | pec, k float64, theta_loc float64 [n] → Output: sigma0_hh, sigma0_vv, sigma0_hv float64 [n], copol_phase_rad float64 [n]
+│     Note: 프레넬·SPM(gaussian·exponential, pec 극한)·Oh 1992를 따로 구현.
+│     Verification Owner: UF-local
+│
+├── UF-08-27: predict_tilted_face_polarimetry  [depends on UF-08-26]
+│     Input:  face normal float64 [3], 셀 위치 float64 [n,3], 개구 중심 플랫폼 위치 float64 [3], ScatteringSpec, eps, k → Output: sigma0_radar{hh, vv, hv} float64 [n], theta_or_pred_rad float64 [n] (Lee 2000, 셀별), slopes {omega, eta, phi} rad [n]
+│     Note: 채널 σ⁰는 국부 산란 행렬을 회전해 구하고, 방위각은 면 법선에서 구한 방위·거리 경사로 tan θ_or = tan ω/(−tan η·cos φ + sin φ)에서 구함(두 경로가 독립).
+│     Verification Owner: UF-local
+│
+├── UF-08-28: estimate_orientation_angle
+│     Input:  s_hh, s_hv, s_vv complex [n] (같은 셀) → Output: theta_or_rad float64 ∈ (−π/4, π/4], n int
+│     Note: s_RR = (s_hh − s_vv + 2j·s_hv)/2, s_LL = (s_vv − s_hh + 2j·s_hv)/2, θ̂ = ¼[arg⟨s_RR·s_LL*⟩ + π], θ̂ > π/4이면 θ̂ − π/2(Lee 외 2002, P1-A13 확인 대상).
+│     Verification Owner: UF-local
+│
+├── UF-08-29: compute_pauli_components
+│     Input:  s_hh, s_hv, s_vv complex [n] → Output: odd float64 [n] = |s_hh + s_vv|², even float64 [n] = |s_hh − s_vv|², cross float64 [n] = 4|s_hv|²
+│     Note: 정준 표적 피크와 분포면 평균 모두에 씀.
+│     Verification Owner: UF-local
+│
+└── UF-08-30: evaluate_polarimetric_set      [depends on UF-08-05, UF-08-13, UF-08-20, UF-08-25 ~ UF-08-29]
+      Input:  PolarimetricSet, pol_spec → Output: pol_metrics.json
+      Note: 묶음의 config가 polarization 외 같은지 확인한 뒤 다음을 계산하고, 필요한 채널이 없으면 skipped에 기록.
+        영역별: 채널 σ⁰·비, HH-VV 상관과 위상, HH-HV 상관, 편파 방위각
+        표적별: 칩 보간 복소 피크로 채널 비·위상·Pauli
+        잡음 영역: HV·VH 상관
+      Verification Owner: IF-acceptance — 채널 간 간섭성·편파 분해·방위각(REQ-028 ~ REQ-030)은 채널 실행 여러 개의 전 사슬에서만 판정(tests/integration/test_polarimetric_coherence_integration.py, tests/integration/test_canonical_polarimetry_integration.py, tests/integration/test_orientation_angle_integration.py, tests/e2e/test_quad_pol_scene_e2e.py)
+
+개정: UF-08-12 evaluate_run — scattering 면의 distributed·faces 예측(predicted_sigma0_db·predicted_beta0_db)을 셀별 θ_loc에서 UF-08-25 ~ UF-08-27로 구합니다. 실행의 채널을 쓰고, 기울어진 면은 회전 후 값입니다. 기존 키는 그대로입니다.
+
 ---
 
 ## IF-09: 실행 조정 (공개 API)
@@ -605,6 +728,11 @@ P1-3 개정 (2026-12-05, 새 UF 없음)
 
 - UF-09-01 derive_rng_streams: (run_seed, scene_seed = None, epoch_seed = None) → rng_scene, rng_noise, rng_epoch | None. scene = SeedSequence(scene_seed 또는 run_seed).spawn(2)[0], noise = SeedSequence(run_seed).spawn(2)[1], epoch = SeedSequence(epoch_seed).spawn(3)[2]. 선택 인자를 주지 않으면 P0와 같은 두 스트림입니다.
 - UF-09-05 run_scenario: rng_epoch를 IF-03에 넘기고 slc_subaperture를 ArrayStore에 할당합니다. 촬영 쌍 API는 두지 않습니다(run_scenario 2회 + UF-08-24).
+
+P1-2 개정 (2026-12-07, 새 UF 없음)
+
+- UF-09-01 derive_rng_streams: polarization 인자를 더합니다. 있으면 rng_pol = SeedSequence(scene_seed 또는 run_seed).spawn(4)[3]이고, noise = SeedSequence(run_seed).spawn(2)[1].spawn(4)[c]입니다(c = HH 0, HV 1, VH 2, VV 3). 없으면 기존 스트림 그대로입니다.
+- UF-09-05 run_scenario: rng_pol을 IF-03에 넘깁니다. 편파 전용 공개 API는 두지 않습니다(run_scenario 채널마다 + UF-08-30). 채널 config는 `scenarios.polarimetric_channel_configs`가 만듭니다.
 
 ---
 
@@ -704,10 +832,30 @@ P1-3 개정 (2026-12-05, 새 UF 없음)
 | UF-08-22 | IF-08 | fit_phase_height_slope | complex128 [n], float64 [n], float64 | slope | UF-local |
 | UF-08-23 | IF-08 | sample_target_values | complex64, BPGrid, float64 [n,3] | complex128 [n] | UF-local |
 | UF-08-24 | IF-08 | evaluate_pair | ProductBundle ×2, pair_spec | pair_metrics.json | IF-acceptance |
+| UF-01-08 | IF-01 | compute_face_incidence_range | FaceFrame, float64 [K,3] | (float64, float64) \| None, int | UF-local |
+| UF-03-12 | IF-03 | compute_dielectric_constant | material spec, float64 | MaterialRecord | UF-local |
+| UF-03-13 | IF-03 | compute_fresnel_coefficients | complex128 \| pec, float64 [n] | complex128 [n] ×2 | UF-local |
+| UF-03-14 | IF-03 | compute_surface_backscatter | ScatteringSpec, MaterialRecord, float64, float64 [n] | float64 [n] ×3, complex128 [n] ×3 | UF-local |
+| UF-03-15 | IF-03 | compute_local_polarization_frame | float64 [3], float64 [n,3] | float64 [n] ×2, bool [n] | UF-local |
+| UF-03-16 | IF-03 | draw_polarimetric_phases | 표적별 점 수, int, Generator | float64 [N,2] | UF-local |
+| UF-03-17 | IF-03 | evaluate_channel_amplitude | channel, spec, material, float64 (k), float64 [3] (normal), float64 [n,3], float64 [n] ×2, float64 [n,2] | float64 [n] ×2 | UF-local |
+| UF-03-18 | IF-03 | apply_target_scattering_matrix | target spec, channel | complex128 [2,2], float64 ×2 | UF-local |
+| UF-08-25 | IF-08 | reference_dielectric_constant | material spec, float64, str | complex128 \| pec | UF-local |
+| UF-08-26 | IF-08 | predict_surface_backscatter | ScatteringSpec, complex128, float64, float64 [n] | float64 [n] ×4 | UF-local |
+| UF-08-27 | IF-08 | predict_tilted_face_polarimetry | float64 [3], float64 [n,3], float64 [3], spec | float64 [n] ×4 | UF-local |
+| UF-08-28 | IF-08 | estimate_orientation_angle | complex [n] ×3 | float64, int | UF-local |
+| UF-08-29 | IF-08 | compute_pauli_components | complex [n] ×3 | float64 [n] ×3 | UF-local |
+| UF-08-30 | IF-08 | evaluate_polarimetric_set | PolarimetricSet, pol_spec | pol_metrics.json | IF-acceptance |
 
 **Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
 
 **P1-3 추가(2026-12-05):** 20개(UF-local 18, guard-rail + IF-chain 1, IF-acceptance 1), 누계 92개. 개정한 기존 UF는 UF-01-02, UF-01-03, UF-01-04, UF-01-05, UF-03-05, UF-05-08, UF-07-01, UF-07-02, UF-07-04, UF-08-12, UF-09-01, UF-09-05입니다. 모두 선택 필드나 분기를 더한 것이고 기존 경로는 바뀌지 않습니다.
+
+**P1-2 추가(2026-12-07):** 14개(UF-local 13, IF-acceptance 1), 누계 106개.
+
+- 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-04, UF-01-05, UF-02-05, UF-03-02, UF-03-04, UF-03-05, UF-03-07, UF-03-08, UF-04-07, UF-04-14, UF-04-15(GPU 경로), UF-07-01, UF-07-02, UF-07-03, UF-08-12, UF-09-01, UF-09-05.
+- polarization이 없으면 모두 기존 경로 그대로입니다.
+- UF-03-17은 펄스별 수학식이라 단독 판정이 가능하므로 UF-local입니다. 사슬 판정은 UF-08-30과 REQ-027·REQ-030 통합 시험이 합니다.
 
 ## REQ → UF 추적 (요약)
 
@@ -738,3 +886,8 @@ P1-3 개정 (2026-12-05, 새 UF 없음)
 | REQ-017 | UF-09-01, UF-03-07, UF-08-13, UF-08-18, UF-08-20, UF-08-22, UF-08-24 |
 | REQ-018 | UF-01-04, UF-09-01, UF-03-11, UF-08-18, UF-08-24 |
 | REQ-019 | UF-01-04, UF-03-10, UF-05-11, UF-08-18, UF-08-19, UF-08-23, UF-08-24 |
+| REQ-026 | UF-01-04, UF-03-12, UF-03-13, UF-08-25 |
+| REQ-027 | UF-01-04, UF-01-08, UF-02-05, UF-03-07, UF-03-08, UF-03-14, UF-03-17, UF-04-07, UF-04-14, UF-08-12, UF-08-26 |
+| REQ-028 | UF-01-02, UF-03-16, UF-03-17, UF-04-14, UF-04-15, UF-07-02, UF-08-13, UF-08-30, UF-09-01 |
+| REQ-029 | UF-03-02, UF-03-18, UF-08-05, UF-08-29, UF-08-30 |
+| REQ-030 | UF-03-15, UF-03-17, UF-08-27, UF-08-28, UF-08-30 |

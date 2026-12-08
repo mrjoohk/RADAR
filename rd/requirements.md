@@ -664,7 +664,7 @@
     Given 콘크리트·아스팔트 고정값 표,
     When  표를 읽으면,
     Then  모든 값에 출처(문헌, 표 번호·쪽)가 있고 IF-08이 따로 옮긴 값과 같다.
-    Given f_c = 1.3 GHz의 토양, m_v = 0.6인 토양, 등록되지 않은 재질 이름(예: "granite"), name 필드가 없는 material,
+    Given f_c = 1.3 GHz의 토양, m_v = 0.6인 토양, 등록되지 않은 재질 이름(예: "granite"), name과 eps가 모두 없는 material,
     When  config를 검증하면,
     Then  첫째는 경고 `DIELECTRIC_EXTRAPOLATED`가 metadata.warnings에 기록되고, 둘째는 ConfigError(violated_rule="out_of_range"), 셋째는 ConfigError(violated_rule="invalid_choice"), 넷째는 ConfigError(violated_rule="missing_required")가 발생한다.
 - Tests:
