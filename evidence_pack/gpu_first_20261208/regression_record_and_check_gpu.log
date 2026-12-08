@@ -1,0 +1,26 @@
+P0/X_point_truth                           gpu     1.6 s
+P0/X_surface_noise                         gpu     0.6 s
+P0/C_surface_taylor                        gpu     0.3 s
+P0/L_point_noise                           gpu    17.3 s
+P0/X_point_fast                            cpu     0.7 s
+P13/REQ014_tilted_faces                    gpu    23.3 s
+P13/REQ015_subaperture_overlap             gpu     5.1 s
+P13/REQ016_texture_nu4_seed3               gpu    81.1 s
+P13/REQ017_baseline_110m_pass_b            gpu     2.5 s
+P13/REQ018_temporal_1p65mm_pass_b          gpu     2.4 s
+P13/REQ019_isolated_clusters_D1m           gpu     1.9 s
+wrote evidence_pack\p1_scattering\regression_hashes_gpu.json (11 scenes, 137 s)
+record exit 0
+P0/X_point_truth                           gpu     1.5 s
+P0/X_surface_noise                         gpu     0.5 s
+P0/C_surface_taylor                        gpu     0.4 s
+P0/L_point_noise                           gpu     0.4 s
+P0/X_point_fast                            cpu     0.5 s
+P13/REQ014_tilted_faces                    gpu    19.9 s
+P13/REQ015_subaperture_overlap             gpu     4.3 s
+P13/REQ016_texture_nu4_seed3               gpu    79.3 s
+P13/REQ017_baseline_110m_pass_b            gpu     2.5 s
+P13/REQ018_temporal_1p65mm_pass_b          gpu     2.3 s
+P13/REQ019_isolated_clusters_D1m           gpu     1.8 s
+11/11 scenes equal to the GPU record
+check exit 0

@@ -1,0 +1,76 @@
+{
+ "REQ014_tilted_faces": {
+  "wall_s": 42.7,
+  "backend_used": "gpu",
+  "stages_s": {
+   "config": 0.02,
+   "trajectory": 0.0,
+   "scene": 0.33,
+   "raw": 36.19,
+   "bp": 0.22,
+   "calibration": 4.11,
+   "products": 0.04
+  }
+ },
+ "REQ015_subaperture_overlap": {
+  "wall_s": 6.0,
+  "backend_used": "gpu",
+  "stages_s": {
+   "config": 0.0,
+   "trajectory": 0.0,
+   "scene": 0.03,
+   "raw": 5.25,
+   "bp": 0.58,
+   "products": 0.04
+  }
+ },
+ "REQ016_texture_nu4_seed3": {
+  "wall_s": 122.2,
+  "backend_used": "gpu",
+  "stages_s": {
+   "config": 0.01,
+   "trajectory": 0.0,
+   "scene": 1.17,
+   "raw": 119.81,
+   "bp": 0.76,
+   "calibration": 0.16,
+   "products": 0.09
+  }
+ },
+ "REQ017_baseline_110m_pass_b": {
+  "wall_s": 4.3,
+  "backend_used": "gpu",
+  "stages_s": {
+   "config": 0.0,
+   "trajectory": 0.0,
+   "scene": 0.03,
+   "raw": 4.07,
+   "bp": 0.11,
+   "products": 0.03
+  }
+ },
+ "REQ018_temporal_1p65mm_pass_b": {
+  "wall_s": 4.1,
+  "backend_used": "gpu",
+  "stages_s": {
+   "config": 0.0,
+   "trajectory": 0.0,
+   "scene": 0.04,
+   "raw": 3.83,
+   "bp": 0.1,
+   "products": 0.02
+  }
+ },
+ "REQ019_isolated_clusters_D1m": {
+  "wall_s": 3.0,
+  "backend_used": "gpu",
+  "stages_s": {
+   "config": 0.15,
+   "trajectory": 0.02,
+   "scene": 0.13,
+   "raw": 1.35,
+   "bp": 1.01,
+   "products": 0.22
+  }
+ }
+}

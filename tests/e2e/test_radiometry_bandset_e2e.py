@@ -9,6 +9,7 @@ import pytest
 from radarsim.evaluation import distributed_stats
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config, resolution_units
+from radarsim.testing import preferred_backend
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "integration"))
 from test_slc_to_sigma0_integration import surface_config  # noqa: E402
@@ -23,10 +24,11 @@ def test_point_rcs_and_sigma0_within_0p5db_all_bands(tmp_path):
         cfg = geom0_config(band, grid_cells=(40.5, 40.5),
                            targets=[{"id": "p0", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 10.0}])
         res = run_scenario(cfg, output_dir=tmp_path / f"{band}_pt",
-                           options={"evaluate": True, "eval_spec": {"metrics": ["point_rcs"]}})
+                           options={"evaluate": True, "eval_spec": {"metrics": ["point_rcs"]},
+                                    "backend": preferred_backend()})
         rcs = json.loads(res.metrics_path.read_text(encoding="utf-8"))["targets"]["p0"]["peak_rcs_dbsm"]
         scfg, poly, (gr, az) = surface_config(band, cells=(64, 40))
-        res2 = run_scenario(scfg, output_dir=tmp_path / f"{band}_srf")
+        res2 = run_scenario(scfg, output_dir=tmp_path / f"{band}_srf", options={"backend": preferred_backend()})
         md = json.loads(res2.bundle.metadata_path.read_text(encoding="utf-8"))
         g = md["imaging"]["grid"]
         x = g["origin_m"][0] + np.arange(g["size"][0]) * g["spacing_m"][0]

@@ -8,6 +8,7 @@ import pytest
 from radarsim.evaluation import evaluate_products
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config, resolution_units
+from radarsim.testing import preferred_backend
 
 REPORTS = Path(__file__).resolve().parents[2] / "reports" / "psf_bandset"
 
@@ -26,7 +27,8 @@ def test_psf_all_bands_within_tolerance(tmp_path):
                 cfg = geom0_config(band, targets=tg, range_window=window, az_window=window, grid_cells=(40.5, 40.5))
                 metrics = ["reference_bp"] + (["psf"] if scene == "point" else [])
                 res = run_scenario(cfg, output_dir=tmp_path / f"{band}_{window}_{scene.replace('+', '_')}",
-                                   options={"evaluate": True, "eval_spec": {"metrics": metrics}})
+                                   options={"evaluate": True, "eval_spec": {"metrics": metrics},
+                                            "backend": preferred_backend()})
                 m = json.loads(res.metrics_path.read_text(encoding="utf-8"))
                 c = json.loads((res.bundle.output_dir / "evaluation" / "comparison.json").read_text(encoding="utf-8"))
                 rec = {"band": band, "window": window, "scene": scene, "error_energy_db": c["error_energy_db"]}

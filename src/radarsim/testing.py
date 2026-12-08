@@ -1,6 +1,9 @@
 """Helpers for tests and studies: run the chain stage by stage in memory (no products)."""
 from __future__ import annotations
 
+import functools
+import os
+
 import numpy as np
 
 from .config import validate_config
@@ -9,6 +12,42 @@ from .runner.core import make_epoch_rng, make_rng_streams
 from .types import BackendHandle
 
 CPU = BackendHandle("cpu", np)
+
+TEST_BACKEND_ENV = "RADARSIM_TEST_BACKEND"
+
+
+@functools.lru_cache(maxsize=1)
+def _gpu_available() -> bool:
+    from .runner.core import probe_gpu
+    return probe_gpu()
+
+
+def preferred_backend() -> str:
+    """Backend for tests and studies, GPU first: "gpu" when a CUDA device answers, else "cpu".
+
+    RADARSIM_TEST_BACKEND = auto (default) | cpu | gpu overrides the choice; "gpu" without a device raises
+    RuntimeError instead of silently running on the CPU. GPU and CPU agree to rounding (REQ-023), so tolerance-based
+    acceptance tests give the same decision on either; tests that compare bytes against a CPU record pin "cpu"."""
+    want = os.environ.get(TEST_BACKEND_ENV, "auto").strip().lower() or "auto"
+    if want not in ("auto", "cpu", "gpu"):
+        raise ValueError(f"{TEST_BACKEND_ENV}={want!r}: expected auto, cpu or gpu")
+    if want == "cpu":
+        return "cpu"
+    if _gpu_available():
+        return "gpu"
+    if want == "gpu":
+        raise RuntimeError(f"{TEST_BACKEND_ENV}=gpu but no CUDA device answered the probe")
+    return "cpu"
+
+
+def backend_handle(kind: str) -> BackendHandle:
+    """BackendHandle for "cpu" or "gpu" (CuPy imported only for the GPU)."""
+    if kind == "cpu":
+        return CPU
+    if kind == "gpu":
+        import cupy as cp
+        return BackendHandle("gpu", cp)
+    raise ValueError(f"backend {kind!r}: expected cpu or gpu")
 
 
 def synthesis_setup(config: dict, gate_db=None):
@@ -88,8 +127,11 @@ def local_peak(slc: np.ndarray, x_m: np.ndarray, y_m: np.ndarray, pos, half_m, f
     return (x_m[ci - hx] + pc * dx / factor, y_m[ri - hy] + pr * dy / factor, float(np.abs(chip[ir, ic]) ** 2))
 
 
-def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog | None = None) -> dict:
-    """IF-01 -> IF-02 -> IF-03 -> IF-04 [-> IF-05 [-> IF-06]] in memory; returns a dict of results."""
+def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog | None = None,
+              backend: str = "cpu") -> dict:
+    """IF-01 -> IF-02 -> IF-03 -> IF-04 [-> IF-05 [-> IF-06]] in memory; returns a dict of results.
+
+    backend "gpu" runs raw synthesis, backprojection and calibration on the device (host arrays out)."""
     from .trajectory import build_platform_state
     from .scene import build_scene
     from .signal import synthesize_echo
@@ -105,11 +147,18 @@ def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog |
     out = {"vc": vc, "ps": ps, "sc": sc, "log": log}
     if upto == "scene":
         return out
-    out["echo"] = synthesize_echo(vc, ps, sc, rn, CPU, None, log)
+    if backend == "gpu":      # same rule as the runner: fast mode and CPU-only synthesizers stay on the CPU
+        from .signal.registry import lookup_synthesizer
+        synth = lookup_synthesizer(vc["synthesis.method"]) if vc["run.mode"] == "truth" else None
+        if synth is None or "gpu" not in synth.supported_backends:
+            backend = "cpu"
+    be = backend_handle(backend)
+    out["backend"] = backend
+    out["echo"] = synthesize_echo(vc, ps, sc, rn, be, None, log)
     if upto == "echo":
         return out
-    out["slc"] = form_slc(out["echo"], ps, vc, CPU, None, log)
+    out["slc"] = form_slc(out["echo"], ps, vc, be, None, log)
     if upto == "slc":
         return out
-    out["cal"] = calibrate_slc(out["slc"], ps, vc, None, log)
+    out["cal"] = calibrate_slc(out["slc"], ps, vc, None, log, be if backend == "gpu" else None)
     return out

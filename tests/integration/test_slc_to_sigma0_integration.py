@@ -3,7 +3,7 @@ import numpy as np
 
 from radarsim.evaluation import distributed_stats
 from radarsim.scenarios import geom0_config, resolution_units
-from radarsim.testing import run_chain
+from radarsim.testing import preferred_backend, run_chain
 
 
 def surface_config(band, cells=(40, 40), sigma0_db=-10.0, grid_margin=4, seed=3, **kw):
@@ -17,7 +17,7 @@ def surface_config(band, cells=(40, 40), sigma0_db=-10.0, grid_margin=4, seed=3,
 
 def test_uniform_surface_sigma0_minus10db():
     cfg, poly, (gr, az) = surface_config("X", cells=(64, 40))  # 2 IRW edge margin uses the azimuth IRW
-    ch = run_chain(cfg, "cal")
+    ch = run_chain(cfg, "cal", backend=preferred_backend())
     g = ch["slc"].grid
     sig = 10 ** (np.asarray(ch["cal"].sigma0_db, np.float64) / 10)
     # independent samples one resolution unit apart (uniform windows: sinc zeros at integer units)

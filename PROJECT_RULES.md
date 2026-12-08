@@ -23,6 +23,10 @@
 - 승인 경계:
   - 커밋은 사용자가 요청할 때만 합니다.
   - 원격은 `origin`(mrjoohk/RADAR) `main`입니다.
+- 계산 자원은 GPU 우선입니다(2026-12-08).
+  - 시험·연구 코드는 `radarsim.testing.preferred_backend()`로 백엔드를 고릅니다. CUDA 장치가 응답하면 gpu이고, `RADARSIM_TEST_BACKEND=auto|cpu|gpu`로 바꿀 수 있습니다. `run_chain`도 `backend`를 받습니다.
+  - CPU를 고정하는 경우는 CPU 기록과 바이트를 비교하는 시험·기록, GPU·CPU 등가 시험, CPU 성능 판정입니다. `geom0_config`의 `run.backend: cpu`는 config 해시에 들어가므로 바꾸지 않고, 실행 옵션으로 백엔드를 정합니다.
+  - REQ-028 회귀는 변경마다 `python evidence_pack/p1_scattering/regression_check.py check`로 GPU 기록과 대조합니다(약 2분, 장치 지문이 다르면 거부). CPU 기록 대조(`--backend cpu`, 약 2시간)는 P1-2를 닫기 전에 한 번 합니다.
 
 ## 진척도 보고 지침
 

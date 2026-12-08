@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from p1_support import rect, tilted_face  # noqa: E402
+from p1_support import backend, rect, tilted_face  # noqa: E402
 
 from radarsim.config import validate_config  # noqa: E402
 from radarsim.runner import run_scenario  # noqa: E402
@@ -29,7 +29,7 @@ def _scene():
 
 
 def _evaluate(cfg, out, sv=None):
-    res = run_scenario(cfg, sv, out, options={"evaluate": True, "eval_spec": {"metrics": ALL}})
+    res = run_scenario(cfg, sv, out, options={"evaluate": True, "eval_spec": {"metrics": ALL}, "backend": backend()})
     rep = Path(res.metrics_path).parent
     return (json.loads((rep / "metrics.json").read_text(encoding="utf-8")),
             json.loads((rep / "comparison.json").read_text(encoding="utf-8")))

@@ -9,7 +9,7 @@ import pytest
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config, resolution_units
 from radarsim.signal.conformance import req003_acceptances
-from radarsim.testing import local_peak
+from radarsim.testing import local_peak, preferred_backend
 
 REPORTS = Path(__file__).resolve().parents[2] / "reports" / "geometry"
 
@@ -24,7 +24,8 @@ def test_point_target_timing_phase_power_and_geolocation(tmp_path):
         # REQ-006: a single target (range extent < 1 cell) keeps the full PSF: range IRW within 2 %
         cfg = geom0_config(band, grid_cells=(40.5, 40.5))
         res = run_scenario(cfg, output_dir=tmp_path / f"{band}_single",
-                           options={"evaluate": True, "eval_spec": {"metrics": ["psf"]}})
+                           options={"evaluate": True, "eval_spec": {"metrics": ["psf"]},
+                                    "backend": preferred_backend()})
         t = json.loads(res.metrics_path.read_text(encoding="utf-8"))["targets"]["p0"]
         assert abs(t["psf"]["range"]["irw_m"] / t["theory"]["range"]["irw_m"] - 1) <= 0.02, band
         # REQ-022: 9 targets including the scene corners, located within 0.1 px in range and azimuth
@@ -32,7 +33,7 @@ def test_point_target_timing_phase_power_and_geolocation(tmp_path):
         pts = [(i * 12 * az, j * 12 * gr) for i in (-1, 0, 1) for j in (-1, 0, 1)]
         tg = [{"id": f"t{k}", "kind": "point", "position_m": [x, y, 0.0], "sigma_m2": 1.0} for k, (x, y) in enumerate(pts)]
         cfg9 = geom0_config(band, targets=tg, grid_cells=(36.5, 36.5), range_window="hamming", az_window="hamming")
-        res9 = run_scenario(cfg9, output_dir=tmp_path / f"{band}_nine", options={"backend": "cpu"})
+        res9 = run_scenario(cfg9, output_dir=tmp_path / f"{band}_nine", options={"backend": preferred_backend()})
         md = json.loads(res9.bundle.metadata_path.read_text(encoding="utf-8"))
         g = md["imaging"]["grid"]
         x = g["origin_m"][0] + np.arange(g["size"][0]) * g["spacing_m"][0]

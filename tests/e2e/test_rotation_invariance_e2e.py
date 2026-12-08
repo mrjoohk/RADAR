@@ -9,7 +9,7 @@ import pytest
 from radarsim.constants import C0
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config
-from radarsim.testing import local_peak
+from radarsim.testing import local_peak, preferred_backend
 
 REPORTS = Path(__file__).resolve().parents[2] / "reports" / "scatterer_geometry"
 
@@ -38,7 +38,7 @@ def test_scene_and_heading_rotation_invariance(tmp_path):
         cfg = geom0_config(band, targets=tg, aperture_fraction=1.0, products=("slc",),
                            extra={"platform": {"heading_deg": float(deg), "position_m": _rot([0.0, 5000.0], phi) + [5000.0]},
                                   "grid": {"origin_m": [-half, -half], "spacing_m": [s, s], "size": [n, n]}})
-        res = run_scenario(cfg, output_dir=tmp_path / f"r{deg}")
+        res = run_scenario(cfg, output_dir=tmp_path / f"r{deg}", options={"backend": preferred_backend()})
         slc = np.load(tmp_path / f"r{deg}" / "slc.npy")
         ax = -half + np.arange(n) * s
         out = []

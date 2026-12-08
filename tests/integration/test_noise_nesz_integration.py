@@ -6,12 +6,12 @@ import numpy as np
 from radarsim.evaluation.metrics import measure_nesz
 from radarsim.evaluation.oracles import predict_nesz
 from radarsim.scenarios import geom0_config
-from radarsim.testing import run_chain
+from radarsim.testing import preferred_backend, run_chain
 
 
 def test_noise_only_scene_nesz_matches_prediction():
     cfg = geom0_config("C", targets=[], noise=True, pt_w=200.0, grid_cells=(50.5, 50.5))
-    ch = run_chain(cfg, "cal")
+    ch = run_chain(cfg, "cal", backend=preferred_backend())
     sig = 10 ** (np.asarray(ch["cal"].sigma0_db, np.float64) / 10)
     assert sig.size >= 10_000
     meas, reason = measure_nesz(sig, np.ones(sig.shape, bool), True)

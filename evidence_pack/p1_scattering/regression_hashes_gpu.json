@@ -1,0 +1,89 @@
+{
+ "backend_used": {
+  "P0/C_surface_taylor": "gpu",
+  "P0/L_point_noise": "gpu",
+  "P0/X_point_fast": "cpu",
+  "P0/X_point_truth": "gpu",
+  "P0/X_surface_noise": "gpu",
+  "P13/REQ014_tilted_faces": "gpu",
+  "P13/REQ015_subaperture_overlap": "gpu",
+  "P13/REQ016_texture_nu4_seed3": "gpu",
+  "P13/REQ017_baseline_110m_pass_b": "gpu",
+  "P13/REQ018_temporal_1p65mm_pass_b": "gpu",
+  "P13/REQ019_isolated_clusters_D1m": "gpu"
+ },
+ "fingerprint": {
+  "compute_capability": "120",
+  "cupy": "14.2.0",
+  "device": "NVIDIA GeForce RTX 5080",
+  "driver": 13010,
+  "runtime": 13020
+ },
+ "hashes": {
+  "P0/C_surface_taylor": {
+   "beta0_db": "e92a79c365952dfb854bb126ed44062dca2e71180822bb08fb1fc9d0c245788b",
+   "raw": "d692403df24f866c35577b136e122499df47d1b90047f09aec7c835796b058f5",
+   "sigma0_db": "31dfe93f18a34ce2904489f9a1833591f6a1ccb0dd7043b86984989487d3337e",
+   "slc": "3f609010f9e5982cc6f58fa8146f9d9f20c2b2241ad391dc67a598ee69d79b1f"
+  },
+  "P0/L_point_noise": {
+   "beta0_db": "0249209d0df0dc8b9983f38c4820ec3778b5feb259a73d25c84432851a9b9774",
+   "raw": "173d7e988635321aeb7431a501171309a0c50987b714645f6746314f02005d57",
+   "sigma0_db": "af7bda80a1ef49ae85ac62b828cacea3e6ecc4fbc0cf123fb5924f2ea9785793",
+   "slc": "5497f68acbf09ea5eec47fbc5b32d2537c3e4809b4be613280e869ad1a8aa3fc"
+  },
+  "P0/X_point_fast": {
+   "beta0_db": "ba7a941547090b544b0d3efcecf18c319e5bd102f84d4c3028c3d56d54019390",
+   "sigma0_db": "2b69f70136597da4fb6dc77d6c8a330da77f4f11e43bf67988fb0bf0afc4d2dd",
+   "slc": "b1080cd2bcb8aec0d35358767f6bf5409214e8691bfb748d0d68d9f9fc683c90"
+  },
+  "P0/X_point_truth": {
+   "beta0_db": "2a56ee36bd760529f2683f9a1c24dfd7aa3c848149a1aa81926d9ca986692b38",
+   "raw": "0c9b2118cdaefc9879073dd3d86baa62c513556295249d2407ba833e6d202de4",
+   "sigma0_db": "c6b3b45c2c9c504a92879be7e7fbfe0aac1749fae509f2ea1520c24c79f2dbbe",
+   "slc": "a3b7cd7a9d5c846a4f03391732beae288593e4b004bb29cf37640749ce1fd757"
+  },
+  "P0/X_surface_noise": {
+   "beta0_db": "ec5d1fd685a6c7f30ab06c9cc8ef2507f1e74789d264926aac978ad4c7272692",
+   "raw": "795b64fda77012b96d7d51905101c7c1de59849f499622ce30691e6f96cce34e",
+   "sigma0_db": "2775a221f84d13b855868056222cd3e3532bba8e715bd1a8bbf539d38fd930c7",
+   "slc": "05d0442ba3bd6cc8f53c6ec6b4a47d6b830c23b8d6099488cece8a9f6863c6bb"
+  },
+  "P13/REQ014_tilted_faces": {
+   "beta0_db": "1aa7d53bd63e3748a533ebb69738b8fae4c8c0766b5e3e55e767146390c62c6a",
+   "slc": "752df6544b88f53319e1e1a9dd57c797783a695471808102c0841e557d52ca55"
+  },
+  "P13/REQ015_subaperture_overlap": {
+   "slc": "27fe5bd47058586974d6149d9b5feb3d2f82fae5d0b93373b169c884e22f26f3",
+   "slc_subaperture": "d6590b22a0f4898a9adfce78df282c0338b81ba321534aa46c1e24f1863b1b1a"
+  },
+  "P13/REQ016_texture_nu4_seed3": {
+   "beta0_db": "70b8e2a1cc10b03b9ab38415bb2d3f33ad5c819bf4dd4cb681464476ae96ce48",
+   "slc": "d39ccc4b38b78cd92d5c3a4dc392a2953d3489cf82ebdb19bdb8dbea76dffc53"
+  },
+  "P13/REQ017_baseline_110m_pass_b": {
+   "slc": "921a93bfe10d22fb36d51b66bc2cc4466711b77ea095e316c0cec0166b1c40aa"
+  },
+  "P13/REQ018_temporal_1p65mm_pass_b": {
+   "slc": "70988f3d4f1cf217c48d01506763fb615faeb515b60a8902e858ce69b35f1dcc"
+  },
+  "P13/REQ019_isolated_clusters_D1m": {
+   "slc": "d5a12be80856acdf941cd6cf9655b6faf333aa91edb9c3b22c6b52f948237768",
+   "slc_subaperture": "99a4c362c33b66b52041e0c6a7b7abd4841a4e85547caba71f5fa8037989ec71"
+  }
+ },
+ "recorded": "2026-12-08",
+ "seconds": {
+  "P0/C_surface_taylor": 0.3,
+  "P0/L_point_noise": 17.3,
+  "P0/X_point_fast": 0.7,
+  "P0/X_point_truth": 1.6,
+  "P0/X_surface_noise": 0.6,
+  "P13/REQ014_tilted_faces": 23.3,
+  "P13/REQ015_subaperture_overlap": 5.1,
+  "P13/REQ016_texture_nu4_seed3": 81.1,
+  "P13/REQ017_baseline_110m_pass_b": 2.5,
+  "P13/REQ018_temporal_1p65mm_pass_b": 2.4,
+  "P13/REQ019_isolated_clusters_D1m": 1.9
+ }
+}

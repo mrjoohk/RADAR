@@ -29,7 +29,7 @@
   "band": "L",
   "window": "uniform",
   "scene": "point+surface",
-  "error_energy_db": -44.372941830229706
+  "error_energy_db": -44.37294183024705
  },
  {
   "band": "L",
@@ -61,7 +61,7 @@
   "band": "L",
   "window": "hamming",
   "scene": "point+surface",
-  "error_energy_db": -63.30369482661428
+  "error_energy_db": -63.303694826613224
  },
  {
   "band": "C",
@@ -93,7 +93,7 @@
   "band": "C",
   "window": "uniform",
   "scene": "point+surface",
-  "error_energy_db": -60.82284632402459
+  "error_energy_db": -60.822846324060265
  },
  {
   "band": "C",
@@ -125,7 +125,7 @@
   "band": "C",
   "window": "hamming",
   "scene": "point+surface",
-  "error_energy_db": -78.57769035075003
+  "error_energy_db": -78.57769035074993
  },
  {
   "band": "X",
@@ -157,7 +157,7 @@
   "band": "X",
   "window": "uniform",
   "scene": "point+surface",
-  "error_energy_db": -88.86229085173409
+  "error_energy_db": -88.86229085177388
  },
  {
   "band": "X",
@@ -189,6 +189,6 @@
   "band": "X",
   "window": "hamming",
   "scene": "point+surface",
-  "error_energy_db": -93.55613138890574
+  "error_energy_db": -93.55613138904545
  }
 ]

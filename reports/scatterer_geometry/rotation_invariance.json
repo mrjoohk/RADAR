@@ -4,12 +4,12 @@
   "max_position_diff_px": 0.0
  },
  "45": {
-  "max_power_diff_db": 0.014011473561238495,
-  "max_position_diff_px": 0.01917130586973875
+  "max_power_diff_db": 0.014011473367809746,
+  "max_position_diff_px": 0.019171305821321507
  },
  "90": {
-  "max_power_diff_db": 0.006447361182383787,
-  "max_position_diff_px": 0.001551632888651568
+  "max_power_diff_db": 0.0064473611777887,
+  "max_position_diff_px": 0.001551632886339755
  },
  "180": {
   "max_power_diff_db": 0.010786203153966391,

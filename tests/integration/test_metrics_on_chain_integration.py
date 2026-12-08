@@ -7,7 +7,7 @@ from radarsim.errors import EvaluationError
 from radarsim.evaluation import evaluate_products
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config
-from radarsim.testing import run_chain
+from radarsim.testing import preferred_backend, run_chain
 
 
 def test_metrics_json_on_chain_products(tmp_path):
@@ -15,7 +15,8 @@ def test_metrics_json_on_chain_products(tmp_path):
           {"id": "b", "kind": "point", "position_m": [30.0, 0.0, 0.0], "sigma_m2": 5.0}]
     cfg = geom0_config("C", targets=tg, grid_cells=(40.5, 70.5))
     spec = {"metrics": ["psf", "position", "point_rcs", "nesz", "reference_bp"]}
-    res = run_scenario(cfg, output_dir=tmp_path / "run", options={"evaluate": True, "eval_spec": spec})
+    res = run_scenario(cfg, output_dir=tmp_path / "run", options={"evaluate": True, "eval_spec": spec,
+                                                                       "backend": preferred_backend()})
     m = json.loads(res.metrics_path.read_text(encoding="utf-8"))
     for tid in ("a", "b"):
         t = m["targets"][tid]

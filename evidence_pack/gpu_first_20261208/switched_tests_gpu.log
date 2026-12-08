@@ -1,0 +1,20 @@
+..............                                                           [100%]
+============================ slowest 20 durations =============================
+39.13s call     tests/e2e/test_psf_bandset_e2e.py::test_psf_all_bands_within_tolerance
+19.55s call     tests/integration/test_fast_vs_truth_integration.py::test_fast_vs_truth_irw_rcs_differences_reported
+15.37s call     tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
+8.28s call     tests/e2e/test_nesz_bandset_e2e.py::test_nesz_matches_prediction_within_0p5db
+6.95s call     tests/integration/test_metrics_on_chain_integration.py::test_metrics_json_on_chain_products
+4.83s call     tests/e2e/test_radiometry_bandset_e2e.py::test_point_rcs_and_sigma0_within_0p5db_all_bands
+3.92s call     tests/e2e/test_point_target_chain_e2e.py::test_point_target_timing_phase_power_and_geolocation
+2.28s call     tests/integration/test_rc_to_bp_integration.py::test_bp_vs_direct_reference_minus40db
+1.68s call     tests/e2e/test_curved_trajectory_focus_e2e.py::test_curved_external_trajectory_focuses_point_target
+1.55s call     tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
+1.17s call     tests/integration/test_eval_skipped_reasons_integration.py::test_uf_08_12_curved_track_skips_p1_metrics
+1.02s call     tests/integration/test_noise_nesz_integration.py::test_noise_only_scene_nesz_matches_prediction
+0.97s call     tests/integration/test_eval_skipped_reasons_integration.py::test_uf_08_12_missing_products_are_skipped_with_reason
+0.37s call     tests/integration/test_slc_to_sigma0_integration.py::test_uniform_surface_sigma0_minus10db
+0.01s setup    tests/e2e/test_psf_bandset_e2e.py::test_psf_all_bands_within_tolerance
+
+(5 durations < 0.005s hidden.  Use -vv to show these durations.)
+14 passed in 107.74s (0:01:47)

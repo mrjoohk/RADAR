@@ -5,7 +5,7 @@ import numpy as np
 
 from radarsim.evaluation.oracles import reference_bp
 from radarsim.scenarios import geom0_config, resolution_units
-from radarsim.testing import err_db, run_chain
+from radarsim.testing import err_db, preferred_backend, run_chain
 
 
 def _axes(cfg):
@@ -24,7 +24,7 @@ def test_bp_vs_direct_reference_minus40db():
                                                                0.0], "sigma_m2": float(rng.exponential(0.05))}
                for i in range(400)]
         cfg = geom0_config(band, targets=tg, grid_cells=(6.0, 6.0), grid_oversample=8.0)  # spacing = resolution/8
-        ch = run_chain(cfg, "slc")
+        ch = run_chain(cfg, "slc", backend=preferred_backend())
         x, y = _axes(cfg)
         e, s = ch["echo"], ch["slc"]
         ref = reference_bp(np.asarray(e.data), ch["ps"].pos_m, ch["ps"].vel_mps, ch["vc"], x, y, 0.0,
@@ -32,7 +32,7 @@ def test_bp_vs_direct_reference_minus40db():
         assert err_db(s.slc, ref) <= -40.0, band
         # point-target peak loss (scene with the point target alone)
         cfg1 = geom0_config(band, grid_cells=(6.0, 6.0), grid_oversample=8.0)
-        c1 = run_chain(cfg1, "slc")
+        c1 = run_chain(cfg1, "slc", backend=preferred_backend())
         r1 = reference_bp(np.asarray(c1["echo"].data), c1["ps"].pos_m, c1["ps"].vel_mps, c1["vc"], x, y, 0.0,
                           c1["slc"].processing_delay_model, c1["echo"].t0_s, 1)
         i = np.unravel_index(np.argmax(np.abs(r1)), r1.shape)
@@ -41,7 +41,7 @@ def test_bp_vs_direct_reference_minus40db():
     # SAR-B01 regression: a single point target with a range extent < 1 cell keeps the full PSF support
     from radarsim.evaluation import extract_point_chip, measure_psf_cuts, subpixel_peak, theoretical_psf
     cfg = geom0_config("X", grid_cells=(40.5, 40.5))
-    ch = run_chain(cfg, "slc")
+    ch = run_chain(cfg, "slc", backend=preferred_backend())
     x, y = _axes(cfg)
     sl, gr, az = resolution_units("X")
     chip, axes, raw, off = extract_point_chip(ch["slc"].slc, x, y, [0, 0, 0], (gr, az), 8)

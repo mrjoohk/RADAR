@@ -5,6 +5,7 @@ from pathlib import Path
 from radarsim.evaluation import fast_vs_truth_report
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config
+from radarsim.testing import preferred_backend
 
 REPORTS = Path(__file__).resolve().parents[2] / "reports" / "fast_mode"
 
@@ -20,7 +21,8 @@ def test_fast_vs_truth_irw_rcs_differences_reported(tmp_path):
             # tp = 2 us (TBP 160) alone narrows the range IRW by 2.2 % (recorded in reports/fast_mode/)
             cfg = geom0_config(band, targets=tg, mode=mode, products=prods, grid_cells=(40.5, 40.5),
                                pulse_width_s=10e-6)
-            res = run_scenario(cfg, output_dir=tmp_path / f"{band}_{mode}", options={"evaluate": True, "eval_spec": spec})
+            res = run_scenario(cfg, output_dir=tmp_path / f"{band}_{mode}", options={"evaluate": True, "eval_spec": spec,
+                                                                                       "backend": preferred_backend()})
             runs[mode] = json.loads(res.metrics_path.read_text(encoding="utf-8"))
         rep = fast_vs_truth_report(runs["truth"], runs["fast"], REPORTS / f"fast_vs_truth_{band}.json")
         d = rep["p0"]

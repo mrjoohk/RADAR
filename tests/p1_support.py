@@ -15,8 +15,9 @@ EVIDENCE = ROOT / "evidence_pack" / "p1_speckle"
 
 
 def backend() -> str:
-    from radarsim.runner import probe_gpu
-    return "gpu" if probe_gpu() else "cpu"
+    """GPU first (radarsim.testing.preferred_backend; RADARSIM_TEST_BACKEND overrides)."""
+    from radarsim.testing import preferred_backend
+    return preferred_backend()
 
 
 def tilted_face(tid: str, deg: float, half_az: float, half_in_plane: float, center=(0.0, 0.0, 0.0),

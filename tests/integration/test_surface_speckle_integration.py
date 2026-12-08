@@ -7,7 +7,7 @@ import pytest
 
 from radarsim.evaluation import distributed_stats
 from radarsim.scenarios import geom0_config, resolution_units
-from radarsim.testing import run_chain
+from radarsim.testing import preferred_backend, run_chain
 
 REPORTS = Path(__file__).resolve().parents[2] / "reports" / "target_library"
 
@@ -23,7 +23,7 @@ def test_scene_to_image_speckle_statistics():
     poly = [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]]
     tg = [{"id": "srf", "kind": "surface", "polygon_m": poly, "sigma0_db": -10.0, "density": 10}]
     cfg = geom0_config(band, targets=tg, grid_cells=(cells[0] + 2, cells[1] + 2), aperture_fraction=frac, seed=5)
-    ch = run_chain(cfg, "cal")
+    ch = run_chain(cfg, "cal", backend=preferred_backend())
     g = ch["slc"].grid
     sig = 10 ** (np.asarray(ch["cal"].sigma0_db, np.float64) / 10)
     st = distributed_stats(sig, g.x_m, g.y_m, poly, (0.886 * gr, irw_a), spacing_m=(az, gr), min_cells=10_000)

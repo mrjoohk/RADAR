@@ -7,6 +7,7 @@ import pytest
 from radarsim.config import validate_config
 from radarsim.runner import run_scenario
 from radarsim.scenarios import geom0_config
+from radarsim.testing import preferred_backend
 from radarsim.types import StateVectors
 
 
@@ -29,8 +30,9 @@ def test_curved_external_trajectory_focuses_point_target(tmp_path):
     vc = validate_config(curved)
     d = vc.derived
     sv = _curved(d.t0_pulse_s - 0.2, d.t0_pulse_s + (d.n_pulses - 1) / vc["radar.prf_hz"] + 0.2)
-    rs = run_scenario(straight, output_dir=tmp_path / "s", options={"evaluate": True, "eval_spec": spec})
-    rc = run_scenario(curved, sv, tmp_path / "c", options={"evaluate": True, "eval_spec": spec})
+    opts = {"evaluate": True, "eval_spec": spec, "backend": preferred_backend()}
+    rs = run_scenario(straight, output_dir=tmp_path / "s", options=opts)
+    rc = run_scenario(curved, sv, tmp_path / "c", options=opts)
     ms = json.loads(rs.metrics_path.read_text(encoding="utf-8"))["targets"]["p0"]
     mc = json.loads(rc.metrics_path.read_text(encoding="utf-8"))["targets"]["p0"]
     assert abs(mc["peak_rcs_dbsm"] - ms["peak_rcs_dbsm"]) <= 0.5
