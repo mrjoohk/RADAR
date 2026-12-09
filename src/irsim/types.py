@@ -103,5 +103,41 @@ class FrameSet:
         return int(self.t_s.shape[0])
 
 
+@dataclass(frozen=True)
+class SceneMesh:
+    """All object triangles in ENU (IF-02). F = 0 is a valid empty scene."""
+
+    vertices: np.ndarray             # float64 [V,3] m
+    faces: np.ndarray                # int32 [F,3]
+    normal: np.ndarray               # float64 [F,3] unit, counter-clockwise side
+    area_m2: np.ndarray              # float64 [F] > 0
+    material_idx: np.ndarray         # int16 [F]
+    object_idx: np.ndarray           # int16 [F]
+    part_idx: np.ndarray             # int16 [F], index into part_names[object]
+    fixed_temperature_k: np.ndarray  # float64 [F], NaN = solved by the thermal model (P1)
+    object_ids: tuple[str, ...]
+    part_names: tuple[tuple[str, ...], ...] = ()
+
+    @property
+    def n_faces(self) -> int:
+        return int(self.faces.shape[0])
+
+
+@dataclass(frozen=True)
+class GroundRegion:
+    polygon_m: np.ndarray            # float64 [M,2], counter-clockwise
+    material_idx: int
+    fixed_temperature_k: float       # NaN = solved (P1)
+
+
+@dataclass(frozen=True)
+class GroundModel:
+    """z = 0 plane: regions in input order (first wins on overlap) and a background."""
+
+    regions: tuple[GroundRegion, ...]
+    background_material_idx: int
+    background_temperature_k: float
+
+
 def frozen_mapping(d: dict) -> Mapping:
     return MappingProxyType(dict(d))
