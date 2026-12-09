@@ -167,10 +167,22 @@ class SampleField:
     view_zenith_rad: np.ndarray  # float64
     sunlit: np.ndarray           # uint8
     offaxis_cos: np.ndarray      # float64
+    sunlit_set: bool = False     # True once UF-04-12 has filled sunlit
 
     @property
     def shape(self) -> tuple[int, int]:
         return tuple(self.hit_kind.shape)
+
+
+@dataclass(frozen=True)
+class TruthGeom:
+    """Pixel-resolution geometric truth layers from the pixel-centre samples (UF-04-09)."""
+
+    material_id: np.ndarray      # int16 [ny,nx]
+    object_id: np.ndarray        # int16 [ny,nx], −1 = ground
+    range_m: np.ndarray          # float32 [ny,nx]
+    view_zenith_deg: np.ndarray  # float32 [ny,nx]
+    sunlit: np.ndarray           # uint8 [ny,nx]
 
 
 @dataclass(frozen=True)

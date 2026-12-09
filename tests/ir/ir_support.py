@@ -54,3 +54,24 @@ def write_atm_table(path, *, lam_um=(3.0, 4.0, 5.0), view_deg=(0.0, 30.0, 60.0),
              sky_irradiance=rng.uniform(0.0, 5.0, (Z, L)), sensor_alt_m=np.array(sensor_alt_m),
              ground_alt_m=np.array(0.0), source=np.array("synthetic test table"))
     return path
+
+
+def write_box_obj(path, sx: float, sy: float, sz: float, z0: float = 0.0, material: str = "box"):
+    """Axis-aligned z-up box centred on x = y = 0 from z0 to z0 + sz; outward CCW faces."""
+    hx, hy = sx / 2.0, sy / 2.0
+    v = [(-hx, -hy, z0), (hx, -hy, z0), (hx, hy, z0), (-hx, hy, z0),
+         (-hx, -hy, z0 + sz), (hx, -hy, z0 + sz), (hx, hy, z0 + sz), (-hx, hy, z0 + sz)]
+    quads = CUBE_QUADS_SIDE + CUBE_QUADS_CAPS
+    lines = [f"v {x} {y} {z}" for x, y, z in v] + [f"usemtl {material}"]
+    lines += ["f " + " ".join(str(i) for i in q) for q in quads]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def write_plate_obj(path, size: float, z: float, material: str = "plate"):
+    """Horizontal square plate of side `size` at height z, normal +z."""
+    h = size / 2.0
+    lines = [f"v {-h} {-h} {z}", f"v {h} {-h} {z}", f"v {h} {h} {z}", f"v {-h} {h} {z}",
+             f"usemtl {material}", "f 1 2 3 4"]
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
