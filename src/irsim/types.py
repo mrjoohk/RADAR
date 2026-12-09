@@ -214,5 +214,45 @@ class DetectorOutput:
     diag: dict = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class FrameProducts:
+    """One frame's outputs (IF-11 → IF-09)."""
+
+    dn: np.ndarray
+    signal_ideal: np.ndarray
+    saturated: np.ndarray
+    radiance_ap: np.ndarray
+    brightness_temp_k: np.ndarray
+    truth: dict                  # truth layer name (without "truth_") → [ny,nx] array
+
+
+@dataclass(frozen=True)
+class IrFileEntry:
+    name: str
+    path: Any                    # pathlib.Path
+    shape: tuple
+    dtype: str
+    unit: str
+    sha256: str
+    dataset: str | None = None   # hdf5 dataset name
+
+
+@dataclass(frozen=True)
+class IrProductBundle:
+    output_dir: Any
+    files: list
+    metadata_path: Any
+
+
+@dataclass(frozen=True)
+class IrRunResult:
+    bundle: IrProductBundle
+    config_hash: str
+    input_hash: str
+    backend_used: str
+    warnings: list
+    benchmark_path: Any = None
+
+
 def frozen_mapping(d: dict) -> Mapping:
     return MappingProxyType(dict(d))

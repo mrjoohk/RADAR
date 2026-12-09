@@ -20,6 +20,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 radarsim = ["schemas/*.json"]
+irsim = ["schemas/*.json"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -1,0 +1,313 @@
+"""IF-11 run orchestration (public API).
+
+UF-11-01 make_rng_streams    UF-11-02 select_ir_backend   UF-11-03 input_hash_and_version
+UF-11-04 run_frame           UF-11-05 run_ir_scenario     UF-11-06 run_benchmark
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import re
+import shutil
+import statistics
+import subprocess
+import tempfile
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+import numpy as np
+
+import irsim
+from radarsim import errors as _rs
+from radarsim.runner import probe_gpu
+from radarsim.runner.core import select_backend
+from radarsim.trace import trace_context, traced
+from radarsim.types import StateVectors
+
+from ..atmosphere.models import AtmosphereModel, build_atmosphere_model
+from ..config.validate import validate_ir_config
+from ..errors import BackendError, ConfigError, IrRunLog, IrSimError, ProductError, translate_radarsim_error
+from ..geometry.frames import build_frame_set
+from ..geometry.solar import SolarSpectrum, build_solar_spectrum
+from ..products.writer import (UNITS, array_specs, build_metadata, finalize_products, init_partial_output,
+                               write_dead, write_frame)
+from ..radiometry.band import BrightnessInverter
+from ..radiometry.radiance import compute_radiometry
+from ..render.view import render_view
+from ..scene.assembly import assemble_scene
+from ..sensor.detector import bolometer_reference, make_fpn_maps, run_sensor, sensor_params
+from ..sensor.optics import build_system_mtf, weight_spectrum
+from ..types import FrameProducts, FrameSet, GroundModel, IrRunResult, SceneMesh, SpectralGrid, ValidatedIrConfig
+
+STAGES = ("render", "radiometry", "sensor", "write")
+
+
+# ------------------------------------------------------------------ UF-11-01
+@traced("irsim.runner.make_rng_streams", assumptions=())
+def make_rng_streams(seed, n_frames: int, sample_seed: int = 0):
+    """(noise generators per frame, fpn generator, facet generator), all PCG64 (UF-11-01).
+
+    Frame k's generator is the k-th spawn child of the noise root, so it does not depend on K.
+    """
+    for key, v in (("run.seed", seed), ("thermal.sample_seed", sample_seed)):
+        if isinstance(v, bool) or not isinstance(v, (int, np.integer)):
+            raise ConfigError(key, "type_mismatch", f"{v!r}", v)
+        if v < 0:
+            raise ConfigError(key, "out_of_range", f"{v}", v)
+    noise_root, fpn_ss = np.random.SeedSequence(int(seed)).spawn(2)
+    noise = tuple(np.random.Generator(np.random.PCG64(c)) for c in noise_root.spawn(n_frames))
+    fpn = np.random.Generator(np.random.PCG64(fpn_ss))
+    facet = np.random.Generator(np.random.PCG64(np.random.SeedSequence(int(sample_seed), spawn_key=(7,))))
+    return noise, fpn, facet
+
+
+# ------------------------------------------------------------------ UF-11-02
+@traced("irsim.runner.select_ir_backend")
+def select_ir_backend(requested: str, gpu_fallback: str = "allow", device_probe: Callable[[], bool] = probe_gpu,
+                      log: IrRunLog | None = None):
+    """radarsim select_backend with irsim errors; GPU_FALLBACK when a reason is returned (UF-11-02)."""
+    try:
+        handle, used, reason = select_backend(requested, gpu_fallback, device_probe)
+    except _rs.RadarSimError as exc:
+        raise translate_radarsim_error(exc) from exc
+    if reason is not None and log is not None:
+        log.warn("GPU_FALLBACK", reason)
+    return handle, used, reason
+
+
+# ------------------------------------------------------------------ UF-11-03
+def _git_sha() -> str | None:
+    try:
+        root = Path(__file__).resolve().parents[3]
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--short", "HEAD"], capture_output=True,
+                           text=True, timeout=10)
+        return r.stdout.strip() or None if r.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+@traced("irsim.runner.input_hash_and_version")
+def input_hash_and_version(config_hash: str, state_vectors: StateVectors | None) -> tuple[str, str]:
+    if not isinstance(config_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", config_hash):
+        raise IrSimError("bad_hash", None, f"{config_hash!r}")
+    if state_vectors is None:
+        ih = config_hash
+    else:
+        ih = hashlib.sha256(config_hash.encode("ascii") + state_vectors.to_bytes()).hexdigest()
+    sha = _git_sha()
+    return ih, f"irsim {irsim.__version__}" + (f"+g{sha}" if sha else "")
+
+
+# ------------------------------------------------------------------ UF-11-04
+@dataclass(frozen=True)
+class RunContext:
+    validated: ValidatedIrConfig
+    frames: FrameSet
+    mesh: SceneMesh
+    ground: GroundModel
+    materials: tuple
+    solar: SolarSpectrum
+    atm: AtmosphereModel
+    grid: SpectralGrid
+    mode: str
+    sensor: dict
+    mtf: Any
+    fpn: Any
+    dead: np.ndarray
+    ref: Any
+    inverter: BrightnessInverter
+    texel_m: float
+    s: int
+    margin: int
+    thermal: Any = None
+    facets: Any = None
+
+
+@traced("irsim.runner.run_frame")
+def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generator, log: IrRunLog,
+              timing: dict | None = None, diag: dict | None = None) -> FrameProducts:
+    """Render → atmosphere state → radiometry → sensor for frame k (UF-11-04). ctx is not modified."""
+    t0 = time.perf_counter()
+    pose, sun = ctx.frames.poses[k], ctx.frames.suns[k]
+    rr = render_view(ctx.mesh, ctx.ground, pose, sun, ctx.s, ctx.margin, ctx.texel_m,
+                     ctx.validated.get("render.engine", "builtin"), backend_kind)
+    t1 = time.perf_counter()
+    state = ctx.atm.frame_state(sun, float(pose.origin_m[2]))
+    e_sun = ctx.solar.e_sun(sun.earth_sun_au)
+    fr = compute_radiometry(rr.sample, ctx.mesh, ctx.ground, ctx.materials, sun, e_sun, state, ctx.grid,
+                            ctx.sensor["kind"], ctx.s, ctx.margin, ctx.sensor["ny"], ctx.sensor["nx"], ctx.mode,
+                            ctx.inverter, ctx.thermal, ctx.facets, k)
+    t2 = time.perf_counter()
+    xp = np
+    if backend_kind == "gpu":                                   # pragma: no cover - device dependent
+        import cupy as xp
+    focal, det = run_sensor(fr.rad, rr.sample.offaxis_cos, ctx.sensor, ctx.grid, ctx.s, ctx.margin, ctx.mtf,
+                            ctx.fpn, ctx.dead, ctx.ref, rng, log, xp)
+    t3 = time.perf_counter()
+    if timing is not None:
+        for name, dt in (("render", t1 - t0), ("radiometry", t2 - t1), ("sensor", t3 - t2)):
+            timing[name] = timing.get(name, 0.0) + dt
+    if diag is not None:
+        for key, val in {**rr.diag, **det.diag}.items():
+            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                diag[key] = diag.get(key, 0) + val
+    truth = {"material_id": rr.truth.material_id, "object_id": rr.truth.object_id,
+             "temperature_k": fr.truth_temperature_k, "range_m": rr.truth.range_m, "sunlit": rr.truth.sunlit,
+             "view_zenith_deg": rr.truth.view_zenith_deg}
+    if fr.truth_v_sky is not None:
+        truth["v_sky"] = fr.truth_v_sky
+    return FrameProducts(det.dn, det.signal_ideal, det.saturated, fr.radiance_ap, fr.brightness_temp_k, truth)
+
+
+# ------------------------------------------------------------------ UF-11-05
+def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog) -> RunContext:
+    if validated.phase == "P1":
+        raise IrSimError("p1_not_implemented", "thermal", "the P1 thermal model (IF-05) is not implemented yet")
+    g = validated.get
+    frames = build_frame_set(validated, state_vectors)
+    mesh, ground, mats = assemble_scene(validated, log)
+    mode = "p0" if all(m.ir.emis.is_gray_isotropic and m.ir.brdf_kind == "lambert" for m in mats) else "p1"
+    grid = validated.derived.spectral
+    solar = build_solar_spectrum(g("solar.spectrum.model", "blackbody"), g("solar.spectrum.table_path"), grid)
+    atm = build_atmosphere_model(validated.values, grid, float(frames.pos_m[:, 2].mean()),
+                                 validated.derived.view_zenith_range_rad, frames.suns, log)
+    sp = sensor_params(validated.values)
+    w = weight_spectrum(grid, validated.derived.band, sp["kind"], sp["weight_t_ref_k"])
+    mtf = build_system_mtf(sp["f_number"], sp["focal_m"], sp["aberration_sigma_m"], sp["jitter_rad"], sp["pitch_m"],
+                           sp["fill_factor"], grid, w)
+    _, fpn_rng, _ = make_rng_streams(g("run.seed", 0), frames.k, g("thermal.sample_seed", 0))
+    fpn, dead = make_fpn_maps(sp["fpn_gain"], sp["fpn_offset"], sp["dead_fraction"], sp["ny"], sp["nx"], fpn_rng)
+    ref = None
+    if sp["kind"] == "bolometer":
+        ref = bolometer_reference(sp["f_number"], sp["tau"], sp["optics_emission"], sp["t_optics_k"], sp["pitch_m"],
+                                  sp["fill_factor"], grid, sp["netd_ref_k"], sp["dn_per_k"])
+    s = g("sensor.supersample")
+    texel = g("render.shadow_texel_m") or min(validated.derived.gsd_aim_m) / (2 * s)
+    return RunContext(validated, frames, mesh, ground, mats, solar, atm, grid, mode, sp, mtf, fpn, dead, ref,
+                      BrightnessInverter(grid), float(texel), s, validated.derived.margin_px)
+
+
+def _sensor_effective(ctx: RunContext) -> dict:
+    out = {k: v for k, v in ctx.sensor.items()}
+    out.update({"band": ctx.validated.derived.band, "preset": ctx.validated.get("sensor.preset"),
+                "lambda_min_m": float(ctx.grid.lam_m[0]), "lambda_max_m": float(ctx.grid.lam_m[-1]),
+                "n_lambda": ctx.grid.n, "ifov_rad": ctx.validated.derived.ifov_rad,
+                "gsd_aim_m": list(ctx.validated.derived.gsd_aim_m), "mtf": ctx.mtf.params,
+                "shadow_texel_m": ctx.texel_m})
+    if ctx.ref is not None:
+        out["bolometer_ref"] = {"p_ref_w": ctx.ref.p_ref_w, "dpdt_w_per_k": ctx.ref.dpdt_w_per_k,
+                                "r_dn_per_w": ctx.ref.r_dn_per_w}
+    return out
+
+
+def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, backend_kind: str, backend_used: str,
+              log: IrRunLog, trace) -> IrRunResult:
+    timing: dict = {}
+    t_start = time.perf_counter()
+    ctx = _prepare(validated, state_vectors, log)
+    timing["prepare"] = time.perf_counter() - t_start
+    g = validated.get
+    noise, _, _ = make_rng_streams(g("run.seed", 0), ctx.frames.k, g("thermal.sample_seed", 0))
+    truth_sel = tuple(g("output.truth"))
+    specs = array_specs(ctx.frames.k, ctx.sensor["ny"], ctx.sensor["nx"], truth_sel, validated.phase)
+    partial = init_partial_output(output_dir, specs)
+    diag: dict = {}
+    sat = 0
+    try:
+        for k in range(ctx.frames.k):
+            frame_log = IrRunLog()
+            fp = run_frame(k, ctx, backend_kind, noise[k], frame_log, timing, diag)
+            for code, detail in frame_log.entries:
+                if code != "PIXELS_SATURATED" and code not in log.codes():
+                    log.warn(code, detail)
+            sat += int(fp.saturated.sum())
+            tw = time.perf_counter()
+            write_frame(partial, k, fp, truth_sel)
+            timing["write"] = timing.get("write", 0.0) + time.perf_counter() - tw
+        write_dead(partial, ctx.dead)
+        if sat:
+            total = ctx.frames.k * ctx.sensor["ny"] * ctx.sensor["nx"]
+            log.warn("PIXELS_SATURATED", f"{sat} pixel-frames ({sat / total:.3%})")
+        ih, ver = input_hash_and_version(validated.config_hash, state_vectors)
+        timing["total"] = time.perf_counter() - t_start
+        proj = {"aim_point_m": list(g("sensor.aim_point_m")), "focal_m": ctx.sensor["focal_m"],
+                "pitch_m": ctx.sensor["pitch_m"], "nx": ctx.sensor["nx"], "ny": ctx.sensor["ny"],
+                "supersample": ctx.s, "margin_px": ctx.margin, "up_ref": ctx.frames.up_ref}
+        run_info = {"code_version": ver, "config_hash": validated.config_hash, "input_hash": ih,
+                    "backend_used": backend_used, "seed": g("run.seed", 0), "phase": validated.phase,
+                    "mode": ctx.mode, "timing": timing, "solar_enabled": g("solar.enabled", True), "diagnostics": diag}
+        meta = build_metadata(run_info, ctx.frames, proj, _sensor_effective(ctx), ctx.materials, ctx.atm.source,
+                              ctx.solar.source, None, trace, log)
+        units = {**UNITS, "signal_ideal": "e-" if ctx.sensor["kind"] == "photon" else "DN"}
+        bundle = finalize_products(partial, meta, g("output.format", "npy"), units)
+    except BaseException:
+        partial.discard()
+        raise
+    return IrRunResult(bundle, validated.config_hash, ih, backend_used, list(log.entries))
+
+
+@traced("irsim.runner.run_ir_scenario")
+def _run_scenario_traced(config, output_dir, state_vectors, backend, device_probe, trace) -> IrRunResult:
+    log = IrRunLog()
+    validated = validate_ir_config(config, state_vectors)
+    requested = backend or validated.get("run.backend", "auto")
+    fallback = validated.get("run.gpu_fallback", "allow")
+    handle, used, _ = select_ir_backend(requested, fallback, device_probe, log)
+    out = Path(output_dir)
+    try:
+        return _run_once(validated, out, state_vectors, handle.kind, used, log, trace)
+    except (BackendError, ProductError, ConfigError):
+        raise
+    except Exception as exc:
+        if used != "gpu" or fallback != "allow":
+            raise
+        log.warn("GPU_FALLBACK", f"GPU run failed ({type(exc).__name__}: {exc}); rerun on CPU")
+        return _run_once(validated, out, state_vectors, "cpu", "cpu", log, trace)
+
+
+def run_ir_scenario(config: dict | Path | str, output_dir: Path | str, state_vectors: StateVectors | None = None,
+                    backend: str | None = None, benchmark: bool = False,
+                    device_probe: Callable[[], bool] = probe_gpu) -> IrRunResult:
+    """Public API: validate → scene and geometry → atmosphere → sensor constants → frames → products (UF-11-05)."""
+    with trace_context() as tr:
+        result = _run_scenario_traced(config, output_dir, state_vectors, backend, device_probe, tr)
+    if benchmark:
+        bpath = Path(output_dir) / "benchmark.json"
+        meta = json.loads(result.bundle.metadata_path.read_text(encoding="utf-8"))
+        bpath.write_text(json.dumps({"stages": meta["timing_s"], "limits": None, "pass": None}, indent=1),
+                         encoding="utf-8")
+        result = IrRunResult(result.bundle, result.config_hash, result.input_hash, result.backend_used,
+                             result.warnings, bpath)
+    return result
+
+
+# ------------------------------------------------------------------ UF-11-06
+def run_benchmark(config: dict | Path | str, output_dir: Path | str, n_warmup: int = 1, n_repeat: int = 5,
+                  limits: dict | None = None, device_probe: Callable[[], bool] = probe_gpu) -> Path:
+    """Median stage times and peak RSS over repeated runs → benchmark.json (UF-11-06; limits pend Q-06)."""
+    from radarsim.runner.core import _peak_rss
+
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    samples: dict[str, list] = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        for i in range(n_warmup + n_repeat):
+            r = run_ir_scenario(config, Path(tmp) / f"run{i}", device_probe=device_probe)
+            if i >= n_warmup:
+                t = json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))["timing_s"]
+                for k, v in t.items():
+                    samples.setdefault(k, []).append(v)
+    stages = {k: statistics.median(v) for k, v in samples.items()}
+    rss = _peak_rss()
+    verdict = None
+    if limits:
+        verdict = all(stages.get(k, math.inf) <= v for k, v in limits.items())
+    doc = {"stages": stages, "total_s": stages.get("total"), "peak_rss_bytes": rss or None,
+           "hardware": {"gpu": bool(device_probe())}, "limits": limits, "pass": verdict,
+           "n_warmup": n_warmup, "n_repeat": n_repeat}
+    path = out / "benchmark.json"
+    path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    return path

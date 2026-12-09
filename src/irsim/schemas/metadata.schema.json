@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "irsim/metadata.schema.json",
+  "title": "irsim product metadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "code_version", "config_hash", "input_hash", "backend_used", "seed", "phase",
+               "radiometry_mode", "timing_s", "frames", "projection", "solar_enabled", "sensor",
+               "model_assumptions", "material_sources", "atmosphere_source", "solar_spectrum_source",
+               "thermal", "warnings", "arrays", "diagnostics"],
+  "properties": {
+    "schema_version": {"type": "string", "enum": ["1.0"]},
+    "code_version": {"type": "string"},
+    "config_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "input_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "backend_used": {"enum": ["cpu", "gpu"]},
+    "seed": {"type": "integer", "minimum": 0},
+    "phase": {"enum": ["P0", "P1"]},
+    "radiometry_mode": {"enum": ["p0", "p1"]},
+    "timing_s": {"type": "object", "additionalProperties": {"type": "number", "minimum": 0}},
+    "frames": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["k", "t_s", "t_utc", "pos_m", "R_cam2enu", "sun"],
+        "properties": {
+          "k": {"type": "integer", "minimum": 0},
+          "t_s": {"type": "number"},
+          "t_utc": {"type": "string"},
+          "pos_m": {"type": "array", "items": {"type": "number"}},
+          "R_cam2enu": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
+          "sun": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["zenith_rad", "azimuth_rad", "earth_sun_au", "below_horizon"],
+            "properties": {
+              "zenith_rad": {"type": "number"}, "azimuth_rad": {"type": "number"},
+              "earth_sun_au": {"type": "number", "minimum": 0.9}, "below_horizon": {"type": "boolean"}
+            }
+          }
+        }
+      }
+    },
+    "projection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["aim_point_m", "focal_m", "pitch_m", "nx", "ny", "supersample", "margin_px", "up_ref"],
+      "properties": {
+        "aim_point_m": {"type": "array", "items": {"type": "number"}},
+        "focal_m": {"type": "number", "minimum": 0}, "pitch_m": {"type": "number", "minimum": 0},
+        "nx": {"type": "integer", "minimum": 1}, "ny": {"type": "integer", "minimum": 1},
+        "supersample": {"type": "integer", "minimum": 1}, "margin_px": {"type": "integer", "minimum": 0},
+        "up_ref": {"type": "array", "items": {"type": "number"}}
+      }
+    },
+    "solar_enabled": {"type": "boolean"},
+    "sensor": {"type": "object"},
+    "model_assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["module", "assumptions", "equation"],
+        "properties": {
+          "module": {"type": "string", "pattern": "^irsim\\."},
+          "assumptions": {"type": "array", "items": {"type": "string"}},
+          "equation": {"type": "string"}
+        }
+      }
+    },
+    "material_sources": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "status", "index"],
+        "properties": {
+          "source": {"type": ["string", "object"]},
+          "status": {"enum": ["validated", "unvalidated"]},
+          "index": {"type": "integer", "minimum": 0}
+        }
+      }
+    },
+    "atmosphere_source": {"type": "object"},
+    "solar_spectrum_source": {"type": "string"},
+    "thermal": {"type": ["object", "null"]},
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["code", "detail"],
+        "properties": {"code": {"type": "string"}, "detail": {"type": "string"}}
+      }
+    },
+    "arrays": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "file", "shape", "dtype", "unit", "sha256"],
+        "properties": {
+          "name": {"enum": ["dn", "signal_ideal", "saturated", "dead", "radiance_ap", "brightness_temp_k",
+                            "truth_material_id", "truth_object_id", "truth_temperature_k", "truth_range_m",
+                            "truth_sunlit", "truth_view_zenith_deg", "truth_v_sky"]},
+          "file": {"type": "string"},
+          "dataset": {"type": "string"},
+          "shape": {"type": "array", "items": {"type": "integer", "minimum": 0}},
+          "dtype": {"enum": ["uint16", "uint8", "int16", "float32"]},
+          "unit": {"type": "string"},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+        }
+      }
+    },
+    "diagnostics": {"type": "object"}
+  }
+}

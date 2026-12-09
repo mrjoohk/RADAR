@@ -75,3 +75,16 @@ def write_plate_obj(path, size: float, z: float, material: str = "plate"):
              f"usemtl {material}", "f 1 2 3 4"]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+def small_run_config(tmp_path, preset: str = "MW0", n_frames: int = 3, nx: int = 64, ny: int = 48, seed: int = 0,
+                     temperature_k: float = 330.0, material: str = "paint_black_metal", **kw):
+    """GEOM-IR0 run config with one 4 m box at the aim point and a reduced FPA (fast end-to-end runs)."""
+    from irsim.scenarios import geom_ir0_config
+
+    box = write_box_obj(tmp_path / "box.obj", 4, 4, 4)
+    cfg = geom_ir0_config(preset, n_frames=n_frames, seed=seed,
+                          objects=[{"id": "box", "mesh_path": str(box), "axes": "z_up",
+                                    "parts": {"box": {"material": material, "temperature_k": temperature_k}}}], **kw)
+    cfg["sensor"]["fpa"] = {"nx": nx, "ny": ny}
+    return cfg
