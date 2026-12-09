@@ -22,6 +22,7 @@ from radarsim.scattering.fresnel import fresnel_coefficients
 from radarsim.trace import traced
 
 from ..errors import ConfigError, RadiometryError, translate_radarsim_error
+from ..numerics import interp_knots, interp_rows
 from ..types import SpectralGrid, ro
 
 RECORD_KEYS = ("id", "status", "infrared", "thermal", "microwave")
@@ -89,14 +90,6 @@ def load_material_records(paths) -> dict[str, dict]:
 
 
 # ------------------------------------------------------------------ helpers
-def interp_rows(x: np.ndarray, table: np.ndarray, q: np.ndarray) -> np.ndarray:
-    """Linear interpolation of table [T, L] on increasing x [T] at q [N] (clamped) → [N, L]."""
-    q = np.clip(np.asarray(q, dtype=np.float64), x[0], x[-1])
-    i = np.clip(np.searchsorted(x, q, side="right") - 1, 0, x.size - 2)
-    w = ((q - x[i]) / (x[i + 1] - x[i]))[:, None]
-    return table[i] * (1.0 - w) + table[i + 1] * w
-
-
 def _arr(key: str, v, name: str) -> np.ndarray:
     if not isinstance(v, (list, tuple)) or len(v) == 0:
         raise ConfigError(f"{key}.{name}", "shape_mismatch", "expected a non-empty list")
@@ -117,16 +110,6 @@ def _lam_table(key: str, ir: dict, grid: SpectralGrid) -> np.ndarray:
         raise ConfigError(f"{key}.lambda_um", "table_coverage",
                           f"table [{lam[0] * 1e6:.4g}, {lam[-1] * 1e6:.4g}] um does not cover the grid")
     return lam
-
-
-def interp_knots(lam: np.ndarray, lt: np.ndarray, vt: np.ndarray) -> np.ndarray:
-    """np.interp, with grid points that equal a table knot (relative 1e-12) taking the knot value exactly."""
-    out = np.interp(lam, lt, vt)
-    j = np.clip(np.searchsorted(lt, lam), 0, lt.size - 1)
-    for cand in (j, np.clip(j - 1, 0, lt.size - 1)):
-        hit = np.abs(lt[cand] - lam) <= 1e-12 * np.abs(lam)
-        out[hit] = vt[cand[hit]]
-    return out
 
 
 def _unit_interval(key: str, a: np.ndarray) -> None:

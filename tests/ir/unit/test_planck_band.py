@@ -45,3 +45,25 @@ def test_planck_overflow_and_bad_inputs():
     with pytest.raises(RadiometryError) as ei:
         planck_radiance(np.array([0.0]), np.array([300.0]))
     assert ei.value.code == "bad_wavelength"
+
+
+def test_brightness_inverse_roundtrip_1mK():
+    from irsim.config.validate import build_spectral_grid
+    from irsim.radiometry.band import BrightnessInverter, band_coefficients
+
+    rng = np.random.default_rng(11)
+    for band, det in (((0.9e-6, 1.7e-6), {"kind": "photon", "qe": 0.75}),
+                      ((3.7e-6, 4.8e-6), {"kind": "photon", "qe": 0.8}),
+                      ((8e-6, 12e-6), {"kind": "bolometer", "absorptance": 0.9})):
+        g, _ = build_spectral_grid({"band_um": band, "n_lambda": 201}, det)
+        t = rng.uniform(200.0, 1000.0, 200)
+        lb = planck_radiance(g.lam_m, t) @ band_coefficients(g)
+        tb = BrightnessInverter(g)(lb)
+        assert np.max(np.abs(tb - t)) <= 1e-3
+        det_inv = BrightnessInverter(g, "det", det["kind"])
+        ld = planck_radiance(g.lam_m, t) @ band_coefficients(g, "det", det["kind"])
+        assert np.max(np.abs(det_inv(ld) - t)) <= 1e-3
+    inv = BrightnessInverter(g)
+    out = inv(np.array([0.0, -1.0, np.nan, inv.table[0] * 0.5, inv.table[-1] * 2.0]))
+    assert np.isnan(out).all() and inv.n_out_of_range(np.array([0.0, inv.table[-1] * 2])) == 2
+    assert inv(np.array([])).shape == (0,)

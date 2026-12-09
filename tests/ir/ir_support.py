@@ -22,3 +22,35 @@ def write_cube_obj(path: Path, half: float = 1.0, negative_caps: bool = True) ->
         lines.append("f " + " ".join(f"{i}//1" for i in idx))
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
+
+
+def flat_sample_field(hs: int, ws: int, *, view_zenith_rad: float = 0.0, hit_kind: int = 2, sunlit: int = 1,
+                      normal=(0.0, 0.0, 1.0), face_idx: int = -1, region_idx: int = -1):
+    """Uniform synthetic SampleField (every sample sees the same surface)."""
+    import numpy as np
+
+    from irsim.types import SampleField
+
+    full = lambda v, dt: np.full((hs, ws), v, dtype=dt)  # noqa: E731
+    n = np.broadcast_to(np.asarray(normal, dtype=np.float64), (hs, ws, 3)).copy()
+    return SampleField(hit_kind=full(hit_kind, np.int8), face_idx=full(face_idx, np.int32),
+                       region_idx=full(region_idx, np.int16), point_m=np.zeros((hs, ws, 3)),
+                       range_m=full(1000.0, np.float64), normal_eff=n,
+                       cos_view=full(np.cos(view_zenith_rad), np.float64),
+                       view_zenith_rad=full(view_zenith_rad, np.float64), sunlit=full(sunlit, np.uint8),
+                       offaxis_cos=full(1.0, np.float64))
+
+
+def write_atm_table(path, *, lam_um=(3.0, 4.0, 5.0), view_deg=(0.0, 30.0, 60.0), sun_deg=(0.0, 45.0, 85.0, 95.0),
+                    sensor_alt_m=3000.0, seed=0):
+    """Random but valid atmosphere .npz table."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    L, V, Z = len(lam_um), len(view_deg), len(sun_deg)
+    np.savez(path, lambda_um=np.array(lam_um, float), view_zenith_deg=np.array(view_deg, float),
+             sun_zenith_deg=np.array(sun_deg, float), tau_view=rng.uniform(0.5, 1.0, (V, L)),
+             path_radiance=rng.uniform(0.0, 2.0, (Z, V, L)), tau_sun=rng.uniform(0.3, 1.0, (Z, L)),
+             sky_irradiance=rng.uniform(0.0, 5.0, (Z, L)), sensor_alt_m=np.array(sensor_alt_m),
+             ground_alt_m=np.array(0.0), source=np.array("synthetic test table"))
+    return path

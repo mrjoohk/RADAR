@@ -139,5 +139,46 @@ class GroundModel:
     background_temperature_k: float
 
 
+@dataclass(frozen=True)
+class AtmosphereState:
+    """Per-frame atmosphere on the spectral grid (IF-06).
+
+    tau_v(theta_v [N]) → [N, L]; l_path(theta_v [N]) → [N, L] W/(m²·sr·m);
+    tau_s [L]; e_sky [L] W/(m²·m).
+    """
+
+    tau_v: Any
+    l_path: Any
+    tau_s: np.ndarray
+    e_sky: np.ndarray
+
+
+@dataclass(frozen=True)
+class SampleField:
+    """Supersample grid [Hs, Ws] = [(ny + 2M)s, (nx + 2M)s] (IF-04 → IF-07)."""
+
+    hit_kind: np.ndarray         # int8 {0 object, 1 ground region, 2 background}
+    face_idx: np.ndarray         # int32, −1 for ground
+    region_idx: np.ndarray       # int16, −1 for background or object
+    point_m: np.ndarray          # float64 [Hs,Ws,3]
+    range_m: np.ndarray          # float64
+    normal_eff: np.ndarray       # float64 [Hs,Ws,3]
+    cos_view: np.ndarray         # float64 ∈ (0, 1]
+    view_zenith_rad: np.ndarray  # float64
+    sunlit: np.ndarray           # uint8
+    offaxis_cos: np.ndarray      # float64
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        return tuple(self.hit_kind.shape)
+
+
+@dataclass(frozen=True)
+class SampleRadiance:
+    l_band: np.ndarray           # float64 [Hs,Ws] W/(m²·sr), response weighted
+    l_det: np.ndarray            # float64 [Hs,Ws] photons/(s·m²·sr) or W/(m²·sr)
+    temperature_k: np.ndarray    # float64 [Hs,Ws]
+
+
 def frozen_mapping(d: dict) -> Mapping:
     return MappingProxyType(dict(d))

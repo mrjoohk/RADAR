@@ -1,0 +1,77 @@
+"""IF-01 → IF-03 → IF-06 → IF-07 chain (IR:REQ-007, REQ-008; UF-06-05, UF-07-07 chain verification)."""
+from __future__ import annotations
+
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ir_support import flat_sample_field, write_atm_table  # noqa: E402
+
+from irsim.atmosphere.models import build_atmosphere_model
+from irsim.config.validate import validate_ir_config
+from irsim.errors import ConfigError, IrRunLog
+from irsim.geometry.frames import build_frame_set
+from irsim.geometry.solar import build_solar_spectrum
+from irsim.radiometry.band import band_coefficients
+from irsim.radiometry.planck import planck_radiance
+from irsim.radiometry.radiance import compute_radiometry
+from irsim.scene.assembly import assemble_scene
+from irsim.scenarios import geom_ir0_config
+
+
+def _chain(cfg, log=None):
+    v = validate_ir_config(cfg)
+    fs = build_frame_set(v)
+    atm = build_atmosphere_model(v.values, v.derived.spectral, float(fs.pos_m[:, 2].mean()),
+                                 v.derived.view_zenith_range_rad, fs.suns, log)
+    return v, fs, atm
+
+
+def test_isothermal_blackbody_through_chain():
+    for preset in ("SW0", "MW0", "LW0"):
+        cfg = geom_ir0_config(preset, background_material="blackbody", background_temperature_k=288.0,
+                              atmosphere={"model": "homogeneous",
+                                          "homogeneous": {"extinction_per_km": 0.2, "t_air_k": 288.0}})
+        cfg["solar"] = {"enabled": False}
+        v, fs, atm = _chain(cfg)
+        assert all(s.below_horizon for s in fs.suns)
+        mesh, ground, mats = assemble_scene(v)
+        g = v.derived.spectral
+        b = planck_radiance(g.lam_m, np.array([288.0]))[0]
+        st = atm.frame_state(fs.suns[0], float(fs.pos_m[0, 2]))
+        th = np.radians([0.0, 45.0, 60.0])
+        spectral = st.tau_v(th) * b + st.l_path(th)
+        assert np.max(np.abs(spectral / b - 1.0)) <= 1e-9
+        s, M, ny, nx = 2, 4, 2, 2
+        sf = flat_sample_field((ny + 2 * M) * s, (nx + 2 * M) * s, view_zenith_rad=math.radians(45.0))
+        sol = build_solar_spectrum("blackbody", None, g)
+        out = compute_radiometry(sf, mesh, ground, mats, fs.suns[0], sol.e_sun(fs.suns[0].earth_sun_au), st, g,
+                                 v.get("sensor.detector.kind"), s, M, ny, nx)
+        ref = float(b @ band_coefficients(g))
+        assert np.max(np.abs(out.rad.l_band / ref - 1.0)) <= 1e-9
+        assert np.max(np.abs(out.brightness_temp_k - 288.0)) <= 1e-3
+        assert np.all(out.truth_temperature_k == np.float32(288.0))
+
+
+def test_table_coverage_and_altitude_warning(tmp_path):
+    def cfg_with(path):
+        return geom_ir0_config("MW0", atmosphere={"model": "table", "table": {"path": str(path)}})
+    ok = write_atm_table(tmp_path / "ok.npz", lam_um=(3.0, 5.0), view_deg=(0.0, 30.0, 60.0),
+                         sun_deg=(0.0, 30.0, 60.0, 95.0))
+    log = IrRunLog()
+    _, _, atm = _chain(cfg_with(ok), log)
+    assert atm.kind == "table" and log.entries == []
+    narrow_lam = write_atm_table(tmp_path / "lam.npz", lam_um=(3.9, 5.0))
+    narrow_view = write_atm_table(tmp_path / "view.npz", lam_um=(3.0, 5.0), view_deg=(0.0, 30.0, 45.0))
+    for p in (narrow_lam, narrow_view):
+        with pytest.raises(ConfigError) as ei:
+            _chain(cfg_with(p))
+        assert ei.value.violated_rule == "table_coverage"
+    high = write_atm_table(tmp_path / "high.npz", lam_um=(3.0, 5.0), sensor_alt_m=5000.0)
+    log = IrRunLog()
+    _chain(cfg_with(high), log)
+    assert log.codes() == ["ATMOSPHERE_ALTITUDE_MISMATCH"]

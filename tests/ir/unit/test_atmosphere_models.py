@@ -1,0 +1,202 @@
+"""IF-06 atmosphere models (IR:REQ-007; UF-06-01 ~ UF-06-05)."""
+from __future__ import annotations
+
+import dataclasses
+import math
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from ir_support import write_atm_table  # noqa: E402
+
+from irsim.atmosphere.models import (build_atmosphere_model, homogeneous_state, load_atm_table,
+                                     resample_atm_table, table_state)
+from irsim.config.validate import build_spectral_grid
+from irsim.errors import ConfigError, IrRunLog, RadiometryError
+from irsim.radiometry.planck import planck_radiance
+from irsim.types import IrConfigValue, SunState
+
+MW, _ = build_spectral_grid({"band_um": (3.7e-6, 4.8e-6), "n_lambda": 23}, {"kind": "photon", "qe": 0.8})
+
+
+def _sun(zen_deg, below=False):
+    z = math.radians(zen_deg)
+    return SunState(z, 0.0, np.array([0.0, math.sin(z), math.cos(z)]), 1.0, below)
+
+
+def _vals(d):
+    return {k: IrConfigValue(v, "", False) for k, v in d.items()}
+
+
+def test_load_table_units_and_validation(tmp_path):
+    p = write_atm_table(tmp_path / "a.npz")
+    t = load_atm_table(p)
+    raw = np.load(p)
+    assert np.array_equal(t.lam_m, raw["lambda_um"] * 1e-6)
+    assert np.array_equal(t.l_path, raw["path_radiance"] * 1e6) and np.array_equal(t.e_sky, raw["sky_irradiance"] * 1e6)
+    assert np.array_equal(t.theta_s_rad, np.radians(raw["sun_zenith_deg"]))
+    assert t.sensor_alt_m == 3000.0 and t.source == "synthetic test table"
+
+    def bad(name, **over):
+        d = dict(np.load(p))
+        d.update(over)
+        for k in [k for k, v in over.items() if v is None]:
+            d.pop(k)
+        q = tmp_path / f"{name}.npz"
+        np.savez(q, **d)
+        return q
+    cases = [
+        (tmp_path / "missing.npz", "source_unreadable"),
+        (bad("nokey", tau_sun=None), "missing_required"),
+        (bad("shape", tau_view=np.ones((2, 3))), "shape_mismatch"),
+        (bad("tau", tau_view=np.full((3, 3), 1.2)), "out_of_range"),
+        (bad("neg", sky_irradiance=-np.ones((4, 3))), "out_of_range"),
+        (bad("nan", tau_sun=np.full((4, 3), np.nan)), "out_of_range"),
+        (bad("mono", view_zenith_deg=np.array([0.0, 60.0, 30.0])), "non_monotonic"),
+    ]
+    obj = tmp_path / "obj.npz"
+    np.savez(obj, **{**dict(np.load(p)), "source": np.array([{"a": 1}], dtype=object)})
+    cases.append((obj, "source_unreadable"))                 # needs pickle
+    for path, rule in cases:
+        with pytest.raises(ConfigError) as ei:
+            load_atm_table(path)
+        assert ei.value.violated_rule == rule, rule
+
+
+def test_spectral_resample_nodes_exact(tmp_path):
+    t = load_atm_table(write_atm_table(tmp_path / "a.npz", lam_um=(3.7, 4.25, 4.8)))
+    g, _ = build_spectral_grid({"band_um": (3.7e-6, 4.8e-6), "n_lambda": 21}, {"kind": "photon", "qe": 0.8})
+    r = resample_atm_table(t, g)
+    assert r.l_path.shape == (4, 3, 21) and r.tau_view.shape == (3, 21)
+    assert np.array_equal(r.tau_view[:, [0, 10, 20]], t.tau_view)          # bit-identical at nodes
+    assert np.array_equal(r.l_path[..., [0, 10, 20]], t.l_path)
+    assert r.e_sky[1, 5] == pytest.approx(0.5 * (t.e_sky[1, 0] + t.e_sky[1, 1]), rel=1e-12)
+    narrow = load_atm_table(write_atm_table(tmp_path / "n.npz", lam_um=(3.8, 4.8)))
+    with pytest.raises(ConfigError) as ei:
+        resample_atm_table(narrow, g)
+    assert ei.value.violated_rule == "table_coverage"
+    one = load_atm_table(write_atm_table(tmp_path / "o.npz", lam_um=(4.0,)))
+    with pytest.raises(ConfigError) as ei:
+        resample_atm_table(one, g)
+    assert ei.value.violated_rule == "table_coverage"
+
+
+def test_homogeneous_isothermal_identity():
+    beta = 0.2e-3
+    b = planck_radiance(MW.lam_m, np.array([288.0]))[0]
+    st = homogeneous_state(beta, 288.0, 2000.0, 3000.0, _sun(30.0, below=True), MW)
+    th = np.radians([0.0, 45.0, 60.0])
+    l_ap = st.tau_v(th) * b[None, :] + st.l_path(th)               # blackbody ground at T_air
+    assert np.max(np.abs(l_ap / b[None, :] - 1.0)) <= 1e-9
+    assert np.all(st.tau_s == 0.0)
+    col_v = beta * 2000.0 * (1 - math.exp(-1.5))
+    assert st.tau_v(np.array([0.0]))[0, 0] == pytest.approx(math.exp(-col_v), rel=1e-14)
+    assert st.e_sky[0] == pytest.approx(math.pi * (1 - math.exp(-1.66 * beta * 2000.0)) * b[0], rel=1e-13)
+    day = homogeneous_state(beta, 288.0, 2000.0, 3000.0, _sun(60.0), MW)
+    assert day.tau_s[0] == pytest.approx(math.exp(-beta * 2000.0 / 0.5), rel=1e-13)
+    with pytest.raises(RadiometryError) as ei:
+        st.tau_v(np.radians([89.95]))
+    assert ei.value.code == "grazing_view"
+
+
+def test_homogeneous_zero_extinction_equals_none():
+    st = homogeneous_state(0.0, 288.0, 2000.0, 3000.0, _sun(30.0), MW)
+    th = np.radians([0.0, 50.0])
+    assert np.all(st.tau_v(th) == 1.0) and np.all(st.l_path(th) == 0.0)
+    assert np.all(st.tau_s == 1.0) and np.all(st.e_sky == 0.0)
+
+
+def test_homogeneous_high_sensor_bounded_by_column():
+    beta = 0.3e-3
+    st = homogeneous_state(beta, 250.0, 2000.0, 15000.0, _sun(30.0), MW)
+    od = -np.log(st.tau_v(np.array([0.0]))[0, 0])
+    assert od < beta * 2000.0 and od == pytest.approx(beta * 2000.0, rel=1e-3)
+    grazing_sun = homogeneous_state(beta, 250.0, 2000.0, 3000.0, _sun(89.5), MW)
+    assert grazing_sun.tau_s[0] == pytest.approx(math.exp(-beta * 2000.0 / math.cos(math.radians(89.5))))
+
+
+def _bilinear(tab, ts, tv, zs, zv):
+    """Independent bilinear interpolation (scalar loops)."""
+    def idx(grid, q):
+        for i in range(len(grid) - 1):
+            if grid[i] <= q <= grid[i + 1]:
+                return i, (q - grid[i]) / (grid[i + 1] - grid[i])
+        raise ValueError
+    i, a = idx(ts, zs)
+    j, b = idx(tv, zv)
+    return ((1 - a) * (1 - b) * tab[i, j] + a * (1 - b) * tab[i + 1, j]
+            + (1 - a) * b * tab[i, j + 1] + a * b * tab[i + 1, j + 1])
+
+
+def test_table_bilinear_matches_independent(tmp_path):
+    g, _ = build_spectral_grid({"band_um": (3.7e-6, 4.8e-6), "n_lambda": 21}, {"kind": "photon", "qe": 0.8})
+    t = resample_atm_table(load_atm_table(write_atm_table(tmp_path / "a.npz", lam_um=(3.7, 4.25, 4.8))), g)
+    # grid nodes: bit-identical
+    st = table_state(t, _sun(45.0))
+    assert np.array_equal(st.l_path(np.radians([30.0]))[0], t.l_path[1, 1])
+    assert np.array_equal(st.tau_v(np.radians([60.0]))[0], t.tau_view[2])
+    assert np.array_equal(st.tau_s, t.tau_sun[1]) and np.array_equal(st.e_sky, t.e_sky[1])
+    # between nodes: matches an independent bilinear interpolation
+    zs, zv = math.radians(52.3), math.radians(17.9)
+    st = table_state(t, _sun(52.3))
+    got = st.l_path(np.array([zv]))[0]
+    ref = _bilinear(t.l_path, t.theta_s_rad, t.theta_v_rad, zs, zv)
+    assert np.max(np.abs(got / ref - 1.0)) <= 1e-12
+    # night: τ_s = 0 and the max-θ_s row
+    night = table_state(t, _sun(120.0, below=True))
+    assert np.all(night.tau_s == 0) and np.array_equal(night.e_sky, t.e_sky[-1])
+    assert np.array_equal(night.l_path(np.radians([0.0]))[0], t.l_path[-1, 0])
+    with pytest.raises(ConfigError) as ei:
+        table_state(t, _sun(97.0))                                      # "up" but outside the table
+    assert ei.value.violated_rule == "table_coverage"
+    with pytest.raises(RadiometryError) as ei:
+        st.tau_v(np.radians([61.0]))
+    assert ei.value.code == "table_coverage"
+    day_only = resample_atm_table(load_atm_table(write_atm_table(tmp_path / "d.npz", lam_um=(3.7, 4.8),
+                                                                 sun_deg=(0.0, 85.0))), g)
+    with pytest.raises(ConfigError):
+        table_state(day_only, _sun(100.0, below=True))
+
+
+def test_build_model_dispatch_and_warnings(tmp_path):
+    th = (math.radians(40), math.radians(50))
+    none = build_atmosphere_model(_vals({"atmosphere.model": "none"}), MW, 3000.0, th, [_sun(30)])
+    st = none.frame_state(_sun(30), 3000.0)
+    assert none.source == {"model": "none"} and np.all(st.tau_v(np.array([0.3])) == 1.0)
+    hom = build_atmosphere_model(_vals({"atmosphere.model": "homogeneous",
+                                        "atmosphere.homogeneous.extinction_per_km": 2e-4,
+                                        "atmosphere.homogeneous.t_air_k": 288.0,
+                                        "atmosphere.homogeneous.scale_height_m": 2000.0}), MW, 3000.0, th, [_sun(30)])
+    assert hom.source["model"] == "homogeneous" and hom.source["t_air_k"] == 288.0
+    ref = homogeneous_state(2e-4, 288.0, 2000.0, 3000.0, _sun(30), MW)
+    assert np.array_equal(hom.frame_state(_sun(30), 3000.0).e_sky, ref.e_sky)
+    spec = build_atmosphere_model(_vals({"atmosphere.model": "homogeneous",
+                                         "atmosphere.homogeneous.extinction_per_km": {"lambda_m": (3e-6, 5e-6),
+                                                                                       "value": (1e-4, 3e-4)},
+                                         "atmosphere.homogeneous.t_air_k": 288.0}), MW, 3000.0, th, [_sun(30)])
+    assert spec.frame_state(_sun(30), 3000.0).tau_s[0] > spec.frame_state(_sun(30), 3000.0).tau_s[-1]
+    p = write_atm_table(tmp_path / "t.npz", lam_um=(3.0, 5.0), sensor_alt_m=5000.0)
+    log = IrRunLog()
+    tab = build_atmosphere_model(_vals({"atmosphere.model": "table", "atmosphere.table.path": str(p)}), MW, 3000.0,
+                                 th, [_sun(30), _sun(100, below=True)], log)
+    assert log.codes() == ["ATMOSPHERE_ALTITUDE_MISMATCH"]
+    assert tab.source["sha256"] and tab.source["source"] == "synthetic test table"
+    assert tab.frame_state(_sun(30), 3000.0).tau_s.shape == (23,)
+    for over, rule in ((dict(view_deg=(0.0, 45.0)), "table_coverage"),
+                       (dict(sun_deg=(40.0, 95.0)), "table_coverage"),
+                       (dict(sun_deg=(0.0, 85.0)), "table_coverage"),
+                       (dict(lam_um=(3.8, 5.0)), "table_coverage")):
+        q = write_atm_table(tmp_path / f"x{len(rule)}{len(str(over))}.npz", **{"lam_um": (3.0, 5.0), **over})
+        with pytest.raises(ConfigError) as ei:
+            build_atmosphere_model(_vals({"atmosphere.model": "table", "atmosphere.table.path": str(q)}), MW,
+                                   3000.0, th, [_sun(30), _sun(100, below=True)])
+        assert ei.value.violated_rule == rule, over
+    all_night = build_atmosphere_model(
+        _vals({"atmosphere.model": "table",
+               "atmosphere.table.path": str(write_atm_table(tmp_path / "n.npz", lam_um=(3.0, 5.0),
+                                                            sun_deg=(60.0, 95.0)))}),
+        MW, 3000.0, th, [_sun(120, below=True)])
+    assert np.all(all_night.frame_state(_sun(120, below=True), 3000.0).tau_s == 0)

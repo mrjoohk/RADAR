@@ -177,7 +177,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
         "model": K("choice", REQUIRED, choices=("none", "homogeneous", "table")),
         "homogeneous": Section({
             "extinction_per_km": K("float_or_table", REQUIRED, lo=0.0, hi=100.0),   # guard
-            "t_air_k": K("float", REQUIRED, **T_RANGE),
+            "t_air_k": K("float", REQUIRED, lo=200.0, hi=330.0),
             "scale_height_m": K("float", 2000.0, lo=0.0, lo_open=True),
         }, conditional=True),
         "table": Section({"path": K("str", REQUIRED)}, conditional=True),

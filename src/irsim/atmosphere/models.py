@@ -1,0 +1,262 @@
+"""IF-06 atmosphere and illumination.
+
+UF-06-01 load_atm_table      UF-06-02 resample_atm_table   UF-06-03 homogeneous_state
+UF-06-04 table_state         UF-06-05 build_atmosphere_model
+"""
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from typing import Any, Callable, Sequence
+
+import numpy as np
+
+from radarsim.products.metadata import sha256_file
+from radarsim.trace import traced
+
+from ..errors import ConfigError, IrRunLog, RadiometryError
+from ..numerics import interp_knots, interp_last_axis
+from ..radiometry.planck import planck_radiance
+from ..types import AtmosphereState, SpectralGrid, SunState, ro
+
+TABLE_KEY = "atmosphere.table.path"
+ARRAYS = ("lambda_um", "view_zenith_deg", "sun_zenith_deg", "tau_view", "path_radiance", "tau_sun",
+          "sky_irradiance")
+ATTRS = ("sensor_alt_m", "ground_alt_m", "source")
+DIFFUSIVITY = 1.66
+GRAZING_DEG = 89.9
+
+
+# ------------------------------------------------------------------ UF-06-01
+@dataclass(frozen=True)
+class AtmTable:
+    lam_m: np.ndarray            # [L]
+    theta_v_rad: np.ndarray      # [V] increasing
+    theta_s_rad: np.ndarray      # [Z] increasing
+    tau_view: np.ndarray         # [V, L]
+    l_path: np.ndarray           # [Z, V, L] W/(m²·sr·m)
+    tau_sun: np.ndarray          # [Z, L]
+    e_sky: np.ndarray            # [Z, L] W/(m²·m)
+    sensor_alt_m: float
+    ground_alt_m: float
+    source: str
+
+
+@traced("irsim.atmosphere.load_atm_table", assumptions=("A6",))
+def load_atm_table(path: str | Path) -> AtmTable:
+    """Read and validate an atmosphere .npz table, converting to SI (UF-06-01)."""
+    p = Path(path)
+    try:
+        with np.load(p, allow_pickle=False) as z:
+            data = {k: np.asarray(z[k]) for k in z.files}
+    except (OSError, ValueError) as exc:
+        raise ConfigError(TABLE_KEY, "source_unreadable", f"{p}: {exc}") from exc
+    for k in ARRAYS + ATTRS:
+        if k not in data:
+            raise ConfigError(TABLE_KEY, "missing_required", f"{p}: array '{k}'")
+    try:
+        lam, tv, ts = (data[k].astype(np.float64) for k in ("lambda_um", "view_zenith_deg", "sun_zenith_deg"))
+        tau_v, lp, tau_s, es = (data[k].astype(np.float64) for k in ("tau_view", "path_radiance", "tau_sun",
+                                                                      "sky_irradiance"))
+        alt_s, alt_g = float(data["sensor_alt_m"]), float(data["ground_alt_m"])
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(TABLE_KEY, "shape_mismatch", f"{p}: {exc}") from exc
+    L, V, Z = lam.size, tv.size, ts.size
+    if lam.ndim != 1 or tv.ndim != 1 or ts.ndim != 1:
+        raise ConfigError(TABLE_KEY, "shape_mismatch", "grids must be 1-D")
+    shapes = {"tau_view": (tau_v, (V, L)), "path_radiance": (lp, (Z, V, L)), "tau_sun": (tau_s, (Z, L)),
+              "sky_irradiance": (es, (Z, L))}
+    for k, (a, shp) in shapes.items():
+        if a.shape != shp:
+            raise ConfigError(TABLE_KEY, "shape_mismatch", f"{k} {a.shape} != {shp}")
+    for a in (lam, tv, ts, tau_v, lp, tau_s, es):
+        if not np.all(np.isfinite(a)):
+            raise ConfigError(TABLE_KEY, "out_of_range", "non-finite value")
+    for k, a in (("lambda_um", lam), ("view_zenith_deg", tv), ("sun_zenith_deg", ts)):
+        if a.size > 1 and np.any(np.diff(a) <= 0):
+            raise ConfigError(TABLE_KEY, "non_monotonic", f"{k} must increase")
+    if np.any((tau_v < 0) | (tau_v > 1)) or np.any((tau_s < 0) | (tau_s > 1)):
+        raise ConfigError(TABLE_KEY, "out_of_range", "transmittance outside [0, 1]")
+    if np.any(lp < 0) or np.any(es < 0):
+        raise ConfigError(TABLE_KEY, "out_of_range", "negative radiance or irradiance")
+    return AtmTable(ro(lam * 1e-6), ro(np.radians(tv)), ro(np.radians(ts)), ro(tau_v), ro(lp * 1e6),
+                    ro(tau_s), ro(es * 1e6), alt_s, alt_g, str(data["source"]))
+
+
+# ------------------------------------------------------------------ UF-06-02
+@traced("irsim.atmosphere.resample_atm_table")
+def resample_atm_table(table: AtmTable, grid: SpectralGrid) -> AtmTable:
+    """Linear resampling of every spectral array onto the sensor grid (UF-06-02)."""
+    lt, lam = table.lam_m, grid.lam_m
+    if lt.size < 2 or lam[0] < lt[0] * (1 - 1e-12) or lam[-1] > lt[-1] * (1 + 1e-12):
+        raise ConfigError(TABLE_KEY, "table_coverage", "table wavelengths do not cover the sensor grid")
+
+    def rs(a):
+        return ro(interp_last_axis(lam, lt, a))
+    return replace(table, lam_m=grid.lam_m, tau_view=rs(table.tau_view), l_path=rs(table.l_path),
+                   tau_sun=rs(table.tau_sun), e_sky=rs(table.e_sky))
+
+
+# ------------------------------------------------------------------ UF-06-03
+def _check_view(theta_v) -> np.ndarray:
+    th = np.asarray(theta_v, dtype=np.float64).reshape(-1)
+    if th.size and (np.any(~np.isfinite(th)) or np.any(th >= math.radians(GRAZING_DEG)) or np.any(th < 0)):
+        raise RadiometryError("grazing_view", "view zenith must be in [0, 89.9°)")
+    return th
+
+
+@traced("irsim.atmosphere.homogeneous_state", assumptions=("A6",))
+def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_sensor_m: float,
+                      sun: SunState, grid: SpectralGrid) -> AtmosphereState:
+    """Exponential-extinction isothermal layer (UF-06-03).
+
+    τ_v(θ) = exp(−β·H_s·(1 − e^{−h/H_s})/cos θ), L_path = (1 − τ_v)·B(T_air),
+    τ_s = exp(−β·H_s/cos θ_s) (0 below the horizon), E_sky = π·(1 − exp(−1.66·β·H_s))·B(T_air).
+    """
+    L = grid.n
+    beta = np.broadcast_to(np.asarray(beta_per_m, dtype=np.float64), (L,)).copy()
+    b_air = planck_radiance(grid.lam_m, np.array([t_air_k]))[0]
+    col_v = beta * scale_height_m * (1.0 - math.exp(-h_sensor_m / scale_height_m))
+    col = beta * scale_height_m
+    if sun.below_horizon:
+        tau_s = np.zeros(L)
+    else:
+        tau_s = np.exp(-col / math.cos(sun.zenith_rad))
+    e_sky = math.pi * (-np.expm1(-DIFFUSIVITY * col)) * b_air
+
+    def tau_v(theta_v):
+        th = _check_view(theta_v)
+        return np.exp(-col_v[None, :] / np.cos(th)[:, None])
+
+    def l_path(theta_v):
+        th = _check_view(theta_v)
+        return -np.expm1(-col_v[None, :] / np.cos(th)[:, None]) * b_air[None, :]
+
+    return AtmosphereState(tau_v, l_path, ro(tau_s), ro(e_sky))
+
+
+def none_state(grid: SpectralGrid) -> AtmosphereState:
+    L = grid.n
+
+    def tau_v(theta_v):
+        return np.ones((_check_view(theta_v).size, L))
+
+    def l_path(theta_v):
+        return np.zeros((_check_view(theta_v).size, L))
+
+    return AtmosphereState(tau_v, l_path, ro(np.ones(L)), ro(np.zeros(L)))
+
+
+# ------------------------------------------------------------------ UF-06-04
+def _bracket(x: np.ndarray, q: float) -> tuple[int, float]:
+    i = int(np.clip(np.searchsorted(x, q, side="right") - 1, 0, x.size - 2)) if x.size > 1 else 0
+    if x.size == 1:
+        return 0, 0.0
+    return i, (q - x[i]) / (x[i + 1] - x[i])
+
+
+@traced("irsim.atmosphere.table_state", assumptions=("A6",))
+def table_state(table_g: AtmTable, sun: SunState) -> AtmosphereState:
+    """Interpolate a resampled table at the frame's sun zenith (UF-06-04).
+
+    Below the horizon (or solar disabled) τ_s = 0 and E_sky, L_path use the max-θ_s row
+    (night row, ≥ 90°).
+    """
+    ts = table_g.theta_s_rad
+    if sun.below_horizon:
+        if ts[-1] < math.pi / 2:
+            raise ConfigError(TABLE_KEY, "table_coverage", "no night row (max sun zenith < 90°)")
+        lp, es, tau_s = table_g.l_path[-1], table_g.e_sky[-1], np.zeros(table_g.lam_m.size)
+    else:
+        z = sun.zenith_rad
+        if z < ts[0] or z > ts[-1]:
+            raise ConfigError(TABLE_KEY, "table_coverage",
+                              f"sun zenith {math.degrees(z):.3f}° outside the table")
+        i, w = _bracket(ts, z)
+        if w == 0.0:
+            lp, es, tau_s = table_g.l_path[i], table_g.e_sky[i], table_g.tau_sun[i]
+        else:
+            lp = table_g.l_path[i] * (1 - w) + table_g.l_path[i + 1] * w
+            es = table_g.e_sky[i] * (1 - w) + table_g.e_sky[i + 1] * w
+            tau_s = table_g.tau_sun[i] * (1 - w) + table_g.tau_sun[i + 1] * w
+    tv = table_g.theta_v_rad
+    tv_tab = table_g.tau_view
+
+    def _view(theta_v, tab):
+        th = np.asarray(theta_v, dtype=np.float64).reshape(-1)
+        if th.size and (np.any(th < tv[0]) or np.any(th > tv[-1]) or np.any(~np.isfinite(th))):
+            raise RadiometryError("table_coverage", "view zenith outside the table")
+        i = np.clip(np.searchsorted(tv, th, side="right") - 1, 0, tv.size - 2)
+        w = ((th - tv[i]) / (tv[i + 1] - tv[i]))[:, None]
+        out = tab[i] * (1 - w) + tab[i + 1] * w
+        exact = (w[:, 0] == 0.0)
+        out[exact] = tab[i[exact]]
+        return out
+
+    return AtmosphereState(lambda th: _view(th, tv_tab), lambda th: _view(th, lp), ro(tau_s), ro(es))
+
+
+# ------------------------------------------------------------------ UF-06-05
+@dataclass(frozen=True)
+class AtmosphereModel:
+    kind: str
+    source: dict
+    frame_state: Callable[[SunState, float], AtmosphereState]
+    table: AtmTable | None = None
+
+
+@traced("irsim.atmosphere.build_atmosphere_model")
+def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
+                           theta_v_range: tuple[float, float], suns: Sequence[SunState],
+                           log: IrRunLog | None = None) -> AtmosphereModel:
+    """Dispatch on atmosphere.model, check coverage/altitude, record the source (UF-06-05).
+
+    values: normalized config mapping (IrConfigValue values).
+    """
+    log = log if log is not None else IrRunLog()
+
+    def g(k, d=None):
+        v = values.get(k)
+        return d if v is None else v.value
+
+    kind = g("atmosphere.model")
+    if kind == "none":
+        st = none_state(grid)
+        return AtmosphereModel("none", {"model": "none"}, lambda sun, h: st)
+    if kind == "homogeneous":
+        ext = g("atmosphere.homogeneous.extinction_per_km")
+        if isinstance(ext, dict):
+            beta = interp_knots(grid.lam_m, np.asarray(ext["lambda_m"]), np.asarray(ext["value"]))
+            lt = ext["lambda_m"]
+            if grid.lam_m[0] < lt[0] * (1 - 1e-12) or grid.lam_m[-1] > lt[-1] * (1 + 1e-12):
+                raise ConfigError("atmosphere.homogeneous.extinction_per_km", "table_coverage",
+                                  "extinction table does not cover the sensor grid")
+            ext_src: Any = {"lambda_m": list(ext["lambda_m"]), "value_per_m": list(ext["value"])}
+        else:
+            beta = np.full(grid.n, float(ext))
+            ext_src = float(ext)
+        t_air = g("atmosphere.homogeneous.t_air_k")
+        hs = g("atmosphere.homogeneous.scale_height_m", 2000.0)
+        src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs}
+        return AtmosphereModel("homogeneous", src,
+                               lambda sun, h: homogeneous_state(beta, t_air, hs, h, sun, grid))
+    if kind == "table":
+        path = Path(g("atmosphere.table.path"))
+        tab = resample_atm_table(load_atm_table(path), grid)
+        lo, hi = theta_v_range
+        if lo < tab.theta_v_rad[0] or hi > tab.theta_v_rad[-1]:
+            raise ConfigError(TABLE_KEY, "table_coverage",
+                              f"view zenith [{math.degrees(lo):.3f}, {math.degrees(hi):.3f}]° not covered")
+        up = [s.zenith_rad for s in suns if not s.below_horizon]
+        if up and (min(up) < tab.theta_s_rad[0] or max(up) > tab.theta_s_rad[-1]):
+            raise ConfigError(TABLE_KEY, "table_coverage", "sun zenith of a daytime frame not covered")
+        if any(s.below_horizon for s in suns) and tab.theta_s_rad[-1] < math.pi / 2:
+            raise ConfigError(TABLE_KEY, "table_coverage", "night frames need a sun zenith row ≥ 90°")
+        if h_sensor_m > 0 and abs(tab.sensor_alt_m - h_sensor_m) / h_sensor_m > 0.05:
+            log.warn("ATMOSPHERE_ALTITUDE_MISMATCH",
+                     f"table sensor_alt_m {tab.sensor_alt_m:g} m vs platform mean {h_sensor_m:g} m")
+        src = {"model": "table", "path": path.as_posix(), "sha256": sha256_file(path), "source": tab.source,
+               "sensor_alt_m": tab.sensor_alt_m, "ground_alt_m": tab.ground_alt_m}
+        return AtmosphereModel("table", src, lambda sun, h: table_state(tab, sun), table=tab)
+    raise ConfigError("atmosphere.model", "invalid_choice", str(kind), kind)
