@@ -32,7 +32,8 @@ def find(name):
             return getattr(mod, name)
     import radarsim.signal.request as rq
     import radarsim.scene as sc
-    for mod in (rq, sc):
+    import radarsim.scattering as scat  # P1-2 ChannelPattern (2026-12-09)
+    for mod in (rq, sc, scat):
         if hasattr(mod, name):
             return getattr(mod, name)
     return None

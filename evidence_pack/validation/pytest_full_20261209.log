@@ -1,0 +1,20 @@
+........................................................................ [ 15%]
+........................................................................ [ 30%]
+........................................................................ [ 45%]
+........................................................................ [ 60%]
+........................................................................ [ 75%]
+........................................................................ [ 90%]
+.............................................                            [100%]
+============================ slowest 10 durations =============================
+692.48s call     tests/integration/test_k_distribution_speckle_integration.py::test_textured_surface_intensity_is_k_distributed
+136.79s call     tests/integration/test_polarimetric_coherence_integration.py::test_p0_and_p13_configs_match_recorded_hashes
+81.39s call     tests/integration/test_incidence_dependent_sigma0_integration.py::test_oh_sigma0_and_ratios_follow_prediction
+60.06s call     tests/e2e/test_tessellation_independence_e2e.py::test_one_polygon_vs_64_triangles_enl_and_beta0
+38.91s call     tests/integration/test_microcluster_anisotropy_integration.py::test_flat_microcluster_keeps_second_order_statistics
+37.84s call     tests/conformance/test_raw_synthesizer.py::test_registered_synthesizer_conforms_to_direct[impulse_fft]
+36.30s call     tests/e2e/test_psf_bandset_e2e.py::test_psf_all_bands_within_tolerance
+35.27s call     tests/integration/test_microcluster_anisotropy_integration.py::test_height_spread_volume_decorrelation
+34.90s call     tests/integration/test_baseline_decorrelation_integration.py::test_baseline_coherence_matches_spectral_shift
+32.90s call     tests/integration/test_incidence_dependent_sigma0_integration.py::test_spm_sigma0_follows_incidence_prediction
+477 passed in 1590.24s (0:26:30)
+exit 0
