@@ -1,0 +1,45 @@
+# irsim reference material DB (P0 band_gray). Values are representative placeholders for
+# tests and the GEOM-IR0 scene; they are NOT measured data (status: unvalidated).
+materials:
+  - id: blackbody
+    infrared:
+      model: band_gray
+      sw: 1.0
+      mw: 1.0
+      lw: 1.0
+      source: "ideal blackbody (definition)"
+  - id: gray_0p7
+    infrared:
+      model: band_gray
+      sw: 0.7
+      mw: 0.7
+      lw: 0.7
+      source: "test gray body (rho_DHR = 0.3)"
+  - id: soil_dry
+    infrared:
+      model: band_gray
+      sw: 0.70
+      mw: 0.85
+      lw: 0.93
+      source: "placeholder representative value, to be replaced by a cited measurement"
+  - id: asphalt
+    infrared:
+      model: band_gray
+      sw: 0.90
+      mw: 0.93
+      lw: 0.95
+      source: "placeholder representative value, to be replaced by a cited measurement"
+  - id: paint_black_metal
+    infrared:
+      model: band_gray
+      sw: 0.95
+      mw: 0.92
+      lw: 0.94
+      source: "placeholder representative value, to be replaced by a cited measurement"
+  - id: aluminum_bare
+    infrared:
+      model: band_gray
+      sw: 0.10
+      mw: 0.06
+      lw: 0.05
+      source: "placeholder representative value, to be replaced by a cited measurement"

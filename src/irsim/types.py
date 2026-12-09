@@ -1,0 +1,107 @@
+"""Shared data types (rd/ir/if_list.md 공유 자료형).
+
+Arrays stored in these types are made read-only on construction where the
+contract says the value is immutable for the rest of the run.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from types import MappingProxyType
+from typing import Any, Mapping
+
+import numpy as np
+
+
+def ro(a) -> np.ndarray:
+    """Return a read-only float/int array view (copy when the input is writable elsewhere)."""
+    arr = np.array(a, copy=True)
+    arr.flags.writeable = False
+    return arr
+
+
+@dataclass(frozen=True)
+class IrConfigValue:
+    """One normalized config value. ``unit`` is the internal SI unit ("" if dimensionless)."""
+
+    value: Any
+    unit: str
+    defaulted: bool
+    source: str | None = None
+
+
+@dataclass(frozen=True)
+class SpectralGrid:
+    """Uniform spectral grid with composite-Simpson weights (UF-01-04)."""
+
+    lam_m: np.ndarray            # float64 [L], L odd
+    w_quad: np.ndarray           # float64 [L], Δλ/3·(1,4,2,…,4,1), Σ = λmax − λmin
+    resp_rel: np.ndarray         # float64 [L] ∈ [0, 1]
+    qe: np.ndarray | None = None             # photon
+    absorptance: np.ndarray | None = None    # bolometer
+
+    @property
+    def n(self) -> int:
+        return int(self.lam_m.shape[0])
+
+
+@dataclass(frozen=True)
+class IrDerived:
+    ifov_rad: float
+    gsd_aim_m: tuple[float, float]
+    view_zenith_range_rad: tuple[float, float]
+    margin_px: int
+    spectral: SpectralGrid
+    band: str
+
+
+@dataclass(frozen=True)
+class ValidatedIrConfig:
+    values: Mapping[str, IrConfigValue]
+    config_hash: str
+    derived: IrDerived
+    phase: str                   # "P0" | "P1"
+
+    def get(self, key: str, default: Any = None) -> Any:
+        v = self.values.get(key)
+        return default if v is None else v.value
+
+    def has(self, key: str) -> bool:
+        return key in self.values
+
+
+@dataclass(frozen=True)
+class SunState:
+    zenith_rad: float
+    azimuth_rad: float
+    dir_enu: np.ndarray          # float64 [3], ground → sun unit vector
+    earth_sun_au: float
+    below_horizon: bool
+
+
+@dataclass(frozen=True)
+class CameraPose:
+    origin_m: np.ndarray         # float64 [3]
+    R_cam2enu: np.ndarray        # float64 [3,3], columns (r̂, d̂, f̂)
+    focal_m: float
+    pitch_m: float
+    nx: int
+    ny: int
+
+
+@dataclass(frozen=True)
+class FrameSet:
+    t_s: np.ndarray              # float64 [K]
+    t_utc: tuple[datetime, ...]
+    pos_m: np.ndarray            # float64 [K,3]
+    poses: tuple[CameraPose, ...]
+    suns: tuple[SunState, ...]
+    up_ref: np.ndarray = field(default_factory=lambda: ro(np.array([0.0, 0.0, 1.0])))
+
+    @property
+    def k(self) -> int:
+        return int(self.t_s.shape[0])
+
+
+def frozen_mapping(d: dict) -> Mapping:
+    return MappingProxyType(dict(d))
