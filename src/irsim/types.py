@@ -192,5 +192,27 @@ class SampleRadiance:
     temperature_k: np.ndarray    # float64 [Hs,Ws]
 
 
+@dataclass(frozen=True)
+class FpnMaps:
+    gain: np.ndarray             # float64 [ny,nx] ~ N(1, σ_g), clipped to [0, 2]
+    offset: np.ndarray           # float64 [ny,nx] ~ N(0, σ_o) (e⁻ or DN)
+
+
+@dataclass(frozen=True)
+class FocalPlaneImage:
+    irr_px: np.ndarray           # float64 [ny,nx], l_det units × sr
+    mtf: Any                     # SystemMtf
+
+
+@dataclass(frozen=True)
+class DetectorOutput:
+    dn: np.ndarray               # uint16 [ny,nx]
+    signal_ideal: np.ndarray     # float64 [ny,nx] (e⁻ or continuous DN)
+    saturated: np.ndarray        # uint8 [ny,nx]
+    dead: np.ndarray             # uint8 [ny,nx]
+    fpn: FpnMaps
+    diag: dict = field(default_factory=dict)
+
+
 def frozen_mapping(d: dict) -> Mapping:
     return MappingProxyType(dict(d))
