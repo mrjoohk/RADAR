@@ -8,7 +8,7 @@ import numpy as np
 
 from .config import validate_config
 from .errors import RunLog
-from .runner.core import make_epoch_rng, make_rng_streams
+from .runner.core import make_epoch_rng, make_pol_rng, make_rng_streams
 from .types import BackendHandle
 
 CPU = BackendHandle("cpu", np)
@@ -140,10 +140,13 @@ def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog |
     log = log if log is not None else RunLog()
     vc = validate_config(config)
     log.extend(vc.warnings)
-    rs, rn = make_rng_streams(vc["run.seed"], vc.get("scene.seed"))
+    channel = vc.get("radar.polarization")
+    rs, rn = make_rng_streams(vc["run.seed"], vc.get("scene.seed"), channel)
     epoch = vc.get("scene.epoch")
     ps = build_platform_state(vc, state_vectors)
-    sc = build_scene(vc, rs, log, make_epoch_rng(epoch["seed"] if epoch is not None else None))
+    rp = None if channel is None else make_pol_rng(
+        vc.get("scene.seed") if vc.get("scene.seed") is not None else vc["run.seed"])
+    sc = build_scene(vc, rs, log, make_epoch_rng(epoch["seed"] if epoch is not None else None), rp)
     out = {"vc": vc, "ps": ps, "sc": sc, "log": log}
     if upto == "scene":
         return out

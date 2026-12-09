@@ -88,13 +88,13 @@ def face_frame(polygon_m, target_id: str = "surface", z_m: float | None = None) 
 # ------------------------------------------------------------------ UF-03-07
 def target_uses_p1(t: dict) -> bool:
     poly = t.get("polygon_m")
-    return ("texture" in t or "microstructure" in t
+    return ("texture" in t or "microstructure" in t or "scattering" in t      # P1-2: scattering faces (UF-03-07)
             or (poly is not None and len(poly) > 0 and len(poly[0]) == 3))
 
 
 def select_density_rule(target_spec: dict, scene_seed_given: bool, derived: DerivedQuantities) -> tuple:
-    """(cell_area_m2, rule): slant_cell (c/2B · λ/2Ψ, trajectory-free) for 3D/texture/microstructure faces or
-    when scene.seed is given, otherwise the P0 ground cell (P1-D1)."""
+    """(cell_area_m2, rule): slant_cell (c/2B · λ/2Ψ, trajectory-free) for 3D/texture/microstructure/scattering
+    faces or when scene.seed is given, otherwise the P0 ground cell (P1-D1; scattering faces P1-2)."""
     tid = target_spec.get("id")
     if target_spec.get("kind") != "surface":
         raise SceneError("not a surface target", tid)
@@ -108,13 +108,16 @@ def select_density_rule(target_spec: dict, scene_seed_given: bool, derived: Deri
 
 
 # ------------------------------------------------------------------ UF-03-08
-def sample_face(face: FaceFrame, sigma0_db: float, density: int, cell_area_m2: float, rng: np.random.Generator,
-                target_id: str = "surface") -> Scatterers:
-    """Uniform sub-scatterers on the face (same RNG order as UF-03-03); Σσ = σ⁰·A_true; pattern `face:<id>`."""
+def sample_face(face: FaceFrame, sigma0_db: float | None, density: int, cell_area_m2: float,
+                rng: np.random.Generator, target_id: str = "surface") -> Scatterers:
+    """Uniform sub-scatterers on the face (same RNG order as UF-03-03); Σσ = σ⁰·A_true; pattern `face:<id>`.
+
+    P1-2: sigma0_db None is a scattering face sampled at unit σ⁰ (Σσ = A_true); its channel σ⁰ is applied per
+    pulse by the ChannelPattern, and the record keeps sigma0_db None."""
     from .scene import _sample_polygon_points
     if not isinstance(density, (int, np.integer)) or density < 10:
         raise SceneError("density below 10 per resolution cell", target_id)
-    if not (-60.0 <= sigma0_db <= 10.0):
+    if sigma0_db is not None and not (-60.0 <= sigma0_db <= 10.0):
         raise SceneError("sigma0_db outside [-60, 10]", target_id)
     if not (math.isfinite(cell_area_m2) and cell_area_m2 > 0):
         raise SceneError("cell area must be > 0", target_id)
@@ -124,10 +127,11 @@ def sample_face(face: FaceFrame, sigma0_db: float, density: int, cell_area_m2: f
         raise SceneError(f"too many sub-scatterers: {n} (~{n * 64 / 1e9:.2f} GB)", target_id)
     uv, phase = _sample_polygon_points(face.uv_m, n, rng)
     pos = face.to_xyz(uv)
-    sigma_each = 10.0 ** (sigma0_db / 10.0) * area / n
+    sigma_each = (1.0 if sigma0_db is None else 10.0 ** (sigma0_db / 10.0)) * area / n
     centroid = pos.mean(axis=0) if n else face.origin_m.copy()
     name = f"face:{target_id}"
-    rec = TargetRecord(target_id, "surface", slice(0, n), centroid, sigma0_db=float(sigma0_db),
+    rec = TargetRecord(target_id, "surface", slice(0, n), centroid,
+                       sigma0_db=None if sigma0_db is None else float(sigma0_db),
                        polygon_m=face.to_xyz(face.uv_m), pattern=name, normal=face.normal.copy(), area_true_m2=area,
                        n_points=n)
     return Scatterers(pos, np.full(n, sigma_each), phase, np.full(n, -1, np.int32), (), (rec,), (name,))

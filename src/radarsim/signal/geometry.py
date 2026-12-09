@@ -145,6 +145,50 @@ def aspect_sigma(sigma_m2: np.ndarray, pattern_id: np.ndarray, patterns: tuple,
     return out
 
 
+def has_channel_pattern(patterns: tuple) -> bool:
+    """P1-2: a pattern with evaluate_complex (ChannelPattern) needs the per-pair phase path."""
+    return any(hasattr(p, "evaluate_complex") for p in patterns)
+
+
+def aspect_sigma_phase(sigma_m2: np.ndarray, pattern_id: np.ndarray, patterns: tuple, los_unit: np.ndarray,
+                       phase0_rad: np.ndarray, pol_phase_rad: np.ndarray | None):
+    """P1-2 (UF-04-07): (sigma_eff [k, n_c], phase [k, n_c] | None).
+
+    ChannelPattern ids call evaluate_complex(los, sigma, phase0, pol_phase) and give a per-pair phase; the other
+    columns keep phase0. Without a ChannelPattern in the chunk the phase is None (no array is built) and
+    sigma_eff equals aspect_sigma."""
+    pid = np.asarray(pattern_id)
+    cids = [int(p) for p in (np.unique(pid[pid >= 0]) if pid.size else [])
+            if p < len(patterns) and hasattr(patterns[int(p)], "evaluate_complex")]
+    if not cids:
+        return aspect_sigma(sigma_m2, pattern_id, patterns, los_unit), None
+    if pol_phase_rad is None:
+        raise SignalError("channel pattern requires pol_phase_rad")
+    sig = np.asarray(sigma_m2, dtype=np.float64)
+    ph0 = np.asarray(phase0_rad, dtype=np.float64)
+    pp = np.asarray(pol_phase_rad, dtype=np.float64)
+    k = los_unit.shape[0]
+    rest = np.where(np.isin(pid, cids), -1, pid)
+    out = aspect_sigma(sig, rest, patterns, los_unit)
+    phase = np.broadcast_to(ph0, (k, ph0.shape[0])).copy()
+    for p in cids:
+        sel = np.nonzero(pid == p)[0]
+        l = los_unit[:, sel, :].reshape(-1, 3)
+        s = np.broadcast_to(sig[sel], (k, sel.size)).reshape(-1)
+        p0 = np.broadcast_to(ph0[sel], (k, sel.size)).reshape(-1)
+        q = np.broadcast_to(pp[sel], (k, sel.size, 2)).reshape(-1, 2)
+        val, ph = patterns[p].evaluate_complex(l, s, p0, q)
+        val = np.asarray(val, dtype=np.float64)
+        ph = np.asarray(ph, dtype=np.float64)
+        if val.shape != s.shape or not np.all(np.isfinite(val)) or np.any(val < 0):
+            raise SignalError(f"aspect pattern returned invalid sigma (pattern_id={p})")
+        if ph.shape != s.shape or not np.all(np.isfinite(ph)):
+            raise SignalError(f"aspect pattern returned invalid phase (pattern_id={p})")
+        out[:, sel] = val.reshape(k, sel.size)
+        phase[:, sel] = ph.reshape(k, sel.size)
+    return out, phase
+
+
 # ------------------------------------------------------------------ UF-04-08
 def radar_equation_amplitude(Pt_w: float, loss_db: float, wavelength_m: float, G: np.ndarray,
                              sigma_eff_m2: np.ndarray, R_m: np.ndarray) -> np.ndarray:

@@ -64,7 +64,7 @@
 - **재질 × 모델:** Oh는 맨땅 토양 측정에서 만든 경험식이라 soil에만 씁니다. SPM은 모든 재질에 쓰고, metal은 도체 극한 계수를 씁니다. water는 SPM 면의 재질로만 쓰며, 해면 파랑 스펙트럼은 P1-5입니다.
 - **펄스별 평가:** σ⁰_pq와 SPM 위상은 그 펄스의 실제 플랫폼 위치에서 구한 θ_loc로 평가합니다(REQ-008 원칙).
 - **평가 독립성:** IF-08의 예측(σ⁰_pq(θ), 유전율, 프레넬, 편파 방위각)은 사슬 모듈을 import하지 않는 독립 기준식으로 계산합니다. 계수표도 IF-08이 원문에서 따로 옮깁니다.
-- **출처 기록:** 계수표(Hallikainen 계수, 고정 유전율 표)는 원문에서 옮기고, 원문 표 번호·쪽과 함께 evidence에 기록합니다. 출처를 확인하지 못한 재질은 이름 목록에서 뺍니다. 원문 대조 전 값은 Unvalidated로 표시합니다(P1-A13).
+- **출처 기록:** 계수표(Hallikainen 계수, ITU-R P.2040-4 콘크리트·아스팔트 계수)는 출처에서 옮기고, 표 번호·쪽과 함께 evidence에 기록합니다. 출처를 확인하지 못한 재질은 이름 목록에서 뺍니다. 원문 대조 전 값은 Unvalidated로 표시합니다(P1-A13, 대조 결과는 `evidence_pack/p1_scattering/p1a13_source_check/`, 반영 결정은 Q-28).
 - **Accuracy (P1-2 수락 허용치, 가정 P1-A14):** REQ-026 ~ REQ-030의 모든 허용치입니다.
   - 프레넬: |R_v(θ_B)| ≤ 1e-9, 격자 최솟값 위치 θ_B ± 0.01°, R(0) 오차 ≤ 1e-12.
   - SPM 도체 극한 비: metal ±1e-9 dB, ε = 10¹⁰ ±0.01 dB. s 두 배: 6.02 ± 0.01 dB.
@@ -85,17 +85,17 @@
 | 수치 필드 전반 | 유한 실수 | ConfigError(non_finite) |
 | s, l | s > 0, l > 0 | ConfigError(out_of_range) |
 | SPM 거칠기 | ks < 0.3. gaussian은 √2·s/l < 0.3도(exponential은 rms 기울기가 정의되지 않아 ks만). correlation ∈ {gaussian, exponential}, 필수 | ConfigError(model_out_of_validity) / ConfigError(invalid_choice) |
-| Oh 거칠기 | 0.1 ≤ ks ≤ 6.0. corr_length_m이 있고 kl이 Oh 자료 범위 [2.6, 19.7] 밖이면 경고(Oh는 l을 쓰지 않음) | ConfigError(model_out_of_validity) / 경고 `OH_KL_OUTSIDE_DATA` |
+| Oh 거칠기 | 0.1 ≤ ks ≤ 6.0. corr_length_m이 있고 kl이 Oh 자료 범위 [2.6, 19.7] 밖이면 경고(Oh는 l을 쓰지 않음). 토양 m_v가 Oh 자료 범위 [0.09, 0.31] 밖이면 경고(Oh 1992 p. 376, Q-28) | ConfigError(model_out_of_validity) / 경고 `OH_KL_OUTSIDE_DATA`, `OH_MV_OUTSIDE_DATA` |
 | Oh 재질 | soil만 | ConfigError(model_out_of_validity) |
-| 국부 입사각 θ_loc | 면이 레이더를 향하는 펄스(n̂·LOS > 0)만으로 범위를 구함. SPM 0° ~ 70°, Oh 10° ~ 70°. 등지는 펄스는 기여 0(P1-3)이고 검사에서 뺌 | ConfigError(model_out_of_validity) |
+| 국부 입사각 θ_loc | 면이 레이더를 향하는 펄스(n̂·LOS > 0)만으로 범위를 구함. SPM 0° ~ 70°, Oh 10° ~ 70°. 등지는 펄스는 기여 0(P1-3)이고 검사에서 뺌. Oh는 θ_loc 최솟값이 20° 미만이면 경고(원문: 간섭 성분이 없어 매끈한 면은 20° 미만에 맞지 않음, Q-28) | ConfigError(model_out_of_validity) / 경고 `OH_LOW_INCIDENCE` |
 | 면 키 조합 | sigma0_db와 scattering 중 정확히 하나. scattering에는 material 필요 | 둘 다: ConfigError(conflicting_fields) / 둘 다 없음·material 없음: ConfigError(missing_required) |
 | material 단독 | scattering 없는 material | ConfigError(missing_required, key = scattering) |
 | 편파 전용 키 | scattering 면, scattering_matrix, orientation_deg는 radar.polarization 필요 | ConfigError(missing_required, key = radar.polarization) |
 | 토양 m_v | [0, 0.5] cm³/cm³ | ConfigError(out_of_range) |
 | 토양 모래·점토 비율 | 각 [0, 100] %, 합 ≤ 100 % | ConfigError(out_of_range) |
-| Hallikainen 주파수 | 1.4 GHz 이상은 표 행 사이 계수를 주파수에 대해 선형 보간. 1.0 ≤ f_c < 1.4 GHz면 1.4 GHz 계수로 외삽하고 경고. f_c < 1.0 GHz와 12 GHz 초과는 REQ-001이 먼저 거부(frequency_out_of_band) | 경고 `DIELECTRIC_EXTRAPOLATED` |
-| 물 주파수 | Klein-Swift는 X 대역 아래 정확도를 밝힘. f_c ≥ 8 GHz면 경고 | 경고 `DIELECTRIC_EXTRAPOLATED` |
-| 물 염도·온도 | 염도 [0, 40] ‰, 온도 [0, 40] °C(원문 적합 범위는 P1-A13에서 확인) | ConfigError(out_of_range) |
+| Hallikainen 주파수 | 쓰는 행은 2차 출처 둘 이상이 일치하는 1.4·6·8·10 GHz뿐(Q-28, P1-A17). 1.4 ~ 10 GHz는 이웃 행 사이 계수를 주파수에 대해 선형 보간. 1.0 ≤ f_c < 1.4 GHz면 1.4 GHz 행, 10 < f_c ≤ 12 GHz면 10 GHz 행으로 외삽하고 경고. f_c < 1.0 GHz와 12 GHz 초과는 REQ-001이 먼저 거부(frequency_out_of_band) | 경고 `DIELECTRIC_EXTRAPOLATED` |
+| 물 주파수 | Klein-Swift는 1.43 GHz에서 적합했고 X 대역 아래 정확도를 밝힘(원문 p. 111). f_c ≥ 8 GHz면 경고 | 경고 `DIELECTRIC_EXTRAPOLATED` |
+| 물 염도·온도 | 입력 범위는 염도 [0, 40] ‰, 온도 [0, 40] °C. S = 0은 증류수 식 (8), S > 0은 해수 식 (13)–(18). 원문 적합 범위(염도 4–35 ‰, 측정 온도 5–30 °C) 밖인 S > 0이나 T는 외삽으로 경고(Q-28) | 범위 밖: ConfigError(out_of_range) / 적합 범위 밖: 경고 `DIELECTRIC_EXTRAPOLATED` |
 | 사용자 지정 ε | [ε′, ε″], ε′ ≥ 1, ε″ ≥ 0 | ConfigError(out_of_range) |
 | 재질 이름 | {soil, water, concrete, asphalt, metal}(출처를 확인하지 못한 재질은 뺌). name 필드가 없으면 | ConfigError(invalid_choice) / ConfigError(missing_required) |
 | 복소수 표기 | [실수부, 허수부] 두 원소 목록 | ConfigError(type_mismatch) |
@@ -111,8 +111,9 @@
 | P1-A10 | 분포면의 채널별 복소 진폭은 부산란체마다 다음과 같이 만듭니다. a_hh = √(σ_hh/N)·e^{jφ}, a_vv = √(σ_vv/N)·(ρ*·e^{jφ} + √(1−|ρ|²)·e^{jφ′}), a_hv = a_vh = √(σ_hv/N)·e^{jφ″}. φ는 P0의 위상, φ′·φ″는 장면 seed의 전용 스트림입니다. 그러면 ⟨a_hh·a_vv*⟩ = ρ·√(σ_hh·σ_vv)/N이고, 많은 부산란체의 합은 HH-VV 상관 ρ, 교차 편파와 동일 편파 상관 0(반사 대칭)인 복소 가우시안이 됩니다. 텍스처 τ와 미세 군집 분할은 모든 채널에 같게 적용합니다. | Q-24, P1-A4·P1-A5 | Unvalidated |
 | P1-A11 | SPM의 HH-VV 상관은 ρ = R_s·R_p*/|R_s·R_p|(크기 1, 위상은 Bragg 계수비)입니다. Oh는 세기만 주므로 ρ를 면 설정 `rho_hhvv`(복소, |ρ| ≤ 1, 기본값은 같은 θ_loc·ε의 SPM 위상과 크기 1)로 둡니다. | Q-25, Oh 1992 | Unvalidated |
 | P1-A12 | 기울어진 면은 국부 입사면(n̂와 k̂가 펼치는 면) 기준의 산란 행렬을 계산한 뒤, 그 면과 레이더 h/v 기준 사이의 회전각으로 레이더 기준에 옮깁니다. 이 회전이 방위 경사의 편파 방위각 이동(Lee 2000)을 만듭니다. 회전 뒤 VV 세기는 국부 값보다 작아집니다(ω = 20°, look 45°에서 약 1.0 ~ 1.1 dB). | Q-25, Lee 2000 | Unvalidated |
-| P1-A13 | 다음은 원문 대조 전에는 Unvalidated입니다. Hallikainen 계수표와 원문 측정값, 콘크리트·아스팔트 고정 유전율과 출처, Oh 유효 범위(ks 0.1 ~ 6.0, kl 2.6 ~ 19.7)와 θ 10° ~ 70°, Klein-Swift 적합 염도·온도 범위, Lee 2000·2002의 식(경사 관계식, 원편파 추정량과 접기 규칙), Ulaby·Long·Hajnsek의 SPM 식 번호. L 대역(1.0 ~ 1.4 GHz)은 Hallikainen 자료 범위 밖이라 1.4 GHz 계수로 외삽합니다. | Q-26, 감사 U-A01 ~ U-A04, U-B01 ~ U-B02 | Unvalidated |
+| P1-A13 | 다음은 원문 대조 전에는 Unvalidated입니다. Hallikainen 계수표와 원문 측정값, 콘크리트·아스팔트 고정 유전율과 출처, Oh 유효 범위(ks 0.1 ~ 6.0, kl 2.6 ~ 19.7)와 θ 10° ~ 70°, Klein-Swift 적합 염도·온도 범위, Lee 2000·2002의 식(경사 관계식, 원편파 추정량과 접기 규칙), Ulaby·Long·Hajnsek의 SPM 식 번호. L 대역(1.0 ~ 1.4 GHz)은 Hallikainen 자료 범위 밖이라 1.4 GHz 계수로 외삽합니다. **대조 결과(2026-12-08, `evidence_pack/p1_scattering/p1a13_source_check/`):** 원문으로 확인한 것은 Oh 1992 식(식 4–10, pp. 376–377)과 범위, Klein-Swift ε_∞ = 4.9, Meissner-Wentz 독립 대조(C·X 대역 1–2 % 이내), ITU-R P.2040-4 Table 3(콘크리트 p. 25, 아스팔트 p. 26)입니다. SPM σ⁰ 상수와 R_s·R_p는 유도·Ulaby·Long 동반 코드·Hajnsek 2001 학위논문(식 6.2)으로 확인했습니다. Hallikainen 계수표와 Lee 2000·2002 식은 원문을 열람하지 못해 Unvalidated로 남습니다(2차 출처는 서로 일치, Hallikainen 4·12–18 GHz 행은 단일 출처, 6 GHz ε″ c1 부호 불일치). 원문이 드러낸 설계 차이(Klein-Swift 적합 범위 염도 4–35 ‰·약 5–30 °C·1.43 GHz와 S = 0 별도 식, Oh 적용 범위 m_v 0.09–0.31·매끈한 면 20° 미만 부적용)와 콘크리트·아스팔트 ITU 식 계산, Hallikainen 행 선택은 Q-28로 설계에 반영했습니다. | Q-26, 감사 U-A01 ~ U-A04, U-B01 ~ U-B02 | 부분 확인(Hallikainen·Lee는 Unvalidated) |
 | P1-A14 | 위 P1-2 Accuracy 허용치는 제안값입니다. 사용자 확인 전까지 수락 판정에 쓰되, 활용처가 정해지면 함께 개정합니다. | 이 절 | Unvalidated |
 | P1-A15 | 정준 표적은 완전 도체이고 이론 산란 행렬(BSA)을 씁니다. 삼면각·평판·구 diag(1, 1), 이면각 [[cos 2ψ, sin 2ψ], [sin 2ψ, −cos 2ψ]]이며, 크기는 기존 canonical_rcs(REQ-009)로 둡니다. 편파 무관 실행(polarization 없음)의 점·정준 표적은 지금처럼 σ만 씁니다. polarization이 있는데 scattering_matrix가 없는 점표적은 diag(1, 1)입니다. | Q-27 | Unvalidated |
 | P1-A16 | polarization이 있는 실행에서 sigma0_db 면(편파 무관)은 HH·VV에 같은 σ⁰, HV·VH에 0을 씁니다(ρ = 1). | Q-24, 회귀 호환 | Unvalidated |
+| P1-A17 | Hallikainen 1985 계수는 원문을 열람하지 못해 2차 출처에서 옮깁니다. 둘 이상이 일치하는 1.4·6·8·10 GHz 행만 쓰고, 6 GHz ε″ c1은 출처끼리 부호가 갈려 이웃 행 추세에 맞는 +0.452를 씁니다. 콘크리트·아스팔트는 ITU-R P.2040-4 Table 3(p. 25·26)의 식을 f_c에서 계산하며, 아스팔트는 ITU 밖 L·C·X 독립 측정이 없습니다(2.6–3.9 GHz 측정 ε′ 6.2–6.8은 ITU 4.83과 차이, 혼합물 의존). 물 S = 0과 S > 0의 식 경계에서 ε_s 차이는 20 °C에서 약 0.04 %입니다. | Q-28, `evidence_pack/p1_scattering/p1a13_source_check/` | Unvalidated |
 | P1-A2(개정) | σ⁰가 입사각과 무관하다는 가정은 sigma0_db 면에만 남습니다. scattering 면은 SPM·Oh로 θ_loc 의존성을 가집니다. | P1-2 | Unvalidated |

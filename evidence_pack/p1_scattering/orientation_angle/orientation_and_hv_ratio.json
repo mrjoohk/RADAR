@@ -1,0 +1,114 @@
+{
+ "channels": [
+  "HH",
+  "HV",
+  "VV"
+ ],
+ "noise_region": null,
+ "regions": {
+  "w0": {
+   "n_cells": 3182,
+   "orientation": {
+    "n_cells": 3182,
+    "predicted_theta_or_deg": 0.0,
+    "slopes_deg": {
+     "eta": 0.0,
+     "omega": 0.0,
+     "phi": 45.001164563413894
+    },
+    "theta_or_deg": 0.009077562905649688
+   },
+   "predicted_ratio_db": {
+    "HH/VV": -6.036064058137278,
+    "HV/HH": -356.4214394195351,
+    "HV/VV": -362.45750347767233
+   },
+   "predicted_sigma0_db": {
+    "HH": -20.78472697843563,
+    "HV": -377.2061663979707,
+    "VV": -14.748662920298353
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -6.0356118153711416,
+    "HV/HH": -45.415982275409405,
+    "HV/VV": -51.451594090780546
+   },
+   "sigma0_db": {
+    "HH": -20.760057249840074,
+    "HV": -66.17603952524948,
+    "VV": -14.724445434468933
+   }
+  },
+  "w10": {
+   "n_cells": 3066,
+   "orientation": {
+    "n_cells": 3066,
+    "predicted_theta_or_deg": 14.002053159937516,
+    "slopes_deg": {
+     "eta": 0.0006352209404455448,
+     "omega": 9.999990367341725,
+     "phi": 45.000149301845546
+    },
+    "theta_or_deg": 14.008420400141137
+   },
+   "predicted_ratio_db": {
+    "HH/VV": -5.459474539283412,
+    "HV/HH": -12.64448443966635,
+    "HV/VV": -18.103958978949763
+   },
+   "predicted_sigma0_db": {
+    "HH": -20.738092887415473,
+    "HV": -33.38257732708182,
+    "VV": -15.27861834813206
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -5.459622023193864,
+    "HV/HH": -12.638000741653242,
+    "HV/VV": -18.097622764847102
+   },
+   "sigma0_db": {
+    "HH": -20.613161129219314,
+    "HV": -33.25116187087255,
+    "VV": -15.153539106025454
+   }
+  },
+  "w20": {
+   "n_cells": 2974,
+   "orientation": {
+    "n_cells": 2974,
+    "predicted_theta_or_deg": 27.1589929876748,
+    "slopes_deg": {
+     "eta": -0.18700379424558503,
+     "omega": 19.999241534452672,
+     "phi": 45.001179532080144
+    },
+    "theta_or_deg": 27.230802740080335
+   },
+   "predicted_ratio_db": {
+    "HH/VV": -3.8902342653803945,
+    "HV/HH": -8.082607753677669,
+    "HV/VV": -11.972842019058064
+   },
+   "predicted_sigma0_db": {
+    "HH": -20.801173857828758,
+    "HV": -28.883781611506425,
+    "VV": -16.910939592448365
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -3.853812118707644,
+    "HV/HH": -8.137783913863473,
+    "HV/VV": -11.991596032571117
+   },
+   "sigma0_db": {
+    "HH": -20.448083818912288,
+    "HV": -28.58586773277576,
+    "VV": -16.594271700204644
+   }
+  }
+ },
+ "skipped": [],
+ "targets": {}
+}

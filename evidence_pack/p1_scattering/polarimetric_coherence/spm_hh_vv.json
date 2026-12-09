@@ -1,0 +1,14 @@
+{
+ "copol_coherence": {
+  "abs_gamma": 0.999997033254193,
+  "n_cells": 14229,
+  "phase_rad": 0.05131431609759039
+ },
+ "n_cells": 14229,
+ "predicted_copol": {
+  "abs_rho": 1.0,
+  "flat": true,
+  "phase_rad": 0.05131329110502399
+ },
+ "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]"
+}

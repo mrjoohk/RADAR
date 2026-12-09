@@ -163,3 +163,17 @@ def test_assemble_scene_total_limit_with_microclusters():
         build_scene(vc, rng)
     assert ei.value.detail.startswith("too many sub-scatterers")
     assert rng.bit_generator.state == st                       # checked before sampling
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+def test_aspect_sigma_without_channel_pattern_unchanged():
+    from radarsim.signal.geometry import aspect_sigma_phase, has_channel_pattern
+    pats = (HalfspacePattern("w", (0.0, -1.0, 0.0)),)
+    rng = np.random.default_rng(2)
+    los = rng.normal(size=(4, 7, 3))
+    los /= np.linalg.norm(los, axis=2, keepdims=True)
+    sig = rng.uniform(0, 1, 7)
+    pid = np.array([-1, 0, 0, -1, 0, -1, -1], np.int32)
+    s, ph = aspect_sigma_phase(sig, pid, pats, los, rng.uniform(0, 6, 7), None)
+    assert ph is None and np.array_equal(s, aspect_sigma(sig, pid, pats, los))
+    assert not has_channel_pattern(pats)

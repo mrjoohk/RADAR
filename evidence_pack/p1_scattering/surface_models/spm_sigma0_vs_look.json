@@ -1,0 +1,122 @@
+{
+ "30.0": {
+  "distributed": {
+   "HH": {
+    "enl": 0.9233640214498757,
+    "ks_p": 0.124,
+    "mean_db": -13.764847701841965,
+    "n_cells": 2200,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -13.729695020516306
+   },
+   "VV": {
+    "enl": 0.9240868931180246,
+    "ks_p": 0.14,
+    "mean_db": -10.849251750775233,
+    "n_cells": 2200,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -10.815029159033294
+   }
+  },
+  "region": {
+   "n_cells": 8428,
+   "predicted_ratio_db": {
+    "HH/VV": -2.91466586148301
+   },
+   "predicted_sigma0_db": {
+    "HH": -13.729695020516306,
+    "VV": -10.815029159033294
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -2.9150796529609817
+   },
+   "sigma0_db": {
+    "HH": -13.62921515304314,
+    "VV": -10.714135500082158
+   }
+  }
+ },
+ "45.0": {
+  "distributed": {
+   "HH": {
+    "enl": 0.9850657867865853,
+    "ks_p": 0.481,
+    "mean_db": -20.871650771829753,
+    "n_cells": 3080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -20.784222909992735
+   },
+   "VV": {
+    "enl": 0.9845438037723045,
+    "ks_p": 0.441,
+    "mean_db": -14.834566837129326,
+    "n_cells": 3080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -14.748420619572798
+   }
+  },
+  "region": {
+   "n_cells": 12126,
+   "predicted_ratio_db": {
+    "HH/VV": -6.0358022904199355
+   },
+   "predicted_sigma0_db": {
+    "HH": -20.784222909992735,
+    "VV": -14.748420619572798
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -6.036461376626504
+   },
+   "sigma0_db": {
+    "HH": -20.819845700061343,
+    "VV": -14.783384323434838
+   }
+  }
+ },
+ "60.0": {
+  "distributed": {
+   "HH": {
+    "enl": 0.976609386684817,
+    "ks_p": 0.814,
+    "mean_db": -30.05491413946054,
+    "n_cells": 3828,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -30.046910398748707
+   },
+   "VV": {
+    "enl": 0.976636142470887,
+    "ks_p": 0.837,
+    "mean_db": -19.952205104952586,
+    "n_cells": 3828,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -19.94424493198438
+   }
+  },
+  "region": {
+   "n_cells": 14878,
+   "predicted_ratio_db": {
+    "HH/VV": -10.102665466764332
+   },
+   "predicted_sigma0_db": {
+    "HH": -30.046910398748707,
+    "VV": -19.94424493198438
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -10.102748865123656
+   },
+   "sigma0_db": {
+    "HH": -30.08341939912573,
+    "VV": -19.980670534002073
+   }
+  }
+ }
+}

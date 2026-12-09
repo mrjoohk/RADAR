@@ -171,3 +171,55 @@ def test_gpu_raw_bit_identical_over_five_runs():
         assert rep.diagnostics["backend"] == "gpu" and rep.diagnostics["doppler_bins"] >= 2
         hashes.add(hashlib.sha256(out.tobytes()).hexdigest())
     assert len(hashes) == 1
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+def _pol_raw(channel, backend_kind, noise=False):
+    import cupy
+    from radarsim.signal import resolve_raw_synthesizer
+    from radarsim.signal.echo import radar_params, receiver_filter_spec
+    from radarsim.signal.request import SynthesisRequest
+    from radarsim.testing import CPU
+    from radarsim.types import BackendHandle
+    be = CPU if backend_kind == "cpu" else BackendHandle("gpu", cupy)
+    d = 0.35                                       # tilted Oh face (cross-pol and basis rotation present)
+    c, s = np.cos(d), np.sin(d)
+    poly = [[-3.0, -3 * c, 3 * s], [3.0, -3 * c, 3 * s], [3.0, 3 * c, -3 * s], [-3.0, 3 * c, -3 * s]]
+    t = [{"id": "f", "kind": "surface", "polygon_m": poly, "scattering": {"model": "oh", "rms_height_m": 5e-3,
+                                                                          "rho_hhvv": [0.4, 0.2]},
+          "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}},
+         {"id": "d", "kind": "canonical", "shape": "dihedral", "position_m": [0.0, 8.0, 0.0], "dims_m": [1.0, 1.0],
+          "orientation_deg": 10.0}]
+    cfg = geom0_config("X", targets=t, extra={"platform": {"n_pulses": 32}, "radar": {"polarization": channel}})
+    vc, ps, sc, wf, ta, src = synthesis_setup(cfg)
+    synth, p = resolve_raw_synthesizer("impulse_fft", {}, be)
+    out = np.zeros((ps.n_pulses, ta.n_fast), np.complex64)
+    rep = synth.synthesize(SynthesisRequest(ps, sc, wf, ta, radar_params(vc), receiver_filter_spec(vc), None, p, be,
+                                            src), out)
+    assert rep.diagnostics["backend"] == backend_kind
+    return out
+
+
+@pytest.mark.gpu
+def test_gpu_channel_pattern_matches_cpu_per_channel():
+    """REQ-023 per channel: the device ChannelPattern (same UF-03-13 ~ 17 formula on cupy) matches the CPU path."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU path not exercised (not counted as a pass)")
+    for ch in ("HH", "HV", "VV"):
+        a = _pol_raw(ch, "cpu")
+        b = _pol_raw(ch, "gpu")
+        assert np.linalg.norm(a) > 0
+        assert np.linalg.norm(b.astype(complex) - a) / np.linalg.norm(a) <= 1e-6, ch
+    import hashlib
+    runs = {hashlib.sha256(_pol_raw("VV", "gpu").tobytes()).hexdigest() for _ in range(5)}
+    assert len(runs) == 1
+
+
+@pytest.mark.gpu
+def test_gpu_hv_vh_raw_bit_identical():
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU path not exercised (not counted as a pass)")
+    assert np.array_equal(_pol_raw("HV", "gpu"), _pol_raw("VH", "gpu"))
+    assert np.array_equal(_pol_raw("HV", "cpu"), _pol_raw("VH", "cpu"))

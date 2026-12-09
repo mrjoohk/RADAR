@@ -81,6 +81,9 @@ class DerivedQuantities:
     # P1-3 (2026-12-05): trajectory-free cell area c/2B · λ/2Ψ and the processed sub-apertures
     density_cell_slant_m2: float = 0.0
     subapertures: tuple = ()
+    # P1-2 (2026-12-07): run channel and theta_loc range (rad) of each scattering face (None = back-facing)
+    polarization: str | None = None
+    face_incidence_rad: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -166,6 +169,11 @@ class TargetRecord:
     texture: dict | None = None
     microstructure: dict | None = None
     epoch_sigma_m: np.ndarray | None = None
+    # P1-2 optional fields (2026-12-07)
+    material: "MaterialRecord | None" = None
+    scattering: "ScatteringSpec | None" = None
+    scattering_matrix: np.ndarray | None = None
+    channel: str | None = None
 
     def summary(self) -> dict:
         d = {"id": self.id, "kind": self.kind, "index": [self.index.start, self.index.stop],
@@ -192,6 +200,15 @@ class TargetRecord:
             d["texture"] = _plain(self.texture)
         if self.microstructure is not None:
             d["microstructure"] = _plain(self.microstructure)
+        if self.material is not None:
+            d["material"] = self.material.summary()
+        if self.scattering is not None:
+            d["scattering"] = self.scattering.summary()
+        if self.scattering_matrix is not None:
+            m = np.asarray(self.scattering_matrix, dtype=np.complex128)
+            d["scattering_matrix"] = [[[float(m[i, j].real), float(m[i, j].imag)] for j in range(2)] for i in range(2)]
+        if self.channel is not None:
+            d["channel"] = self.channel
         return d
 
 
@@ -205,6 +222,55 @@ def _plain(v):
     if isinstance(v, (np.floating,)):
         return float(v)
     return v
+
+
+@dataclass(frozen=True)
+class PolarimetricSet:
+    """IF-08 (P1-2 2026-12-07): runs of one scene that differ only in radar.polarization (2 to 4 channels)."""
+    bundles: dict
+    scatterers: dict
+    platform_state: Any
+    validated_config: dict
+
+
+@dataclass(frozen=True)
+class MaterialRecord:
+    """Complex permittivity record (UF-03-12, P1-2 2026-12-07; Q-28).
+
+    eps = eps' - j eps'' (e^{jwt} convention, Im <= 0); None for a perfect conductor (metal).
+    model in {hallikainen1985, klein_swift1977, itu_p2040_4, pec, user}.
+    """
+    name: str
+    eps: complex | None
+    pec: bool
+    model: str
+    extrapolated: bool = False
+
+    def summary(self) -> dict:
+        d = {"name": self.name, "model": self.model, "extrapolated": bool(self.extrapolated), "pec": bool(self.pec)}
+        if self.eps is not None:
+            d["eps"] = [float(self.eps.real), float(self.eps.imag)]
+        return d
+
+
+@dataclass(frozen=True)
+class ScatteringSpec:
+    """Surface roughness model (P1-2 2026-12-07): model in {spm, oh}."""
+    model: str
+    rms_height_m: float
+    corr_length_m: float | None = None
+    correlation: str | None = None
+    rho_hhvv: complex | None = None
+
+    def summary(self) -> dict:
+        d = {"model": self.model, "rms_height_m": float(self.rms_height_m)}
+        if self.corr_length_m is not None:
+            d["corr_length_m"] = float(self.corr_length_m)
+        if self.correlation is not None:
+            d["correlation"] = self.correlation
+        if self.rho_hhvv is not None:
+            d["rho_hhvv"] = [float(complex(self.rho_hhvv).real), float(complex(self.rho_hhvv).imag)]
+        return d
 
 
 @dataclass(frozen=True)
@@ -236,6 +302,8 @@ class Scatterers:
     patterns: tuple = ()
     targets: tuple = ()
     pattern_refs: tuple = ()          # per-target pattern name (pre-assembly)
+    # P1-2 (2026-12-07): (phi', phi'') [N, 2] rad of scattering-face points, other rows 0; None without polarization
+    pol_phase_rad: np.ndarray | None = None
 
     @property
     def n(self) -> int:

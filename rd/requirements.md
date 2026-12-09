@@ -649,26 +649,26 @@
     eps: complex128, ε′ − jε″ (e^{jωt} 규약), metal은 완전 도체 표시
     R_h(θ), R_v(θ): complex128, |R| ≤ 1
 - Constraints:
-    토양은 Hallikainen(1985) 다항식이고, 표 주파수 사이에서는 계수를 주파수에 대해 선형 보간합니다. 1.0 ≤ f_c < 1.4 GHz(L 대역 하한은 REQ-001)는 1.4 GHz 계수로 외삽하고 경고합니다. 물은 Debye형 Klein-Swift(1977)이고, 원문이 X 대역 아래에서의 정확도를 밝히므로 f_c ≥ 8 GHz에서 외삽 경고를 남깁니다. 콘크리트·아스팔트는 대역별 고정값 표입니다. 계수표와 고정값에는 원문 표 번호·쪽을 함께 기록하고, 출처를 확인하지 못한 재질은 이름 목록에서 뺍니다(P1-A13).
+    토양은 Hallikainen(1985) 다항식이고, 2차 출처 둘 이상이 일치하는 1.4·6·8·10 GHz 행 사이에서 계수를 주파수에 대해 선형 보간합니다. 1.0 ≤ f_c < 1.4 GHz(L 대역 하한은 REQ-001)는 1.4 GHz 행, 10 GHz 초과는 10 GHz 행으로 외삽하고 경고합니다. 물은 Debye형 Klein-Swift(1977)이고, S = 0은 증류수 식, S > 0은 해수 식입니다. 원문이 1.43 GHz에서 적합하고 X 대역 아래 정확도를 밝히므로 f_c ≥ 8 GHz, 그리고 적합 범위(염도 4–35 ‰, 온도 5–30 °C) 밖에서 외삽 경고를 남깁니다. 콘크리트·아스팔트는 ITU-R P.2040-4 Table 3 식(ε′ = a·f^b, σ = c·f^d, ε″ = 17.98σ/f, f는 GHz)을 f_c에서 계산합니다. 계수에는 출처 표 번호·쪽을 함께 기록하고, 출처를 확인하지 못한 재질은 이름 목록에서 뺍니다(P1-A13, Q-28).
     R_h = (cos θ − √(ε − sin²θ)) / (cos θ + √(ε − sin²θ)), R_v = (ε cos θ − √(ε − sin²θ)) / (ε cos θ + √(ε − sin²θ))입니다. 완전 도체는 R_h = −1, R_v = +1입니다.
 - Acceptance Criteria:
     Given 실수 ε = 4,
     When  θ ∈ [0°, 89°]를 0.01° 간격으로 R_h, R_v를 계산하고, 해석 브루스터각 θ_B = arctan √ε(63.435°)에서 따로 R_v를 계산하면,
     Then  격자 위 |R_v| 최솟값의 위치가 θ_B ± 0.01° 안에 있고, |R_v(θ_B)| ≤ 1e-9이며, R_v(0) = −R_h(0) = 1/3(오차 ≤ 1e-12)이고, 모든 격자점에서 |R_h|, |R_v| ≤ 1이다.
-    Given 토양(SOIL0와 원문 표의 토양 조직 하나, 원문 계수표에 있는 주파수, m_v ∈ {0.1, 0.3}),
+    Given 토양(SOIL0와 다른 토양 조직 하나, 계수 행 주파수 1.4·6·8·10 GHz와 그 사이 주파수 하나, m_v ∈ {0.1, 0.3}),
     When  유전율을 계산하면,
     Then  IF-08이 원문에서 따로 옮긴 계수로 계산한 값과 ε′·ε″ 상대 오차 ≤ 1e-12이다(옮김 오류 검출). 원문이 측정값을 보고한 조합은 측정값 대비 편차를 `evidence_pack/p1_scattering/dielectric/reference_values.json`에 출처와 함께 기록한다(다항식 적합 잔차, 판정 아님).
     Given 순수한 물과 바닷물(35 ‰, 20 °C), BANDSET 세 주파수,
     When  유전율을 계산하면,
     Then  L 대역은 Klein-Swift 원문에 실린 값 대비 ε′·ε″ 각각 ±2 %이고, C·X 대역은 독립 모델 Meissner·Wentz(2004) 대비 ±10 %이며(차이를 evidence에 기록), X 대역 실행에는 경고 `DIELECTRIC_EXTRAPOLATED`가 남는다.
-    Given 콘크리트·아스팔트 고정값 표,
-    When  표를 읽으면,
-    Then  모든 값에 출처(문헌, 표 번호·쪽)가 있고 IF-08이 따로 옮긴 값과 같다.
+    Given 콘크리트·아스팔트(ITU-R P.2040-4 Table 3 계수)와 BANDSET 세 주파수,
+    When  유전율을 계산하면,
+    Then  모든 계수에 출처(문헌, 표 번호·쪽)가 있고, IF-08이 따로 옮긴 계수로 계산한 값과 ε′·ε″ 상대 오차 ≤ 1e-12이다.
     Given f_c = 1.3 GHz의 토양, m_v = 0.6인 토양, 등록되지 않은 재질 이름(예: "granite"), name과 eps가 모두 없는 material,
     When  config를 검증하면,
     Then  첫째는 경고 `DIELECTRIC_EXTRAPOLATED`가 metadata.warnings에 기록되고, 둘째는 ConfigError(violated_rule="out_of_range"), 셋째는 ConfigError(violated_rule="invalid_choice"), 넷째는 ConfigError(violated_rule="missing_required")가 발생한다.
 - Tests:
-    Unit:        tests/unit/test_dielectric.py, tests/unit/test_fresnel.py  (PLANNED P1-2)
+    Unit:        tests/unit/test_dielectric.py, tests/unit/test_fresnel.py
     Integration: N/A — 유전율이 영상에 미치는 영향은 REQ-027 통합 시험이 확인함
     E2E:         N/A — 사슬 전체는 REQ-027·REQ-029가 확인함
 - Evidence:
@@ -705,8 +705,8 @@
     When  config를 검증하면,
     Then  차례로 ConfigError(violated_rule="model_out_of_validity"), ConfigError("model_out_of_validity"), ConfigError("out_of_range"), ConfigError("missing_required"), ConfigError("conflicting_fields"), ConfigError("out_of_range")가 발생한다.
 - Tests:
-    Unit:        tests/unit/test_surface_scattering_models.py  (PLANNED P1-2)
-    Integration: tests/integration/test_incidence_dependent_sigma0_integration.py  (PLANNED P1-2)
+    Unit:        tests/unit/test_surface_scattering_models.py
+    Integration: tests/integration/test_incidence_dependent_sigma0_integration.py
     E2E:         N/A — 통합 시험이 장면 → raw → SLC → σ⁰ → 평가 전 사슬을 실행함
 - Evidence:
     reports/p1_scattering/surface_models/
@@ -745,8 +745,8 @@
     When  config를 검증하면,
     Then  각각 ConfigError(violated_rule="invalid_choice"), ConfigError("missing_required")가 발생하고, 편파 실행의 metadata는 스키마 검증을 통과하며 polarization.channel·basis와 model_assumptions의 새 항목을 담는다.
 - Tests:
-    Unit:        tests/unit/test_polarimetric_amplitudes.py  (PLANNED P1-2)
-    Integration: tests/integration/test_polarimetric_coherence_integration.py  (PLANNED P1-2)
+    Unit:        tests/unit/test_polarimetric_amplitudes.py
+    Integration: tests/integration/test_polarimetric_coherence_integration.py
     E2E:         N/A — 통합 시험이 채널별 전 사슬 실행을 포함함. 네 채널 장면은 REQ-029 E2E가 다룸
 - Evidence:
     reports/p1_scattering/polarimetric_coherence/
@@ -776,9 +776,9 @@
     When  네 채널을 실행해 Pauli 성분 |s_hh + s_vv|², |s_hh − s_vv|²를 구하면,
     Then  삼면각 위치에서 |s_hh − s_vv|²/|s_hh + s_vv|² ≤ −30 dB, 이면각 ψ = 0° 위치에서 |s_hh + s_vv|²/|s_hh − s_vv|² ≤ −30 dB이고, 수평면 독립 셀 평균에서 |s_hh + s_vv|²가 |s_hh − s_vv|²보다 크다.
 - Tests:
-    Unit:        tests/unit/test_scattering_matrix.py  (PLANNED P1-2)
-    Integration: tests/integration/test_canonical_polarimetry_integration.py  (PLANNED P1-2)
-    E2E:         tests/e2e/test_quad_pol_scene_e2e.py  (PLANNED P1-2)
+    Unit:        tests/unit/test_scattering_matrix.py
+    Integration: tests/integration/test_canonical_polarimetry_integration.py
+    E2E:         tests/e2e/test_quad_pol_scene_e2e.py
 - Evidence:
     reports/p1_scattering/canonical_polarimetry/
     evidence_pack/p1_scattering/canonical_polarimetry/
@@ -807,8 +807,8 @@
     When  위와 같이 실행하면,
     Then  σ⁰_hv가 σ⁰_vv 대비 −40 dB 이하이고(1차 SPM 수평면은 교차 편파 0), 접기를 거친 |θ̂_or| ≤ 2°이다.
 - Tests:
-    Unit:        tests/unit/test_polarization_basis.py  (PLANNED P1-2)
-    Integration: tests/integration/test_orientation_angle_integration.py  (PLANNED P1-2)
+    Unit:        tests/unit/test_polarization_basis.py
+    Integration: tests/integration/test_orientation_angle_integration.py
     E2E:         N/A — 통합 시험이 장면 → raw → SLC → 평가 전 사슬을 실행함
 - Evidence:
     reports/p1_scattering/orientation_angle/

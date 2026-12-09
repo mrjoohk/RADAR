@@ -85,7 +85,19 @@ def p1_metrics(want: set, md: dict, arr: dict, scatterers, platform_state, vc, e
             masks[t.id] = project_face(face_polygon(t), pos, x, y, z, (rho_g, rho_a), eval_spec.get("inset_res", 3.0))
         return masks[t.id]
 
+    pred_cache: dict = {}
+
+    def scattering_pred(t) -> dict:      # P1-2: channel sigma0 / beta0 predictions of a scattering face
+        if t.id not in pred_cache:
+            from .evaluate import _scattering_prediction
+            g = aperture_geometry(pos, vel, face_polygon(t).mean(axis=0))
+            pred_cache[t.id] = _scattering_prediction(t, vc, pos, x, y, z, eval_spec, g["n_sp"])
+        return pred_cache[t.id]
+
     def predicted_beta0(t) -> float:
+        if t.scattering is not None:
+            b = scattering_pred(t)["predicted_beta0_db"]
+            return math.nan if b is None else 10.0 ** (b / 10.0)
         poly = face_polygon(t)
         g = aperture_geometry(pos, vel, poly.mean(axis=0))
         n = np.asarray(t.normal) if t.normal is not None else face_normal(poly)
@@ -113,6 +125,8 @@ def p1_metrics(want: set, md: dict, arr: dict, scatterers, platform_state, vc, e
             faces[t.id] = {"beta0_mean_db": 10 * math.log10(mean),
                            "predicted_beta0_db": 10 * math.log10(predicted_beta0(t)),
                            "enl": mean * mean / float(np.var(v)), "ks_p": _expon_ks(v), "n_cells": int(v.size)}
+            if t.scattering is not None:
+                faces[t.id]["predicted_sigma0_db"] = scattering_pred(t)["predicted_sigma0_db"]
         metrics["faces"] = faces
 
     subs = tuple(SubapertureSpec(**s) for s in md.get("subapertures", ()))

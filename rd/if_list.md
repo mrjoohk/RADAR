@@ -60,7 +60,7 @@
 | `CoherenceEstimate` | IF-08 (2026-12-05) | `abs_gamma: float64 ∈ [0, 1]`; `mean_phase_rad: float64 ∈ (−π, π]`; `n_cells: int`; `step_px: (int, int)`(해상도 단위 간격) |
 | `Scatterers` 추가 필드 | IF-03 (2026-12-07, 선택) | `pol_phase_rad: float64 [N,2] \| None` — (φ′, φ″) ∈ [0, 2π). scattering 면의 점에만 의미가 있고 나머지 행은 0입니다. polarization이 없으면 None입니다 |
 | `ChannelPattern` | IF-03 (2026-12-07) | `AspectPattern`을 확장한 프로토콜. `channel ∈ {HH, HV, VH, VV}`; `evaluate(los_unit, sigma_m2)`는 채널 진폭이 φ′ − φ·φ″ − φ에 의존해 위상 없이 정의되지 않으므로 SignalError로 막습니다(UF 설계 2026-12-07, 위상 없는 근사로 조용히 대체하지 않음); `evaluate_complex(los_unit float64 [n,3], sigma_m2 float64 [n], phase0_rad float64 [n], pol_phase_rad float64 [n,2]) → (sigma_eff_m2 float64 [n] ≥ 0, phase_rad float64 [n])`. 쌍마다 레이더 채널의 복소 진폭 계수 m을 구해 sigma_eff = sigma_m2·\|m\|², phase = phase0 + arg m을 냅니다. n̂·los ≤ 0이면 sigma_eff = 0입니다 |
-| `MaterialRecord` | IF-03 (2026-12-07) | `name ∈ {soil, water, concrete, asphalt, metal, user}`; `eps: complex128 \| None`(ε′ − jε″, metal은 None); `pec: bool`; `model: str`(hallikainen1985, klein_swift1977, table:<출처 키>, pec, user); `extrapolated: bool` |
+| `MaterialRecord` | IF-03 (2026-12-07) | `name ∈ {soil, water, concrete, asphalt, metal, user}`; `eps: complex128 \| None`(ε′ − jε″, metal은 None); `pec: bool`; `model: str`(hallikainen1985, klein_swift1977, itu_p2040_4, pec, user; Q-28); `extrapolated: bool` |
 | `ScatteringSpec` | IF-03 (2026-12-07) | `model ∈ {spm, oh}`; `rms_height_m: float64 > 0`; `corr_length_m: float64 > 0 \| None`(oh는 선택); `correlation ∈ {gaussian, exponential} \| None`(spm 필수); `rho_hhvv: complex128 \| None`(oh, \|ρ\| ≤ 1) |
 | `TargetRecord` 추가 필드 | IF-03 (2026-12-07, 모두 선택) | `material: MaterialRecord \| None`; `scattering: ScatteringSpec \| None`; `scattering_matrix: complex128 [2,2] \| None`(점·정준 표적에 쓴 BSA 행렬); `channel: str \| None` |
 | `DerivedQuantities` 추가 필드 | IF-01 (2026-12-07) | `polarization: str \| None`; `face_incidence_rad: dict[target_id, (θ_min, θ_max) \| None]`(None은 앞면 펄스 없음)(scattering 면, 공칭 궤적의 앞면 펄스 기준) |
@@ -103,8 +103,8 @@
       정준 표적 `orientation_deg`(dihedral만), 점표적 `scattering_matrix` [[hh, hv], [vh, vv]](원소마다 [re, im]).
       복소수는 [실수부, 허수부] 두 원소 목록이고, 형식이 다르면 type_mismatch입니다. 비유한 수는 non_finite, 범위 밖(s, l ≤ 0, m_v ∉ [0, 0.5], 모래·점토 비율, 염도·온도, ε′ < 1, ε″ < 0, |ρ| > 1)은 out_of_range입니다.
       키 조합: 면에 sigma0_db와 scattering이 함께 있으면 conflicting_fields, 둘 다 없거나 scattering에 material이 없거나 material만 있으면 missing_required입니다. material은 name과 eps 중 정확히 하나를 가집니다. 둘 다 없으면 missing_required(key=…material.name), 둘 다 있으면 conflicting_fields입니다. scattering 면·scattering_matrix·orientation_deg가 있는데 radar.polarization이 없으면 missing_required(key="radar.polarization")입니다. dihedral이 아닌 정준 표적의 orientation_deg는 unknown_key입니다. scattering_matrix가 비대칭(상대 오차 > 1e-12)이면 non_reciprocal, 원소가 모두 0이면 degenerate_parameter입니다.
-      모델 유효 범위(violated_rule="model_out_of_validity"): SPM ks < 0.3, gaussian이면 √2·s/l < 0.3; Oh 0.1 ≤ ks ≤ 6, 재질은 soil만; 면의 국부 입사각 범위(DerivedQuantities.face_incidence_rad, 앞면 펄스만)가 SPM [0°, 70°], Oh [10°, 70°] 안. Oh에서 corr_length_m이 있고 kl이 [2.6, 19.7] 밖이면 OH_KL_OUTSIDE_DATA 경고입니다.
-      유전율 외삽 경고 DIELECTRIC_EXTRAPOLATED: soil이고 f_c < 1.4 GHz, 또는 water이고 f_c ≥ 8 GHz입니다(f_c < 1 GHz와 > 12 GHz는 frequency_out_of_band가 먼저 거부).
+      모델 유효 범위(violated_rule="model_out_of_validity"): SPM ks < 0.3, gaussian이면 √2·s/l < 0.3; Oh 0.1 ≤ ks ≤ 6, 재질은 soil만; 면의 국부 입사각 범위(DerivedQuantities.face_incidence_rad, 앞면 펄스만)가 SPM [0°, 70°], Oh [10°, 70°] 안. Oh에서 corr_length_m이 있고 kl이 [2.6, 19.7] 밖이면 OH_KL_OUTSIDE_DATA, m_v가 [0.09, 0.31] 밖이면 OH_MV_OUTSIDE_DATA, 국부 입사각 최솟값이 20° 미만이면 OH_LOW_INCIDENCE 경고입니다(Oh 1992 자료 범위, Q-28).
+      유전율 외삽 경고 DIELECTRIC_EXTRAPOLATED: soil이고 f_c < 1.4 GHz 또는 f_c > 10 GHz, 또는 water이고 f_c ≥ 8 GHz·0 < S < 4 ‰·S > 35 ‰·T ∉ [5, 30] °C입니다(Q-28; f_c < 1 GHz와 > 12 GHz는 frequency_out_of_band가 먼저 거부).
 - Failure Modes:
     - 규칙 위반 → ConfigError(key, value, violated_rule) 발생, 이후 IF는 실행되지 않음
     - YAML/JSON 구문 오류 → ConfigError(key=None, violated_rule="parse_error")
@@ -347,7 +347,7 @@
       면 투영: 직선 궤적에서 격자 화소와 방위 좌표·궤적선 거리가 같은 면 위 점을 찾아 마스크와 높이 h(화소)를 만들고, 경계에서 3 해상도 단위 안쪽만 씁니다. 외부 궤적이면 그 지표를 skipped로 기록합니다.
       표본: 상관·ENL·K-S는 마스크 안에서 해상도 단위 간격(step = ⌈ρ/Δ⌉ 화소)으로 뽑은 독립 셀로 계산합니다. K-분포는 패치마다 중심 화소 하나를 씁니다.
     P1-2 독립 기준식(2026-12-07): 사슬 모듈(IF-03의 유전율·프레넬·산란 모델)을 import하지 않고 이 IF 안에서 따로 구현합니다. 계수표도 원문에서 따로 옮깁니다.
-      유전율: Hallikainen 1985, Klein-Swift 1977, 대조용 Meissner·Wentz 2004, 고정값 표(출처 키 포함).
+      유전율: Hallikainen 1985(2차 출처 일치 행), Klein-Swift 1977, 대조용 Meissner·Wentz 2004, ITU-R P.2040-4 Table 3(콘크리트·아스팔트, Q-28).
       채널 σ⁰: 프레넬 R_h·R_v, SPM(gaussian·exponential, Bragg R_s·R_p, metal 극한), Oh 1992. 예측은 마스크 안 독립 셀마다 θ_loc를 구해 평균합니다.
       기울어진 면: 두 값을 독립 경로로 냅니다. 하나는 국부 산란 행렬을 벡터 회전한 레이더 기준 채널 σ⁰이고, 다른 하나는 Lee 2000의 경사 공식 tan θ_or = tan ω/(−tan η·cos φ + sin φ)에서 구한 방위각 예측입니다.
       측정:

@@ -37,14 +37,30 @@ def _check_seed(seed, key: str) -> int:
     return int(seed)
 
 
-def make_rng_streams(seed: int, scene_seed: int | None = None):
+CHANNEL_INDEX = {"HH": 0, "HV": 1, "VH": 2, "VV": 3}
+
+
+def make_rng_streams(seed: int, scene_seed: int | None = None, channel: str | None = None):
     """(scene, noise) host PCG64 streams. scene = SeedSequence(scene_seed or seed).spawn(2)[0],
-    noise = SeedSequence(seed).spawn(2)[1]; scene_seed None (or = seed) gives the P0 streams."""
+    noise = SeedSequence(seed).spawn(2)[1]; scene_seed None (or = seed) gives the P0 streams.
+    P1-2 (2026-12-07): with a polarization channel the noise stream is SeedSequence(seed).spawn(2)[1].spawn(4)[c]
+    (c = HH 0, HV 1, VH 2, VV 3), so each channel has independent thermal noise; channel None keeps P1-3."""
     s = _check_seed(seed, "run.seed")
     s_scene_seed = s if scene_seed is None else _check_seed(scene_seed, "scene.seed")
     _, s_noise = np.random.SeedSequence(s).spawn(2)
+    if channel is not None:
+        if channel not in CHANNEL_INDEX:
+            raise ConfigError("radar.polarization", "invalid_choice", f"{channel!r}", channel)
+        s_noise = s_noise.spawn(4)[CHANNEL_INDEX[channel]]
     s_scene = np.random.SeedSequence(s_scene_seed).spawn(2)[0]
     return np.random.Generator(np.random.PCG64(s_scene)), np.random.Generator(np.random.PCG64(s_noise))
+
+
+def make_pol_rng(scene_seed: int) -> np.random.Generator:
+    """P1-2 pol stream SeedSequence(scene_seed or run.seed).spawn(4)[3]: phi', phi'' of scattering faces (UF-03-16);
+    shared by runs that differ only in polarization, distinct from the scene/noise/epoch streams."""
+    s = _check_seed(scene_seed, "scene.seed")
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence(s).spawn(4)[3]))
 
 
 def make_epoch_rng(epoch_seed: int | None):
@@ -234,12 +250,16 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     backend, used, reason = select_backend(backend_req, fallback, opts.get("device_probe", probe_gpu), method_backends)
     if reason and backend_req == "gpu":
         log.warn("GPU_FALLBACK", reason)
-    rng_scene, rng_noise = make_rng_streams(vc["run.seed"], vc.get("scene.seed"))
+    channel = vc.get("radar.polarization")
+    rng_scene, rng_noise = make_rng_streams(vc["run.seed"], vc.get("scene.seed"), channel)
     epoch = vc.get("scene.epoch")
     rng_epoch = make_epoch_rng(epoch["seed"] if epoch is not None else None)
+    # P1-2: pol stream keyed by scene.seed (or run.seed), shared by runs that differ only in polarization
+    rng_pol = None if channel is None else make_pol_rng(
+        vc.get("scene.seed") if vc.get("scene.seed") is not None else vc["run.seed"])
     set_flag("mode", vc["run.mode"])
     ps, _ = profile_stage("trajectory", lambda: build_platform_state(vc, state_vectors), cpu, prof, records)
-    sc, _ = profile_stage("scene", lambda: build_scene(vc, rng_scene, log, rng_epoch), cpu, prof, records)
+    sc, _ = profile_stage("scene", lambda: build_scene(vc, rng_scene, log, rng_epoch, rng_pol), cpu, prof, records)
     store = ArrayStore(out)
     try:
         echo, _ = profile_stage("raw", lambda: synthesize_echo(vc, ps, sc, rng_noise, backend, store, log),

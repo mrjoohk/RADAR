@@ -52,6 +52,21 @@ def _incidence(pos, x):
     return math.acos(d[i, 2] / R[i]), float(R[i])
 
 
+def _scattering_prediction(t, vc, pos, x, y, z, eval_spec, n_sp=None) -> dict:
+    """UF-08-12 P1-2: predicted_sigma0_db (and predicted_beta0_db) over the face's independent cells."""
+    from .face_projection import project_face
+    from .pol_eval import face_polygon3, face_prediction, target_spec
+    from .speckle import _cell_mask
+    d = vc.derived
+    dx, dy = float(x[1] - x[0]), float(y[1] - y[0])
+    step = (max(1, math.ceil(d.ground_res_unit_m / dy - 1e-9)), max(1, math.ceil(d.az_res_unit_m / dx - 1e-9)))
+    spec = target_spec(vc, t.id)
+    mask, h = project_face(face_polygon3(spec), pos, x, y, z, (d.ground_res_unit_m, d.az_res_unit_m),
+                           eval_spec.get("inset_res", 3.0))
+    return face_prediction(spec, vc["radar.polarization"], _cell_mask(mask, step), h, x, y, z, pos,
+                           vc["radar.f_c_hz"], n_sp)
+
+
 @traced("IF-08.evaluate_products")
 def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validated_config, eval_spec: dict,
                       report_dir: Path | str | None = None) -> dict:
@@ -137,7 +152,12 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
             metrics["skipped"] += [{"target": t.id, "metric": "distributed", "reason": "sigma0_db product required"}
                                    for t in surfaces]
         elif "distributed" in want:
+            pol = vc.get("radar.polarization")
             for t in surfaces:
+                if pol in ("HV", "VH") and t.scattering is None:     # P1-2: sigma0_db faces have no cross-pol
+                    metrics["skipped"].append({"target": t.id, "metric": "distributed",
+                                               "reason": "zero cross-pol by P1-A16"})
+                    continue
                 if np.asarray(t.polygon_m).shape[1] == 3:
                     metrics["skipped"].append({"target": t.id, "metric": "distributed",
                                                "reason": "3D face: see face_radiometry"})
@@ -148,6 +168,8 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     st = distributed_stats(sig, x, y, t.polygon_m,
                                            (theory["range"]["irw_m"], theory["azimuth"]["irw_m"]),
                                            noise_included=noise_on)
+                    if t.scattering is not None:   # P1-2: channel sigma0 predicted from the independent models
+                        st.update(_scattering_prediction(t, vc, pos, x, y, z, eval_spec))
                     metrics["targets"][t.id] = {"distributed": st}
                 except EvaluationError as e:
                     metrics["skipped"].append({"target": t.id, "metric": "distributed", "reason": e.detail})

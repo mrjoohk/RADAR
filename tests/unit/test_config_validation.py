@@ -490,3 +490,194 @@ def test_config_hash_unchanged_without_p1_keys():
     h1 = validate_config(geom0_config("X", extra={"scene": {"seed": 1}})).config_hash
     h2 = validate_config(geom0_config("X", extra={"scene": {"seed": 2}})).config_hash
     assert len({h0, h1, h2}) == 3
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+_SOIL0 = {"name": "soil", "soil": {"mv": 0.20, "sand_pct": 40.0, "clay_pct": 20.0}}
+_SPM = {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 10e-3, "correlation": "gaussian"}
+_OH = {"model": "oh", "rms_height_m": 5e-3}
+
+
+def _pol_surf(sc=None, mat=None, sid="s0", **kw):
+    t = {"id": sid, "kind": "surface", "polygon_m": [[-6.0, -10.0], [6.0, -10.0], [6.0, 10.0], [-6.0, 10.0]],
+         "density": 10, "scattering": copy.deepcopy(_SPM if sc is None else sc),
+         "material": copy.deepcopy(_SOIL0 if mat is None else mat)}
+    t.update(kw)
+    return t
+
+
+def _pol_cfg(targets, pol="VV", band="X", **kw):
+    cfg = geom0_config(band, targets=targets, **kw)
+    if pol is not None:
+        cfg["radar"]["polarization"] = pol
+    return cfg
+
+
+def test_p12_keys_normalized_with_complex_pairs():
+    targets = [_pol_surf(sc={**_OH, "rho_hhvv": [0.5, -0.25]}),
+               {"id": "p", "kind": "point", "position_m": [0.0, 5.0, 0.0], "sigma_m2": 1.0,
+                "scattering_matrix": [[[1.0, 0.0], [0.0, 0.5]], [[0.0, 0.5], [-0.5, 0.0]]]},
+               {"id": "d", "kind": "canonical", "shape": "dihedral", "position_m": [0.0, -5.0, 0.0],
+                "dims_m": [1.0, 1.0], "orientation_deg": 22.5}]
+    vc = validate_config(_pol_cfg(targets, pol="HV"))
+    assert vc["radar.polarization"] == "HV"
+    s, p, d = vc["scene.targets"]
+    assert s["scattering"]["rho_hhvv"] == complex(0.5, -0.25) and "sigma0_db" not in s
+    assert s["material"] == _SOIL0
+    assert p["scattering_matrix"] == [[1 + 0j, 0.5j], [0.5j, -0.5 + 0j]]
+    assert d["orientation_rad"] == pytest.approx(math.radians(22.5), rel=1e-15) and "orientation_deg" not in d
+    # complex written as anything other than two real numbers
+    for bad in (0.5, [0.5, 0.0, 0.1], "0.5", [0.5, "x"]):
+        assert _rule(_pol_cfg([_pol_surf(sc={**_OH, "rho_hhvv": bad})])) == \
+            ("scene.targets[0].scattering.rho_hhvv", "type_mismatch")
+    assert _rule(_pol_cfg([_pol_surf()], pol="RR")) == ("radar.polarization", "invalid_choice")
+    assert _rule(_pol_cfg([_pol_surf(mat={"name": "granite"})])) == \
+        ("scene.targets[0].material.name", "invalid_choice")
+    assert _rule(_pol_cfg([_pol_surf(sc={**_SPM, "correlation": "power"})]))[1] == "invalid_choice"
+    assert _rule(_pol_cfg([_pol_surf(sc={**_SPM, "model": "iem"})]))[1] == "invalid_choice"
+
+
+def test_p12_keys_absent_keep_p13_normalized_keys():
+    cfg = geom0_config("X", targets=[_surf()])
+    vc = validate_config(cfg)
+    assert "radar.polarization" not in vc.values
+    assert set(vc["scene.targets"][0]) == {"id", "kind", "polygon_m", "z_m", "sigma0_db", "density"}
+    assert vc.derived.polarization is None and vc.derived.face_incidence_rad == {}
+    # a polarization run without scattering faces: empty face_incidence_rad
+    vc = validate_config(_pol_cfg([_surf()], pol="HH"))
+    assert vc.derived.polarization == "HH" and vc.derived.face_incidence_rad == {}
+
+
+def test_derived_face_incidence_range_on_nominal_track():
+    from radarsim.config.incidence import face_incidence_range
+    from radarsim.config.validate import nominal_positions
+    from radarsim.scene_structure import face_frame
+    vc = validate_config(_pol_cfg([_pol_surf()]))
+    lo, hi = vc.derived.face_incidence_rad["s0"]
+    pos, _, _ = nominal_positions(vc.values, vc.derived.n_pulses)
+    poly = vc["scene.targets"][0]["polygon_m"]
+    ref = face_incidence_range(face_frame(poly, "s0", 0.0), pos)[0]
+    assert (lo, hi) == ref
+    assert math.degrees(lo) < 45.0 < math.degrees(hi) and math.degrees(hi - lo) < 1.0
+    # a face turned away from the radar: None, and it is left out of the validity check
+    back = [[6.0, -10.0, 0.0], [-6.0, -10.0, 0.0], [-6.0, 10.0, 0.0], [6.0, 10.0, 0.0]]   # normal points down
+    vc = validate_config(_pol_cfg([_pol_surf(polygon_m=back)]))
+    assert vc.derived.face_incidence_rad["s0"] is None
+
+
+def test_p12_rule_violations_each_raise_matching_rule():
+    w = "scene.targets[0]"
+    cases = [
+        # REQ-027 acceptance 3, in order
+        (_pol_cfg([_pol_surf(sc={**_SPM, "rms_height_m": 3e-3})]), (f"{w}.scattering", "model_out_of_validity")),
+        (_pol_cfg([_pol_surf(sc=_OH, mat={"name": "concrete"})]), (f"{w}.scattering", "model_out_of_validity")),
+        (_pol_cfg([_pol_surf(sc={**_SPM, "rms_height_m": 0.0})]), (f"{w}.scattering.rms_height_m", "out_of_range")),
+        (_pol_cfg([_pol_surf()], pol=None), ("radar.polarization", "missing_required")),
+        (_pol_cfg([_pol_surf(sigma0_db=-10.0)]), (f"{w}.scattering", "conflicting_fields")),
+        (_pol_cfg([_pol_surf(sc={**_OH, "rho_hhvv": [1.2, 0.0]})]), (f"{w}.scattering.rho_hhvv", "out_of_range")),
+        # REQ-026 acceptance 4 (m_v = 0.6; name and eps both missing)
+        (_pol_cfg([_pol_surf(mat={"name": "soil", "soil": {"mv": 0.6, "sand_pct": 40.0, "clay_pct": 20.0}})]),
+         (f"{w}.material.soil.mv", "out_of_range")),
+        (_pol_cfg([_pol_surf(mat={})]), (f"{w}.material.name", "missing_required")),
+        # other key combinations
+        (_pol_cfg([_pol_surf(mat={"name": "user", "eps": [3.0, 0.1]})]), (f"{w}.material.name", "invalid_choice")),
+        (_pol_cfg([_pol_surf(mat={"name": "metal", "eps": [3.0, 0.1]})]), (f"{w}.material", "conflicting_fields")),
+        (_pol_cfg([_pol_surf(mat={"name": "soil"})]), (f"{w}.material.soil", "missing_required")),
+        (_pol_cfg([_pol_surf(sc={"model": "spm", "rms_height_m": 1e-3})]),
+         (f"{w}.scattering.corr_length_m", "missing_required")),
+        (_pol_cfg([{"id": "s0", "kind": "surface", "polygon_m": [[-6, -10], [6, -10], [6, 10], [-6, 10]]}]),
+         (f"{w}.sigma0_db", "missing_required")),
+        (_pol_cfg([_pol_surf(mat={"eps": [0.5, 0.0]})]), (f"{w}.material.eps", "out_of_range")),
+        (_pol_cfg([_pol_surf(sc=_OH, mat={"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}})]),
+         (f"{w}.scattering", "model_out_of_validity")),
+        (_pol_cfg([_pol_surf(sc={**_SPM, "corr_length_m": 4e-3})]), (f"{w}.scattering", "model_out_of_validity")),
+        # REQ-029: non-reciprocal, all-zero matrix, orientation on a trihedral, matrix without polarization
+        (_pol_cfg([{"id": "p", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 1.0,
+                    "scattering_matrix": [[[1, 0], [0, 0.5]], [[0, 0.4], [-0.5, 0]]]}]),
+         (f"{w}.scattering_matrix", "non_reciprocal")),
+        (_pol_cfg([{"id": "p", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 1.0,
+                    "scattering_matrix": [[[0, 0], [0, 0]], [[0, 0], [0, 0]]]}]),
+         (f"{w}.scattering_matrix", "degenerate_parameter")),
+        (_pol_cfg([{"id": "t", "kind": "canonical", "shape": "trihedral", "position_m": [0.0, 0.0, 0.0],
+                    "dims_m": [1.0], "orientation_deg": 10.0}]), (f"{w}.orientation_deg", "unknown_key")),
+        (_pol_cfg([{"id": "p", "kind": "point", "position_m": [0.0, 0.0, 0.0], "sigma_m2": 1.0,
+                    "scattering_matrix": [[[1, 0], [0, 0]], [[0, 0], [1, 0]]]}], pol=None),
+         ("radar.polarization", "missing_required")),
+    ]
+    for cfg, want in cases:
+        assert _rule(cfg) == want, want
+
+
+def test_p12_validity_boundaries_and_warnings():
+    from radarsim.config.validate import _p12_rule_violations, _p12_warnings
+    k = 2 * math.pi * 9.65e9 / C0
+    # ks = 0.3 exactly (SPM) rejects; Oh ks = 0.1 and 6 exactly pass
+    vc = validate_config(_pol_cfg([_pol_surf()]))
+    vals = dict(vc.values)
+
+    def rules(t):
+        vals["scene.targets"] = dataclasses.replace(vc.values["scene.targets"], value=[t])
+        d = dataclasses.replace(vc.derived, face_incidence_rad={t["id"]: vc.derived.face_incidence_rad["s0"]})
+        return [e.violated_rule for e in _p12_rule_violations(vals, d)]
+    base = vc["scene.targets"][0]
+    assert rules({**base, "scattering": {**_SPM, "rms_height_m": 0.3 / k}}) == ["model_out_of_validity"]
+    assert rules({**base, "scattering": {**_SPM, "rms_height_m": 0.3 / k * (1 - 1e-9)}}) == []
+    for ks in (0.1, 6.0):
+        assert rules({**base, "scattering": {**_OH, "rms_height_m": ks / k}}) == []
+    assert rules({**base, "scattering": {**_OH, "rms_height_m": 0.0999 / k}}) == ["model_out_of_validity"]
+    # metal under SPM passes (perfect-conductor limit)
+    assert rules({**base, "material": {"name": "metal"}}) == []
+    # theta_loc = 70 degrees exactly passes, beyond rejects; Oh below 10 degrees rejects
+    vals["scene.targets"] = dataclasses.replace(vc.values["scene.targets"], value=[base])
+    for rng_deg, model, want in (((10.0, 70.0), _SPM, []), ((10.0, 70.01), _SPM, ["model_out_of_validity"]),
+                                 ((10.0, 30.0), _OH, []), ((9.99, 30.0), _OH, ["model_out_of_validity"])):
+        t = {**base, "scattering": model}
+        vals["scene.targets"] = dataclasses.replace(vc.values["scene.targets"], value=[t])
+        d = dataclasses.replace(vc.derived, face_incidence_rad={"s0": tuple(math.radians(x) for x in rng_deg)})
+        assert [e.violated_rule for e in _p12_rule_violations(vals, d)] == want, rng_deg
+
+    # warnings (Q-28): boundaries are inside
+    def warns(t, f_c=9.65e9, rng=(math.radians(30.0), math.radians(40.0))):
+        v = dict(vals)
+        v["scene.targets"] = dataclasses.replace(vc.values["scene.targets"], value=[t])
+        v["radar.f_c_hz"] = dataclasses.replace(vc.values["radar.f_c_hz"], value=f_c)
+        d = dataclasses.replace(vc.derived, face_incidence_rad={t["id"]: rng})
+        return [c for c, _ in _p12_warnings(v, d)]
+    oh = {**base, "scattering": dict(_OH)}
+    for mv, want in ((0.09, []), (0.31, []), (0.05, ["OH_MV_OUTSIDE_DATA"]), (0.4, ["OH_MV_OUTSIDE_DATA"])):
+        assert warns({**oh, "material": {"name": "soil", "soil": {**_SOIL0["soil"], "mv": mv}}}) == want, mv
+    assert warns(oh, rng=(math.radians(20.0), math.radians(40.0))) == []
+    assert warns(oh, rng=(math.radians(19.9), math.radians(40.0))) == ["OH_LOW_INCIDENCE"]
+    assert warns({**oh, "scattering": {**_OH, "corr_length_m": 2.6 / k}}) == []
+    assert warns({**oh, "scattering": {**_OH, "corr_length_m": 2.0 / k}}) == ["OH_KL_OUTSIDE_DATA"]
+    assert warns(base, f_c=10e9) == [] and warns(base, f_c=10.5e9) == ["DIELECTRIC_EXTRAPOLATED"]
+    assert warns(base, f_c=1.4e9) == [] and warns(base, f_c=1.3e9) == ["DIELECTRIC_EXTRAPOLATED"]
+    for (s, t), f, want in (((4.0, 5.0), 5.4e9, []), ((35.0, 30.0), 5.4e9, []), ((0.0, 20.0), 5.4e9, []),
+                            ((2.0, 20.0), 5.4e9, ["DIELECTRIC_EXTRAPOLATED"]),
+                            ((20.0, 31.0), 5.4e9, ["DIELECTRIC_EXTRAPOLATED"]),
+                            ((20.0, 20.0), 8e9, ["DIELECTRIC_EXTRAPOLATED"])):
+        mat = {"name": "water", "water": {"salinity_ppt": s, "temp_c": t}}
+        assert warns({**base, "material": mat}, f_c=f) == want, (s, t, f)
+    # REQ-026 acceptance 4: soil at f_c = 1.3 GHz is accepted with the warning
+    vc_l = validate_config(_pol_cfg([_pol_surf()], band="L"))
+    assert [c for c, _ in vc_l.warnings] == ["DIELECTRIC_EXTRAPOLATED"]
+
+
+def test_config_hash_unchanged_without_p12_keys():
+    import sys
+    root = Path(__file__).resolve().parents[2] / "evidence_pack"
+    sys.path.insert(0, str(root / "p1_speckle"))
+    from record_p0_regression_hashes import P0_REGRESSION_CONFIGS
+    for name, make in P0_REGRESSION_CONFIGS.items():
+        assert validate_config(make()).config_hash == _BASE_HASHES[name], name
+    p13 = json.loads((root / "p1_scattering" / "p13_config_hashes.json").read_text(encoding="utf-8"))
+    cfgs = json.loads((root / "p1_scattering" / "p13_configs.json").read_text(encoding="utf-8"))
+    assert set(p13) == set(cfgs)
+    for name, cfg in cfgs.items():
+        assert validate_config(cfg).config_hash == p13[name], name
+    # polarization and complex values enter the hash
+    hh = validate_config(_pol_cfg([_pol_surf()], pol="HH")).config_hash
+    vv = validate_config(_pol_cfg([_pol_surf()], pol="VV")).config_hash
+    r1 = validate_config(_pol_cfg([_pol_surf(sc={**_OH, "rho_hhvv": [0.5, 0.0]})])).config_hash
+    r2 = validate_config(_pol_cfg([_pol_surf(sc={**_OH, "rho_hhvv": [0.5, 0.1]})])).config_hash
+    assert len({hh, vv, r1, r2}) == 4

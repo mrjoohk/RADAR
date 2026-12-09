@@ -72,6 +72,10 @@ _SPECS = [
     _k("radar.noise_figure_db", "float", "dB", 3.0, lo=0.0, hi=15.0, consumers=("IF-04",)),
     _k("radar.look_angle_deg", "float", "deg", lo=15.0, hi=75.0, consumers=("IF-04",)),
     _k("radar.look_side", "enum", "1", "right", choices=("right", "left"), consumers=("IF-04",)),
+    # P1-2 (2026-12-07, optional, omitted when absent): one polarization channel per run, BSA (REQ-028)
+    _k("radar.polarization", "enum", "1", None, choices=("HH", "HV", "VH", "VV"), nullable=True,
+       omit_when_absent=True, consumers=("IF-01", "IF-03", "IF-07", "IF-09"),
+       doc="radar channel of this run; absent = polarization-free run (P0/P1-3 behaviour)"),
     # receiver
     _k("receiver.filter.kind", "enum", "1", "ideal_nyquist", choices=("ideal_nyquist", "raised_cosine"),
        consumers=("IF-04", "IF-05")),
@@ -154,13 +158,19 @@ PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture")
 TARGET_FIELDS = {
     "point": {"id": ("str", "1", True), "kind": ("str", "1", True), "position_m": ("vec3", "m", True),
               "sigma_m2": ("float", "m^2", True), "pattern": ("str", "1", False),
-              "microstructure": ("dict", "m", False)},
+              "microstructure": ("dict", "m", False),
+              # P1-2: [[hh, hv], [vh, vv]], each element [re, im] (REQ-029)
+              "scattering_matrix": ("list", "1", False)},
     "canonical": {"id": ("str", "1", True), "kind": ("str", "1", True), "position_m": ("vec3", "m", True),
-                  "shape": ("str", "1", True), "dims_m": ("list", "m", True), "pattern": ("str", "1", False)},
+                  "shape": ("str", "1", True), "dims_m": ("list", "m", True), "pattern": ("str", "1", False),
+                  # P1-2: dihedral line-of-sight rotation psi, stored as orientation_rad (REQ-029)
+                  "orientation_deg": ("float", "deg", False)},
     "surface": {"id": ("str", "1", True), "kind": ("str", "1", True), "polygon_m": ("list", "m", True),
-                "z_m": ("float", "m", False), "sigma0_db": ("float", "dB", True),
+                "z_m": ("float", "m", False), "sigma0_db": ("float", "dB", False),
                 "density": ("int", "1", False), "pattern": ("str", "1", False),
-                "texture": ("dict", "m", False), "microstructure": ("dict", "m", False)},
+                "texture": ("dict", "m", False), "microstructure": ("dict", "m", False),
+                # P1-2: exactly one of sigma0_db and scattering (UF-01-04 key-combination rules)
+                "scattering": ("dict", "m", False), "material": ("dict", "1", False)},
 }
 # P1-3 sub-fields (2026-12-05): field -> (type, unit, required)
 TEXTURE_FIELDS = {"model": ("str", "1", False), "nu": ("float", "1", True), "patch_m": ("float", "m", True)}
@@ -168,3 +178,14 @@ MICROSTRUCTURE_FIELDS = {"m": ("int", "1", True), "size_m": ("list", "m", True)}
 EPOCH_FIELDS = {"sigma_m": ("list", "m", True), "seed": ("int", "1", True), "targets": ("list", "1", False)}
 SUBAPERTURE_FIELDS = {"center_deg": ("float", "deg", True), "width_deg": ("float", "deg", True)}
 PATTERN_FIELDS = {"name": ("str", "1", True), "kind": ("str", "1", True), "normal": ("vec3", "1", False)}
+# P1-2 sub-fields (2026-12-07): field -> (type, unit, required); complex values are [re, im]
+SCATTERING_FIELDS = {"model": ("str", "1", True), "rms_height_m": ("float", "m", True),
+                     "corr_length_m": ("float", "m", False), "correlation": ("str", "1", False),
+                     "rho_hhvv": ("complex", "1", False)}
+MATERIAL_FIELDS = {"name": ("str", "1", False), "soil": ("dict", "1", False), "water": ("dict", "1", False),
+                   "eps": ("list", "1", False)}
+SOIL_FIELDS = {"mv": ("float", "cm^3/cm^3", True), "sand_pct": ("float", "%", True), "clay_pct": ("float", "%", True)}
+WATER_FIELDS = {"salinity_ppt": ("float", "ppt", True), "temp_c": ("float", "degC", True)}
+SCATTERING_MODELS = ("spm", "oh")
+CORRELATIONS = ("gaussian", "exponential")
+MATERIAL_NAMES = ("soil", "water", "concrete", "asphalt", "metal")

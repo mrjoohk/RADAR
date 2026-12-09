@@ -79,3 +79,40 @@ def test_uf_08_12_curved_track_skips_p1_metrics(tmp_path):
     r = _reasons(m["skipped"])
     for key in (("face_radiometry", "flat"), ("face_radiometry", "tilt"), ("texture", "tilt"), ("speckle", None)):
         assert r.get(key) == "trajectory not straight", (key, m["skipped"])
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+def test_polarimetric_set_mismatch_and_missing_channel_skips(tmp_path):
+    """UF-08-30: a set whose runs differ beyond radar.polarization is refused (set mismatch); a channel key that
+    does not match its run is refused (duplicate channel); metrics whose channels are absent are skipped with the
+    channel named; an existing pol_metrics.json is not overwritten."""
+    import pytest
+    from p12_support import face, pol_metrics, run_channels
+    from radarsim.errors import EvaluationError
+    from radarsim.evaluation import evaluate_polarimetric_set
+    from radarsim.types import PolarimetricSet
+    _sl, gr, az = resolution_units("X", 1.0)
+    cfg = geom0_config("X", targets=[face("f", -10.0, 10.0, -10.0, 10.0)], aperture_fraction=1.0, products=("slc",),
+                       grid_cells=(20 / gr + 16, 20 / az + 16))
+    runs = run_channels(cfg, ("HH", "VV"), tmp_path / "a")
+    pm = pol_metrics(runs, {"regions": ["f"], "metrics": ["orientation", "cross_coherence", "copol_coherence"]},
+                     tmp_path / "pol")
+    reasons = {(s["metric"], s["reason"]) for s in pm["skipped"]}
+    assert ("orientation", "channel HV/VH missing") in reasons
+    assert ("cross_coherence", "channel HV/VH missing") in reasons
+    assert pm["regions"]["f"]["n_cells"] >= 1000 and "copol_coherence" in pm["regions"]["f"]
+    first = runs["HH"][1]
+
+    def pset(bundles, vcs):
+        return PolarimetricSet(bundles, {c: first["sc"] for c in bundles}, first["ps"], vcs)
+    bundles = {c: r.bundle for c, (r, _) in runs.items()}
+    vcs = {c: ch["vc"] for c, (_, ch) in runs.items()}
+    with pytest.raises(EvaluationError, match="exists"):
+        evaluate_polarimetric_set(pset(bundles, vcs), {"metrics": []}, tmp_path / "pol")
+    other = run_channels({**cfg, "run": {**cfg["run"], "seed": 9}}, ("VV",), tmp_path / "b")
+    with pytest.raises(EvaluationError, match="set mismatch"):
+        evaluate_polarimetric_set(pset({"HH": bundles["HH"], "VV": other["VV"][0].bundle},
+                                       {"HH": vcs["HH"], "VV": other["VV"][1]["vc"]}), {"metrics": []}, tmp_path / "c")
+    with pytest.raises(EvaluationError, match="duplicate channel"):
+        evaluate_polarimetric_set(pset({"HH": bundles["HH"], "HV": bundles["VV"]},
+                                       {"HH": vcs["HH"], "HV": vcs["VV"]}), {"metrics": []}, tmp_path / "d")

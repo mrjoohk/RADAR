@@ -79,10 +79,12 @@ def _spread_kernel(cp):
     return _kernel_cache["spread"]
 
 
-def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz):
-    """sigma_eff [P, C] on the device; isotropic/halfspace natively, other patterns via their evaluate()."""
+def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz, phase0=None, pol=None):
+    """(sigma_eff [P, C], phase [P, C] | None) on the device; isotropic/halfspace natively, ChannelPattern with the
+    same formula as the CPU (UF-03-13 ~ UF-03-17 evaluated with cupy, P1-2), other patterns via their evaluate()."""
     P = lx.shape[0]
     out = cp.broadcast_to(sigma[None, :], (P, sigma.shape[0])).copy()
+    phase = None
     pid_h = cp.asnumpy(pid)
     if np.any(pid_h < -1):
         raise SignalError("unknown pattern_id")
@@ -92,7 +94,22 @@ def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz):
         sel = cp.asarray(np.nonzero(pid_h == p)[0])
         pat = patterns[int(p)]
         s = cp.broadcast_to(sigma[sel][None, :], (P, sel.size))
-        if isinstance(pat, IsotropicPattern):
+        if hasattr(pat, "evaluate_complex"):
+            if pol is None or phase0 is None:
+                raise SignalError("channel pattern requires pol_phase_rad")
+            if phase is None:
+                phase = cp.broadcast_to(phase0[None, :], (P, sigma.shape[0])).copy()
+            los = cp.stack([lx[:, sel], ly[:, sel], lz[:, sel]], axis=-1).reshape(-1, 3)
+            p0 = cp.broadcast_to(phase0[sel][None, :], (P, sel.size)).reshape(-1)
+            q = cp.broadcast_to(pol[sel][None, :, :], (P, sel.size, 2)).reshape(-1, 2)
+            v, ph = pat.evaluate_complex(los, s.reshape(-1), p0, q, xp=cp)
+            if v.shape != (los.shape[0],) or not bool(cp.all(cp.isfinite(v))) or bool(cp.any(v < 0)):
+                raise SignalError(f"aspect pattern returned invalid sigma (pattern_id={int(p)})")
+            if ph.shape != v.shape or not bool(cp.all(cp.isfinite(ph))):
+                raise SignalError(f"aspect pattern returned invalid phase (pattern_id={int(p)})")
+            val = v.reshape(P, sel.size)
+            phase[:, sel] = ph.reshape(P, sel.size)
+        elif isinstance(pat, IsotropicPattern):
             val = s
         elif isinstance(pat, HalfspacePattern):
             n = [float(v) for v in pat.normal]
@@ -105,7 +122,7 @@ def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz):
                 raise SignalError(f"aspect pattern returned invalid sigma (pattern_id={int(p)})")
             val = cp.asarray(v.reshape(P, sel.size))
         out[:, sel] = val
-    return out
+    return out, phase
 
 
 FIXED_POINT_BITS = 61  # |partial sums| <= 2^61 < 2^63: no int64 overflow
@@ -167,6 +184,7 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
     sig_all = cp.asarray(np.asarray(sc.sigma_m2, dtype=np.float64))
     ph_all = cp.asarray(np.asarray(sc.phase0_rad, dtype=np.float64))
     pid_all = cp.asarray(np.asarray(sc.pattern_id))
+    pol_all = cp.asarray(np.asarray(sc.pol_phase_rad, dtype=np.float64)) if sc.pol_phase_rad is not None else None
     n_out_total = 0
     n_gated_total = 0
     peak = np.zeros(K, np.float32)
@@ -213,7 +231,8 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
             else:
                 keep = ((G / g0) ** 2 >= gate_lin) & (G > 0)
                 n_gated_total += int(cp.count_nonzero(~keep))
-            sig = _aspect_sigma(cp, sig_all[lo_n:hi_n], pid_all[lo_n:hi_n], sc.patterns, lx, ly, lz)
+            sig, pair_ph = _aspect_sigma(cp, sig_all[lo_n:hi_n], pid_all[lo_n:hi_n], sc.patterns, lx, ly, lz,
+                                         ph_all[lo_n:hi_n], None if pol_all is None else pol_all[lo_n:hi_n])
             amp = G * (lam / (4.0 * math.pi * R)) * cp.sqrt(rp.Pt_w * sig / (4.0 * math.pi * Lnum)) / R
             if not bool(cp.all(cp.isfinite(amp))):
                 raise SignalError("non-finite amplitude")
@@ -234,7 +253,8 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
             inv_d = cp.asarray(np.ldexp(1.0, -exps))[:, :, None, None]
             t0 = tau[kk, nn]
             rt = rate[kk, nn]
-            w = amp[kk, nn] * cp.exp(1j * (ph_all[lo_n:hi_n][nn] - 2.0 * math.pi * f_c * t0))
+            ph_pair = pair_ph[kk, nn] if pair_ph is not None else ph_all[lo_n:hi_n][nn]
+            w = amp[kk, nn] * cp.exp(1j * (ph_pair - 2.0 * math.pi * f_c * t0))
             fd = -f_c * rt
             b = cp.rint(fd / bin_w).astype(cp.int64)
             pos = (t0 - fr.t_g_s) * F

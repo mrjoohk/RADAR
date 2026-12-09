@@ -1,0 +1,16 @@
+{
+ "noise_region": {
+  "abs_gamma": 0.013610217847796329,
+  "n_cells": 11648
+ },
+ "sha_noise_off": {
+  "HV": {
+   "raw": "658005b8e487d07521e19a920842e4a4e1c75d45902dd3b6c45b8e064e85e215",
+   "slc": "49ce9e45e4d335408c7c4140aff73874d6ca6df73aa576a103c2c691a419e1e8"
+  },
+  "VH": {
+   "raw": "658005b8e487d07521e19a920842e4a4e1c75d45902dd3b6c45b8e064e85e215",
+   "slc": "49ce9e45e4d335408c7c4140aff73874d6ca6df73aa576a103c2c691a419e1e8"
+  }
+ }
+}

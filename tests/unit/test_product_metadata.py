@@ -234,3 +234,76 @@ def test_write_arrays_accepts_slc_subaperture(tmp_path, fmt):
     assert np.array_equal(np.asarray(back), a)
     if fmt == "npy":
         assert f.sha256 == hashlib.sha256(f.path.read_bytes()).hexdigest()
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+P12_FLAGS = {"polarization": "HV",
+             "surface_models": [{"target": "f", "model": "oh", "validity": "0.1 <= ks <= 6, theta_loc 10-70 deg, soil"}],
+             "dielectric_models": ["hallikainen1985"], "sigma0_db_polarization_rule": True}
+_P12_TARGETS = [
+    {"id": "f", "kind": "surface", "polygon_m": [[-4.0, -4.0], [4.0, -4.0], [4.0, 4.0], [-4.0, 4.0]], "density": 10,
+     "scattering": {"model": "oh", "rms_height_m": 5e-3, "rho_hhvv": [0.5, 0.0]},
+     "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}},
+    {"id": "m", "kind": "surface", "polygon_m": [[-4.0, 6.0], [4.0, 6.0], [4.0, 9.0], [-4.0, 9.0]], "density": 10,
+     "scattering": {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 10e-3, "correlation": "gaussian"},
+     "material": {"name": "metal"}},
+    {"id": "p", "kind": "point", "position_m": [0.0, -8.0, 0.0], "sigma_m2": 1.0,
+     "scattering_matrix": [[[1.0, 0.0], [0.0, 0.5]], [[0.0, 0.5], [-0.5, 0.0]]]}]
+
+
+def test_model_assumptions_include_p12_flags():
+    p0 = build_model_assumptions(ExecutionTrace(flags=dict(FLAGS)))
+    a = build_model_assumptions(ExecutionTrace(flags={**FLAGS, **P12_FLAGS}))
+    assert set(a) - set(p0) == {"polarization_basis", "surface_scattering", "dielectric", "sigma0_db_polarization"}
+    assert "BSA, reciprocal (S_hv = S_vh)" in a["polarization_basis"] and "HV" in a["polarization_basis"]
+    assert a["surface_scattering"].startswith("surface scattering: f: oh (")
+    assert a["dielectric"] == "dielectric: hallikainen1985"
+    assert "HH = VV" in a["sigma0_db_polarization"] and "cross-pol zero" in a["sigma0_db_polarization"]
+    assert all(a[k] == p0[k] for k in p0)
+
+
+@pytest.fixture(scope="module")
+def pol_run(tmp_path_factory):
+    cfg = geom0_config("X", grid_cells=(20, 20), targets=copy.deepcopy(_P12_TARGETS), products=("slc",),
+                       extra={"platform": {"n_pulses": 64}, "radar": {"polarization": "HV"}})
+    res = run_scenario(cfg, output_dir=tmp_path_factory.mktemp("p12"))
+    return json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+
+
+def test_metadata_records_polarization_and_material(full_run, pol_run):
+    _res, md0, _tr = full_run
+    assert "polarization" not in md0 and validate_metadata(md0)
+    md = pol_run
+    assert validate_metadata(md)
+    assert md["polarization"] == {"channel": "HV", "basis": "BSA"}
+    f, m, p = md["scene_truth"]
+    assert f["channel"] == m["channel"] == p["channel"] == "HV"
+    assert f["material"]["name"] == "soil" and f["material"]["model"] == "hallikainen1985"
+    assert len(f["material"]["eps"]) == 2 and f["material"]["eps"][1] < 0 and f["material"]["pec"] is False
+    assert f["scattering"] == {"model": "oh", "rms_height_m": 5e-3, "rho_hhvv": [0.5, 0.0]}
+    assert m["material"] == {"name": "metal", "model": "pec", "extrapolated": False, "pec": True}   # no eps key
+    assert p["scattering_matrix"] == [[[1.0, 0.0], [0.0, 0.5]], [[0.0, 0.5], [-0.5, 0.0]]]
+    for key in ("polarization_basis", "surface_scattering", "dielectric"):
+        assert key in md["model_assumptions"]
+    assert "sigma0_db_polarization" not in md["model_assumptions"]          # no sigma0_db face in this scene
+
+
+def test_metadata_config_values_complex_as_re_im(pol_run):
+    cv = pol_run["config_values"]
+    assert cv["radar.polarization"] == "HV"
+    tg = cv["scene.targets"]
+    assert tg[0]["scattering"]["rho_hhvv"] == [0.5, 0.0]
+    assert tg[2]["scattering_matrix"] == [[[1.0, 0.0], [0.0, 0.5]], [[0.0, 0.5], [-0.5, 0.0]]]
+
+
+def test_schema_accepts_polarization_and_rejects_bad_channel(pol_run):
+    md = copy.deepcopy(pol_run)
+    assert validate_metadata(md)
+    md["polarization"]["channel"] = "RR"
+    with pytest.raises(ProductError) as ei:
+        validate_metadata(md)
+    assert "polarization.channel" in str(ei.value)
+    md = copy.deepcopy(pol_run)
+    md["polarization"]["basis"] = "FSA"
+    with pytest.raises(ProductError):
+        validate_metadata(md)

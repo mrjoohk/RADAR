@@ -1,0 +1,19 @@
+{
+ "method": "tracemalloc peak of PulseContributionSource._block for one TASK_PULSES=8 task at the aperture centre, chunk 16384, workers 1, X GEOM0 aperture_fraction 1.0, 40 m x 40 m flat face, scene.seed 3",
+ "n_scatterers": 113487,
+ "pairs": 907896,
+ "peak_bytes": {
+  "sigma0_db_face": 81845158,
+  "spm_face_VV": 93304416
+ },
+ "bytes_per_scatterer": {
+  "sigma0_db_face": 721.2,
+  "spm_face_VV": 822.2,
+  "extra": 101.0
+ },
+ "constant": {
+  "WORKER_BYTES_PER_SCATTERER": 800,
+  "WORKER_BYTES_PER_SCATTERER_POL": 128,
+  "rule": "measured + ~20 % margin"
+ }
+}

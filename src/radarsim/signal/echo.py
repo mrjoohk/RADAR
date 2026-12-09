@@ -9,6 +9,7 @@ from ..types import (BackendHandle, EchoData, EchoStats, PlatformState, RadarPar
                      Scatterers, SynthesisInfo, TimeAxis, ValidatedConfig)
 from .. import windows as win
 from .contributions import make_pulse_contributions, resolve_chunk, resolve_workers
+from .geometry import has_channel_pattern
 from .fast import compute_range_gain, mf_fft_length, rc_axis, synthesize_ideal_rc
 from .noise import ThermalNoise
 from .registry import resolve_raw_synthesizer
@@ -64,7 +65,8 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
     rf = receiver_filter_spec(vc)
     wf = waveform_from_config(vc)
     gate = vc["synthesis.gate_db"]
-    workers, wanted = resolve_workers(vc["processing.workers"], scatterers.n, vc["processing.memory_budget_gb"])
+    workers, wanted = resolve_workers(vc["processing.workers"], scatterers.n, vc["processing.memory_budget_gb"],
+                                      has_channel_pattern(scatterers.patterns))
     if workers < wanted:
         log.warn("WORKERS_CAPPED", f"workers {wanted} -> {workers}: memory_budget_gb "
                  f"{vc['processing.memory_budget_gb']} with {scatterers.n} scatterers")

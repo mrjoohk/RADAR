@@ -190,3 +190,37 @@ def test_scatterer_chunk_default_follows_worker_count():
     assert resolve_chunk(None, 8) == resolve_chunk(None, 2) == CHUNK_MULTI_WORKER == 16384
     assert TASK_PULSES * CHUNK_MULTI_WORKER * 8 >= 1 << 20
     assert resolve_chunk(2048, 8) == 2048 and resolve_chunk(65536, 1) == 65536
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+def test_contributions_carry_pair_phase_from_channel_pattern():
+    from radarsim.signal.geometry import aspect_sigma_phase, pulse_scatterer_geometry
+    t = [{"id": "f", "kind": "surface", "polygon_m": [[-2, -2], [2, -2], [2, 2], [-2, 2]],
+          "scattering": {"model": "oh", "rms_height_m": 5e-3},
+          "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}},
+         {"id": "p", "kind": "point", "position_m": [0.0, 6.0, 0.0], "sigma_m2": 1.0}]
+    cfg = geom0_config("X", targets=t, extra={"platform": {"n_pulses": 20}, "radar": {"polarization": "HV"}})
+    vc, ps, src = _src(cfg)
+    sc = src.scatterers
+    blocks = list(src.iter_blocks())
+    pts = sc.targets[1].index.start
+    for pc in blocks:
+        assert np.all(np.diff(pc.pulse_index * sc.n + pc.scat_index) > 0)     # (pulse, scatterer) order kept
+        face = pc.scat_index < pts
+        # point target: scatterer phase0; face points: per-pair phase phase0 + arg m (differs from phase0)
+        assert np.array_equal(pc.phase0_rad[~face], sc.phase0_rad[pc.scat_index[~face]])
+        assert not np.allclose(pc.phase0_rad[face], sc.phase0_rad[pc.scat_index[face]])
+    # direct check of one pulse against UF-04-07
+    pc = blocks[0]
+    k = int(pc.pulse_index[0])
+    sel = pc.pulse_index == k
+    n = pc.scat_index[sel]
+    los = (ps.pos_m[k] - sc.pos_m[n]) / np.linalg.norm(ps.pos_m[k] - sc.pos_m[n], axis=1)[:, None]
+    sig, ph = aspect_sigma_phase(sc.sigma_m2[n], sc.pattern_id[n], sc.patterns, los[None], sc.phase0_rad[n],
+                                 sc.pol_phase_rad[n])
+    assert np.allclose(pc.phase0_rad[sel], ph[0], rtol=0, atol=1e-9)
+    # the same contributions with a ChannelPattern but no pol phases: refused
+    import dataclasses
+    bad = dataclasses.replace(sc, pol_phase_rad=None)
+    with pytest.raises(SignalError, match="channel pattern requires pol_phase_rad"):
+        list(_src(cfg, bad)[2].iter_blocks())

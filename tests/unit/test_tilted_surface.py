@@ -163,3 +163,36 @@ def test_face_sampling_deterministic_for_seed():
     r2 = np.random.default_rng(5)
     r2.random(4 * a.n)
     assert r.random() == r2.random()
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07): scattering faces
+_SC = {"scattering": {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 10e-3, "correlation": "gaussian"},
+       "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}}
+
+
+def test_density_rule_slant_cell_for_scattering_faces():
+    cfg = geom0_config("X", targets=[{"id": "f", "kind": "surface", "polygon_m": [[-5, -5], [5, -5], [5, 5], [-5, 5]],
+                                      "density": 10, **copy.deepcopy(_SC)}],
+                       extra={"radar": {"polarization": "VV"}})
+    vc = validate_config(cfg)
+    t = vc["scene.targets"][0]
+    cell, rule = select_density_rule(t, False, vc.derived)
+    assert rule == "slant_cell" and cell == vc.derived.density_cell_slant_m2
+    # the same P0-format polygon with sigma0_db keeps the P0 ground cell
+    t0 = {k: v for k, v in t.items() if k not in ("scattering", "material")}
+    assert select_density_rule({**t0, "sigma0_db": -10.0}, False, vc.derived)[1] == "ground_cell_p0"
+
+
+def test_scattering_face_unit_sigma0_sum_equals_true_area():
+    from radarsim.testing import run_chain
+    for poly in ([[-5, -5], [5, -5], [5, 5], [-5, 5]], tilted_polygon(15.0, half=5.0).tolist()):
+        cfg = geom0_config("X", targets=[{"id": "f", "kind": "surface", "polygon_m": poly, "density": 10,
+                                          **copy.deepcopy(_SC)}],
+                           extra={"radar": {"polarization": "HH"}, "platform": {"n_pulses": 24}})
+        sc = run_chain(cfg, "scene")["sc"]
+        r = sc.targets[0]
+        assert r.sigma0_db is None and r.density_rule == "slant_cell" and r.scattering is not None
+        assert abs(sc.sigma_m2.sum() - r.area_true_m2) <= 1e-12 * r.area_true_m2
+        assert r.area_true_m2 == pytest.approx(100.0, rel=1e-12)
+        assert sc.patterns[sc.pattern_id[0]].name == "face:f"
+        assert type(sc.patterns[sc.pattern_id[0]]).__name__ == "ChannelPattern"

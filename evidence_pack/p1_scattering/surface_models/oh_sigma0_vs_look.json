@@ -1,0 +1,167 @@
+{
+ "30.0": {
+  "distributed": {
+   "HH": {
+    "enl": 0.9995221230536053,
+    "ks_p": 0.89,
+    "mean_db": -9.827097847800392,
+    "n_cells": 4080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -9.758625105897455
+   },
+   "HV": {
+    "enl": 0.948493772762337,
+    "ks_p": 0.156,
+    "mean_db": -20.232416928080994,
+    "n_cells": 4080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -20.183428881254244
+   },
+   "VV": {
+    "enl": 0.999532632217685,
+    "ks_p": 0.89,
+    "mean_db": -9.004424917507217,
+    "n_cells": 4080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -8.936062258459673
+   }
+  },
+  "region": {
+   "n_cells": 15694,
+   "predicted_ratio_db": {
+    "HH/VV": -0.8225628474377817,
+    "HV/HH": -10.424803775356787,
+    "HV/VV": -11.247366622794567
+   },
+   "predicted_sigma0_db": {
+    "HH": -9.758625105897455,
+    "HV": -20.183428881254244,
+    "VV": -8.936062258459673
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -0.8225208291940105,
+    "HV/HH": -10.415960336194818,
+    "HV/VV": -11.23848116538883
+   },
+   "sigma0_db": {
+    "HH": -9.770326289462686,
+    "HV": -20.1862866256575,
+    "VV": -8.947805460268675
+   }
+  }
+ },
+ "45.0": {
+  "distributed": {
+   "HH": {
+    "enl": 1.0051099496666829,
+    "ks_p": 0.785,
+    "mean_db": -12.704299531826369,
+    "n_cells": 5760,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -12.640659591658245
+   },
+   "HV": {
+    "enl": 0.9704872563494874,
+    "ks_p": 0.224,
+    "mean_db": -22.519645695881124,
+    "n_cells": 5760,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -22.46544685702686
+   },
+   "VV": {
+    "enl": 1.0051402062242465,
+    "ks_p": 0.75,
+    "mean_db": -11.281704348981734,
+    "n_cells": 5760,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -11.218080234232286
+   }
+  },
+  "region": {
+   "n_cells": 22538,
+   "predicted_ratio_db": {
+    "HH/VV": -1.4225793574259593,
+    "HV/HH": -9.82478726536861,
+    "HV/VV": -11.247366622794567
+   },
+   "predicted_sigma0_db": {
+    "HH": -12.640659591658245,
+    "HV": -22.46544685702686,
+    "VV": -11.218080234232286
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -1.4225972741124682,
+    "HV/HH": -9.8133415400013,
+    "HV/VV": -11.23593881411377
+   },
+   "sigma0_db": {
+    "HH": -12.675991157196995,
+    "HV": -22.489332697198297,
+    "VV": -11.253393883084527
+   }
+  }
+ },
+ "60.0": {
+  "distributed": {
+   "HH": {
+    "enl": 0.982903023753096,
+    "ks_p": 0.9,
+    "mean_db": -17.204511025481818,
+    "n_cells": 7080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -17.26794989498358
+   },
+   "HV": {
+    "enl": 0.9095017612255204,
+    "ks_p": 0.014,
+    "mean_db": -26.374757593186704,
+    "n_cells": 7080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -26.38435871959068
+   },
+   "VV": {
+    "enl": 0.9829130255406606,
+    "ks_p": 0.907,
+    "mean_db": -15.07350980741844,
+    "n_cells": 7080,
+    "n_floored_excluded": 0,
+    "noise_included": false,
+    "predicted_sigma0_db": -15.136992096796106
+   }
+  },
+  "region": {
+   "n_cells": 27966,
+   "predicted_ratio_db": {
+    "HH/VV": -2.130957798187473,
+    "HV/HH": -9.116408824607097,
+    "HV/VV": -11.24736662279457
+   },
+   "predicted_sigma0_db": {
+    "HH": -17.26794989498358,
+    "HV": -26.38435871959068,
+    "VV": -15.136992096796106
+   },
+   "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]",
+   "ratio_db": {
+    "HH/VV": -2.1309859192859153,
+    "HV/HH": -9.176610509955504,
+    "HV/VV": -11.30759642924142
+   },
+   "sigma0_db": {
+    "HH": -17.22804015738561,
+    "HV": -26.404650667341116,
+    "VV": -15.097054238099695
+   }
+  }
+ }
+}

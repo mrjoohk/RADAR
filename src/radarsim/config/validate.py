@@ -21,8 +21,10 @@ from ..errors import ConfigError, RunLog
 from ..trace import traced
 from ..types import ConfigValue, DerivedQuantities, SubapertureSpec, ValidatedConfig, WindowSpec
 from .. import windows as win
-from .schema import (DEFAULT_SCHEMA, EPOCH_FIELDS, MICROSTRUCTURE_FIELDS, PATTERN_FIELDS, PRODUCT_NAMES,
-                     SUBAPERTURE_FIELDS, TARGET_FIELDS, TEXTURE_FIELDS, ConfigSchema, KeySpec)
+from .schema import (CORRELATIONS, DEFAULT_SCHEMA, EPOCH_FIELDS, MATERIAL_FIELDS, MATERIAL_NAMES,
+                     MICROSTRUCTURE_FIELDS, PATTERN_FIELDS, PRODUCT_NAMES, SCATTERING_FIELDS, SCATTERING_MODELS,
+                     SOIL_FIELDS, SUBAPERTURE_FIELDS, TARGET_FIELDS, TEXTURE_FIELDS, WATER_FIELDS, ConfigSchema,
+                     KeySpec)
 
 
 # ------------------------------------------------------------------ UF-01-01
@@ -216,7 +218,12 @@ def _normalize_targets(targets: list) -> list:
             if "z_m" in tt:
                 tt["z_m"] = float(tt["z_m"])
             tt.setdefault("density", 10)
-            tt["sigma0_db"] = float(tt["sigma0_db"])
+            if "sigma0_db" in tt:
+                tt["sigma0_db"] = float(tt["sigma0_db"])
+            if "scattering" in tt:
+                tt["scattering"] = _normalize_scattering(tt["scattering"], f"{where}.scattering")
+            if "material" in tt:
+                tt["material"] = _normalize_material(tt["material"], f"{where}.material")
             if "texture" in tt:
                 tt["texture"] = _normalize_sub(tt["texture"], TEXTURE_FIELDS, f"{where}.texture")
                 tt["texture"].setdefault("model", "gamma")
@@ -231,6 +238,10 @@ def _normalize_targets(targets: list) -> list:
             tt["sigma_m2"] = float(tt["sigma_m2"])
         if kind == "canonical":
             tt["dims_m"] = [float(x) for x in tt["dims_m"]]
+            if "orientation_deg" in tt:                  # P1-2: deg -> rad like every *_deg key
+                tt["orientation_rad"] = math.radians(float(tt.pop("orientation_deg")))
+        if kind == "point" and "scattering_matrix" in tt:
+            tt["scattering_matrix"] = _complex_matrix(tt["scattering_matrix"], f"{where}.scattering_matrix")
         out.append(tt)
     return out
 
@@ -268,11 +279,62 @@ def _normalize_sub(obj, fields: dict, where: str) -> dict:
             if not isinstance(v, str):
                 raise ConfigError(f"{where}.{name}", "type_mismatch", "expected str", v)
             out[name] = v
+        elif ftype == "dict":
+            if not isinstance(v, dict):
+                raise ConfigError(f"{where}.{name}", "type_mismatch", "expected mapping", v)
+            out[name] = copy.deepcopy(v)
+        elif ftype == "complex":
+            out[name] = _complex2(v, f"{where}.{name}")
         else:
             if not isinstance(v, (list, tuple)):
                 raise ConfigError(f"{where}.{name}", "type_mismatch", "expected list", v)
             out[name] = copy.deepcopy(list(v))
     return out
+
+
+def _complex2(v, key: str) -> complex:
+    """P1-2: a complex value is written [re, im] (two real numbers) and stored as a Python complex."""
+    if isinstance(v, np.ndarray):
+        v = v.tolist()
+    if not isinstance(v, (list, tuple)) or len(v) != 2 or not all(_is_num(x) for x in v):
+        raise ConfigError(key, "type_mismatch", "expected [re, im]", v)
+    return complex(float(v[0]), float(v[1]))
+
+
+def _complex_matrix(v, key: str) -> list:
+    """[[hh, hv], [vh, vv]] with [re, im] elements -> 2 x 2 nested list of complex."""
+    if not isinstance(v, (list, tuple)) or len(v) != 2 or not all(isinstance(r, (list, tuple)) and len(r) == 2
+                                                                   for r in v):
+        raise ConfigError(key, "type_mismatch", "expected [[hh, hv], [vh, vv]]", v)
+    return [[_complex2(v[i][j], f"{key}[{i}][{j}]") for j in range(2)] for i in range(2)]
+
+
+def _normalize_scattering(obj, where: str) -> dict:
+    sc = _normalize_sub(obj, SCATTERING_FIELDS, where)
+    if sc["model"] not in SCATTERING_MODELS:
+        raise ConfigError(f"{where}.model", "invalid_choice", f"{sc['model']!r} not in {SCATTERING_MODELS}",
+                          sc["model"])
+    if "correlation" in sc and sc["correlation"] not in CORRELATIONS:
+        raise ConfigError(f"{where}.correlation", "invalid_choice", f"{sc['correlation']!r} not in {CORRELATIONS}",
+                          sc["correlation"])
+    return sc
+
+
+def _normalize_material(obj, where: str) -> dict:
+    mt = _normalize_sub(obj, MATERIAL_FIELDS, where)
+    if "name" in mt and mt["name"] not in MATERIAL_NAMES:
+        raise ConfigError(f"{where}.name", "invalid_choice", f"{mt['name']!r} not in {MATERIAL_NAMES}", mt["name"])
+    for sub, fields in (("soil", SOIL_FIELDS), ("water", WATER_FIELDS)):
+        if sub in mt:
+            if mt.get("name") != sub:
+                raise ConfigError(f"{where}.{sub}", "unknown_key", f"{sub} parameters need name = {sub}", mt[sub])
+            mt[sub] = _normalize_sub(mt[sub], fields, f"{where}.{sub}")
+    if "eps" in mt:
+        e = mt["eps"]
+        if len(e) != 2 or not all(_is_num(x) for x in e):
+            raise ConfigError(f"{where}.eps", "type_mismatch", "expected [eps', eps'']", e)
+        mt["eps"] = [float(e[0]), float(e[1])]
+    return mt
 
 
 def _normalize_epoch(v) -> dict | None:
@@ -548,6 +610,8 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
     sa = V.get("processing.subaperture")
     subs = tuple(SubapertureSpec(float(x["center_rad"]), float(x["width_rad"])) for x in (sa.value or ())) \
         if sa is not None else ()
+    pol_cv = V.get("radar.polarization")
+    face_inc = _face_incidence(V, positions)
     return DerivedQuantities(
         wavelength_m=lam, theta_az_3db_rad=th_az, theta_el_3db_rad=th_el, doppler_bw_hz=b_d,
         slant_res_m=cell * win.broadening(rw), ground_res_range_m=ground_unit * win.broadening(rw),
@@ -556,7 +620,23 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
         resolution_cell_area_m2=ground_unit * az_unit, chirp_rate_hz_per_s=B / tp,
         slant_res_unit_m=cell, ground_res_unit_m=ground_unit, az_res_unit_m=az_unit,
         incidence_center_rad=inc, t0_pulse_s=float(t0), speed_mps=v,
-        density_cell_slant_m2=cell * az_unit, subapertures=subs)
+        density_cell_slant_m2=cell * az_unit, subapertures=subs,
+        polarization=pol_cv.value if pol_cv is not None else None, face_incidence_rad=face_inc)
+
+
+def _face_incidence(V, positions: np.ndarray) -> dict:
+    """P1-2: theta_loc range of each scattering face over the nominal straight trajectory (UF-01-08)."""
+    from ..scene_structure import face_frame
+    from .incidence import face_incidence_range
+    out = {}
+    for t in V["scene.targets"].value:
+        if t["kind"] != "surface" or "scattering" not in t:
+            continue
+        poly = np.asarray(t["polygon_m"], float)
+        face = face_frame(poly, t["id"], t.get("z_m") if poly.shape[1] == 2 else None)
+        rng, _ = face_incidence_range(face, positions)
+        out[t["id"]] = rng
+    return out
 
 
 # ------------------------------------------------------------------ UF-01-04
@@ -635,6 +715,7 @@ def check_config_rules(normalized: Mapping[str, ConfigValue], derived: DerivedQu
     if V["platform.mode"].value == "external" and V["platform.n_pulses"].value is None:
         pass  # pulses derived from nominal geometry; IF-02 checks the external time range
     viol.extend(_p1_rule_violations(V, derived))
+    viol.extend(_p12_rule_violations(V, derived))
     if viol:
         first = viol[0]
         if len(viol) > 1:
@@ -655,6 +736,7 @@ def check_config_rules(normalized: Mapping[str, ConfigValue], derived: DerivedQu
                 and abs(t["z_m"] - gz) >= 0.1 * derived.ground_res_range_m:
             warnings.append(("GRID_SURFACE_HEIGHT_MISMATCH",
                              f"target {t['id']}: surface z={t['z_m']} vs grid z={gz}"))
+    warnings.extend(_p12_warnings(V, derived))
     return warnings
 
 
@@ -740,6 +822,167 @@ def _p1_rule_violations(V, derived: DerivedQuantities) -> list:
     return out
 
 
+SPM_KS_MAX = 0.3            # REQ-027: ks < 0.3, gaussian rms slope sqrt(2) s / l < 0.3
+OH_KS = (0.1, 6.0)          # REQ-027: 0.1 <= ks <= 6
+INCIDENCE_DEG = {"spm": (0.0, 70.0), "oh": (10.0, 70.0)}
+OH_KL_DATA = (2.6, 19.7)
+OH_MV_DATA = (0.09, 0.31)
+OH_LOW_INCIDENCE_DEG = 20.0
+RECIPROCITY_REL = 1e-12
+
+
+def _num_rule(out: list, key: str, v: float, ok: bool, what: str) -> None:
+    if not math.isfinite(v):
+        out.append(ConfigError(key, "non_finite", what, v))
+    elif not ok:
+        out.append(ConfigError(key, "out_of_range", what, v))
+
+
+def _p12_rule_violations(V, derived: DerivedQuantities) -> list:
+    """P1-2 rules (2026-12-07) in fixed order after the P1-3 rules: out_of_range / non_finite,
+    conflicting_fields, missing_required, unknown_key, non_reciprocal, degenerate_parameter, model_out_of_validity."""
+    targets = V["scene.targets"].value
+    pol_cv = V.get("radar.polarization")
+    pol = pol_cv.value if pol_cv is not None else None
+    k = 2.0 * math.pi * V["radar.f_c_hz"].value / C0
+    rng_, conf, miss, unk, nonrec, degen, valid = [], [], [], [], [], [], []
+    for i, t in enumerate(targets):
+        w = f"scene.targets[{i}]"
+        sc, mt = t.get("scattering"), t.get("material")
+        if sc is not None:
+            _num_rule(rng_, f"{w}.scattering.rms_height_m", sc["rms_height_m"], sc["rms_height_m"] > 0.0, "must be > 0")
+            if "corr_length_m" in sc:
+                _num_rule(rng_, f"{w}.scattering.corr_length_m", sc["corr_length_m"], sc["corr_length_m"] > 0.0,
+                          "must be > 0")
+            if "rho_hhvv" in sc:
+                r = sc["rho_hhvv"]
+                _num_rule(rng_, f"{w}.scattering.rho_hhvv", abs(r), abs(r) <= 1.0, "|rho_hhvv| must be <= 1")
+        if mt is not None:
+            if "soil" in mt:
+                so = mt["soil"]
+                _num_rule(rng_, f"{w}.material.soil.mv", so["mv"], 0.0 <= so["mv"] <= 0.5, "mv not in [0, 0.5]")
+                for f in ("sand_pct", "clay_pct"):
+                    _num_rule(rng_, f"{w}.material.soil.{f}", so[f], 0.0 <= so[f] <= 100.0, f"{f} not in [0, 100]")
+                tot = so["sand_pct"] + so["clay_pct"]
+                if math.isfinite(tot) and tot > 100.0:
+                    rng_.append(ConfigError(f"{w}.material.soil", "out_of_range", "sand + clay > 100 %", tot))
+            if "water" in mt:
+                wa = mt["water"]
+                _num_rule(rng_, f"{w}.material.water.salinity_ppt", wa["salinity_ppt"],
+                          0.0 <= wa["salinity_ppt"] <= 40.0, "salinity not in [0, 40] ppt")
+                _num_rule(rng_, f"{w}.material.water.temp_c", wa["temp_c"], 0.0 <= wa["temp_c"] <= 40.0,
+                          "temperature not in [0, 40] C")
+            if "eps" in mt:
+                e1, e2 = mt["eps"]
+                _num_rule(rng_, f"{w}.material.eps", e1, e1 >= 1.0, "eps' must be >= 1")
+                _num_rule(rng_, f"{w}.material.eps", e2, e2 >= 0.0, "eps'' must be >= 0")
+        if "orientation_rad" in t:
+            _num_rule(rng_, f"{w}.orientation_deg", t["orientation_rad"], True, "")
+        sm = t.get("scattering_matrix")
+        if sm is not None:
+            flat = [sm[0][0], sm[0][1], sm[1][0], sm[1][1]]
+            if not all(math.isfinite(z.real) and math.isfinite(z.imag) for z in flat):
+                rng_.append(ConfigError(f"{w}.scattering_matrix", "non_finite", "", sm))
+            else:
+                peak = max(abs(z) for z in flat)
+                if peak == 0.0:
+                    degen.append(ConfigError(f"{w}.scattering_matrix", "degenerate_parameter", "all elements zero", sm))
+                elif abs(sm[0][1] - sm[1][0]) > RECIPROCITY_REL * peak:
+                    nonrec.append(ConfigError(f"{w}.scattering_matrix", "non_reciprocal",
+                                              "S_hv != S_vh (BSA reciprocity)", sm))
+        # key combinations
+        if t["kind"] == "surface":
+            if "sigma0_db" in t and sc is not None:
+                conf.append(ConfigError(f"{w}.scattering", "conflicting_fields", "sigma0_db and scattering", sc))
+            if "sigma0_db" not in t and sc is None:
+                miss.append(ConfigError(f"{w}.sigma0_db", "missing_required", "sigma0_db or scattering"))
+            if sc is not None and mt is None:
+                miss.append(ConfigError(f"{w}.material", "missing_required", "scattering needs material"))
+            if mt is not None and sc is None:
+                miss.append(ConfigError(f"{w}.scattering", "missing_required", "material needs scattering"))
+        if mt is not None:
+            if "name" in mt and "eps" in mt:
+                conf.append(ConfigError(f"{w}.material", "conflicting_fields", "name and eps", mt))
+            if "name" not in mt and "eps" not in mt:
+                miss.append(ConfigError(f"{w}.material.name", "missing_required", "name or eps"))
+            for sub in ("soil", "water"):
+                if mt.get("name") == sub and sub not in mt:
+                    miss.append(ConfigError(f"{w}.material.{sub}", "missing_required", f"{sub} parameters"))
+        if sc is not None and sc["model"] == "spm":
+            for f in ("corr_length_m", "correlation"):
+                if f not in sc:
+                    miss.append(ConfigError(f"{w}.scattering.{f}", "missing_required", "spm needs it"))
+        if pol is None and (sc is not None or sm is not None or "orientation_rad" in t):
+            miss.append(ConfigError("radar.polarization", "missing_required",
+                                    f"target {t['id']} uses polarimetric fields"))
+        if "orientation_rad" in t and t.get("shape") != "dihedral":
+            unk.append(ConfigError(f"{w}.orientation_deg", "unknown_key", "orientation only for dihedral"))
+        # model validity
+        if sc is not None and mt is not None:
+            s = sc["rms_height_m"]
+            if not (math.isfinite(s) and s > 0.0):
+                continue
+            ks = k * s
+            name = mt.get("name", "user")
+            if sc["model"] == "spm":
+                if ks >= SPM_KS_MAX * (1 - 1e-12):               # boundary rejects (< comparison)
+                    valid.append(ConfigError(f"{w}.scattering", "model_out_of_validity", f"spm ks = {ks:.4g} >= 0.3",
+                                             ks))
+                l = sc.get("corr_length_m")
+                if sc.get("correlation") == "gaussian" and l is not None and l > 0.0 \
+                        and math.sqrt(2.0) * s / l >= SPM_KS_MAX * (1 - 1e-12):
+                    valid.append(ConfigError(f"{w}.scattering", "model_out_of_validity",
+                                             f"spm rms slope sqrt(2) s/l = {math.sqrt(2.0) * s / l:.4g} >= 0.3", l))
+            else:
+                if not OH_KS[0] * (1 - 1e-12) <= ks <= OH_KS[1] * (1 + 1e-12):   # boundaries pass
+                    valid.append(ConfigError(f"{w}.scattering", "model_out_of_validity",
+                                             f"oh ks = {ks:.4g} not in [0.1, 6]", ks))
+                if name != "soil":
+                    valid.append(ConfigError(f"{w}.scattering", "model_out_of_validity",
+                                             f"oh needs material soil, got {name}", name))
+            rng_t = derived.face_incidence_rad.get(t["id"])
+            lo, hi = INCIDENCE_DEG[sc["model"]]
+            if rng_t is not None and (rng_t[0] < math.radians(lo) * (1 - 1e-12)
+                                      or rng_t[1] > math.radians(hi) * (1 + 1e-12)):
+                valid.append(ConfigError(f"{w}.scattering", "model_out_of_validity",
+                                         f"face {t['id']}: theta_loc [{math.degrees(rng_t[0]):.3f}, "
+                                         f"{math.degrees(rng_t[1]):.3f}] deg outside [{lo}, {hi}]", rng_t))
+    return rng_ + conf + miss + unk + nonrec + degen + valid
+
+
+def _p12_warnings(V, derived: DerivedQuantities) -> list:
+    """P1-2 warnings (Q-28): DIELECTRIC_EXTRAPOLATED, OH_KL_OUTSIDE_DATA, OH_MV_OUTSIDE_DATA, OH_LOW_INCIDENCE."""
+    f_c = V["radar.f_c_hz"].value
+    k = 2.0 * math.pi * f_c / C0
+    out = []
+    for t in V["scene.targets"].value:
+        sc, mt = t.get("scattering"), t.get("material")
+        if sc is None or mt is None:
+            continue
+        name = mt.get("name")
+        if name == "soil" and (f_c < 1.4e9 or f_c > 10e9):
+            out.append(("DIELECTRIC_EXTRAPOLATED", f"target {t['id']}: soil (Hallikainen rows 1.4-10 GHz) at "
+                                                   f"f_c = {f_c / 1e9:.4g} GHz"))
+        if name == "water":
+            S, T = mt["water"]["salinity_ppt"], mt["water"]["temp_c"]
+            if f_c >= 8e9 or (S > 0.0 and not 4.0 <= S <= 35.0) or not 5.0 <= T <= 30.0:
+                out.append(("DIELECTRIC_EXTRAPOLATED", f"target {t['id']}: water (Klein-Swift fit 1.43 GHz, "
+                                                       f"S 4-35 ppt, T 5-30 C) at f_c = {f_c / 1e9:.4g} GHz, "
+                                                       f"S = {S}, T = {T}"))
+        if sc["model"] != "oh":
+            continue
+        l = sc.get("corr_length_m")
+        if l is not None and not OH_KL_DATA[0] <= k * l <= OH_KL_DATA[1]:
+            out.append(("OH_KL_OUTSIDE_DATA", f"target {t['id']}: kl = {k * l:.4g} outside [2.6, 19.7]"))
+        if name == "soil" and not OH_MV_DATA[0] <= mt["soil"]["mv"] <= OH_MV_DATA[1]:
+            out.append(("OH_MV_OUTSIDE_DATA", f"target {t['id']}: m_v = {mt['soil']['mv']} outside [0.09, 0.31]"))
+        rng_t = derived.face_incidence_rad.get(t["id"])
+        if rng_t is not None and rng_t[0] < math.radians(OH_LOW_INCIDENCE_DEG) * (1 - 1e-12):
+            out.append(("OH_LOW_INCIDENCE", f"target {t['id']}: theta_loc min = {math.degrees(rng_t[0]):.3f} deg "
+                                            f"< 20 deg"))
+    return out
+
+
 # ------------------------------------------------------------------ UF-01-05
 def _canon(v: Any, key: str) -> Any:
     if isinstance(v, (bool, np.bool_)):
@@ -751,6 +994,9 @@ def _canon(v: Any, key: str) -> Any:
         return 0.0 if f == 0.0 else f
     if v is None or isinstance(v, str):
         return v
+    if isinstance(v, (complex, np.complexfloating)):      # P1-2: complex as [re, im]
+        c = complex(v)
+        return [0.0 if c.real == 0.0 else c.real, 0.0 if c.imag == 0.0 else c.imag]
     if isinstance(v, np.ndarray):
         return [_canon(x, key) for x in v.tolist()]
     if isinstance(v, (list, tuple)):

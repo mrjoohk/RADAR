@@ -68,7 +68,23 @@
                           "required": ["mode", "noise", "range_window", "range_compression", "receiver_filter",
                                        "synthesis_method", "processing_delay_model"],
                           "additionalProperties": {"type": "string"}},
-    "scene_truth": {"type": "array", "items": {"type": "object", "required": ["id", "kind", "index"]}},
+    "scene_truth": {"type": "array", "items": {"type": "object", "required": ["id", "kind", "index"],
+                    "properties": {
+                      "channel": {"type": "string", "enum": ["HH", "HV", "VH", "VV"]},
+                      "material": {"type": "object", "required": ["name", "model", "extrapolated", "pec"],
+                                   "properties": {"name": {"type": "string",
+                                                           "enum": ["soil", "water", "concrete", "asphalt", "metal",
+                                                                    "user"]},
+                                                  "model": {"type": "string",
+                                                            "enum": ["hallikainen1985", "klein_swift1977", "itu_p2040_4",
+                                                                     "pec", "user"]},
+                                                  "extrapolated": {"type": "boolean"}, "pec": {"type": "boolean"},
+                                                  "eps": {"type": "array", "items": {"type": "number"}}}},
+                      "scattering": {"type": "object", "required": ["model", "rms_height_m"],
+                                     "properties": {"model": {"type": "string", "enum": ["spm", "oh"]},
+                                                    "rms_height_m": {"type": "number", "minimum": 0}}},
+                      "scattering_matrix": {"type": "array", "items": {"type": "array",
+                                            "items": {"type": "array", "items": {"type": "number"}}}}}}},
     "products": {"type": "object",
                  "additionalProperties": {"type": "object", "required": ["file", "shape", "dtype", "sha256"],
                                           "properties": {"shape": {"type": "array", "items": {"type": "integer"}},
@@ -84,6 +100,9 @@
     "subapertures": {"type": "array",
                      "items": {"type": "object", "required": ["center_rad", "width_rad"],
                                "properties": {"center_rad": {"type": "number"},
-                                              "width_rad": {"type": "number", "exclusiveMinimum": 0}}}}
+                                              "width_rad": {"type": "number", "exclusiveMinimum": 0}}}},
+    "polarization": {"type": "object", "required": ["channel", "basis"],
+                     "properties": {"channel": {"type": "string", "enum": ["HH", "HV", "VH", "VV"]},
+                                    "basis": {"type": "string", "enum": ["BSA"]}}}
   }
 }

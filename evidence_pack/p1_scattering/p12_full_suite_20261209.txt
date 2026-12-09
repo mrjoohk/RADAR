@@ -1,0 +1,29 @@
+477 passed in 1389.90s (0:23:09)
+exit 0
+============================ slowest 25 durations =============================
+680.61s call     tests/integration/test_k_distribution_speckle_integration.py::test_textured_surface_intensity_is_k_distributed
+109.21s call     tests/integration/test_polarimetric_coherence_integration.py::test_p0_and_p13_configs_match_recorded_hashes
+79.99s call     tests/integration/test_incidence_dependent_sigma0_integration.py::test_oh_sigma0_and_ratios_follow_prediction
+54.40s call     tests/e2e/test_tessellation_independence_e2e.py::test_one_polygon_vs_64_triangles_enl_and_beta0
+35.04s call     tests/conformance/test_raw_synthesizer.py::test_registered_synthesizer_conforms_to_direct[impulse_fft]
+33.22s call     tests/e2e/test_psf_bandset_e2e.py::test_psf_all_bands_within_tolerance
+30.03s call     tests/integration/test_incidence_dependent_sigma0_integration.py::test_spm_sigma0_follows_incidence_prediction
+30.03s call     tests/conformance/test_raw_synthesizer.py::test_wide_azimuth_scene_discriminates_intrapulse_doppler_order
+25.60s call     tests/integration/test_eval_skipped_reasons_integration.py::test_polarimetric_set_mismatch_and_missing_channel_skips
+20.95s call     tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
+19.78s call     tests/integration/test_fast_vs_truth_integration.py::test_fast_vs_truth_irw_rcs_differences_reported
+19.46s call     tests/integration/test_microcluster_anisotropy_integration.py::test_flat_microcluster_keeps_second_order_statistics
+16.25s call     tests/integration/test_polarimetric_coherence_integration.py::test_oh_hh_hv_decorrelated_and_rho_half
+15.63s call     tests/integration/test_baseline_decorrelation_integration.py::test_snr_coherence_half_at_unit_snr
+15.54s setup    tests/integration/test_orientation_angle_integration.py::test_orientation_angle_vs_lee_and_hv_ratio
+14.57s call     tests/integration/test_microcluster_anisotropy_integration.py::test_height_spread_volume_decorrelation
+14.35s call     tests/integration/test_baseline_decorrelation_integration.py::test_baseline_coherence_matches_spectral_shift
+9.43s call     tests/integration/test_temporal_decorrelation_integration.py::test_temporal_coherence_follows_los_displacement
+9.05s call     tests/integration/test_temporal_decorrelation_integration.py::test_decorrelation_confined_to_displaced_face
+8.90s call     tests/integration/test_microcluster_anisotropy_integration.py::test_isolated_cluster_aspect_coherence
+8.80s call     tests/e2e/test_quad_pol_scene_e2e.py::test_quad_pol_scene_pauli_separation
+8.13s call     tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
+8.03s call     tests/e2e/test_nesz_bandset_e2e.py::test_nesz_matches_prediction_within_0p5db
+7.30s call     tests/e2e/test_multilook_enl_e2e.py::test_four_look_enl_and_autocovariance
+6.96s call     tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
+477 passed in 1389.90s (0:23:09)

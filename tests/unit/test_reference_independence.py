@@ -8,8 +8,12 @@ PKG = Path(__file__).resolve().parents[2] / "src" / "radarsim"
 ORACLES = [PKG / "evaluation" / "_physics.py", PKG / "evaluation" / "oracles.py",
            # P1-3 (2026-12-05): measurements and predictions keep the same rule
            PKG / "evaluation" / "speckle.py", PKG / "evaluation" / "coherence_pred.py",
-           PKG / "evaluation" / "face_projection.py"]
-BANNED = ("radarsim.signal", "radarsim.imaging", "radarsim.calibration", "radarsim.windows")
+           PKG / "evaluation" / "face_projection.py",
+           # P1-2 (2026-12-07): reference permittivity, surface models and polarimetry (P12-D8)
+           PKG / "evaluation" / "dielectric_ref.py", PKG / "evaluation" / "surface_ref.py",
+           PKG / "evaluation" / "polarimetry.py", PKG / "evaluation" / "pol_eval.py"]
+BANNED = ("radarsim.signal", "radarsim.imaging", "radarsim.calibration", "radarsim.windows",
+          "radarsim.scattering", "radarsim.config.incidence")
 
 
 def _imports(path: Path) -> set:
@@ -33,7 +37,9 @@ def test_oracles_do_not_import_chain():
         bad = {m for m in _imports(f) if m.startswith(BANNED) or m in ("radarsim.windows",)}
         assert not bad, (f.name, bad)
     code = ("import sys; sys.path.insert(0, %r); import radarsim.evaluation.oracles, radarsim.evaluation._physics, "
-            "radarsim.evaluation.speckle, radarsim.evaluation.coherence_pred, radarsim.evaluation.face_projection; "
+            "radarsim.evaluation.speckle, radarsim.evaluation.coherence_pred, radarsim.evaluation.face_projection, "
+            "radarsim.evaluation.dielectric_ref, radarsim.evaluation.surface_ref, radarsim.evaluation.polarimetry, "
+            "radarsim.evaluation.pol_eval; "
             "print(sorted(m for m in sys.modules if m.startswith(%r)))" % (str(PKG.parent), BANNED))
     loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert loaded == "[]", loaded

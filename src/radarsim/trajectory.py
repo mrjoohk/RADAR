@@ -127,7 +127,27 @@ def recheck_geometry(pos_m: np.ndarray, vel_mps: np.ndarray, validated_config: V
     if np.any(outside):
         k = int(np.argmax(outside))
         raise ConfigError("processing.receive_window", "scene_outside_window", f"first pulse {k}", k)
+    _recheck_face_incidence(np.asarray(pos_m, dtype=np.float64), vc)
     return True
+
+
+def _recheck_face_incidence(pos_m: np.ndarray, vc: ValidatedConfig) -> None:
+    """P1-2: surface-model validity of every scattering face over the actual trajectory (UF-01-08 + IF-01 ranges).
+    A straight-line trajectory gives the IF-01 result; a face with no front pulse is left out."""
+    from .config.incidence import face_incidence_range
+    from .config.validate import INCIDENCE_DEG
+    from .scene_structure import face_frame
+    for i, t in enumerate(vc["scene.targets"]):
+        sc = t.get("scattering")
+        if t["kind"] != "surface" or sc is None:
+            continue
+        poly = np.asarray(t["polygon_m"], dtype=np.float64)
+        rng, _ = face_incidence_range(face_frame(poly, t["id"], t.get("z_m") if poly.shape[1] == 2 else None), pos_m)
+        lo, hi = INCIDENCE_DEG[sc["model"]]
+        if rng is not None and (rng[0] < math.radians(lo) * (1 - 1e-12) or rng[1] > math.radians(hi) * (1 + 1e-12)):
+            raise ConfigError(f"scene.targets[{i}].scattering", "model_out_of_validity",
+                              f"face {t['id']}: theta_loc [{math.degrees(rng[0]):.3f}, {math.degrees(rng[1]):.3f}] "
+                              f"deg outside [{lo}, {hi}] on the actual trajectory", rng)
 
 
 # ------------------------------------------------------------------ UF-02-06

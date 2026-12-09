@@ -1,0 +1,13 @@
+P0/X_point_truth                           cpu     1.4 s
+P0/X_surface_noise                         cpu     0.8 s
+P0/C_surface_taylor                        cpu     0.5 s
+P0/L_point_noise                           cpu     0.4 s
+P0/X_point_fast                            cpu     0.3 s
+P13/REQ014_tilted_faces                    cpu   419.8 s
+P13/REQ015_subaperture_overlap             cpu    82.7 s
+P13/REQ016_texture_nu4_seed3               cpu  4919.9 s
+P13/REQ017_baseline_110m_pass_b            cpu    98.5 s
+P13/REQ018_temporal_1p65mm_pass_b          cpu    93.7 s
+P13/REQ019_isolated_clusters_D1m           cpu   219.4 s
+11/11 scenes equal to the CPU record
+exit 0

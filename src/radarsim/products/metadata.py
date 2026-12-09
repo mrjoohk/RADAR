@@ -102,6 +102,19 @@ def _p1_assumptions(fl: dict) -> dict:
         parts = [f"centre {_num(s['center_rad'])} rad, width {_num(s['width_rad'])} rad" for s in sa]
         out["subaperture_looks"] = (f"{len(sa)} sub-apertures backprojected from the same raw on the same grid "
                                     "(" + "; ".join(parts) + ")")
+    # P1-2 (2026-12-07)
+    if fl.get("polarization"):
+        out["polarization_basis"] = (f"channel {fl['polarization']}; polarization basis: BSA, reciprocal (S_hv = S_vh); "
+                                     "one channel per run, channels share the scene and pol streams")
+    sm = fl.get("surface_models")
+    if sm:
+        out["surface_scattering"] = "surface scattering: " + "; ".join(
+            f"{m['target']}: {m['model']} ({m['validity']})" for m in sm)
+    dm = fl.get("dielectric_models")
+    if dm:
+        out["dielectric"] = "dielectric: " + ", ".join(dm)
+    if fl.get("sigma0_db_polarization_rule"):
+        out["sigma0_db_polarization"] = "sigma0_db surfaces: HH = VV = sigma0, cross-pol zero (P1-A16)"
     return out
 
 
@@ -135,6 +148,8 @@ def _jsonable(obj: Any) -> Any:
         return bool(obj)
     if isinstance(obj, Path):
         return obj.name
+    if isinstance(obj, (complex, np.complexfloating)):      # P1-2: complex values as [re, im]
+        return [float(obj.real), float(obj.imag)]
     return obj
 
 
@@ -188,6 +203,8 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
         md["epoch"] = {"seed": int(ep["seed"]), "sigma_m": list(ep["sigma_m"]), "targets": ep["targets"]}
     if d.subapertures:
         md["subapertures"] = [s.as_dict() for s in d.subapertures]
+    if vc.get("radar.polarization") is not None:          # P1-2: omitted for polarization-free runs
+        md["polarization"] = {"channel": vc.get("radar.polarization"), "basis": "BSA"}
     if echo.synthesis is not None:
         md["synthesis"] = echo.synthesis.as_dict()
     rg = slc_image.range_gain if slc_image is not None else echo.rc_gain

@@ -57,3 +57,37 @@ def test_epoch_stream_differs_from_scene_and_noise():
     ref = np.random.Generator(np.random.PCG64(np.random.SeedSequence(7).spawn(3)[2]))
     assert np.array_equal(make_epoch_rng(7).random(64), ref.random(64))
     assert isinstance(e.bit_generator, np.random.PCG64)
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+def test_pol_stream_shared_across_channels_noise_per_channel():
+    from radarsim.runner import make_epoch_rng, make_pol_rng
+    hh_s, hh_n = make_rng_streams(42, channel="HH")
+    vv_s, vv_n = make_rng_streams(42, channel="VV")
+    assert np.array_equal(hh_s.random(1000), vv_s.random(1000))          # scene stream unchanged
+    assert not np.array_equal(hh_n.random(1000), vv_n.random(1000))      # thermal noise per channel
+    noise = {c: make_rng_streams(42, channel=c)[1].random(64) for c in ("HH", "HV", "VH", "VV")}
+    assert len({v.tobytes() for v in noise.values()}) == 4
+    # noise_c = SeedSequence(seed).spawn(2)[1].spawn(4)[c]
+    ref = np.random.Generator(np.random.PCG64(np.random.SeedSequence(42).spawn(2)[1].spawn(4)[2]))
+    assert np.array_equal(noise["VH"], ref.random(64))
+    # pol stream: same for every channel, keyed by scene.seed, distinct from scene/noise/epoch streams
+    pol = make_pol_rng(42).random(1000)
+    assert np.array_equal(pol, make_pol_rng(42).random(1000))
+    ref = np.random.Generator(np.random.PCG64(np.random.SeedSequence(42).spawn(4)[3])).random(1000)
+    assert np.array_equal(pol, ref)
+    others = [make_rng_streams(42)[0].random(1000), make_rng_streams(42)[1].random(1000),
+              make_epoch_rng(42).random(1000), hh_n.random(1000)]
+    assert all(not np.array_equal(pol, o) for o in others)
+    with pytest.raises(ConfigError):
+        make_rng_streams(42, channel="RR")
+
+
+def test_no_channel_keeps_p13_streams():
+    a_s, a_n = make_rng_streams(42, scene_seed=5)
+    b_s, b_n = make_rng_streams(42, scene_seed=5, channel=None)
+    assert np.array_equal(a_s.random(1000), b_s.random(1000))
+    assert np.array_equal(a_n.random(1000), b_n.random(1000))
+    s0 = np.random.SeedSequence(42).spawn(2)[1]
+    assert np.array_equal(make_rng_streams(42)[1].random(100),
+                          np.random.Generator(np.random.PCG64(s0)).random(100))

@@ -14,7 +14,8 @@ from ..constants import C0
 from ..errors import SignalError
 from ..types import PlatformState, PulseContributions, RadarParams, Scatterers, TimeAxis
 from .geometry import (_exact_delay_from_offsets, _geometry_from_offsets, _pair_offsets, antenna_frame,
-                       antenna_gain, aspect_sigma, illumination_gate, radar_equation_amplitude)
+                       antenna_gain, aspect_sigma, aspect_sigma_phase, has_channel_pattern, illumination_gate,
+                       radar_equation_amplitude)
 
 MAX_PAIRS_PER_BLOCK = 1 << 23
 TASK_PULSES = 8  # pulses per parallel task (fixed: task boundaries never depend on the worker count)
@@ -22,6 +23,9 @@ T = TypeVar("T")
 DEFAULT_MAX_WORKERS = 8           # reference hardware: 8 CPU cores (Q-05)
 WORKER_BYTES_PER_SCATTERER = 800  # measured ~660 B per extra worker and scatterer (N 400k, K 64), +20% margin
 WORKER_BYTES_FIXED = 64 << 20
+# P1-2: extra ChannelPattern temporaries per scatterer of a task. Measured 2026-12-09 (tracemalloc, one 8-pulse task,
+# N 113 487, chunk 16384): 721 B without and 822 B with a ChannelPattern, i.e. ~101 B; +20% margin (UF-04-14)
+WORKER_BYTES_PER_SCATTERER_POL = 128
 BASE_RESERVE_BYTES = 1 << 30      # process, scene and raw buffer outside the per-worker share
 # Scatterer chunk default (processing.scatterer_chunk = None). One worker: 4096 keeps the per-chunk arrays in cache.
 # Several workers: [TASK_PULSES, 4096] float64 temporaries (256 KB) fragment the Windows process heap when 8 threads
@@ -60,6 +64,7 @@ class PulseContributionSource:
             raise SignalError("chunk must be in [1, 2^20]")
         if self.workers < 1:
             raise SignalError("workers must be >= 1")
+        self._channel = has_channel_pattern(self.scatterers.patterns)
 
     @property
     def n_pulses(self) -> int:
@@ -81,7 +86,12 @@ class PulseContributionSource:
         del delta
         G, g0 = antenna_gain(dc, fwd, rp.L_a_m, rp.H_a_m, lam)
         keep, n_gated = illumination_gate(G, g0, self.gate_db)
-        sig = aspect_sigma(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los)
+        if self._channel:
+            pp = sc.pol_phase_rad[lo:hi] if sc.pol_phase_rad is not None else None
+            sig, phase = aspect_sigma_phase(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los,
+                                            sc.phase0_rad[lo:hi], pp)
+        else:
+            sig, phase = aspect_sigma(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los), None
         amp = radar_equation_amplitude(rp.Pt_w, rp.loss_db, lam, G, sig, R)
         ta = self.t_axis
         t_end = ta.t_win_s + ta.n_fast / ta.f_s_hz
@@ -90,7 +100,8 @@ class PulseContributionSource:
         n_out = int(np.count_nonzero(~inside))
         sel = keep & inside & (amp > 0.0)
         kk, nn = np.nonzero(sel)
-        return kk, nn, amp[kk, nn], tau0[kk, nn], rate[kk, nn], n_out, n_gated
+        extra = (phase[kk, nn],) if phase is not None else ()
+        return (kk, nn, amp[kk, nn], tau0[kk, nn], rate[kk, nn]) + extra, n_out, n_gated
 
     def _block(self, k0: int, k1: int, ch: int):
         """Contributions of pulses [k0, k1): (PulseContributions, n_outside_window, n_gated_pairs)."""
@@ -102,13 +113,15 @@ class PulseContributionSource:
         n_out_total = n_gated_total = 0
         for lo in range(0, N, eff):
             hi = min(N, lo + eff)
-            kk, nn, a, t0, rt, n_out, n_g = self._chunk_pairs(ks, lo, hi)
+            arrs, n_out, n_g = self._chunk_pairs(ks, lo, hi)
             n_out_total += n_out
             n_gated_total += n_g
-            parts.append((kk + k0, nn + lo, a, t0, rt))
+            parts.append((arrs[0] + k0, arrs[1] + lo) + tuple(arrs[2:]))
         if parts:
-            pk, sn, a, t0, rt = _merge_by_pulse(parts, k0, nk)
-            ph = np.asarray(self.scatterers.phase0_rad, dtype=np.float64)[sn]
+            merged = _merge_by_pulse(parts, k0, nk)
+            pk, sn, a, t0, rt = merged[:5]
+            # P1-2: the per-pair phase of ChannelPattern runs; otherwise the scatterer phase0 as before
+            ph = merged[5] if self._channel else np.asarray(self.scatterers.phase0_rad, dtype=np.float64)[sn]
         else:
             pk = sn = np.zeros(0, np.int64)
             a = t0 = rt = ph = np.zeros(0)
@@ -166,28 +179,22 @@ def _merge_by_pulse(parts, k0: int, nk: int):
     scatterer); chunks cover ascending scatterer ranges. Placing chunk c's pairs of pulse k after the
     same pulse's pairs of chunks 0..c-1 (counting sort) gives the lexsort((sn, pk)) order exactly."""
     if len(parts) == 1:
-        kk, nn, a, t0, rt = parts[0]
-        return kk.astype(np.int64), nn.astype(np.int64), a, t0, rt
+        kk, nn = parts[0][:2]
+        return (kk.astype(np.int64), nn.astype(np.int64)) + tuple(parts[0][2:])
     counts = np.stack([np.bincount(p[0] - k0, minlength=nk) for p in parts])  # [chunk, pulse]
     m = int(counts.sum())
     pulse_start = np.concatenate([[0], np.cumsum(counts.sum(axis=0))[:-1]])
     before = np.cumsum(counts, axis=0) - counts  # pairs of the same pulse in earlier chunks
-    pk = np.empty(m, np.int64)
-    sn = np.empty(m, np.int64)
-    a = np.empty(m, parts[0][2].dtype)
-    t0 = np.empty(m, parts[0][3].dtype)
-    rt = np.empty(m, parts[0][4].dtype)
-    for c, (kk, nn, ac, tc, rc) in enumerate(parts):
+    out = [np.empty(m, np.int64), np.empty(m, np.int64)] + [np.empty(m, x.dtype) for x in parts[0][2:]]
+    for c, arrs in enumerate(parts):
+        kk = arrs[0]
         if kk.size == 0:
             continue
         local_start = np.concatenate([[0], np.cumsum(counts[c])[:-1]])
         dest = (pulse_start + before[c] - local_start)[kk - k0] + np.arange(kk.size)
-        pk[dest] = kk
-        sn[dest] = nn
-        a[dest] = ac
-        t0[dest] = tc
-        rt[dest] = rc
-    return pk, sn, a, t0, rt
+        for o, x in zip(out, arrs):
+            o[dest] = x
+    return tuple(out)
 
 
 def make_pulse_contributions(platform_state: PlatformState, scatterers: Scatterers, radar: RadarParams,
@@ -197,12 +204,14 @@ def make_pulse_contributions(platform_state: PlatformState, scatterers: Scattere
                                    pulse_block, chunk, workers=workers)
 
 
-def worker_memory_bytes(n_scatterers: int) -> int:
+def worker_memory_bytes(n_scatterers: int, polarimetric: bool = False) -> int:
     """Estimated peak memory one worker adds (contributions of a TASK_PULSES-pulse task + per-pulse synthesis)."""
-    return WORKER_BYTES_FIXED + WORKER_BYTES_PER_SCATTERER * int(n_scatterers)
+    per = WORKER_BYTES_PER_SCATTERER + (WORKER_BYTES_PER_SCATTERER_POL if polarimetric else 0)
+    return WORKER_BYTES_FIXED + per * int(n_scatterers)
 
 
-def resolve_workers(requested: int | None, n_scatterers: int, memory_budget_gb: float) -> tuple[int, int]:
+def resolve_workers(requested: int | None, n_scatterers: int, memory_budget_gb: float,
+                    polarimetric: bool = False) -> tuple[int, int]:
     """(workers used, workers wanted). None asks for min(os.cpu_count(), DEFAULT_MAX_WORKERS); the count is
     lowered so that BASE_RESERVE_BYTES + workers x worker_memory_bytes stays within the budget (at least 1).
     The output does not depend on the result, only the wall-clock and peak memory do."""
@@ -210,7 +219,7 @@ def resolve_workers(requested: int | None, n_scatterers: int, memory_budget_gb: 
     if want < 1:
         raise SignalError("workers must be >= 1")
     room = memory_budget_gb * (1 << 30) - BASE_RESERVE_BYTES
-    cap = max(1, int(room // worker_memory_bytes(n_scatterers)))
+    cap = max(1, int(room // worker_memory_bytes(n_scatterers, polarimetric)))
     return min(want, cap), want
 
 

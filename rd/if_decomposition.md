@@ -86,7 +86,7 @@ P1-2 개정 (2026-12-07, 기존 경로 불변)
 
 - UF-01-02 normalize_with_schema: radar.polarization(enum, 기본값 없음), 분포면 scattering·material 하위 키, 정준 표적 orientation_deg, 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형 [re, im]을 더합니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다.
 - UF-01-03 derive_radar_quantities: DerivedQuantities.polarization과 face_incidence_rad(scattering 면마다 공칭 궤적으로 UF-01-08)를 더합니다.
-- UF-01-04 check_config_rules: conflicting_fields(material의 name·eps 공존 포함), missing_required(키 조합·polarization 필요·material의 name과 eps 모두 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal, degenerate_parameter, model_out_of_validity(ks·기울기·재질·θ_loc), out_of_range·non_finite(새 수치 키) 규칙과 경고 DIELECTRIC_EXTRAPOLATED·OH_KL_OUTSIDE_DATA를 더합니다.
+- UF-01-04 check_config_rules: conflicting_fields(material의 name·eps 공존 포함), missing_required(키 조합·polarization 필요·material의 name과 eps 모두 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal, degenerate_parameter, model_out_of_validity(ks·기울기·재질·θ_loc), out_of_range·non_finite(새 수치 키) 규칙과 경고 DIELECTRIC_EXTRAPOLATED·OH_KL_OUTSIDE_DATA·OH_MV_OUTSIDE_DATA·OH_LOW_INCIDENCE(Q-28)를 더합니다.
 - UF-01-05 hash_config: P1-2 키는 기본값이 없어 주지 않으면 정규화본에 없으므로 기존 config_hash가 그대로입니다.
 
 ---
@@ -208,7 +208,7 @@ P1-2 추가 (2026-12-07)
 
 ├── UF-03-12: compute_dielectric_constant
 │     Input:  material spec ({name, soil{mv, sand_pct, clay_pct} | water{salinity_ppt, temp_c}} | {eps: [ε′, ε″]}), f_c_hz float64 → Output: MaterialRecord
-│     Note: 토양 Hallikainen 1985 다항식(표 주파수 사이 계수 선형 보간, 1.0 ~ 1.4 GHz는 1.4 GHz 행 + extrapolated), 물 Klein-Swift 1977 Debye(염도·온도, f_c ≥ 8 GHz면 extrapolated), 콘크리트·아스팔트 출처 표(출처 키 기록), metal → pec, 사용자 ε 그대로. 계수표는 원문 표 번호·쪽과 함께 둠(P1-A13).
+│     Note: 토양 Hallikainen 1985 다항식(1.4·6·8·10 GHz 행 사이 계수 선형 보간, 1.0 ~ 1.4 GHz는 1.4 GHz 행, 10 GHz 초과는 10 GHz 행 + extrapolated), 물 Klein-Swift 1977 Debye(S = 0 증류수 식, S > 0 해수 식, f_c ≥ 8 GHz나 적합 범위 밖이면 extrapolated), 콘크리트·아스팔트 ITU-R P.2040-4 Table 3 식(model itu_p2040_4), metal → pec, 사용자 ε 그대로. 계수표는 출처 표 번호·쪽과 함께 둠(P1-A13, Q-28).
 │     Verification Owner: UF-local
 │
 ├── UF-03-13: compute_fresnel_coefficients
@@ -645,7 +645,7 @@ P1-3 추가 (2026-12-05)
 P1-2 추가 (2026-12-07) — 독립 기준식(UF-08-25 ~ UF-08-29)은 IF-03 모듈을 import하지 않음
 
 ├── UF-08-25: reference_dielectric_constant
-│     Input:  material spec, f_c_hz float64, model ∈ {hallikainen1985, klein_swift1977, meissner_wentz2004, table} → Output: eps complex128 | pec
+│     Input:  material spec, f_c_hz float64, model ∈ {hallikainen1985, klein_swift1977, meissner_wentz2004, itu_p2040_4} → Output: eps complex128 | pec
 │     Note: IF-08이 원문에서 따로 옮긴 계수로 계산. Meissner·Wentz 2004는 물의 C·X 대역 대조 전용. 측정값 편차 기록용 원문 측정값 표도 함께 둠.
 │     Verification Owner: UF-local
 │

@@ -120,6 +120,20 @@ def insar_pair_configs(base: dict, b_perp_m: float, *, scene_seed: int | None = 
     return a, b
 
 
+def polarimetric_channel_configs(config: dict, channels=("HH", "HV", "VH", "VV")) -> list:
+    """Configs of one scene that differ only in radar.polarization (P12-D7, REQ-028): run each with run_scenario
+    and evaluate the set with evaluation.evaluate_polarimetric_set."""
+    chans = list(channels)
+    if len(set(chans)) != len(chans) or not set(chans) <= {"HH", "HV", "VH", "VV"}:
+        raise ValueError(f"channels must be distinct members of HH, HV, VH, VV: {chans}")
+    out = []
+    for ch in chans:
+        c = copy.deepcopy(config)
+        c.setdefault("radar", {})["polarization"] = ch
+        out.append(c)
+    return out
+
+
 def _deep_update(d: dict, u: dict) -> None:
     for k, v in u.items():
         if isinstance(v, dict) and isinstance(d.get(k), dict):

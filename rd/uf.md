@@ -119,7 +119,7 @@
 - Algorithm Summary:
     REQ-001의 9개 규칙(B ≤ 0.15f_c, 대역 범위, f_s ≥ 1.2B, 격자 ≤ 해상도/2, PRF ≥ 1.2B_D, tp ≤ 0.5/PRF, 고도, 단일 PRI, 미등록 키)과 fast 모드 raw 금지를 고정 순서로 판정합니다. 첫 위반에서 ConfigError를 냅니다.
     Taylor nbar < 2A²+0.5(A = acosh(10^(−sll/20))/π)이면 TAYLOR_NBAR_LOW 경고, 분포면 z와 격자 z 차이가 0.1·지상 해상도 이상이면 GRID_SURFACE_HEIGHT_MISMATCH 경고를 냅니다.
-    선택된 합성 방식의 supported_backends에 요청 backend가 없으면 거부하고, receiver.filter가 raised_cosine이면 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 확인합니다. P1-3 개정(2026-12-05): texture·microstructure·epoch 범위(out_of_range), microstructure_too_large(분포면 면 내 ≤ 0.5·min(ρ_r, ρ_az), 점표적 각 성분 ≤ max(ρ_r, ρ_az), P1-D2·Q-22), unknown_target, ambiguous_polygon_height, outside_beam(|center| + width/2 > θ_az/2), outside_processed_aperture, missing_subaperture 규칙을 기존 규칙 뒤에 고정 순서로 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다. P1-2 개정(2026-12-07): 기존 규칙 뒤에 고정 순서로 다음을 판정합니다. out_of_range·non_finite(새 수치 키), conflicting_fields(sigma0_db와 scattering 공존, material에 name과 eps 공존), missing_required(둘 다 없음, scattering에 material 없음, material만 있음, material에 name과 eps가 모두 없음(key=…material.name), scattering 면·scattering_matrix·orientation_deg가 있는데 radar.polarization 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal(|S_hv − S_vh| > 1e-12·max|S_pq|), degenerate_parameter(S 원소가 모두 0), model_out_of_validity(SPM ks < 0.3·gaussian √2·s/l < 0.3, Oh 0.1 ≤ ks ≤ 6·재질 soil, water는 SPM만, derived.face_incidence_rad가 SPM [0°, 70°]·Oh [10°, 70°] 안). 경고 DIELECTRIC_EXTRAPOLATED(soil이고 f_c < 1.4 GHz, water이고 f_c ≥ 8 GHz)와 OH_KL_OUTSIDE_DATA(Oh이고 corr_length_m가 있으며 kl ∉ [2.6, 19.7])를 더합니다. 앞면 펄스가 없는 scattering 면(face_incidence_rad = None)은 유효 범위 판정에서 뺍니다.
+    선택된 합성 방식의 supported_backends에 요청 backend가 없으면 거부하고, receiver.filter가 raised_cosine이면 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 확인합니다. P1-3 개정(2026-12-05): texture·microstructure·epoch 범위(out_of_range), microstructure_too_large(분포면 면 내 ≤ 0.5·min(ρ_r, ρ_az), 점표적 각 성분 ≤ max(ρ_r, ρ_az), P1-D2·Q-22), unknown_target, ambiguous_polygon_height, outside_beam(|center| + width/2 > θ_az/2), outside_processed_aperture, missing_subaperture 규칙을 기존 규칙 뒤에 고정 순서로 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다. P1-2 개정(2026-12-07): 기존 규칙 뒤에 고정 순서로 다음을 판정합니다. out_of_range·non_finite(새 수치 키), conflicting_fields(sigma0_db와 scattering 공존, material에 name과 eps 공존), missing_required(둘 다 없음, scattering에 material 없음, material만 있음, material에 name과 eps가 모두 없음(key=…material.name), scattering 면·scattering_matrix·orientation_deg가 있는데 radar.polarization 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal(|S_hv − S_vh| > 1e-12·max|S_pq|), degenerate_parameter(S 원소가 모두 0), model_out_of_validity(SPM ks < 0.3·gaussian √2·s/l < 0.3, Oh 0.1 ≤ ks ≤ 6·재질 soil, water는 SPM만, derived.face_incidence_rad가 SPM [0°, 70°]·Oh [10°, 70°] 안). 경고 DIELECTRIC_EXTRAPOLATED(soil이고 f_c < 1.4 GHz 또는 f_c > 10 GHz, water이고 f_c ≥ 8 GHz 또는 0 < S < 4 ‰·S > 35 ‰ 또는 T ∉ [5, 30] °C)와 OH_KL_OUTSIDE_DATA(Oh이고 corr_length_m가 있으며 kl ∉ [2.6, 19.7]), OH_MV_OUTSIDE_DATA(Oh이고 m_v ∉ [0.09, 0.31]), OH_LOW_INCIDENCE(Oh이고 face_incidence_rad 최솟값 < 20°)를 더합니다(Q-28). 앞면 펄스가 없는 scattering 면(face_incidence_rad = None)은 유효 범위 판정에서 뺍니다.
 - Edge Cases:
     - 경계값 정확히 일치(f_s = 1.2B, PRF = 1.2B_D): 통과(≥ 비교), 시험으로 고정
     - raised_cosine 통과 대역 < B/2(예: rolloff 0.2, f_s = 1.2B): ConfigError(key="receiver.filter", violated_rule="receiver_passband_below_band")
@@ -132,6 +132,7 @@
     - (P1-2) ks = 0.3 정확히(SPM): 거부(< 비교), Oh ks = 0.1·6 정확히: 통과(≤ 비교), θ_loc = 70° 정확히: 통과
     - (P1-2) REQ-027 수락 3의 여섯 config: 차례로 model_out_of_validity, model_out_of_validity, out_of_range, missing_required, conflicting_fields, out_of_range
     - (P1-2) metal 재질의 SPM 면: 통과(완전 도체 극한), metal·water의 Oh 면: model_out_of_validity
+    - (P1-2, Q-28) 경고 경계: Oh m_v = 0.09·0.31 정확히와 θ_loc 최솟값 = 20° 정확히는 경고 없음, water S = 4·35 ‰와 T = 5·30 °C 정확히는 경고 없음, S = 0은 경고 없음(증류수 식), soil f_c = 10 GHz 정확히는 경고 없음
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -802,13 +803,14 @@
       - f_c_hz: float64, Hz, [1e9, 12e9]
       - target_id: str
     Output:
-      - material: MaterialRecord — name ∈ {soil, water, concrete, asphalt, metal, user}, eps complex128 = ε′ − jε″ (e^{jωt} 규약, Im ≤ 0) | None(metal), pec bool, model str ∈ {hallikainen1985, klein_swift1977, table:<출처 키>, pec, user}, extrapolated bool
+      - material: MaterialRecord — name ∈ {soil, water, concrete, asphalt, metal, user}, eps complex128 = ε′ − jε″ (e^{jωt} 규약, Im ≤ 0) | None(metal), pec bool, model str ∈ {hallikainen1985, klein_swift1977, itu_p2040_4, pec, user}, extrapolated bool
 - Algorithm Summary:
-    soil: Hallikainen 1985 다항식으로 ε′와 ε″를 각각 따로 계산합니다. x ∈ {ε′, ε″}마다 별도 계수표 (a_i^x, b_i^x, c_i^x)로 x = (a0 + a1 S + a2 C) + (b0 + b1 S + b2 C) m_v + (c0 + c1 S + c2 C) m_v²(S = 모래 %, C = 점토 %)입니다. 표 주파수 사이는 계수를 f에 대해 선형 보간하고, 1.0 ≤ f_c < 1.4 GHz는 1.4 GHz 행을 쓰고 extrapolated = true입니다.
-    water: Klein-Swift 1977 Debye식 ε = ε_∞ + (ε_s(T, S) − ε_∞)/(1 + j2πf·τ(T, S)) − jσ(T, S)/(2πf·ε0), ε_∞ = 4.9이고, f_c ≥ 8 GHz면 extrapolated = true입니다. concrete·asphalt는 대역별 고정값 표(출처 키·표 번호·쪽 포함), metal은 pec = true·eps = None, 사용자 eps는 ε′ − jε″ 그대로입니다. 계수표·고정값은 원문에서 옮긴 값만 넣습니다(2차 출처·기억값 금지). 원문 표 번호·쪽 대조(P1-A13)를 마치기 전 값은 출처 키에 unvalidated를 붙여 evidence와 수락 판정 보고서에 남깁니다(UF-08-25와 같은 정책, assumptions_and_constraints_p1.md 출처 기록 제약).
+    soil: Hallikainen 1985 다항식으로 ε′와 ε″를 각각 따로 계산합니다. x ∈ {ε′, ε″}마다 별도 계수표 (a_i^x, b_i^x, c_i^x)로 x = (a0 + a1 S + a2 C) + (b0 + b1 S + b2 C) m_v + (c0 + c1 S + c2 C) m_v²(S = 모래 %, C = 점토 %)입니다. 쓰는 행은 2차 출처 둘 이상이 일치하는 1.4·6·8·10 GHz뿐이고(6 GHz ε″ c1 = +0.452, P1-A17), 이웃 행 사이는 계수를 f에 대해 선형 보간합니다. 1.0 ≤ f_c < 1.4 GHz는 1.4 GHz 행, 10 < f_c ≤ 12 GHz는 10 GHz 행을 쓰고 extrapolated = true입니다(Q-28).
+    water: Klein-Swift 1977 Debye식 ε = ε_∞ + (ε_s(T, S) − ε_∞)/(1 + j2πf·τ(T, S)) − jσ(T, S)/(2πf·ε0), ε_∞ = 4.9이고, S = 0은 증류수 ε_s(T)(원문 식 8)·σ = 0, S > 0은 해수 식 (9)–(18)입니다. f_c ≥ 8 GHz이거나 S > 0이 4–35 ‰ 밖이거나 T가 5–30 °C 밖이면 extrapolated = true입니다. concrete·asphalt는 ITU-R P.2040-4 Table 3 식 ε′ = a·f^b, σ = c·f^d, ε″ = 17.98·σ/f(f는 GHz; 콘크리트 a 5.24, b 0, c 0.0462, d 0.7822, p. 25; 아스팔트 a 4.83, b 0, c 0.0108, d 1.3969, p. 26)로 f_c에서 계산하고 model = itu_p2040_4, metal은 pec = true·eps = None, 사용자 eps는 ε′ − jε″ 그대로입니다. 계수표·고정값은 원문에서 옮긴 값만 넣습니다(2차 출처·기억값 금지). 원문 표 번호·쪽 대조(P1-A13)를 마치기 전 값은 출처 키에 unvalidated를 붙여 evidence와 수락 판정 보고서에 남깁니다(UF-08-25와 같은 정책, assumptions_and_constraints_p1.md 출처 기록 제약).
 - Edge Cases:
     - 다항식·Debye 결과가 ε′ < 1 또는 ε″ < 0(적합 범위 밖): SceneError(target_id, detail="dielectric model out of physical range"), 조용히 자르지 않음
-    - 고정값 표에 f_c 대역 항목이 없음: SceneError(target_id, detail="no sourced dielectric value for band")
+    - ITU 계수의 주파수 범위(콘크리트 1–100 GHz, 아스팔트 1–40 GHz) 밖: SceneError(target_id, detail="no sourced dielectric value for band"). REQ-001 대역 [1, 12] GHz에서는 생기지 않음(시험으로 경계만 고정)
+    - water S = 0: 증류수 식으로 계산하고 extrapolated = false. S = 4 ‰ 바로 아래(0 < S < 4): 해수 식 + extrapolated = true
     - f_c가 표 주파수와 정확히 같음: 보간 없이 그 행(경계 시험으로 고정)
     - 미등록 name·필수 하위 키 누락(IF-01이 먼저 거부): SceneError(detail="invalid material spec"), 내부 불변식 위반
 - Verification Plan:
@@ -819,7 +821,9 @@
       - tests/unit/test_dielectric.py::test_soil_below_1p4ghz_uses_1p4_row_and_flags_extrapolated
       - tests/unit/test_dielectric.py::test_water_klein_swift_l_band_within_2pct_of_published
       - tests/unit/test_dielectric.py::test_water_c_x_within_10pct_of_meissner_wentz_and_x_flagged
-      - tests/unit/test_dielectric.py::test_table_materials_have_source_and_match_independent_copy
+      - tests/unit/test_dielectric.py::test_itu_materials_match_p2040_4_table3_and_independent_copy
+      - tests/unit/test_dielectric.py::test_soil_uses_only_cross_checked_rows_and_flags_above_10ghz
+      - tests/unit/test_dielectric.py::test_water_zero_salinity_uses_distilled_formula_and_flags_outside_fit_range
       - tests/unit/test_dielectric.py::test_metal_is_pec_and_user_eps_passthrough
       - Coverage target: >= 90%
     Chain Verification:
@@ -2824,13 +2828,13 @@
     Input:
       - material_spec: dict, UF-03-12와 같은 형식
       - f_c_hz: float64, Hz, [1e9, 12e9]
-      - model: str, ∈ {hallikainen1985, klein_swift1977, meissner_wentz2004, table, pec, user}. 예측(UF-08-12, UF-08-30)은 재질에서 정함: soil → hallikainen1985, water → klein_swift1977, concrete·asphalt → table, metal → pec, eps 지정 → user. meissner_wentz2004는 REQ-026 물 대조 전용
+      - model: str, ∈ {hallikainen1985, klein_swift1977, meissner_wentz2004, itu_p2040_4, pec, user}. 예측(UF-08-12, UF-08-30)은 재질에서 정함: soil → hallikainen1985, water → klein_swift1977, concrete·asphalt → itu_p2040_4, metal → pec, eps 지정 → user. meissner_wentz2004는 REQ-026 물 대조 전용
     Output:
       - eps: complex128, ε′ − jε″ (Im ≤ 0) | "pec"
       - measured: complex128 | None, 원문이 그 조합(조직·m_v·주파수 또는 물 조건)의 측정값을 보고하면 그 값
       - source: str, 문헌·표 번호·쪽
 - Algorithm Summary:
-    hallikainen1985·klein_swift1977·table은 UF-03-12와 같은 식을 이 모듈의 계수표(원문에서 따로 옮김)로 계산합니다. meissner_wentz2004는 물의 C·X 대역 대조 전용 이중 Debye식 ε = (ε_s − ε_1)/(1 + jf/f_1) + (ε_1 − ε_∞)/(1 + jf/f_2) + ε_∞ − jσ/(2πε0·f)입니다.
+    hallikainen1985·klein_swift1977·itu_p2040_4는 UF-03-12와 같은 식을 이 모듈의 계수표(출처에서 따로 옮김, Q-28의 행 선택 포함)로 계산합니다. meissner_wentz2004는 물의 C·X 대역 대조 전용 이중 Debye식 ε = (ε_s − ε_1)/(1 + jf/f_1) + (ε_1 − ε_∞)/(1 + jf/f_2) + ε_∞ − jσ/(2πε0·f)입니다.
     측정값 표는 판정이 아니라 다항식 적합 잔차를 `evidence_pack/p1_scattering/dielectric/reference_values.json`에 기록하는 데만 씁니다.
 - Edge Cases:
     - model과 재질이 맞지 않음(soil에 klein_swift1977 등): EvaluationError(metric="dielectric", detail="model not applicable")

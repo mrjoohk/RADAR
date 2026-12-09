@@ -273,14 +273,38 @@ def _with_record(part: Scatterers, **fields) -> Scatterers:
     return dataclasses.replace(part, targets=tuple(dataclasses.replace(r, **fields) for r in part.targets))
 
 
+def _apply_channel_gain(part: Scatterers, gain: float, shift: float) -> Scatterers:
+    """P1-2 (UF-03-05 step 2): sigma_i * |S_pq|^2 and phase0_i + arg S_pq on the final points of a target."""
+    if gain == 1.0 and shift == 0.0:
+        return part
+    sig = np.asarray(part.sigma_m2, dtype=np.float64) * gain
+    ph = np.mod(np.asarray(part.phase0_rad, dtype=np.float64) + shift, 2.0 * math.pi)
+    return dataclasses.replace(part, sigma_m2=sig, phase0_rad=ph)
+
+
+def _pol_rng(vc: ValidatedConfig) -> np.random.Generator:
+    seed = vc.get("scene.seed")
+    seed = int(vc["run.seed"] if seed is None else seed)
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence(seed).spawn(4)[3]))
+
+
 def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None,
-                rng_epoch: np.random.Generator | None = None) -> Scatterers:
+                rng_epoch: np.random.Generator | None = None,
+                rng_pol: np.random.Generator | None = None) -> Scatterers:
     """IF-03 wrapper: config targets -> partials (targets list order) -> assembled Scatterers.
 
     P1-3: per target face frame (3D) -> density rule -> sample -> texture -> microstructure (scene stream);
-    after assembly the scene.epoch displacement (epoch stream). A config without P1 keys takes the P0 path."""
+    after assembly the scene.epoch displacement (epoch stream). A config without P1 keys takes the P0 path.
+    P1-2: with radar.polarization, scattering faces get a MaterialRecord and a ChannelPattern (unit sigma0),
+    point and canonical targets their channel gain and phase after the microstructure, sigma0_db faces sigma = 0
+    in HV/VH (P1-A16), and after assembly pol_phase_rad from the pol stream (UF-03-16)."""
     from . import scene_structure as ss
+    from .scattering import ChannelPattern, canonical_scattering, material_record, pol_phases
+    from .types import ScatteringSpec
     patterns, name_to_id = build_aspect_patterns(vc["scene.patterns"])
+    pol = vc.get("radar.polarization")
+    k_rad = 2.0 * math.pi * vc["radar.f_c_hz"] / C0
+    materials: dict = {}
     for name in name_to_id:
         if isinstance(name, str) and name.startswith("face:"):
             raise SceneError("reserved pattern name", name)
@@ -302,12 +326,32 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
                 part = ss.make_microclusters(part, ss.ENU_AXES, t["microstructure"], rng_scene, "enu")
             elif p1:
                 part = _with_record(part, n_points=part.n)
+            if pol is not None:
+                smat, gain, shift = canonical_scattering(t, pol)
+                part = _with_record(_apply_channel_gain(part, gain, shift), scattering_matrix=smat, channel=pol)
             partials.append(part)
             continue
         cell, rule = ss.select_density_rule(t, seed_given, d) if p1 else (d.resolution_cell_area_m2, None)
         poly = np.asarray(t["polygon_m"], dtype=np.float64)
         face = None
-        if poly.shape[1] == 3:
+        sc_spec = t.get("scattering")
+        if sc_spec is not None:          # P1-2: unit sigma0 on the face, channel sigma0 from the ChannelPattern
+            if t.get("pattern") is not None:
+                raise SceneError("a scattering face carries its own channel pattern", t["id"])
+            face = ss.face_frame(poly, t["id"], z_m=t["z_m"] if poly.shape[1] == 2 else None)
+            part = ss.sample_face(face, None, t["density"], cell, rng_scene, t["id"])
+            key = repr(sorted(t["material"].items()))
+            if key not in materials:
+                materials[key] = material_record(t["material"], vc["radar.f_c_hz"], t["id"])
+            spec = ScatteringSpec(sc_spec["model"], sc_spec["rms_height_m"], sc_spec.get("corr_length_m"),
+                                  sc_spec.get("correlation"), sc_spec.get("rho_hhvv"))
+            name = f"face:{t['id']}"
+            name_to_id[name] = len(patterns)
+            patterns = patterns + (ChannelPattern(name, pol, spec, materials[key], k_rad, tuple(face.normal.tolist())),)
+            part = _with_record(part, material=materials[key], scattering=spec, channel=pol)
+            if poly.shape[1] == 2:            # P0-format polygon: keep the 2D outline (z in nominal_pos_m)
+                part = _with_record(part, polygon_m=poly.copy())
+        elif poly.shape[1] == 3:
             if t.get("pattern") is not None:
                 raise SceneError("a 3D face carries its own face pattern", t["id"])
             face = ss.face_frame(poly, t["id"])
@@ -330,11 +374,28 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
         if p1:
             part = _with_record(part, normal=face.normal.copy(), area_true_m2=float(face.area_m2), density_rule=rule,
                                 n_points=part.n)
+        if pol is not None and sc_spec is None:      # sigma0_db face: HH = VV = sigma0, cross-pol zero (P1-A16)
+            if pol in ("HV", "VH"):
+                part = dataclasses.replace(part, sigma_m2=np.asarray(part.sigma_m2, dtype=np.float64) * 0.0)
+            part = _with_record(part, channel=pol)
         partials.append(part)
     ids = [r.id for p in partials for r in p.targets]
     if len(ids) != len(set(ids)):
         raise SceneError("duplicate target id")
     sc = assemble_scatterers(partials, patterns, name_to_id, log)
+    if pol is not None:
+        faces = [(r.id, r.index) for r in sc.targets if r.scattering is not None]
+        pp = pol_phases(faces, sc.n, rng_pol if rng_pol is not None else _pol_rng(vc))
+        sc = dataclasses.replace(sc, pol_phase_rad=_ro(pp))
+        set_flag("polarization", pol)
+        models = [{"target": r.id, "model": r.scattering.model,
+                   "validity": "ks < 0.3, theta_loc 0-70 deg" if r.scattering.model == "spm"
+                   else "0.1 <= ks <= 6, theta_loc 10-70 deg, soil"} for r in sc.targets if r.scattering is not None]
+        if models:
+            set_flag("surface_models", models)
+            set_flag("dielectric_models", sorted({r.material.model for r in sc.targets if r.material is not None}))
+        if any(r.kind == "surface" and r.scattering is None for r in sc.targets):
+            set_flag("sigma0_db_polarization_rule", True)
     if p1:   # execution-trace flags for the model_assumptions sentences (UF-07-01)
         set_flag("density_rule", sorted({r.density_rule for p in partials for r in p.targets if r.density_rule}))
         tex = [{"target": r.id, "nu": r.texture["nu"], "patch_m": r.texture["patch_m"]}

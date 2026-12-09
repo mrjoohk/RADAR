@@ -189,3 +189,32 @@ def test_build_returns_frozen_state_with_frame():
         ps.pos_m[0, 0] = 1.0
     mid = ps.pos_m[np.argmin(np.abs(ps.t_s))]
     assert np.allclose(mid[1:], [5000.0, 5000.0])
+
+
+# ---------------------------------------------------------------- P1-2 (2026-12-07)
+def test_geometry_recheck_face_incidence_validity_on_real_track():
+    from radarsim.config.validate import nominal_positions
+    from radarsim.trajectory import _recheck_face_incidence
+    d = math.radians(20.0)              # face tilted away from the radar (+y): theta_loc ~ 45 + 20 degrees
+    c, s = math.cos(d), math.sin(d)
+    poly = [[-5.0, -5 * c, -5 * s], [5.0, -5 * c, -5 * s], [5.0, 5 * c, 5 * s], [-5.0, 5 * c, 5 * s]]
+    face = {"id": "f", "kind": "surface", "polygon_m": poly, "density": 10,
+            "scattering": {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 10e-3, "correlation": "gaussian"},
+            "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}}
+    cfg = geom0_config("X", targets=[face], extra={"radar": {"polarization": "VV"}})
+    vc = validate_config(cfg)
+    lo, hi = vc.derived.face_incidence_rad["f"]
+    assert 60.0 < math.degrees(hi) < 70.0
+    # the nominal straight track gives the IF-01 result (passes)
+    pos, _, _ = nominal_positions(vc.values, vc.derived.n_pulses)
+    vel = np.tile([100.0, 0.0, 0.0], (len(pos), 1))
+    assert recheck_geometry(pos, vel, vc) is True
+    # an actual track 2 km lower sees the face beyond 70 degrees
+    low = pos - np.array([0.0, 0.0, 2000.0])
+    with pytest.raises(ConfigError) as ei:
+        _recheck_face_incidence(low, vc)
+    assert (ei.value.key, ei.value.violated_rule) == ("scene.targets[0].scattering", "model_out_of_validity")
+    assert "f" in ei.value.detail
+    # no scattering face: no extra check
+    vc0 = validate_config(geom0_config("X"))
+    _recheck_face_incidence(low, vc0)

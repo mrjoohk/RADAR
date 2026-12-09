@@ -1,0 +1,25 @@
+{
+ "hh_hv": {
+  "cross_coherence": {
+   "abs_gamma": 0.006550111059452651,
+   "channel": "HV",
+   "n_cells": 14229
+  },
+  "n_cells": 14229,
+  "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]"
+ },
+ "hh_vv_rho_0p5": {
+  "copol_coherence": {
+   "abs_gamma": 0.5076935445344862,
+   "n_cells": 14229,
+   "phase_rad": 0.00019295004547260035
+  },
+  "n_cells": 14229,
+  "predicted_copol": {
+   "abs_rho": 0.5,
+   "flat": true,
+   "phase_rad": 0.0
+  },
+  "prediction_source": "Hallikainen 1985 TGRS GE-23(1):25-34 polynomial; rows 1.4/6/8/10 GHz (secondary sources, Q-28) [unvalidated: original not read, P1-A13]"
+ }
+}
