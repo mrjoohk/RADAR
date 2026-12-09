@@ -48,11 +48,11 @@ def _ordered_sum(a: np.ndarray) -> float:
 
 
 # ------------------------------------------------------------------ UF-08-02
-def mtf_circ(x: np.ndarray) -> np.ndarray:
+def mtf_circ(x, xp=np):
     """Diffraction-limited circular-pupil MTF, x = ν λ F."""
-    x = np.asarray(x, dtype=np.float64)
-    xc = np.clip(x, 0.0, 1.0)
-    return np.where(x < 1.0, (2.0 / math.pi) * (np.arccos(xc) - xc * np.sqrt(1.0 - xc * xc)), 0.0)
+    x = xp.asarray(x, dtype=xp.float64)
+    xc = xp.clip(x, 0.0, 1.0)
+    return xp.where(x < 1.0, (2.0 / math.pi) * (xp.arccos(xc) - xc * xp.sqrt(1.0 - xc * xc)), 0.0)
 
 
 @dataclass
@@ -74,31 +74,32 @@ class SystemMtf:
     def aperture_m(self) -> float:
         return math.sqrt(self.fill_factor) * self.pitch_m
 
-    def diffraction(self, nu: np.ndarray) -> np.ndarray:
-        nu = np.asarray(nu, dtype=np.float64)
+    def diffraction(self, nu, xp=np):
+        nu = xp.asarray(nu, dtype=xp.float64)
         flat = nu.reshape(-1)
-        out = np.zeros(flat.shape)
-        for s in range(0, flat.size, _CHUNK):
-            e = slice(s, s + _CHUNK)
-            acc = np.zeros(flat[e].shape)
+        out = xp.zeros(flat.shape)
+        step = _CHUNK if xp is np else _CHUNK * 8
+        for s in range(0, flat.size, step):
+            e = slice(s, s + step)
+            acc = xp.zeros(flat[e].shape)
             for lam, w in zip(self.lam_m, self.weight):
                 if w != 0.0:
-                    acc += w * mtf_circ(flat[e] * lam * self.f_number)
+                    acc += float(w) * mtf_circ(flat[e] * float(lam) * self.f_number, xp)
             out[e] = acc
         return out.reshape(nu.shape)
 
-    def otf(self, nu_x, nu_y) -> np.ndarray:
+    def otf(self, nu_x, nu_y, xp=np):
         """Signed OTF at focal-plane frequencies (cyc/m); OTF(0, 0) = 1 exactly."""
-        nx, ny = np.broadcast_arrays(np.asarray(nu_x, dtype=np.float64), np.asarray(nu_y, dtype=np.float64))
+        nx, ny = xp.broadcast_arrays(xp.asarray(nu_x, dtype=xp.float64), xp.asarray(nu_y, dtype=xp.float64))
         nu2 = nx * nx + ny * ny
         a = self.aperture_m
-        out = self.diffraction(np.sqrt(nu2)) * np.sinc(a * nx) * np.sinc(a * ny)
+        out = self.diffraction(xp.sqrt(nu2), xp) * xp.sinc(a * nx) * xp.sinc(a * ny)
         if self.aberration_sigma_m > 0:
-            out = out * np.exp(-2.0 * math.pi ** 2 * self.aberration_sigma_m ** 2 * nu2)
+            out = out * xp.exp(-2.0 * math.pi ** 2 * self.aberration_sigma_m ** 2 * nu2)
         sj = self.focal_m * self.jitter_rad
         if sj > 0:
-            out = out * np.exp(-2.0 * math.pi ** 2 * sj ** 2 * nu2)
-        return np.where(nu2 == 0.0, 1.0, out)
+            out = out * xp.exp(-2.0 * math.pi ** 2 * sj ** 2 * nu2)
+        return xp.where(nu2 == 0.0, 1.0, out)
 
     def eval(self, nu_x, nu_y=0.0) -> np.ndarray:
         return np.abs(self.otf(nu_x, nu_y))
@@ -146,16 +147,16 @@ def apply_mtf_and_sample(e_fp: np.ndarray, mtf: SystemMtf, s: int, margin: int, 
         log.warn("SUPERSAMPLING_LOW", f"p/s = {delta:.3e} m > λ_min·F/2 = {mtf.lam_m[0] * mtf.f_number / 2:.3e} m")
     hp, wp = sfft.next_fast_len(hs, real=True), sfft.next_fast_len(ws, real=True)
     padded = np.pad(e_fp, ((0, hp - hs), (0, wp - ws)), mode="edge")
-    key = (hp, wp, delta)
+    key = (hp, wp, delta, "np" if xp is np else "dev")
     if key not in mtf._cache:
-        fy = np.fft.fftfreq(hp, d=delta)
-        fx = np.fft.rfftfreq(wp, d=delta)
-        mtf._cache[key] = mtf.otf(fx[None, :], fy[:, None])
+        fy = xp.asarray(np.fft.fftfreq(hp, d=delta))
+        fx = xp.asarray(np.fft.rfftfreq(wp, d=delta))
+        mtf._cache[key] = mtf.otf(fx[None, :], fy[:, None], xp)
     otf = mtf._cache[key]
     if xp is np:
         out = sfft.irfft2(sfft.rfft2(padded) * otf, s=(hp, wp))
     else:                                                    # pragma: no cover - GPU path
-        out = xp.asnumpy(xp.fft.irfft2(xp.fft.rfft2(xp.asarray(padded)) * xp.asarray(otf), s=(hp, wp)))
+        out = xp.asnumpy(xp.fft.irfft2(xp.fft.rfft2(xp.asarray(padded)) * otf, s=(hp, wp)))
     out = out[:hs, :ws]
     px = np.array(_centre(out, s, margin, ny, nx), dtype=np.float64)
     neg = px < 0

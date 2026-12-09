@@ -99,11 +99,27 @@ def resample_atm_table(table: AtmTable, grid: SpectralGrid) -> AtmTable:
 
 
 # ------------------------------------------------------------------ UF-06-03
-def _check_view(theta_v) -> np.ndarray:
-    th = np.asarray(theta_v, dtype=np.float64).reshape(-1)
-    if th.size and (np.any(~np.isfinite(th)) or np.any(th >= math.radians(GRAZING_DEG)) or np.any(th < 0)):
+def _check_view(theta_v, xp=np):
+    th = xp.asarray(theta_v, dtype=xp.float64).reshape(-1)
+    if th.size and bool(xp.any(~(xp.isfinite(th) & (th < math.radians(GRAZING_DEG)) & (th >= 0)))):
         raise RadiometryError("grazing_view", "view zenith must be in [0, 89.9°)")
     return th
+
+
+class _DeviceCache:
+    """Per-array-module copies of constant host arrays (numpy arrays are used as they are)."""
+
+    def __init__(self, **arrays):
+        self._host = arrays
+        self._dev: dict = {}
+
+    def get(self, name: str, xp):
+        if xp is np:
+            return self._host[name]
+        key = (name, id(xp))
+        if key not in self._dev:
+            self._dev[key] = xp.asarray(self._host[name])
+        return self._dev[key]
 
 
 @traced("irsim.atmosphere.homogeneous_state", assumptions=("A6",))
@@ -125,13 +141,15 @@ def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_senso
         tau_s = np.exp(-col / math.cos(sun.zenith_rad))
     e_sky = math.pi * (-np.expm1(-DIFFUSIVITY * col)) * b_air
 
-    def tau_v(theta_v):
-        th = _check_view(theta_v)
-        return np.exp(-col_v[None, :] / np.cos(th)[:, None])
+    dc = _DeviceCache(col_v=col_v, b_air=b_air)
 
-    def l_path(theta_v):
-        th = _check_view(theta_v)
-        return -np.expm1(-col_v[None, :] / np.cos(th)[:, None]) * b_air[None, :]
+    def tau_v(theta_v, xp=np):
+        th = _check_view(theta_v, xp)
+        return xp.exp(-dc.get("col_v", xp)[None, :] / xp.cos(th)[:, None])
+
+    def l_path(theta_v, xp=np):
+        th = _check_view(theta_v, xp)
+        return -xp.expm1(-dc.get("col_v", xp)[None, :] / xp.cos(th)[:, None]) * dc.get("b_air", xp)[None, :]
 
     return AtmosphereState(tau_v, l_path, ro(tau_s), ro(e_sky))
 
@@ -139,11 +157,11 @@ def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_senso
 def none_state(grid: SpectralGrid) -> AtmosphereState:
     L = grid.n
 
-    def tau_v(theta_v):
-        return np.ones((_check_view(theta_v).size, L))
+    def tau_v(theta_v, xp=np):
+        return xp.ones((_check_view(theta_v, xp).size, L))
 
-    def l_path(theta_v):
-        return np.zeros((_check_view(theta_v).size, L))
+    def l_path(theta_v, xp=np):
+        return xp.zeros((_check_view(theta_v, xp).size, L))
 
     return AtmosphereState(tau_v, l_path, ro(np.ones(L)), ro(np.zeros(L)))
 
@@ -180,21 +198,23 @@ def table_state(table_g: AtmTable, sun: SunState) -> AtmosphereState:
             lp = table_g.l_path[i] * (1 - w) + table_g.l_path[i + 1] * w
             es = table_g.e_sky[i] * (1 - w) + table_g.e_sky[i + 1] * w
             tau_s = table_g.tau_sun[i] * (1 - w) + table_g.tau_sun[i + 1] * w
-    tv = table_g.theta_v_rad
-    tv_tab = table_g.tau_view
+    tv_host = table_g.theta_v_rad
+    dc = _DeviceCache(tv=tv_host, tau_view=table_g.tau_view, l_path=np.asarray(lp))
 
-    def _view(theta_v, tab):
-        th = np.asarray(theta_v, dtype=np.float64).reshape(-1)
-        if th.size and (np.any(th < tv[0]) or np.any(th > tv[-1]) or np.any(~np.isfinite(th))):
+    def _view(theta_v, name, xp):
+        tv, tab = dc.get("tv", xp), dc.get(name, xp)
+        th = xp.asarray(theta_v, dtype=xp.float64).reshape(-1)
+        if th.size and bool(xp.any(th < tv_host[0]) | xp.any(th > tv_host[-1]) | xp.any(~xp.isfinite(th))):
             raise RadiometryError("table_coverage", "view zenith outside the table")
-        i = np.clip(np.searchsorted(tv, th, side="right") - 1, 0, tv.size - 2)
+        i = xp.clip(xp.searchsorted(tv, th, side="right") - 1, 0, tv_host.size - 2)
         w = ((th - tv[i]) / (tv[i + 1] - tv[i]))[:, None]
         out = tab[i] * (1 - w) + tab[i + 1] * w
         exact = (w[:, 0] == 0.0)
         out[exact] = tab[i[exact]]
         return out
 
-    return AtmosphereState(lambda th: _view(th, tv_tab), lambda th: _view(th, lp), ro(tau_s), ro(es))
+    return AtmosphereState(lambda th, xp=np: _view(th, "tau_view", xp), lambda th, xp=np: _view(th, "l_path", xp),
+                           ro(tau_s), ro(es))
 
 
 # ------------------------------------------------------------------ UF-06-05

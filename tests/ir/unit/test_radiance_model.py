@@ -135,7 +135,7 @@ def test_chunk_size_invariance():
     e = p0_sample_radiance(empty, np.zeros((0, 0), np.int16), np.zeros((0, 0)), np.array([1.0]), _sun(30),
                            np.zeros(g.n), none_state(g), g, "photon")
     assert e.l_band.shape == (0, 0)
-    bad = SimpleNamespace(tau_v=atm.tau_v, l_path=lambda th: np.full((np.size(th), g.n), -1e12), tau_s=atm.tau_s,
+    bad = SimpleNamespace(tau_v=atm.tau_v, l_path=lambda th, xp=np: np.full((np.size(th), g.n), -1e12), tau_s=atm.tau_s,
                           e_sky=atm.e_sky)
     with pytest.raises(RadiometryError) as ei:
         p0_sample_radiance(sf, mat, t, np.array([0.9, 0.4]), _sun(35.0), np.zeros(g.n), bad, g, "photon")
@@ -179,3 +179,69 @@ def test_compute_radiometry_mode_guard():
             compute_radiometry(sf, _mesh([], []), _ground(300.0), mats, _sun(30), np.zeros(g.n), none_state(g), g,
                                "bolometer", s, M, ny, nx, mode=mode)
         assert ei.value.code == code
+
+
+def _naive_p0(sf, mat, t, eps_band, sun, e_sun, atm, g, kind):
+    """Per-sample reference of UF-07-04 (Planck evaluated for every sample, one chunk)."""
+    from irsim.radiometry.band import band_coefficients
+    from irsim.radiometry.planck import planck_radiance
+    eps = eps_band[mat.reshape(-1)]
+    th = sf.view_zenith_rad.reshape(-1)
+    cos_i = np.maximum(0.0, sf.normal_eff.reshape(-1, 3) @ sun.dir_enu) * sf.sunlit.reshape(-1)
+    refl = ((1.0 - eps) / math.pi)[:, None] * (cos_i[:, None] * (e_sun * atm.tau_s)[None, :] + atm.e_sky[None, :])
+    rad = atm.tau_v(th) * (eps[:, None] * planck_radiance(g.lam_m, t.reshape(-1)) + refl) + atm.l_path(th)
+    out = []
+    for c in (band_coefficients(g, "resp"), band_coefficients(g, "det", kind)):
+        acc = np.zeros(rad.shape[0])
+        for j in range(c.size):
+            acc += rad[:, j] * c[j]
+        out.append(acc.reshape(mat.shape))
+    return out
+
+
+def test_temperature_reuse_matches_per_sample_bitwise():
+    g = _grid("MW0", 41)
+    rng = np.random.default_rng(8)
+    sf = flat_sample_field(9, 11)
+    sf.view_zenith_rad[:] = rng.uniform(0.2, 1.0, (9, 11))
+    t = rng.choice([290.0, 300.0, 333.3, 410.0], (9, 11))
+    mat = rng.integers(0, 2, (9, 11)).astype(np.int16)
+    sun = _sun(35.0)
+    atm = homogeneous_state(2e-4, 288.0, 2000.0, 3000.0, sun, g)
+    e_sun = np.full(g.n, 1e8)
+    got = p0_sample_radiance(sf, mat, t, np.array([0.9, 0.4]), sun, e_sun, atm, g, "photon", chunk=13)
+    ref_band, ref_det = _naive_p0(sf, mat, t, np.array([0.9, 0.4]), sun, e_sun, atm, g, "photon")
+    assert np.array_equal(got.l_band, ref_band) and np.array_equal(got.l_det, ref_det)
+
+
+@pytest.mark.gpu
+def test_gpu_spectral_integration_matches_cpu():
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CUDA device")
+    import cupy as cp
+
+    from irsim.atmosphere.models import load_atm_table, resample_atm_table, table_state
+    g = _grid("LW0", 201)
+    rng = np.random.default_rng(9)
+    sf = flat_sample_field(40, 50)
+    sf.view_zenith_rad[:] = rng.uniform(0.3, 0.9, (40, 50))
+    sf.sunlit[:] = rng.integers(0, 2, (40, 50))
+    t = rng.uniform(250.0, 350.0, (40, 50))
+    mat = rng.integers(0, 3, (40, 50)).astype(np.int16)
+    eps = np.array([0.95, 0.6, 0.1])
+    sun = _sun(30.0)
+    states = [none_state(g), homogeneous_state(3e-4, 290.0, 2000.0, 3000.0, sun, g)]
+    import tempfile
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from ir_support import write_atm_table
+    with tempfile.TemporaryDirectory() as d:
+        tab = resample_atm_table(load_atm_table(write_atm_table(Path(d) / "a.npz", lam_um=(7.0, 13.0),
+                                                                view_deg=(0.0, 30.0, 60.0))), g)
+    states.append(table_state(tab, sun))
+    for atm in states:
+        a = p0_sample_radiance(sf, mat, t, eps, sun, np.full(g.n, 1e7), atm, g, "bolometer", chunk=777)
+        b = p0_sample_radiance(sf, mat, t, eps, sun, np.full(g.n, 1e7), atm, g, "bolometer", chunk=777, xp=cp)
+        assert isinstance(b.l_band, np.ndarray)
+        assert np.max(np.abs(b.l_band / a.l_band - 1.0)) <= 1e-12
+        assert np.max(np.abs(b.l_det / a.l_det - 1.0)) <= 1e-12

@@ -135,15 +135,15 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     rr = render_view(ctx.mesh, ctx.ground, pose, sun, ctx.s, ctx.margin, ctx.texel_m,
                      ctx.validated.get("render.engine", "builtin"), backend_kind)
     t1 = time.perf_counter()
+    xp = np
+    if backend_kind == "gpu":                                   # pragma: no cover - device dependent
+        import cupy as xp
     state = ctx.atm.frame_state(sun, float(pose.origin_m[2]))
     e_sun = ctx.solar.e_sun(sun.earth_sun_au)
     fr = compute_radiometry(rr.sample, ctx.mesh, ctx.ground, ctx.materials, sun, e_sun, state, ctx.grid,
                             ctx.sensor["kind"], ctx.s, ctx.margin, ctx.sensor["ny"], ctx.sensor["nx"], ctx.mode,
-                            ctx.inverter, ctx.thermal, ctx.facets, k)
+                            ctx.inverter, ctx.thermal, ctx.facets, k, xp=xp)
     t2 = time.perf_counter()
-    xp = np
-    if backend_kind == "gpu":                                   # pragma: no cover - device dependent
-        import cupy as xp
     focal, det = run_sensor(fr.rad, rr.sample.offaxis_cos, ctx.sensor, ctx.grid, ctx.s, ctx.margin, ctx.mtf,
                             ctx.fpn, ctx.dead, ctx.ref, rng, log, xp)
     t3 = time.perf_counter()

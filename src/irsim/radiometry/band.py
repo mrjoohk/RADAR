@@ -13,7 +13,7 @@ from radarsim.trace import traced
 
 from ..constants import C_LIGHT, H_PLANCK
 from ..types import SpectralGrid
-from .planck import C2, planck_radiance
+from .planck import C1, C2, planck_radiance
 
 T_TABLE_K = np.arange(100.0, 3001.0, 1.0)
 _CHUNK = 1 << 14
@@ -46,29 +46,35 @@ class BrightnessInverter:
         self.c = band_coefficients(grid, weight, kind)
         self.table = planck_radiance(self.lam, T_TABLE_K) @ self.c
 
-    def band(self, t_k: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        x = C2 / (self.lam[None, :] * t_k[:, None])
-        b = planck_radiance(self.lam, t_k)
-        with np.errstate(over="ignore", invalid="ignore"):
-            dbdt = np.where(x > 700.0, 0.0, b * x * np.exp(np.minimum(x, 700.0)) / np.expm1(np.minimum(x, 700.0))
-                            / t_k[:, None])
-        return b @ self.c, dbdt @ self.c
+    def band(self, t_k, xp=np):
+        """(Σ c_j B(λ_j, T), Σ c_j ∂B/∂T) from one expm1 per (T, λ); terms with x > 700 are 0."""
+        lam = xp.asarray(self.lam)
+        x = C2 / (lam[None, :] * t_k[:, None])
+        big = x > 700.0
+        em1 = xp.expm1(xp.where(big, 1.0, x))
+        b = xp.where(big, 0.0, C1 / lam[None, :] ** 5 / em1)
+        dbdt = xp.where(big, 0.0, b * x * (em1 + 1.0) / em1 / t_k[:, None])
+        c = xp.asarray(self.c)
+        return b @ c, dbdt @ c
 
     @traced("irsim.radiometry.brightness_temperature")
-    def __call__(self, l_band) -> np.ndarray:
+    def __call__(self, l_band, xp=np) -> np.ndarray:
+        """Brightness temperature (host float64 array, NaN out of range). xp selects the device."""
         lb = np.asarray(l_band, dtype=np.float64)
         flat = lb.reshape(-1)
         out = np.full(flat.shape, np.nan)
         ok = np.isfinite(flat) & (flat > 0) & (flat >= self.table[0]) & (flat <= self.table[-1])
         idx = np.nonzero(ok)[0]
-        for s in range(0, idx.size, _CHUNK):
-            sel = idx[s:s + _CHUNK]
+        chunk = _CHUNK if xp is np else _CHUNK * 16
+        for s in range(0, idx.size, chunk):
+            sel = idx[s:s + chunk]
             y = flat[sel]
-            t = np.interp(y, self.table, T_TABLE_K)
+            t = xp.asarray(np.interp(y, self.table, T_TABLE_K))
+            yd = xp.asarray(y)
             for _ in range(3):
-                f, d = self.band(t)
-                t = t - (f - y) / d
-            out[sel] = t
+                f, d = self.band(t, xp)
+                t = t - (f - yd) / d
+            out[sel] = t.get() if xp is not np else t
         return out.reshape(lb.shape)
 
     def n_out_of_range(self, l_band) -> int:
@@ -98,7 +104,7 @@ def _axis_average(a: np.ndarray, axis: int, s: int, margin: int, n: int) -> np.n
 
 @traced("irsim.radiometry.pixel_average_radiance")
 def pixel_average_radiance(l_band: np.ndarray, s: int, margin: int, ny: int, nx: int,
-                           inverter: BrightnessInverter) -> tuple[np.ndarray, np.ndarray]:
+                           inverter: BrightnessInverter, xp=np) -> tuple[np.ndarray, np.ndarray]:
     """radiance_ap (float32 [ny,nx]) and its brightness temperature (UF-07-06).
 
     Odd s: mean over the pixel's s × s block. Even s: (s+1) × (s+1) block centred on the pixel
@@ -108,5 +114,5 @@ def pixel_average_radiance(l_band: np.ndarray, s: int, margin: int, ny: int, nx:
     assert hs == (ny + 2 * margin) * s and ws == (nx + 2 * margin) * s
     rows = _axis_average(np.asarray(l_band, dtype=np.float64), 0, s, margin, ny)
     ap = _axis_average(rows, 1, s, margin, nx)
-    tb = inverter(ap)
+    tb = inverter(ap, xp=xp)
     return ap.astype(np.float32), tb.astype(np.float32)
