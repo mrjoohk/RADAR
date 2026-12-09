@@ -3,6 +3,7 @@
 ## 목적과 환경
 
 - 대상·목적: 항공기 탑재 SAR(L/C/X 대역) 고충실도 신호 사슬 모의 모델. 1단계 범위는 `review_docs/261128_sar_reference_review.md` §5.2의 P0입니다. 후속 단계는 P1(장면·전자기 충실도)과 P2(시스템·플랫폼·운용 모드)입니다.
+- 하위 과제 IR 센서 모의기(irsim, 2026-12-09~): 설계 정본은 `rd/ir/`(problem_statement, clarification_log, assumptions_and_constraints, requirements, if_list, if_decomposition, uf, uf_if_coverage_review)입니다. 구현은 `src/irsim/`(예정), 시험은 `tests/ir/`입니다. `rd/ir/`의 REQ·IF·UF·Q·A 번호는 RADAR `rd/`와 별개이고, 다른 문서에서는 `IR:REQ-001`처럼 인용합니다. irsim은 radarsim을 import로만 재사용하고 radarsim 코드를 바꾸지 않습니다. 무맥락 감사 3기(2026-12-09)가 낸 76건을 66건(WARN 39, INFO 27)으로 병합해 모두 설계 문서에 반영했습니다(`review_docs/261209_1700_ir_fresh_eyes_audit.md`, 대장 F-043 ~ F-108 fixed). 고침 확인(비독립, 새 검토자 2기)에서 PARTIAL 5건과 고침이 만든 문제 18건(WARN 8, INFO 10)이 나와 모두 고쳤습니다(대장 F-109 ~ F-126, `review_docs/261209_ir_fresh_eyes_raw/round2_disposition.md`). radarsim `write_arrays`는 배열 이름이 radarsim 산출물로 제한돼 재사용하지 않습니다. 설계 결정 D-IR1 ~ D-IR8과 감사에서 생긴 설계 선택은 2026-12-09 사용자가 승인했습니다(`rd/ir/if_list.md` 설계 결정 절). 성능 상한(Q-06)이 없어 REQ-019는 아직 막혀 있습니다.
 - 주요 입력·정본:
   - 설계: `rd/requirements.md`(REQ), `rd/if_list.md`·`rd/if_decomposition.md`(IF), `rd/uf.md`(UF 정본), `rd/clarification_log.md`(결정 기록), `rd/assumptions_and_constraints_p1.md`(P1 추가 가정)
   - 구현: `src/radarsim/`

@@ -1,0 +1,713 @@
+# Requirements — IR 센서 모의기 (irsim) P0·P1
+
+> 입력: `rd/ir/problem_statement.md`, `rd/ir/clarification_log.md`(Q-01 ~ Q-10), `rd/ir/assumptions_and_constraints.md`(A1 ~ A18)
+> ID 범위: 이 폴더 전용입니다(RADAR `rd/requirements.md`와 별개).
+> 단계: P0(온도 입력 복사 영상기)는 REQ-001 ~ REQ-012이고, P1(열 시그니처)은 REQ-013 ~ REQ-016입니다. 비기능은 REQ-017 ~ REQ-020입니다.
+> 표기:
+> - λ = 파장, B_λ = 플랑크 분광 복사휘도, ε = 방사율, ρ_DHR = 방향-반구 반사율
+> - θ_v = 시선 천정각(지면 점에서 센서를 보는 방향), θ_s = 태양 천정각, θ_i = 면 국부 입사각(태양), θ_r = 면 국부 관측각
+> - τ_v = 경로 투과율(지면 → 센서), τ_s = 태양 경로 투과율(대기 상단 → 지면)
+> - L_path = 경로 복사, E_sky = 지면 하늘 확산 조도, E_sun = 대기 상단 태양 법선 조도
+> - F = F/#, τ_o = 광학 투과율, p = 화소 피치, FF = fill factor, s = 초표본 배수
+> 기준 집합: 기준 기하 GEOM-IR0, 기준 센서 SENSSET(SW0, MW0, LW0), 대역 BANDS는 `assumptions_and_constraints.md` 공통 정의에 있습니다.
+> 시험 경로: `tests/ir/{unit,integration,e2e}/`. 보고서 `reports/ir/`, 증적 `evidence_pack/ir/`.
+
+## Functional Requirements — P0 온도 입력 복사 영상기
+
+### REQ-001 — 시나리오 config 검증 (단위·범위·키 조합)
+- ID: REQ-001
+- Title: 장면·소재·플랫폼·센서·대기·실행 파라미터를 SI 단위로 받아, 범위·키 조합·시야 조건을 실행 전에 검증하고 정규화본과 해시를 낸다
+- Context: 단위 혼동(μm·mm·deg), 축 규약 누락, 시야가 수평선 위를 향하는 설정은 영상을 조용히 오염시킵니다. 실행 전에 거부해야 합니다.
+- Inputs:
+    config: YAML/JSON dict 또는 경로. 최상위 키는 {run, scene, platform, sensor, render, atmosphere, solar, thermal(P1), output}이고, 키마다 단위가 이름에 붙습니다(_m, _mm, _um, _urad, _deg, _k, _mk, _c, _s, _h, _hz, _mps, _hpa, _per_km, _pct, _e, _eps, _dn). 내부 SI 변환 규칙은 uf.md UF-01-02의 접미사 표가 정본입니다. _c(섭씨)는 굴절 보정 입력 solar.temp_c에만 씁니다.
+    sensor.preset: str ∈ {SW0, MW0, LW0} | 없음. 주면 SENSSET 값으로 기본값을 채우고 개별 키로 덮어씁니다.
+- Outputs:
+    validated_config: ValidatedIrConfig(값 + 단위 + defaulted 표시, 각도 rad, 길이 m, 파장 m)
+    config_hash: str, SHA-256 16진 64자
+    derived: 화소 IFOV(rad), 응시점 GSD(m), 시선 천정각 범위 [θ_v,min, θ_v,max](rad), 여유 화소 수, 분광 격자 λ_j(m)
+    error: ConfigError(key: str, violated_rule: str, value) — 위반 시
+- Constraints:
+    YAML·JSON 로더는 `radarsim.config.validate.load_config_source`를 재사용합니다(중복 키 거부).
+    알 수 없는 키는 오류이고 조용히 무시하지 않습니다.
+    범위는 assumptions_and_constraints.md §Boundary Conditions입니다.
+    시야 검사는 시야 네 모서리와 각 변의 중점에서 여유 화소만큼 바깥의 광선이 모두 지면 평면(z = 0)과 센서 앞쪽에서 만나야 통과합니다.
+- Acceptance Criteria:
+    Given GEOM-IR0과 SENSSET 각 센서로 만든 유효 config 3종,
+    When  검증을 실행하면,
+    Then  ConfigError 없이 정규화본과 64자리 16진 config_hash가 반환되고, 같은 입력의 해시가 같으며, 키 순서만 바꾼 config의 해시도 같다.
+    Given 위반을 하나씩 넣은 config 10종 — 미등록 키, 축 규약(axes) 누락, 응답 대역이 BANDS 두 범위에 걸침(2.0–3.5 μm), F/# = 0.5, s = 20, 온도 100 K, 방사율 1.2, t_int > 1/frame_rate, 응시점 시선 천정각 89.5°(SENSSET 세 센서 모두 시야 위쪽이 수평선 위), time_utc = "2026-06-21 03:00"(시간대 없음),
+    When  검증을 실행하면,
+    Then  10건 모두 ConfigError가 발생하고, key와 violated_rule이 넣은 위반과 일치한다(차례로 unknown_key, missing_required, band_out_of_range, out_of_range, out_of_range, out_of_range, out_of_range, out_of_range, view_above_horizon, parse_error).
+- Tests:
+    Unit:        tests/ir/unit/test_ir_config_validation.py, tests/ir/unit/test_spectral_grid.py
+    Integration: tests/ir/integration/test_ir_config_to_chain_integration.py
+    E2E:         tests/ir/e2e/test_ir_invalid_scenario_rejected_e2e.py
+- Evidence:
+    reports/ir/config_validation/
+    evidence_pack/ir/config_validation/
+
+---
+
+### REQ-002 — 3D 모델 적재와 장면 구성
+- ID: REQ-002
+- Title: OBJ 메시를 읽어 축 규약·배율·자세·위치를 적용해 ENU 삼각형 집합으로 만들고, 면마다 소재·객체·부품 ID와 P0 온도를 붙인다
+- Context: 목적(Q-01)이 피탐지 3D 객체의 영상이라, 메시 면 단위로 소재와 온도를 정확히 대응시켜야 합니다. 축 규약(y_up/z_up) 오류는 흔하고 결과를 조용히 망칩니다.
+- Inputs:
+    scene.objects[]: {id: str, mesh_path: str(.obj), axes ∈ {z_up, y_up}(필수), scale: float > 0(기본 1), position_m: float[3], yaw_deg, pitch_deg, roll_deg: float(기본 0, ZYX 내재 회전), parts: {usemtl 이름: {material: str, temperature_k: float}}, temperature_k: float(부품 기본값, 선택), temperature_map_path: str(.npy, 선택)}
+    scene.ground: {regions: [{polygon_m: float[M,2] (M ≥ 3), material: str, temperature_k: float}], background: {material: str, temperature_k: float}}
+- Outputs:
+    SceneMesh: vertices float64 [V,3] m(ENU), faces int32 [F,3], normal float64 [F,3](단위 벡터, 꼭짓점 반시계 쪽), area_m2 float64 [F] > 0, material_idx int16 [F], object_idx int16 [F], part_idx int16 [F], temperature_k float64 [F](P0)
+    GroundModel: z = 0 무한 평면, 영역 다각형 목록(소재·온도), 배경 소재·온도
+- Constraints:
+    OBJ의 v, f(정점/텍스처/법선 색인 형식 모두), usemtl, o, g만 읽고 나머지 문장은 무시합니다. 음수 색인을 지원합니다.
+    n각형 면은 부채꼴로 삼각분할합니다.
+    y_up이면 (x, y, z)_obj → (x, −z, y)_ENU입니다(오른손 좌표계를 유지).
+    온도 우선순위는 temperature_map(면별, 길이 = 삼각분할 전 면 수) > parts[usemtl].temperature_k > object.temperature_k입니다.
+    면적 < 1e-12 m²인 삼각형은 제거하고 경고 `DEGENERATE_FACES_REMOVED`(개수)를 남깁니다.
+- Acceptance Criteria:
+    Given 한 변 2 m 정육면체 OBJ(면 6개 사각형, usemtl 2종)를 y_up, scale 1.5, yaw 30°, position (10, 20, 0) m로 둔 장면,
+    When  장면을 구성하면,
+    Then  삼각형 12개가 나오고, 꼭짓점 좌표가 해석 변환 대비 ≤ 1e-12 m이며, 모든 법선이 바깥을 향하고(중심에서 면 중심으로의 벡터와 내적 > 0), 면적 합이 6·(3 m)² = 54 m² ± 1e-9이고, 부품별 소재·온도 ID가 usemtl 그룹과 일치한다.
+    Given 존재하지 않는 mesh_path, 부품 매핑이 없는 usemtl 이름, 범위 밖 정점 색인, 길이가 면 수와 다른 temperature_map, DB에 없는 소재 이름,
+    When  장면을 구성하면,
+    Then  차례로 SceneError(code="mesh_unreadable"), ConfigError(violated_rule="unmapped_part"), SceneError("mesh_index_out_of_range"), ConfigError("temperature_map_shape"), ConfigError("unknown_material")가 발생한다.
+- Tests:
+    Unit:        tests/ir/unit/test_mesh_loader.py, tests/ir/unit/test_scene_assembly.py
+    Integration: tests/ir/integration/test_scene_to_render_integration.py
+    E2E:         N/A — 영상 수준 확인은 REQ-006·REQ-017
+- Evidence:
+    reports/ir/scene/
+    evidence_pack/ir/scene/
+
+---
+
+### REQ-003 — 공통 소재 DB (IR·열 절, P0 대역별 회색체)
+- ID: REQ-003
+- Title: 소재 하나에 마이크로파·IR·열 특성과 출처를 함께 담는 소재 DB 파일을 읽고, P0 대역별 회색체 방사율을 제공한다
+- Context: 소재 조사 결과를 레이더와 IR 모의기가 같은 ID로 공유해야 합니다(검토 문서 §3.3). 값마다 출처와 검증 상태를 남겨야 결과를 해석할 수 있습니다.
+- Inputs:
+    scene.materials_db: list[str], YAML 파일 경로(기본 [`data/materials/`의 *.yaml])
+    material 항목: {id: str, status ∈ {validated, unvalidated}(기본 unvalidated), microwave: dict(선택, irsim은 검증하지 않고 보존), infrared: {model ∈ {band_gray}(P0) ∪ {spectral, spectral_directional, nk}(P1, REQ-013), sw: float, mw: float, lw: float, brdf: dict(P1), source: str | dict}, thermal: dict(P1, REQ-015)}
+- Outputs:
+    MaterialTable: id → MaterialRecord(index, infrared 모델 객체, thermal 레코드 | None, source, status)
+    band_emissivity(material, band ∈ {SW, MW, LW}) → float ∈ [0, 1]
+- Constraints:
+    `infrared.source`는 필수입니다. 값이 없는 대역을 센서가 요청하면 오류입니다.
+    같은 id가 두 파일에 있으면 오류입니다(조용한 덮어쓰기 금지).
+    `microwave` 절은 읽어서 보존만 하고 irsim은 해석하지 않습니다.
+    status와 source는 metadata에 그대로 기록합니다(REQ-020).
+- Acceptance Criteria:
+    Given 소재 3종(sw·mw·lw 값과 출처가 있는 소재, microwave 절이 있는 소재, status = validated 소재)을 담은 DB,
+    When  읽고 각 대역 방사율을 조회하면,
+    Then  값이 파일과 정확히 같고(비트 동일), microwave 절이 원문 dict와 같게 보존되며, status 기본값이 unvalidated이다.
+    Given source 없는 소재, ε = 1.2, 두 파일에 같은 id, LW 센서인데 lw 값이 없는 소재,
+    When  읽거나 조회하면,
+    Then  차례로 ConfigError(violated_rule="missing_source"), ConfigError("out_of_range"), ConfigError("duplicate_material"), ConfigError("missing_band_value")가 발생한다.
+- Tests:
+    Unit:        tests/ir/unit/test_material_db.py
+    Integration: N/A — 소재 값의 영상 반영은 REQ-008 통합 시험이 확인함
+    E2E:         N/A
+- Evidence:
+    reports/ir/materials/
+    evidence_pack/ir/materials/
+
+---
+
+### REQ-004 — 태양 위치와 대기 상단 태양 분광 조도
+- ID: REQ-004
+- Title: UTC 시각과 장면 원점 위경도에서 태양 천정각·방위각을 구하고, 대기 상단 태양 분광 조도를 일-지 거리로 보정해 낸다
+- Context: 시각에 따른 영상(Q-01)과 SWIR 반사(Q-02)의 출발점입니다. 태양 방향 오차는 그림자 위치와 반사 세기 오차로 바로 이어집니다.
+- Inputs:
+    t_utc: datetime(UTC), 1950 ~ 2050
+    origin: lat_deg ∈ [−89, 89], lon_deg ∈ [−180, 180], h_m
+    atmosphere refraction: pressure_hpa(기본 1013.25), temp_c(기본 15)
+    solar.spectrum: {model ∈ {blackbody, table}, table_path: str(model = table일 때, λ_um·E W/(m²·μm) 두 열, 1 AU 기준)}
+    solar.enabled: bool(기본 true). false면 모든 프레임을 below_horizon = true로 다뤄 태양 직달·태양 반사·그림자 항을 끄고, 태양 각도는 그대로 기록하며 metadata에 solar_enabled = false를 남깁니다(시험·대기 검증용). table 대기와 함께 쓰면 하늘 조도·경로 복사도 표의 야간 행(θ_s ≥ 90°) 값을 쓰므로, 표에 야간 행이 있어야 합니다.
+- Outputs:
+    SunState: zenith_rad ∈ [0, π](굴절 보정 후), azimuth_rad ∈ [0, 2π)(북 기준 시계방향), dir_enu float64[3](지면 → 태양 단위 벡터), earth_sun_au: float, below_horizon: bool
+    E_sun(λ): float64 [L], W/(m²·m), 대기 상단 법선 조도
+- Constraints:
+    Michalsky(1988) 알고리즘과 대기 굴절 보정을 씁니다(A10). 식은 구현 전에 원문과 대조해 evidence에 기록합니다.
+    blackbody는 E_sun(λ) = π·B_λ(λ, 5772 K)·(R_sun / 1 AU)² / d²이고, d는 AU 단위 일-지 거리입니다(A11).
+    table은 요청 λ 범위를 덮어야 하며 외삽하지 않습니다.
+- Acceptance Criteria:
+    Given NREL SPA 보고서 예제(2003-10-17 12:30:30 현지시 UTC−7, 위도 39.742476°, 경도 −105.1786°, 고도 1830.14 m, 기압 820 hPa, 기온 11 °C, 보고값 천정각 50.11162°, 방위각 194.34024°; 값은 원문 대조 후 확정),
+    When  태양 위치를 계산하면,
+    Then  천정각·방위각 오차가 각각 ≤ 0.02°이다.
+    Given 2026년 하지·동지, 경도 0°, 위도 0°·36°·60°, 굴절 끔,
+    When  그날 천정각 최솟값을 1분 간격 탐색으로 구하면,
+    Then  |위도 − 적위| 대비 ≤ 0.1°이다. 적위 기준은 평가 쪽에 독립 구현한 Spencer(1971) 급수이고(문헌 최대 오차 약 0.035°, 원문 대조 필요), 남중 시각은 탐색으로 찾으므로 균시차 식에 의존하지 않는다.
+    Given blackbody 모델, d = 1 AU,
+    When  0.05 ~ 100 μm에서 E_sun을 적분하면,
+    Then  1361 W/m² ± 0.5 %이고, d를 1.0167 AU로 바꾸면 적분값이 1/d²배(상대 오차 ≤ 1e-12)가 된다.
+- Tests:
+    Unit:        tests/ir/unit/test_solar_position.py, tests/ir/unit/test_solar_spectrum.py
+    Integration: N/A — 그림자·반사는 REQ-006·REQ-008 통합 시험
+    E2E:         N/A
+- Evidence:
+    reports/ir/solar/
+    evidence_pack/ir/solar/
+
+---
+
+### REQ-005 — 플랫폼·프레임 시각·카메라 자세 (응시 모드)
+- ID: REQ-005
+- Title: 프레임마다 플랫폼 위치를 구하고, 응시점을 보는 카메라 좌표계를 세워 핀홀 투영과 광선을 정의한다
+- Context: 영상의 기하(투영, GSD, 시선 천정각)는 이후 모든 단계의 기준입니다. RADAR의 궤적 검사·보간을 재사용해 두 모의기의 비행 기하를 맞춥니다.
+- Inputs:
+    platform: {start_position_m float[3], speed_mps, heading_deg} 또는 외부 StateVectors(t_s [N], pos_m [N,3], vel_mps [N,3], ≥ 50 Hz)
+    sensor.frame: {t0_s ≥ 0(scene.time_utc 기준), frame_rate_hz, n_frames, geometry ∈ {track, fixed}(기본 track)}. fixed면 모든 프레임이 첫 프레임의 플랫폼 위치·자세를 씁니다(시각만 바뀌는 일주기 영상열용).
+    sensor.aim_point_m: float[3] ENU
+    sensor.optics.focal_mm, sensor.fpa: {nx, ny, pitch_um, fill_factor}
+- Outputs:
+    FrameSet: t_s float64 [K], t_utc [K], pos_m float64 [K,3]
+    CameraPose[k]: origin_m [3], R_cam2enu float64 [3,3](열 = 오른쪽 r̂, 아래쪽 d̂, 앞쪽 f̂, det = +1)
+    project(P_enu) → (row, col) float64; pixel_ray(row, col) → 단위 방향 벡터
+- Constraints:
+    직선 궤적·외부 상태벡터 검사·Hermite 보간은 `radarsim.trajectory`의 함수를 재사용합니다. 그 함수가 낸 TrajectoryError·ConfigError는 IF 경계에서 irsim 오류로 바꿉니다.
+    f̂ = (aim − pos)/|aim − pos|입니다. 기준 위쪽 벡터는 실행 전체에서 하나로 고정합니다(프레임 사이 영상 회전 불연속 방지). 후보 ẑ, 첫 프레임 비행 방향의 수평 성분, 옆 방향(ẑ × 비행 수평 방향)을 차례로 보고, 모든 프레임에서 |f̂·위쪽| ≤ 0.99인 첫 후보를 씁니다. 세 후보가 모두 탈락하면 GeometryError(no_stable_up_reference)입니다.
+    r̂ = normalize(f̂ × 위쪽), d̂ = f̂ × r̂입니다.
+    화소 중심의 초점면 좌표는 assumptions_and_constraints.md §영상 좌표이고, 광선 방향 ∝ focal·f̂ + x_fp·r̂ + y_fp·(−d̂)입니다.
+- Acceptance Criteria:
+    Given GEOM-IR0, SENSSET 각 센서, 프레임 3장(10 Hz),
+    When  자세와 투영을 계산하면,
+    Then  응시점이 영상 중심((ny − 1)/2, (nx − 1)/2)에 ≤ 1e-9 화소로 투영되고, R_cam2enu가 직교(‖RᵀR − I‖ ≤ 1e-12)이며 det = +1이고, project(pixel_ray(row, col)) 왕복 오차가 ≤ 1e-9 화소이며, 첫 프레임의 응시점 시선 천정각이 45° ± 1e-9°이다(GEOM-IR0의 첫 프레임 위치 정의).
+    Given 같은 config에 geometry = fixed,
+    When  3프레임의 자세를 계산하면,
+    Then  세 프레임의 pos_m·R_cam2enu가 비트 동일하다.
+    Given 같은 비행을 직선 궤적과, 그 궤적에서 100 Hz로 뽑은 외부 상태벡터로 각각 준 config,
+    When  프레임 위치를 계산하면,
+    Then  두 위치의 차가 ≤ 0.1 mm이다.
+- Tests:
+    Unit:        tests/ir/unit/test_camera_geometry.py
+    Integration: tests/ir/integration/test_trajectory_reuse_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/geometry/
+    evidence_pack/ir/geometry/
+
+---
+
+### REQ-006 — 가시성 렌더링 (초표본 래스터화, 그림자, 진실 레이어)
+- ID: REQ-006
+- Title: 초표본 격자의 각 표본에서 보이는 면(또는 지면 영역)과 교점·법선·거리·일사 여부를 구하고, 화소 해상도 진실 레이어를 만든다
+- Context: 복사 계산과 진실 레이어의 기하 입력입니다. 그림자가 없으면 SWIR 영상과 태양 가열이 성립하지 않습니다.
+- Inputs:
+    SceneMesh, GroundModel, CameraPose[k], SunState[k]
+    sensor.supersample s ∈ [1, 16], 여유 화소 M(REQ-001 파생량)
+    render.engine: str(기본 builtin), render.shadow_texel_m: float > 0(기본 = 응시점 GSD 두 성분 중 작은 값/(2s))
+    초표본 격자 크기 Hs·Ws = (ny + 2M)s·(nx + 2M)s ≤ 6×10⁷(메모리 8 GB 제약)이고 Hs, Ws ≤ 16384(래스터 변 상한)입니다. 넘으면 REQ-001 검증에서 ConfigError(sample_grid_too_large)입니다.
+- Outputs:
+    SampleField[k]: 크기 [(ny + 2M)·s, (nx + 2M)·s]. 필드는 hit_kind int8 {0 = 객체 면, 1 = 지면 영역, 2 = 배경 지면}, face_idx int32(객체 면, 아니면 −1), region_idx int16, point_m float64 [.,3], range_m float64, normal_eff float64 [.,3](관측자 쪽으로 뒤집은 법선), cos_view float64 > 0, sunlit uint8 {0, 1}입니다.
+    TruthLayers[k](화소 해상도, 화소 중심 표본): material_id int16, object_id int16(−1 = 지면), temperature_k float32, range_m float32, sunlit uint8, view_zenith_deg float32
+- Constraints:
+    초표본 위치는 화소 중심을 포함하는 격자 (col + m/s)·p입니다(m 정수). 화소 중심 표본이 진실 레이어 값입니다.
+    지면은 z = 0 평면과의 해석 교차로 구하고, 교점이 들어가는 첫 영역 다각형을 고릅니다(없으면 배경). 객체 면은 깊이 버퍼(경사거리)로 지면과 비교합니다.
+    면은 양면입니다. normal_eff는 관측자 쪽으로 뒤집은 법선입니다.
+    sunlit은 태양 방향 정사영 그림자 지도(깊이 버퍼)로 판정합니다. 깊이 편향은 1.5 텍셀 × tan(θ_i)입니다. 태양이 수평선 아래면 모두 0입니다.
+    엔진은 교체할 수 있습니다(Q-07). builtin은 NumPy(CPU)와 CuPy(GPU) 경로를 가집니다.
+- Acceptance Criteria:
+    Given GEOM-IR0, MW0, 지면 위에 높이 차를 둔 정사각 평판(한 변 20 m, 투영 면적 ≥ 400 화소), s ∈ {2, 4, 8},
+    When  렌더링하고 hit_kind = 0 표본 수 × 표본 면적으로 평판의 영상 면적을 구하면,
+    Then  해석 투영 다각형 면적 대비 오차가 s = 4에서 ≤ 0.5 %이고, s = 8에서 s = 2보다 작다.
+    Given 높이 H = 10 m 기둥(단면 1 × 1 m), 태양 고도 30°, 평평한 지면,
+    When  렌더링하면,
+    Then  지면 그림자의 길이가 H / tan 30° = 17.32 m 대비 ±(텍셀 1개 + 지면 표본 간격 1개) 안에 있고, 그림자 방향이 태양 방위 + 180° ± 1°이다.
+    Given 가려진 면(정육면체 뒷면)과 정육면체 위 면이 모두 시야에 있는 장면,
+    When  렌더링하면,
+    Then  가려진 면의 face_idx가 어떤 표본에도 나오지 않고, 진실 레이어 object_id가 정육면체 영역에서 그 객체 ID, 나머지에서 −1이다.
+    Given builtin CPU와 GPU 엔진, 같은 장면,
+    When  렌더링하면,
+    Then  hit_kind·face_idx·sunlit이 ≥ 99.99 % 표본에서 같다(깊이가 같은 가장자리 표본만 다를 수 있음).
+- Tests:
+    Unit:        tests/ir/unit/test_rasterizer.py, tests/ir/unit/test_shadow_map.py
+    Integration: tests/ir/integration/test_render_truth_integration.py
+    E2E:         N/A — 영상 수준은 REQ-017
+- Evidence:
+    reports/ir/render/
+    evidence_pack/ir/render/
+
+---
+
+### REQ-007 — 대기 모델 (none, homogeneous, table)
+- ID: REQ-007
+- Title: 분광 격자에서 경로 투과율·경로 복사·태양 경로 투과율·하늘 확산 조도를 시선 천정각과 태양 천정각의 함수로 제공한다
+- Context: MWIR·LWIR는 대기 흡수와 경로 방출이 영상 대비를 크게 바꿉니다. 대기 RT 도구는 미정이라(Q-05), 외부 도구 산출 표를 받는 계약으로 설계합니다.
+- Inputs:
+    atmosphere.model ∈ {none, homogeneous, table}
+    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], scale_height_m > 0(기본 2000)}
+    table: {path: .npz} — 배열 lambda_um [L], view_zenith_deg [V], sun_zenith_deg [Z], tau_view [V,L], path_radiance [Z,V,L] W/(m²·sr·μm), tau_sun [Z,L], sky_irradiance [Z,L] W/(m²·μm); 속성 sensor_alt_m, ground_alt_m, source(도구·버전·대기 모델)
+- Outputs:
+    AtmosphereState(frame): tau_v(θ_v) [·,L], L_path(θ_v) [·,L], tau_s [L], E_sky [L] — 분광 격자 λ_j에서
+- Constraints:
+    none: τ_v = τ_s = 1, L_path = 0, E_sky = 0입니다.
+    homogeneous는 산란이 없는 등온층 근사입니다.
+      - β는 지면 소광계수이고, 소광계수는 높이에 따라 β·e^{−z/H_s}로 줄어듭니다. 시선·태양·하늘 경로가 모두 이 한 연직 분포를 씁니다.
+      - τ_v = exp(−β·H_s·(1 − e^{−h_sensor/H_s}) / cos θ_v), L_path = (1 − τ_v)·B_λ(λ, T_air)입니다. 센서 고도가 H_s보다 높아도 시선 광학 두께가 전층(β·H_s)을 넘지 않습니다.
+      - τ_s = exp(−β·H_s / cos θ_s)입니다(전층). 태양이 수평선 아래면 0입니다.
+      - E_sky = π·(1 − exp(−1.66·β·H_s))·B_λ(λ, T_air)입니다(확산 인자 1.66).
+    table은 θ_v·θ_s에 대해 선형 보간하고, λ는 분광 격자에 대해 선형 보간합니다. 범위를 벗어나면 ConfigError(table_coverage)이고 외삽하지 않습니다. 표의 sensor_alt_m과 플랫폼 평균 고도가 5 %보다 다르면 경고 `ATMOSPHERE_ALTITUDE_MISMATCH`를 남깁니다.
+    source 속성은 metadata에 기록합니다(REQ-020).
+- Acceptance Criteria:
+    Given homogeneous(β = 0.2 /km), T_air = 288 K, 같은 온도의 흑체 지면(ε = 1), 시선 천정각 0°·45°·60°, solar.enabled = false,
+    When  센서 입구 분광 복사휘도를 계산하면,
+    Then  모든 λ에서 B_λ(λ, 288 K) 대비 상대 오차 ≤ 1e-9이다(등온 키르히호프 항등식).
+    Given 표의 격자점과 같은 (θ_v, θ_s, λ),
+    When  보간하면,
+    Then  표 값과 비트 동일하고, 격자 사이 점은 독립 구현한 이중 선형 보간과 상대 ≤ 1e-12로 같다.
+    Given λ 범위가 센서 대역을 덮지 않는 표, 시야 θ_v 범위를 덮지 않는 표, sensor_alt_m = 5000 m인 표(플랫폼 3000 m),
+    When  검증·실행하면,
+    Then  앞의 둘은 ConfigError(violated_rule="table_coverage")가 나고, 셋째는 경고 `ATMOSPHERE_ALTITUDE_MISMATCH`가 metadata.warnings에 남는다.
+- Tests:
+    Unit:        tests/ir/unit/test_atmosphere_models.py
+    Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/atmosphere/
+    evidence_pack/ir/atmosphere/
+
+---
+
+### REQ-008 — 센서 입구 분광 복사휘도와 대역 적분 (방출 + 반사 + 경로)
+- ID: REQ-008
+- Title: 표본마다 방출·태양 반사·하늘 반사·경로 복사를 분광으로 계산하고, 응답 가중으로 대역 적분해 복사휘도와 광자 조도를 낸다
+- Context: 소재(ε)·온도(T)·시각(태양)이 영상 값으로 바뀌는 핵심 단계입니다. 목적(Q-01)의 세 변수가 모두 여기서 만납니다.
+- Inputs:
+    SampleField, 면·영역별 T(K)와 소재, SunState, E_sun(λ), AtmosphereState, 분광 격자 λ_j(j = 1..L), 센서 상대 응답 R(λ) ∈ [0, 1], 양자효율 η(λ) 또는 흡수율 α(λ)
+- Outputs:
+    L_ap_band: float64 [표본], W/(m²·sr) = ∫ R(λ)·L_ap(λ) dλ
+    photon_radiance: float64 [표본], photons/(s·m²·sr) = ∫ R(λ)·η(λ)·L_ap(λ)·λ/(hc) dλ(photon 검출기)
+    power_radiance: float64 [표본], W/(m²·sr) = ∫ R(λ)·α(λ)·L_ap(λ) dλ(bolometer)
+- Constraints:
+    L_ap(λ) = τ_v·[ε·B_λ(λ, T) + ρ_DHR/π·(E_sun·τ_s·cos θ_i·sunlit + E_sky)] + L_path입니다(P0, A4·A12).
+      - ε는 REQ-003 대역 회색체 값이고, ρ_DHR = 1 − ε입니다.
+      - cos θ_i = max(0, normal_eff·sun_dir)입니다.
+    R(λ)는 광학·필터의 상대 응답이고, η(λ)·α(λ)는 검출기 응답입니다. 검출기 신호는 R과 η(또는 α)를 함께 곱하고, L_ap_band와 밝기온도는 R만 씁니다.
+    분광 적분은 복합 Simpson 공식입니다. 격자는 응답 대역 [λ_min, λ_max]의 균등 L점이고 L은 홀수입니다(기본 201). 사다리꼴(L = 200)은 SW0 200 K에서 상대 오차 6.8e-4로 아래 수락 기준을 넘고, Simpson(L = 201)은 SENSSET 세 평탄 응답·200 ~ 1000 K에서 ≤ 3e-7입니다(설계 중 scipy quad 대조 계산).
+    분광 축 × 표본 배열은 표본 묶음 단위로 계산합니다(메모리 제약).
+- Acceptance Criteria:
+    Given 흑체(ε = 1), T ∈ {200, 300, 500, 1000} K, 대기 none, solar.enabled = false, SENSSET 세 응답,
+    When  L_ap_band를 계산하면,
+    Then  scipy.integrate.quad로 구한 독립 기준(상대 허용 1e-10) 대비 상대 오차 ≤ 1e-6이다(기본 L = 201).
+    Given 같은 조건,
+    When  L_ap_band에서 밝기온도를 역산하면,
+    Then  |T_b − T| ≤ 1e-3 K이다.
+    Given Lambert 판 ε = 0.7(ρ = 0.3), SW0, 대기 none, T = 300 K, 태양 천정각 40°, sunlit = 1,
+    When  L_ap_band를 계산하면,
+    Then  0.3/π · ∫R·E_sun·cos 40° dλ + 0.7·∫R·B_λ(300 K) dλ의 독립 계산 대비 상대 오차 ≤ 1e-6이고, sunlit = 0이면 방출 항만 남는다.
+- Tests:
+    Unit:        tests/ir/unit/test_planck_band.py, tests/ir/unit/test_radiance_model.py
+    Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/radiometry/
+    evidence_pack/ir/radiometry/
+
+---
+
+### REQ-009 — 광학: 초점면 조도, 시스템 MTF, 화소 표본화
+- ID: REQ-009
+- Title: 표본별 복사량을 카메라 방정식으로 초점면 조도로 바꾸고, 회절·수차·지터·검출기 개구 MTF를 적용한 뒤 화소 중심에서 표본화한다
+- Context: 소형 표적의 겉보기 대비와 가장자리 번짐은 광학 MTF가 정합니다. 분해능과 앨리어싱을 물리적으로 재현해야 탐지 연구에 쓸 수 있습니다.
+- Inputs:
+    photon_radiance 또는 power_radiance(표본 격자), sensor.optics: {focal_mm, f_number F, tau τ_o, t_optics_k, aberration_sigma_um ≥ 0(기본 0), jitter_urad ≥ 0, cos4: bool(기본 true), optics_emission: bool(기본 true)}, fpa{pitch_um, fill_factor}, s, A8 가중 스펙트럼
+- Outputs:
+    irradiance_fp_px: float64 [ny, nx](화소 능동 면적 평균 광자 조도 photons/(s·m²) 또는 W/m²)
+    MTF_sys(ν): 해석 시스템 MTF 함수(평가 oracle과 metadata 기록용)
+- Constraints:
+    E_fp = π·τ_o·L/(1 + 4F²)·cos⁴φ입니다(φ = 화소 시선과 광축 사이 각).
+    optics_emission이면 π·(1 − τ_o)·L_bb(T_optics)/(1 + 4F²)를 더하고, 이 항에는 cos⁴를 곱하지 않습니다.
+    MTF_sys = MTF_diff,poly × exp(−2π²σ_ab²ν²) × exp(−2π²(f·σ_j)²ν²) × |sinc(a·ν_x)·sinc(a·ν_y)|입니다. a = √FF·p는 정사각 능동 영역 한 변입니다.
+    MTF_diff,poly = Σ w_j·MTF_circ(ν λ_j F) / Σ w_j이고, MTF_circ(x) = (2/π)(acos x − x√(1 − x²))(x ≤ 1, 그 밖 0)입니다.
+    적용은 초표본 격자 FFT 곱입니다. 여유 화소 M을 포함해 렌더링하고, 적용 뒤 잘라냅니다.
+    초표본 간격 p/s > λ_min·F/2이면 경고 `SUPERSAMPLING_LOW`를 남깁니다.
+- Acceptance Criteria:
+    Given 기울어진 날카로운 가장자리(5°, 두 흑체 300 K / 310 K, 대기 none), SENSSET 각 센서, s = 8, 잡음 끔,
+    When  irradiance_fp_px에서 독립 구현한 기울어진 가장자리 MTF(IF-10)를 측정하면,
+    Then  0 ~ 화소 나이퀴스트에서 해석 MTF_sys 대비 절대 오차 ≤ 0.02이다.
+    Given 균일 흑체 장면(300 K), τ_o = 1, optics_emission 끔, cos4 끔,
+    When  irradiance_fp_px를 계산하면,
+    Then  모든 화소가 π·L/(1 + 4F²)와 상대 ≤ 1e-9로 같다(MTF DC 이득 = 1).
+    Given cos4 켬, 시야 모서리 화소,
+    When  위와 같이 계산하면,
+    Then  중심 대비 비가 cos⁴φ_corner와 상대 ≤ 1e-6으로 같다.
+- Tests:
+    Unit:        tests/ir/unit/test_optics_mtf.py, tests/ir/unit/test_camera_equation.py
+    Integration: tests/ir/integration/test_optics_detector_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/optics/
+    evidence_pack/ir/optics/
+
+---
+
+### REQ-010 — 검출기: 신호·잡음·FPN·양자화 (photon, bolometer)
+- ID: REQ-010
+- Title: 초점면 조도에서 검출기 신호를 만들고 시간 잡음·고정 패턴 잡음·불량 화소·포화·ADC 양자화를 넣어 DN 영상을 만든다
+- Context: NETD·동적 범위·포화가 탐지 성능을 정합니다. 잡음 모델이 물리량(전자 수)에 묶여 있어야 센서 비교가 의미 있습니다.
+- Inputs:
+    irradiance_fp_px, detector:
+      photon: {qe 또는 응답 표, t_int_s, well_e, read_noise_e, dark_current_eps, adc_bits ∈ [8, 16], fpn_gain_pct, fpn_offset_e, dead_fraction}
+      bolometer: {absorptance, netd_mk, netd_ref_k(기본 300), dn_per_k, adc_bits, fpn_gain_pct, fpn_offset_dn, dead_fraction}
+    rng: noise(프레임별), fpn(고정)
+- Outputs:
+    dn: uint16 [K, ny, nx]
+    signal_ideal: float64 [K, ny, nx] — 잡음·FPN·양자화 없는 신호(photon: e⁻, bolometer: 연속 DN)
+    saturated: uint8 [K, ny, nx], dead: uint8 [ny, nx]
+- Constraints:
+    photon 신호는 다음 순서로 만듭니다.
+      - N_sig = irradiance·FF·p²·t_int, N_dark = I_dark·t_int입니다.
+      - 시간 잡음 전 기댓값은 g_ij·N_sig + N_dark입니다. 여기에 포아송 산탄 잡음, N(0, σ_read), 고정 오프셋 o_ij를 더합니다.
+      - [0, well]로 자르고, DN = round(N·(2^b − 1)/well)입니다.
+    bolometer 신호는 다음 순서로 만듭니다.
+      - P = absorbed power입니다.
+      - DN = 2^(b−1) + g_ij·R·(P − P_ref) + o_ij + N(0, NETD·dn_per_k)입니다.
+      - R = dn_per_k / (dP/dT)|_{T_ref}입니다. dP/dT는 대기 none에서 T_ref 흑체가 시야를 채울 때의 값입니다.
+    FPN(g_ij ~ N(1, σ_g), o_ij)과 불량 화소(DN = 0)는 fpn 난수 흐름으로 한 번만 뽑아 모든 프레임에 같게 씁니다.
+    포화 화소가 1개 이상이면 경고 `PIXELS_SATURATED`(비율)를 남깁니다.
+- Acceptance Criteria:
+    Given 균일 흑체 300 K 장면(대기 none), MW0, FPN 끔, 불량 화소 0, 프레임 64장,
+    When  화소별 시간 표준편차(ddof = 1)의 전 화소 RMS를 DN → 전자로 환산하고, 같은 장면 301 K 실행과의 전 화소 평균 신호 차로 나누어 시간 NETD를 측정하면,
+    Then  해석 NETD = √(N_sig + N_dark + σ_read² + q²/12) / (dN_sig/dT) 대비 ±5 % 안이다(q = well/(2^b − 1)).
+    Given LW0, 같은 측정,
+    When  NETD를 측정하면,
+    Then  지정값 50 mK 대비 ±5 % 안이고, 300 K → 301 K 평균 DN 차가 dn_per_k 대비 ±2 %이다.
+    Given 같은 seed로 n_frames = 4와 8인 실행,
+    When  FPN 지도와 처음 4프레임 DN을 비교하면,
+    Then  FPN 지도는 비트 동일하고, 처음 4프레임 DN도 비트 동일하다(프레임별 잡음 흐름이 프레임 수와 무관).
+    Given 우물을 넘는 고온 표적(MW0, 1000 K),
+    When  실행하면,
+    Then  해당 화소 dn = 2^b − 1, saturated = 1이고 경고 `PIXELS_SATURATED`가 남는다.
+- Tests:
+    Unit:        tests/ir/unit/test_detector_photon.py, tests/ir/unit/test_detector_bolometer.py
+    Integration: tests/ir/integration/test_optics_detector_integration.py
+    E2E:         tests/ir/e2e/test_netd_measurement_e2e.py
+- Evidence:
+    reports/ir/detector/
+    evidence_pack/ir/detector/
+
+---
+
+### REQ-011 — 산출물과 메타데이터
+- ID: REQ-011
+- Title: DN 영상·센서 입구 복사휘도·이상 신호·진실 레이어를 프레임 축과 함께 쓰고, 해시·단위가 있는 metadata.json을 남긴다
+- Context: 객체 영상 생성 목적(Q-01)에서는 영상과 함께 진실 레이어가 있어야 탐지 연구와 검증에 쓸 수 있습니다. 산출물 계층은 RADAR와 같은 방식(npy/HDF5, sha256)을 재사용합니다.
+- Inputs:
+    dn, signal_ideal, saturated, dead, radiance_ap(화소 영역 [−½, ½]p 평균 L_ap_band, 짝수 s는 경계 표본 반가중, IF-07), brightness_temp_k, TruthLayers, metadata 항목, output.format ∈ {npy, hdf5}, output.truth: list(기본 전체)
+- Outputs:
+    output_dir/: 배열 파일(npy 또는 products.h5), metadata.json(schema_version, config_hash, input_hash, code_version, frames[t_utc, pos_m, R_cam2enu, sun], 투영 재현값(aim_point_m, focal_m, pitch_m, nx, ny), sensor·광학·검출기 유효값, 배열 목록[name, shape, dtype, unit, sha256], warnings, model_assumptions, material_sources, atmosphere_source)
+- Constraints:
+    배열 기록은 irsim 전용 함수가 합니다. `radarsim.products.metadata.write_arrays`는 배열 이름을 radarsim 산출물(ARRAY_NAMES)로 제한해 그대로 쓸 수 없습니다. `sha256_file`은 재사용하고, `.partial` 폴더에 쓴 뒤 os.replace로 옮기는 방식을 따릅니다.
+    모든 배열은 [K, ny, nx] 프레임 축을 가집니다(dead는 [ny, nx]).
+    실패하면 부분 산출물을 지우거나 `.partial`에 남기고, 완성된 것처럼 두지 않습니다.
+- Acceptance Criteria:
+    Given 유효 config(3프레임),
+    When  실행하면,
+    Then  metadata.json이 irsim 스키마 검증을 통과하고, 기록된 sha256이 파일(npy) 또는 데이터 바이트(hdf5)와 일치하며, npy와 hdf5 실행의 배열 값이 비트 동일하다.
+    Given 기록 중 디스크 쓰기 실패를 흉내 낸 실행,
+    When  실행하면,
+    Then  ProductError가 나고 output_dir에 완성된 metadata.json이 없다.
+- Tests:
+    Unit:        tests/ir/unit/test_ir_products.py
+    Integration: tests/ir/integration/test_ir_products_integration.py
+    E2E:         tests/ir/e2e/test_ir_run_scenario_e2e.py
+- Evidence:
+    reports/ir/products/
+    evidence_pack/ir/products/
+
+---
+
+### REQ-012 — 평가 지표와 독립 기준모델
+- ID: REQ-012
+- Title: NETD·MTF·밝기온도·투영 기하·태양 위치를 사슬 모듈과 독립인 구현으로 측정·예측해 metrics.json에 쓴다
+- Context: 수락 판정이 사슬 자기 참조가 되지 않도록, 지표와 기준값을 사슬 코드를 import하지 않는 독립 구현으로 둡니다(RADAR IF-08과 같은 원칙).
+- Inputs:
+    산출물 디렉터리(들), 평가 요청 {netd: {hot_run, cold_run}, mtf_edge: {roi}, brightness: {roi, expected_k}, geometry: {points_enu}}
+- Outputs:
+    metrics.json: {netd_mk, mtf: {nu_cyc_per_px[], value[]}, brightness_temp_k, projection_err_px, sun_err_deg, ...}, 항목마다 predicted, measured, tolerance, pass
+- Constraints:
+    평가 모듈은 irsim 사슬 모듈(scene, geometry, render, thermal, atmosphere, radiometry, sensor)을 import하지 않습니다. 플랑크 적분, MTF 해석식, 투영, 태양 기준값은 평가 쪽에 독립 구현합니다.
+    기울어진 가장자리 MTF의 절차는 다음과 같습니다. 가장자리 각을 맞춤으로 구하고, 4배 binning으로 ESF를 만든 뒤 미분해 LSF를 얻습니다. Hann 창을 씌우고 FFT를 합니다.
+    지표가 계산 조건을 못 채우면(ROI 부족, 가장자리 없음) 그 항목은 skipped(사유)로 기록하고 실행 전체를 실패시키지 않습니다.
+- Acceptance Criteria:
+    Given 해석 ESF(가우시안 MTF σ 알려짐)로 만든 합성 가장자리 영상,
+    When  MTF를 측정하면,
+    Then  나이퀴스트까지 해석 MTF 대비 절대 ≤ 0.01이다(평가 도구 자체 검증).
+    Given 사슬 import를 검사하는 정적 시험,
+    When  평가 패키지의 import 그래프를 확인하면,
+    Then  irsim.scene·geometry·render·thermal·atmosphere·radiometry·sensor 모듈이 하나도 없다.
+    Given ROI가 영상 밖인 요청,
+    When  평가하면,
+    Then  해당 항목이 skipped(사유 포함)로 기록되고 다른 항목은 계산된다.
+- Tests:
+    Unit:        tests/ir/unit/test_ir_metrics.py
+    Integration: tests/ir/integration/test_ir_evaluation_integration.py
+    E2E:         tests/ir/e2e/test_netd_measurement_e2e.py
+- Evidence:
+    reports/ir/evaluation/
+    evidence_pack/ir/evaluation/
+
+---
+
+## Functional Requirements — P1 열 시그니처
+
+### REQ-013 — 분광·방향 방사율과 BRDF (정규화 엽 모델)
+- ID: REQ-013
+- Title: 소재 IR 특성을 분광 표·분광-방향 표·n·k 표로 받고, 방사율과 키르히호프 일관 BRDF(Lambert + 정규화 정반사 엽)를 계산한다
+- Context: 소재 조사 결과(분광 반사율, 방향 의존성, 광택)를 영상에 반영하려면 대역 회색체(P0)를 넘어야 합니다. 금속·도료의 글린트와 방향 방사율은 시그니처를 크게 바꿉니다.
+- Inputs:
+    infrared.model:
+      spectral: {lambda_um[], emissivity[] | reflectance[]}(등방)
+      spectral_directional: {lambda_um[], theta_deg[], emissivity[θ, λ]}
+      nk: {lambda_um[], n[], k[]}
+    infrared.brdf: {model ∈ {lambert, lobe}, specular_fraction s_f ∈ [0, 1], lobe_width_deg σ_l ∈ [0.5, 45]}
+- Outputs:
+    ε(λ, θ): float64 ∈ [0, 1]
+    f_r(λ; ω_i, ω_r): float64 ≥ 0, sr⁻¹
+    ρ_DHR(λ, θ) = 1 − ε(λ, θ)
+- Constraints:
+    reflectance로 주면 ε = 1 − R입니다(불투명, A4).
+    spectral_directional은 θ·λ 이중 선형 보간이고, θ > θ_max는 θ_max 값을 쓰며 경고 `EMISSIVITY_ANGLE_CLAMPED`를 남깁니다.
+    nk는 ε(θ) = 1 − (|R_h|² + |R_v|²)/2, ε_c = (n − jk)²입니다(A18).
+    lobe 모델은 f_r = ρ_DHR(λ, θ_i)·[(1 − s_f)/π + s_f·D(ω_r)/N(θ_i)]입니다.
+      - D는 거울 방향과 ω_r 사이 각 ψ의 가우시안 exp(−ψ²/(2σ_l²))입니다.
+      - N(θ_i) = ∫_{상반구} D·cos θ_r dΩ_r입니다. θ_i 0 ~ 89.9°에서 표로 미리 계산합니다.
+      - 따라서 방향-반구 반사율이 정확히 ρ_DHR입니다(A15).
+    분광 표는 센서 분광 격자로 선형 보간합니다. 범위 밖은 ConfigError(table_coverage)입니다.
+- Acceptance Criteria:
+    Given lobe 모델(s_f ∈ {0, 0.5, 1}, σ_l ∈ {2°, 10°, 30°}), ε = 0.3, θ_i ∈ {0°, 30°, 60°, 80°},
+    When  독립 구적법(상반구 2D 적분, IF-10)으로 ∫ f_r cos θ_r dΩ_r를 구하면,
+    Then  1 − ε = 0.7 대비 절대 ≤ 1e-4이다. s_f = 0이면 f_r = ρ_DHR/π가 모든 방향에서 상대 ≤ 1e-12이고, s_f > 0의 최댓값 방향이 거울 방향 ± 0.5°이다.
+    Given nk 소재 n = 1.5, k = 0,
+    When  ε(0°)와 ε(θ_B = arctan 1.5)의 R_v를 계산하면,
+    Then  ε(0°) = 1 − 0.04 = 0.96(절대 ≤ 1e-12)이고, |R_v(θ_B)| ≤ 1e-9이다.
+    Given 분광 표(반사율 R(λ)로 입력),
+    When  ε(λ)를 조회하면,
+    Then  격자점에서 1 − R와 비트 동일하다.
+- Tests:
+    Unit:        tests/ir/unit/test_spectral_emissivity.py, tests/ir/unit/test_brdf_lobe.py
+    Integration: tests/ir/integration/test_brdf_radiometry_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/materials_p1/
+    evidence_pack/ir/materials_p1/
+
+---
+
+### REQ-014 — 열 면 분할, 하늘 조망 계수, 시간별 일사 비율
+- ID: REQ-014
+- Title: 열 계산용 면(객체 삼각형과 지면 격자 셀)을 만들고, 면마다 하늘 조망 계수와 시간 단계별 일사 비율을 구한다
+- Context: 그림자 진 지면이 식는 "열 그림자"와 골짜기·벽 사이의 복사 냉각 차이는 IR 시그니처의 주된 구조입니다.
+- Inputs:
+    SceneMesh, GroundModel, thermal.ground_cell_m > 0(기본 0.5), thermal.ground_extent_m: 사각 영역(기본 = 객체 경계 상자 + 각 변 30 m), thermal.max_facet_m(기본 1.0, 큰 객체 삼각형 세분), thermal.svf_directions ≥ 64(기본 256), thermal.sun_samples_per_facet: 제곱수 ≥ 4(기본 16), thermal.sample_seed: int ≥ 0(기본 0), 시간 단계 t_n과 SunState(t_n)
+- Outputs:
+    ThermalFacets: 객체 면(세분 후)과 지면 셀, 그리고 원거리 지면 면(지면 영역마다 1개 + 배경 1개, 그림자 없음, V_sky = 1)입니다. 필드는 center_m, normal, area_m2, material_idx, kind ∈ {object, ground_cell, far_ground}, 렌더 매핑(객체 face_idx → facet, 지면 점 → 셀)입니다.
+    V_sky: float64 [N_f] ∈ [0, 1]
+    lit_fraction: float32 [T, N_f] ∈ [0, 1]
+- Constraints:
+    V_sky는 상반구 Fibonacci 격자 방향 D개(균등 입체각 2π/D, 결정적)마다 정사영 가림 판정을 하고, V = (1/π)·Σ 보임·max(0, n̂·ω)·2π/D로 구합니다. 방향마다 깊이 지도 하나를 쓰고, 래스터 엔진은 REQ-006과 같습니다.
+    lit_fraction은 면 위 표본점(층화 표본, thermal.sample_seed에서 뽑고 run.seed와 독립)의 그림자 지도 판정 평균에 max(0, n̂·ŝ) > 0 조건을 더한 값입니다.
+    격자 셀 크기가 ground_extent에 비해 작아 셀 수 > 4×10⁶이면 ConfigError(thermal_grid_too_large)입니다. 열 상태 메모리 추정(N_f·J_max·8 B × 8 배열) > 4 GB이거나 프레임 온도 K·N_f·4 B > 1 GB이면 ConfigError(thermal_memory_too_large)입니다(열 면·층 격자 구성 직후, 시간 적분 전).
+- Acceptance Criteria:
+    Given 열린 수평 지면 셀, 무한 지면 위 수직 벽(길이 ≥ 20배 높이)의 벽면, 폭 W = 10 m·벽 높이 H = 10 m·길이 200 m 협곡의 바닥 중앙 셀(svf_directions = 1024),
+    When  V_sky를 계산하면,
+    Then  차례로 1.0 ± 0.01, 0.5 ± 0.01, 1/√(1 + (2H/W)²) = 0.447 ± 0.02이다.
+    Given 기둥(REQ-006 장면), 태양 고도 30°,
+    When  지면 셀의 lit_fraction을 계산하면,
+    Then  그림자 다각형 안쪽에 완전히 든 셀은 0, 완전히 밖인 셀은 1이고, 경계 셀은 해석 교차 면적 비 ±0.1이다(표본 16개 기준).
+- Tests:
+    Unit:        tests/ir/unit/test_sky_view_factor.py, tests/ir/unit/test_thermal_facets.py
+    Integration: tests/ir/integration/test_thermal_geometry_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/thermal_geometry/
+    evidence_pack/ir/thermal_geometry/
+
+---
+
+### REQ-015 — 열 모델: 기상 입력, 표면 에너지 수지, 1D 다층 전도, 예열
+- ID: REQ-015
+- Title: 기상 시계열과 일사 비율·조망 계수로 면별 표면 에너지 수지를 세우고, 1D 다층 전도를 시간 적분해 프레임 시각의 면 온도를 낸다
+- Context: 시각에 따른 IR 영상(Q-01)의 온도는 일주기 열이력이 정합니다. 온도를 입력으로 받는 P0만으로는 시각 변화를 재현할 수 없습니다.
+- Inputs:
+    thermal.weather_path: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2, dlw_wm2(선택)), 시간 오름차순
+    thermal: {dt_s ∈ [10, 900](기본 60), spinup_h ≥ 24(기본 48), convection: {a, b}(기본 5.7, 3.8), t_env_mode ∈ {scene_mean, air}(기본 scene_mean)}
+    material.thermal: {solar_absorptivity α_s ∈ [0, 1], emissivity_lw ε_lw ∈ [0, 1], layers: [{thickness_m, k_wmk, rho_kgm3, cp_jkgk}], back: {type ∈ {adiabatic, fixed_temp, convective, heat_flux}, value(s)}, source}
+    고정 온도 부품: parts[].temperature_k가 있는 면은 풀지 않고 그 값을 씁니다.
+    시험용 앞면 경계(config 키 아님, 풀이 함수 인자): front_bc ∈ {energy_balance(기본), dirichlet(t → K)}. dirichlet은 아래 해석해 수락 시험에서만 씁니다.
+- Outputs:
+    T_surface: float32 [K_frames, N_f] K(프레임 시각, 시간 단계 사이 선형 보간)
+    T_env: float64 [K_frames] K
+    ThermalReport: 수렴 여부(초기 온도 민감도: 첫 프레임 시각의 탐침 실행과의 최대 차), 에너지 수지 잔차, 단계 수
+- Constraints:
+    흡수 단파는 α_s·(DNI·max(0, n̂·ŝ)·lit + DHI·V_sky)입니다.
+    순장파는 ε_lw·(dlw·V_sky + (1 − V_sky)·σT_env⁴ − σT_s⁴)입니다. dlw가 없으면 Swinbank 식을 쓰고 경고 `SKY_LW_ESTIMATED`를 남깁니다(A14).
+    대류는 −(a + b·wind)(T_s − T_air)입니다.
+    내부 전도는 Crank–Nicolson입니다. 표면 복사 항은 시간 단계마다 T⁴를 선형화하고 Newton 1회로 다시 풉니다.
+    초기 온도는 예열 시작 시각의 T_air입니다. 예열 구간에서만 초기 온도를 T_air + 10 K로 둔 탐침 실행을 함께 풀고, 첫 프레임 시각에 두 실행의 차가 0.1 K를 넘는 면이 있으면 경고 `THERMAL_NOT_CONVERGED`(면 수, 최대 차)를 남깁니다. 실제 기상은 날마다 달라 "두 날 같은 시각 비교"로는 수렴을 판정할 수 없기 때문입니다.
+    기상 표는 [첫 프레임 − spinup, 마지막 프레임]을 덮어야 하고 시간 선형 보간입니다. 덮지 못하면 ConfigError(weather_coverage)입니다.
+    지면 층 총 두께가 일주기 감쇠 깊이 d = √(2κ/ω)의 3배보다 얕으면 경고 `THERMAL_DEPTH_SHALLOW`를 남깁니다.
+- Acceptance Criteria:
+    Given 단일층 판(두께 0.1 m, k = 1, ρc_p = 2e6), 앞면 front_bc = dirichlet 350 K·뒷면 fixed_temp 300 K,
+    When  정상 상태까지 풀면,
+    Then  층 내부 온도가 선형 해석해 대비 ≤ 1e-6 K이다.
+    Given 두께 2 m 균질 토양 단일층(κ = 5e-7 m²/s, 절점은 층 절점 규칙 n = ⌈두께/Δz_max⌉로 자동, 69개), 표면 온도를 front_bc = dirichlet T₀ + 10 K·sin(ωt)(주기 24 h)로 강제, 10일 적분,
+    When  깊이 0.05·0.1·0.2 m의 진폭과 위상 지연을 측정하면,
+    Then  해석 감쇠 진동해 10·e^{−z/d}, 지연 z/d 대비 진폭 ±1 %, 지연 ±2 % 주기(≈ 29 min) 안이다.
+    Given 얇은 고전도 판(단열 뒷면), 대류 0, V_sky = 1, 일정 DNI = 800 W/m²(법선 입사), dlw = 300 W/m², α_s = 0.6, ε_lw = 0.9,
+    When  평형까지 풀면,
+    Then  ε_lw·σT⁴ = α_s·800 + ε_lw·300의 해 대비 ≤ 0.01 K이다.
+    Given 하루 주기 정상 상태의 임의 면,
+    When  24 h 동안의 표면 순 열유속 적분과 층 저장 에너지 변화를 비교하면,
+    Then  상대 잔차 ≤ 1e-6이다.
+- Tests:
+    Unit:        tests/ir/unit/test_thermal_conduction.py, tests/ir/unit/test_surface_energy_balance.py
+    Integration: tests/ir/integration/test_thermal_solver_integration.py
+    E2E:         N/A — 영상 결합은 REQ-016
+- Evidence:
+    reports/ir/thermal/
+    evidence_pack/ir/thermal/
+
+---
+
+### REQ-016 — 열-복사 결합과 일주기 영상열
+- ID: REQ-016
+- Title: 열 모델 온도와 P1 소재(분광 방사율·BRDF)로 영상을 만들고, 주변 복사 반사를 넣으며, 같은 장면의 여러 시각 영상을 한 실행으로 만든다
+- Context: "소재·온도·시각에 따른 영상"(Q-01)의 완성 형태입니다. 같은 장면을 시각만 바꿔 비교할 수 있어야 열 교차(thermal crossover) 같은 현상을 볼 수 있습니다.
+- Inputs:
+    REQ-015 T_surface, REQ-013 소재 모델, REQ-014 매핑·V_sky, sensor.frame.times_utc: list(일주기 영상열, 선택; 주면 t0_s·frame_rate 대신 씀)
+- Outputs:
+    P0와 같은 산출물(REQ-011). 진실 레이어 temperature_k가 열 모델 값이고, 추가로 v_sky float32 진실 레이어가 있습니다.
+- Constraints:
+    P1 휘도는 다음 식입니다.
+      L_ap(λ) = τ_v·[ε(λ, θ_r)·B_λ(T) + f_r(λ; ω_s, ω_r)·E_sun·τ_s·cos θ_i·sunlit + ρ_DHR(λ, θ_r)·(E_sky/π·V_sky + (1 − V_sky)·B_λ(T_env))] + L_path
+    여기서 V_sky와 T는 표본이 속한 열 면의 값입니다. T_env는 REQ-015 출력입니다.
+    thermal 절이 없고 모든 소재가 band_gray·lambert이면 P0 경로이고 P0 산출물과 비트 동일해야 합니다. thermal 절 없이 P1 소재(REQ-013)를 쓰면 이 식을 쓰되 V_sky = 1입니다(고정 온도 + 분광 소재 실행).
+    times_utc는 오름차순이어야 하고, 프레임마다 태양·자세·대기를 새로 계산합니다. 몇 시간 간격 영상열은 sensor.frame.geometry = fixed와 함께 씁니다. track이면 플랫폼이 시각 차만큼 이동해(12 h면 최소 2160 km) 시야 검사에서 거부됩니다.
+- Acceptance Criteria:
+    Given P0 장면을 P1 소재 모델 band_gray·brdf lambert·V_sky를 쓰지 않는 설정(thermal 절 없음)으로 실행,
+    When  P0 실행과 비교하면,
+    Then  dn·radiance_ap·진실 레이어가 비트 동일하다.
+    Given 열 모델로 구한 면 온도를 temperature_map으로 넘긴 P0 실행과 같은 시각의 P1 실행. 장면은 지면 위 열린 수평 평판 하나(평판 V_sky = 1, 평판 삼각형 변 ≤ max_facet_m이라 세분 없음)이고, 지면은 두 실행 모두 같은 고정 온도 영역,
+    When  평판 화소(진실 object_id = 평판, 가장자리 1화소 제외)의 radiance_ap를 비교하면,
+    Then  상대 ≤ 1e-9로 같다(결합 경로가 온도를 바꾸지 않음).
+    Given 정오와 자정 두 시각의 times_utc, geometry = fixed, 흑색 도장 금속판과 토양 지면,
+    When  실행하면,
+    Then  각 프레임의 진실 temperature_k가 그 시각 열 모델 출력과 비트 동일하고, 정오 금속판의 밝기온도가 자정보다 높다.
+- Tests:
+    Unit:        tests/ir/unit/test_p1_radiance.py
+    Integration: tests/ir/integration/test_thermal_radiometry_integration.py
+    E2E:         tests/ir/e2e/test_diurnal_sequence_e2e.py
+- Evidence:
+    reports/ir/p1_chain/
+    evidence_pack/ir/p1_chain/
+
+---
+
+## Non-Functional Requirements
+
+### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)
+- ID: REQ-017
+- Title: 장면에서 DN 앞 신호까지 전 사슬이 흑체 평판의 온도와 투영 기하를 허용치 안에서 재현한다
+- Context: 단계별 시험만으로는 단계 사이의 단위·규약 오류(sr, μm, π, F/# 정의)를 놓칠 수 있습니다. 해석 진실로 끝에서 끝까지 확인합니다.
+- Inputs:
+    GEOM-IR0, SENSSET, 시야를 채우는 흑체 지면(ε = 1) T ∈ {250, 300, 400} K, 대기 none, τ_o = 1, optics_emission 끔, cos4 끔, 잡음·FPN 끔
+- Outputs:
+    signal_ideal에서 역산한 밝기온도, 투영 오차
+- Constraints:
+    역산은 평가 모듈(IF-10)의 독립 구현으로 합니다. signal_ideal → 초점면 조도 → 센서 입구 대역량 → 플랑크 역산 순서입니다.
+- Acceptance Criteria:
+    Given 위 입력, SENSSET 세 센서,
+    When  실행하고 중앙 100 × 100 화소의 signal_ideal에서 밝기온도를 역산하면,
+    Then  |T_b − T| ≤ 0.01 K이다.
+    Given 지면 위 표적 9개(30 K 더 뜨거운 정사각, 한 변 = 그 센서 응시점 GSD 큰 성분의 3배, 영상 전역에 분포), s = 8, 해석 MTF가 알려진 광학,
+    When  각 표적 응답의 배경 차감 질량 중심을 구하면,
+    Then  해석 투영 위치 대비 ≤ 0.1 화소이다.
+- Tests:
+    Unit:        N/A — 사슬 전체 판정
+    Integration: N/A
+    E2E:         tests/ir/e2e/test_chain_radiometric_accuracy_e2e.py
+- Evidence:
+    reports/ir/accuracy/
+    evidence_pack/ir/accuracy/
+
+---
+
+### REQ-018 — 재현성과 CPU/GPU 등가 (Reliability)
+- ID: REQ-018
+- Title: 같은 config·seed의 실행은 비트 단위로 재현되고, GPU 경로는 CPU 경로와 허용 오차 안에서 같다
+- Context: 탐지 알고리즘 비교와 회귀 확인에는 재현성이 필요합니다. 가속 경로가 물리 결과를 바꾸지 않아야 합니다.
+- Inputs:
+    유효 config, run.seed: int ≥ 0, run.backend ∈ {auto, cpu, gpu}
+- Outputs:
+    산출물 해시, 등가 비교 보고
+- Constraints:
+    난수는 호스트 `numpy.random.Generator(PCG64)`에서만 뽑습니다. SeedSequence(seed).spawn(2) → (noise, fpn)이고, noise는 다시 프레임 수만큼 spawn합니다.
+    GPU 장치 난수는 쓰지 않습니다.
+    열 면 표본점은 thermal.sample_seed(기본 0)에서 뽑고 run.seed와 독립입니다. 그래서 seed만 다른 실행의 signal_ideal이 같습니다.
+- Acceptance Criteria:
+    Given 같은 config·seed로 CPU 두 번 실행,
+    When  산출물 sha256을 비교하면,
+    Then  모든 배열이 같다.
+    Given 같은 config·seed의 CPU 실행과 GPU 실행(CUDA 장치 응답 시),
+    When  비교하면,
+    Then  radiance_ap·signal_ideal이 상대 ≤ 1e-6으로 같고, dn이 ±1 DN 안이며, ±1 DN 차이가 있는 화소 비율이 ≤ 1e-4이다.
+    Given seed만 다른 두 실행,
+    When  dn을 비교하면,
+    Then  잡음 패턴이 다르고(상관 계수 < 0.05), signal_ideal은 비트 동일하다.
+- Tests:
+    Unit:        tests/ir/unit/test_ir_rng_streams.py
+    Integration: tests/ir/integration/test_ir_gpu_equivalence_integration.py
+    E2E:         tests/ir/e2e/test_ir_reproducibility_e2e.py
+- Evidence:
+    reports/ir/reproducibility/
+    evidence_pack/ir/reproducibility/
+
+---
+
+### REQ-019 — 처리 성능 (Performance) [GATE-BLOCKED: Q-06]
+- ID: REQ-019
+- Title: 기준 장면의 프레임 생성과 열 모델 실행이 정해진 시간·메모리 상한 안에 끝난다
+- Context: 일주기 영상열과 다수 장면 생성에서 실행 시간이 활용 범위를 정합니다. 상한은 사용자가 정합니다(Q-06).
+- Inputs:
+    기준 장면(Q-06 제안: 640 × 512, s = 4, 삼각형 10⁵개, 분광 201점, P1 면 10⁵개 × 층 20개 × 48 h 예열 + 프레임 24장(geometry = fixed))
+- Outputs:
+    benchmark.json: 단계별 벽시계 시간, 피크 메모리, 하드웨어 사양, 판정
+- Constraints:
+    호스트 피크 메모리 ≤ 8 GB(A17)입니다. 측정은 워밍업 1회 뒤 5회 반복의 중앙값입니다.
+- Acceptance Criteria:
+    Given 기준 장면(Q-06 확정 후),
+    When  벤치마크를 실행하면,
+    Then  P0 1프레임 GPU ≤ [Q-06] s, CPU 8코어 ≤ [Q-06] s, P1 열 모델 CPU 8코어 ≤ [Q-06] min이고, 피크 메모리 ≤ 8 GB이다(제안: 5 s, 120 s, 10 min).
+- Tests:
+    Unit:        N/A
+    Integration: N/A
+    E2E:         tests/ir/e2e/test_ir_benchmark_e2e.py
+- Evidence:
+    reports/ir/performance/
+    evidence_pack/ir/performance/
+
+---
+
+### REQ-020 — 물리 추적성 (Maintainability)
+- ID: REQ-020
+- Title: 모든 산출물에 쓰인 모델 식·가정·자료 출처·검증 상태를 metadata에 기록해, 영상 값이 어디서 왔는지 추적할 수 있게 한다
+- Context: 소재 값과 대기 표의 출처가 섞이면 결과를 해석할 수 없습니다. RADAR REQ-025와 같은 원칙입니다.
+- Inputs:
+    실행 중 호출된 모듈의 가정 ID(A#), 소재 record(source, status), 대기 source, 태양 스펙트럼 source, 열 모델 파라미터
+- Outputs:
+    metadata.json의 model_assumptions: [{module, assumptions[A#], equation}], material_sources: {id: {source, status}}, atmosphere_source, solar_spectrum_source
+- Constraints:
+    실제로 호출된 모듈만 기록합니다(설정만 있고 쓰이지 않은 모델은 기록하지 않음).
+    status = unvalidated 소재가 하나라도 쓰이면 경고 `UNVALIDATED_MATERIAL`(소재 id 목록)을 남깁니다.
+- Acceptance Criteria:
+    Given P0 실행(대기 table, 소재 2종 중 1종 unvalidated)과 P1 실행,
+    When  metadata.json을 읽으면,
+    Then  model_assumptions의 module 집합이 시나리오별 기대 목록(시험 고정값으로 적어 둔 P0 table 실행용·P1 실행용 목록)과 정확히 같고(P0 실행에 열 모델 항목 없음), material_sources가 쓰인 소재만 담으며, 경고 `UNVALIDATED_MATERIAL`이 unvalidated 소재 id를 담는다.
+- Tests:
+    Unit:        tests/ir/unit/test_ir_traceability.py
+    Integration: tests/ir/integration/test_ir_products_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/traceability/
+    evidence_pack/ir/traceability/
