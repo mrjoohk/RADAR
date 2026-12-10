@@ -88,3 +88,49 @@ def small_run_config(tmp_path, preset: str = "MW0", n_frames: int = 3, nx: int =
                                     "parts": {"box": {"material": material, "temperature_k": temperature_k}}}], **kw)
     cfg["sensor"]["fpa"] = {"nx": nx, "ny": ny}
     return cfg
+
+
+def write_weather_csv(path, start_utc: str, hours: float, step_min: float = 10.0, t_mean: float = 293.0,
+                      t_amp: float = 6.0, wind: float = 2.0, dni_peak: float = 800.0, dlw: float | None = 320.0):
+    """Synthetic diurnal weather: sinusoidal air temperature (max 15 h local ≈ 06 UTC at 127°E) and a
+    clear-sky-like DNI/DHI from the solar elevation at 36°N 127°E."""
+    import math
+    from datetime import datetime, timedelta, timezone
+
+    from irsim.geometry.solar import solar_position
+
+    t0 = datetime.fromisoformat(start_utc.replace("Z", "+00:00"))
+    lines = ["time_utc,t_air_k,wind_mps,dni_wm2,dhi_wm2" + (",dlw_wm2" if dlw is not None else "")]
+    n = int(hours * 60 / step_min) + 1
+    for i in range(n):
+        t = t0 + timedelta(minutes=i * step_min)
+        hour_local = (t.hour + t.minute / 60 + 8.47) % 24
+        ta = t_mean + t_amp * math.cos(2 * math.pi * (hour_local - 15.0) / 24.0)
+        sun = solar_position(t, math.radians(36.0), math.radians(127.0))
+        el = max(0.0, 90.0 - math.degrees(sun.zenith_rad))
+        s_el = math.sin(math.radians(el))
+        dni = dni_peak * s_el ** 0.3 if el > 0 else 0.0
+        dhi = 100.0 * s_el
+        row = f"{t.isoformat().replace('+00:00', 'Z')},{ta:.4f},{wind},{dni:.4f},{dhi:.4f}"
+        lines.append(row + (f",{dlw}" if dlw is not None else ""))
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def p1_config(tmp_path, preset: str = "LW0", times=("2026-06-21T03:30:00Z",), n: int = 64, objects=None,
+              background=None, weather_hours: float = 60.0, dlw: float | None = 320.0, thermal_over=None):
+    """P1 GEOM-IR0 config (fixed geometry) with a synthetic weather table and a small ground grid."""
+    from irsim.scenarios import geom_ir0_config
+
+    cfg = geom_ir0_config(preset, objects=objects or [])
+    cfg["scene"]["time_utc"] = times[0]
+    cfg["scene"]["ground"]["background"] = background or {"material": "soil_dry"}
+    cfg["sensor"]["fpa"] = {"nx": n, "ny": n}
+    cfg["sensor"]["frame"] = {"times_utc": list(times), "geometry": "fixed"}
+    start = "2026-06-19T00:00:00Z"
+    w = write_weather_csv(tmp_path / "weather.csv", start, weather_hours + 24.0, dlw=dlw)
+    th = {"weather_path": str(w), "dt_s": 300.0, "spinup_h": 24.0, "ground_cell_m": 1.0,
+          "ground_extent_m": [-12.0, 12.0, -12.0, 12.0], "svf_directions": 64}
+    th.update(thermal_over or {})
+    cfg["thermal"] = th
+    return cfg

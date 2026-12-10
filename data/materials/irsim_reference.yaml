@@ -22,6 +22,13 @@ materials:
       mw: 0.85
       lw: 0.93
       source: "placeholder representative value, to be replaced by a cited measurement"
+    thermal:
+      solar_absorptivity: 0.75
+      emissivity_lw: 0.93
+      layers:
+        - {thickness_m: 1.0, k_wmk: 0.6, rho_kgm3: 1500.0, cp_jkgk: 1000.0}
+      back: {type: adiabatic}
+      source: "placeholder representative dry-soil values, to be replaced by a cited measurement"
   - id: asphalt
     infrared:
       model: band_gray
@@ -29,6 +36,14 @@ materials:
       mw: 0.93
       lw: 0.95
       source: "placeholder representative value, to be replaced by a cited measurement"
+    thermal:
+      solar_absorptivity: 0.9
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.1, k_wmk: 0.75, rho_kgm3: 2300.0, cp_jkgk: 920.0}
+        - {thickness_m: 0.9, k_wmk: 0.6, rho_kgm3: 1500.0, cp_jkgk: 1000.0}
+      back: {type: adiabatic}
+      source: "placeholder representative asphalt-on-soil values, to be replaced by a cited measurement"
   - id: paint_black_metal
     infrared:
       model: band_gray
@@ -36,6 +51,13 @@ materials:
       mw: 0.92
       lw: 0.94
       source: "placeholder representative value, to be replaced by a cited measurement"
+    thermal:
+      solar_absorptivity: 0.95
+      emissivity_lw: 0.94
+      layers:
+        - {thickness_m: 0.005, k_wmk: 50.0, rho_kgm3: 7850.0, cp_jkgk: 470.0}
+      back: {type: adiabatic}
+      source: "placeholder representative painted steel plate values, to be replaced by a cited measurement"
   - id: aluminum_bare
     infrared:
       model: band_gray

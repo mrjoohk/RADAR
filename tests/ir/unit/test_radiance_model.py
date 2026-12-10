@@ -173,7 +173,7 @@ def test_compute_radiometry_mode_guard():
                              none_state(g), g, "bolometer", s, M, ny, nx)
     assert out.radiance_ap.shape == (2, 3) and np.allclose(out.brightness_temp_k, 300.0, atol=1e-3)
     assert np.all(out.truth_temperature_k == 300.0) and out.truth_v_sky is None
-    for mats, mode, code in (([gray, spec], "p0", "mode_mismatch"), ([gray], "p1", "p1_not_implemented"),
+    for mats, mode, code in (([gray, spec], "p0", "mode_mismatch"), ([gray], "p1", "mode_mismatch"),     # p1 needs the camera origin
                              ([gray], "p2", "mode_mismatch")):
         with pytest.raises(RadiometryError) as ei:
             compute_radiometry(sf, _mesh([], []), _ground(300.0), mats, _sun(30), np.zeros(g.n), none_state(g), g,

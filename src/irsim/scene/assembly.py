@@ -16,6 +16,7 @@ from ..types import GroundModel, GroundRegion, SceneMesh, ValidatedIrConfig, ro
 from .materials import (IrMaterialModel, MaterialRecord, build_brdf_model, build_emissivity_model,
                         load_material_records)
 from .mesh import RawMesh, face_geometry, parse_obj, transform_vertices
+from .thermal_scene import build_thermal_material, subdivide_mesh
 
 T_MIN_K, T_MAX_K = 150.0, 2000.0
 
@@ -173,7 +174,10 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
             raise ConfigError(where, "unknown_material", f"{name!r} is not in the material DB", name)
         emis = build_emissivity_model(name, rec["infrared"], band, grid)
         brdf = build_brdf_model(name, rec["infrared"].get("brdf"), emis)
-        materials.append(MaterialRecord(id=name, index=idx, ir=IrMaterialModel(emis, brdf), thermal=None,
+        thermal = None
+        if validated.phase == "P1" and rec["thermal"] is not None:
+            thermal = build_thermal_material(name, rec["thermal"])
+        materials.append(MaterialRecord(id=name, index=idx, ir=IrMaterialModel(emis, brdf), thermal=thermal,
                                         source=rec["infrared"]["source"], status=rec["status"],
                                         microwave=rec["microwave"], path=rec["path"]))
     material_index = {m.id: m.index for m in materials}
@@ -209,5 +213,7 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
                      material_idx=cat(mats, (0,), np.int16), object_idx=cat(objs, (0,), np.int16),
                      part_idx=cat(parts, (0,), np.int16), fixed_temperature_k=cat(temps, (0,), np.float64),
                      object_ids=tuple(ids), part_names=tuple(part_names))
+    if validated.phase == "P1":
+        mesh = subdivide_mesh(mesh, validated.get("thermal.max_facet_m", 1.0))
     ground = build_ground_model(regions, background, material_index, validated.phase)
     return mesh, ground, tuple(materials)

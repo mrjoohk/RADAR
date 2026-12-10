@@ -205,3 +205,32 @@ def test_req002_error_sequence(tmp_path):
             assemble_scene(_validated([obj]))
         got = ei.value.violated_rule if exc is ConfigError else ei.value.code
         assert got == rule
+
+
+def test_subdivide_preserves_area_normals_attributes(tmp_path):
+    from irsim.scene.thermal_scene import subdivide_mesh
+    from irsim.types import SceneMesh
+
+    raw = parse_obj(write_cube_obj(tmp_path / "c.obj", half=2.0))
+    n, a, k = face_geometry(raw.vertices, raw.faces)
+    f = raw.faces.shape[0]
+    mesh = SceneMesh(raw.vertices, raw.faces, n, a, np.arange(f, dtype=np.int16) % 3, np.zeros(f, np.int16),
+                     np.arange(f, dtype=np.int16), np.linspace(300, 311, f), ("c",))
+    sub = subdivide_mesh(mesh, 1.0)
+    p = sub.vertices[sub.faces]
+    edges = np.stack([np.linalg.norm(p[:, i] - p[:, (i + 1) % 3], axis=1) for i in range(3)], axis=1)
+    assert edges.max() <= 1.0 + 1e-12 and sub.n_faces > f
+    assert sub.area_m2.sum() == pytest.approx(a.sum(), rel=1e-12)
+    c = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    assert np.allclose(c / np.linalg.norm(c, axis=1, keepdims=True), sub.normal, atol=1e-12)
+    for src in range(f):                                   # attributes follow their source face
+        sel = sub.part_idx == src
+        assert sel.any() and np.all(sub.fixed_temperature_k[sel] == mesh.fixed_temperature_k[src])
+        assert sub.area_m2[sel].sum() == pytest.approx(a[src], rel=1e-12)
+    assert np.array_equal(sub.vertices[:8], mesh.vertices)         # original vertices unchanged
+    assert subdivide_mesh(mesh, 100.0) is mesh
+    with pytest.raises(ConfigError):
+        subdivide_mesh(mesh, 0.0)
+    with pytest.raises(ConfigError) as ei:
+        subdivide_mesh(mesh, 1e-3)
+    assert ei.value.violated_rule == "mesh_too_large"

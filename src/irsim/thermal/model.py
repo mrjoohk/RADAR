@@ -1,0 +1,465 @@
+"""IF-05 thermal model.
+
+UF-05-02 load_weather        UF-05-03 build_layer_grid   UF-05-04 surface_forcing
+UF-05-05 thermal_step        UF-05-06 env_temperature    UF-05-07 run_thermal
+
+Facet nodes j = 0 (surface) … J_f − 1 (back) are vertex-centred: a layer of n nodes spans n − 1
+equal segments, interface nodes are shared, end nodes carry half a segment of capacity, and
+each segment's conductance is k/Δz (segments never straddle a layer boundary).
+"""
+from __future__ import annotations
+
+import csv
+import math
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Callable, Sequence
+
+import numpy as np
+
+from radarsim.trace import traced
+
+from ..constants import SIGMA_SB
+from ..errors import ConfigError, IrRunLog, ThermalError
+from ..types import BackSpec, SunState, ThermalFacets, ThermalResult
+
+OMEGA_DAY = 2.0 * math.pi / 86400.0
+J_LIMIT = 200
+MEM_STATE_B = 4 * 1024 ** 3
+MEM_FRAMES_B = 1 * 1024 ** 3
+SWINBANK = 5.31e-13
+LIMITS = {"t_air_k": (200.0, 330.0), "wind_mps": (0.0, 60.0), "dni_wm2": (0.0, 1500.0), "dhi_wm2": (0.0, 1500.0),
+          "dlw_wm2": (50.0, 600.0)}
+
+
+# ------------------------------------------------------------------ UF-05-02
+@dataclass(frozen=True)
+class WeatherSeries:
+    t0: datetime
+    t_s: np.ndarray
+    cols: dict           # name → float64 [Nw]; dlw_wm2 may be absent
+
+    @property
+    def has_dlw(self) -> bool:
+        return "dlw_wm2" in self.cols
+
+    def at(self, t_s: float) -> dict:
+        return {k: float(np.interp(t_s, self.t_s, v)) for k, v in self.cols.items()}
+
+
+@traced("irsim.thermal.load_weather", assumptions=("A14",))
+def load_weather(path: str | Path, t_start: datetime, t_end: datetime) -> WeatherSeries:
+    """Weather CSV (time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2[, dlw_wm2]) covering [t_start, t_end]."""
+    from ..config.validate import parse_utc
+
+    key = "thermal.weather_path"
+    try:
+        with Path(path).open(encoding="utf-8", newline="") as fh:
+            rows = list(csv.DictReader(fh))
+    except OSError as exc:
+        raise ConfigError(key, "source_unreadable", f"{path}: {exc}") from exc
+    if not rows:
+        raise ConfigError(key, "missing_required", "empty weather table")
+    need = ("time_utc", "t_air_k", "wind_mps", "dni_wm2", "dhi_wm2")
+    for c in need:
+        if c not in rows[0]:
+            raise ConfigError(key, "missing_required", f"column {c!r}")
+    names = [c for c in LIMITS if c in rows[0]]
+    times = [parse_utc(key, r["time_utc"]) for r in rows]
+    t = np.array([(x - t_start).total_seconds() for x in times])
+    if np.any(np.diff(t) <= 0):
+        raise ConfigError(key, "non_monotonic", "time_utc must strictly increase")
+    cols = {}
+    for c in names:
+        try:
+            a = np.array([float(r[c]) for r in rows])
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(key, "parse_error", f"column {c}: {exc}") from exc
+        lo, hi = LIMITS[c]
+        if np.any(~np.isfinite(a)) or np.any(a < lo) or np.any(a > hi):
+            raise ConfigError(key, "out_of_range", f"column {c} outside [{lo}, {hi}]")
+        cols[c] = a
+    if t[0] > 0 or t[-1] < (t_end - t_start).total_seconds():
+        raise ConfigError(key, "weather_coverage", f"table [{times[0]}, {times[-1]}] does not cover "
+                                                   f"[{t_start}, {t_end}]")
+    return WeatherSeries(t_start, t, cols)
+
+
+# ------------------------------------------------------------------ UF-05-03
+@dataclass(frozen=True)
+class LayerGrid:
+    j_max: int
+    C: np.ndarray            # [N_f, J_max] J/(m²·K)
+    G: np.ndarray            # [N_f, J_max − 1] W/(m²·K), 0 beyond the facet's nodes
+    n_nodes: np.ndarray      # int [N_f], 0 = not solved
+    back: tuple              # BackSpec per facet (None if not solved)
+    total_depth_m: np.ndarray
+    diag: dict
+
+
+def _layer_nodes(layers: np.ndarray, scale: float) -> list:
+    out = []
+    for d, k, rho, cp in layers:
+        kappa = k / (rho * cp)
+        dz_max = 0.25 * math.sqrt(2.0 * kappa / OMEGA_DAY) * scale
+        out.append(max(3, math.ceil(d / dz_max - 1e-12)))
+    return out
+
+
+@traced("irsim.thermal.build_layer_grid", assumptions=("A14",))
+def build_layer_grid(facets: ThermalFacets, materials: Sequence, n_frames: int,
+                     log: IrRunLog | None = None) -> LayerGrid:
+    """Finite-volume node grid per solved facet; memory pre-check right after J_max is known (UF-05-03)."""
+    solved = np.isnan(facets.fixed_temperature_k)
+    mats = {m.index: m for m in materials}
+    plans: dict[int, tuple] = {}
+    diag = {"dz_scaled_materials": []}
+    for mi in np.unique(facets.material_idx[solved]):
+        m = mats[int(mi)]
+        if m.thermal is None:
+            raise ConfigError(f"materials.{m.id}.thermal", "missing_required", "solved facets need thermal data")
+        layers = np.asarray(m.thermal.layers)
+        scale = 1.0
+        nodes = _layer_nodes(layers, scale)
+        while sum(nodes) - (len(nodes) - 1) > J_LIMIT:
+            scale *= 1.1
+            nodes = _layer_nodes(layers, scale)
+        if scale > 1.0:
+            diag["dz_scaled_materials"].append(m.id)
+        plans[int(mi)] = (layers, nodes)
+    nf = facets.n
+    j_max = max([sum(n) - (len(n) - 1) for _, n in plans.values()] + [1])
+    if nf * j_max * 8 * 8 > MEM_STATE_B or n_frames * nf * 4 > MEM_FRAMES_B:
+        raise ConfigError("thermal", "thermal_memory_too_large",
+                          f"N_f = {nf}, J_max = {j_max}, K = {n_frames}")
+    C = np.zeros((nf, j_max))
+    G = np.zeros((nf, max(j_max - 1, 0)))
+    n_nodes = np.zeros(nf, dtype=np.int64)
+    depth = np.zeros(nf)
+    back: list = [None] * nf
+    templates = {}
+    for mi, (layers, nodes) in plans.items():
+        c_t, g_t = [0.0], []
+        for (d, k, rho, cp), n in zip(layers, nodes):
+            h = d / (n - 1)
+            for _ in range(n - 1):
+                c_t[-1] += 0.5 * rho * cp * h
+                c_t.append(0.5 * rho * cp * h)
+                g_t.append(k / h)
+        templates[mi] = (np.array(c_t), np.array(g_t), float(layers[:, 0].sum()))
+    for f in np.nonzero(solved)[0]:
+        mi = int(facets.material_idx[f])
+        c_t, g_t, dep = templates[mi]
+        n = c_t.size
+        C[f, :n] = c_t
+        G[f, :n - 1] = g_t
+        n_nodes[f] = n
+        depth[f] = dep
+        back[f] = mats[mi].thermal.back
+    warned = False
+    for mi, (layers, _) in plans.items():
+        cells = solved & (facets.kind == 1) & (facets.material_idx == mi)
+        if not np.any(cells) or warned:
+            continue
+        d, k, rho, cp = layers.T
+        k_eff = d.sum() / np.sum(d / k)
+        rc_eff = np.sum(rho * cp * d) / d.sum()
+        skin = math.sqrt(2.0 * k_eff / rc_eff / OMEGA_DAY)
+        if d.sum() < 3.0 * skin and log is not None:
+            log.warn("THERMAL_DEPTH_SHALLOW", f"{mats[mi].id}: depth {d.sum():.3g} m < 3 × {skin:.3g} m")
+            warned = True
+    return LayerGrid(j_max, C, G, n_nodes, tuple(back), depth, diag)
+
+
+# ------------------------------------------------------------------ UF-05-04
+@dataclass(frozen=True)
+class Forcing:
+    q_sw: np.ndarray
+    lw_in: np.ndarray
+    h_c: float
+    t_air: float
+
+
+@traced("irsim.thermal.surface_forcing", assumptions=("A14",))
+def surface_forcing(t_s: float, sun: SunState, lit: np.ndarray, v_sky: np.ndarray, weather: WeatherSeries,
+                    facets: ThermalFacets, alpha_s: np.ndarray, t_env: float, convection: tuple,
+                    log: IrRunLog | None = None, diag: dict | None = None) -> Forcing:
+    """Absorbed short-wave, incoming long-wave, convection coefficient and air temperature (UF-05-04)."""
+    w = weather.at(t_s)
+    v = np.clip(v_sky, 0.0, 1.0)
+    dni = w["dni_wm2"]
+    if sun.below_horizon:
+        if dni > 0 and diag is not None:
+            diag["dni_below_horizon_steps"] = diag.get("dni_below_horizon_steps", 0) + 1
+        direct = np.zeros(facets.n)
+    else:
+        direct = dni * np.maximum(0.0, facets.normal @ np.asarray(sun.dir_enu)) * lit
+    q_sw = alpha_s * (direct + w["dhi_wm2"] * v)
+    if weather.has_dlw:
+        dlw = w["dlw_wm2"]
+    else:
+        dlw = SWINBANK * w["t_air_k"] ** 6
+        if log is not None and "SKY_LW_ESTIMATED" not in log.codes():
+            log.warn("SKY_LW_ESTIMATED", "no dlw_wm2 column; Swinbank (1963) estimate used")
+    lw_in = dlw * v + (1.0 - v) * SIGMA_SB * t_env ** 4
+    return Forcing(q_sw, lw_in, convection[0] + convection[1] * w["wind_mps"], w["t_air_k"])
+
+
+# ------------------------------------------------------------------ UF-05-05
+class _Group:
+    """Facets sharing one layer stack and back condition: constant matrix, eliminated once from the back."""
+
+    def __init__(self, pos: np.ndarray, C: np.ndarray, G: np.ndarray, back: BackSpec, dt: float):
+        n = C.size
+        self.pos, self.n, self.C, self.G, self.back = pos, n, C, G, back
+        gl = np.concatenate([[0.0], G])
+        gr = np.concatenate([G, [0.0]])
+        diag = C / dt + 0.5 * (gl + gr)
+        off = -0.5 * G
+        if back.type == "convective":
+            diag[-1] += 0.5 * back.h_wm2k
+        fixed = back.type == "fixed_temp"
+        be = diag.copy()
+        m = np.zeros(n)                                  # multiplier folding row j into row j − 1
+        for j in range(n - 1, 0, -1):
+            if fixed and j == n - 1:
+                m[j] = off[j - 1]                        # x_j = T_b moved to the right-hand side
+                continue
+            m[j] = off[j - 1] / be[j]
+            be[j - 1] -= off[j - 1] * m[j]
+        self.off, self.be, self.m, self.fixed = off, be, m, fixed
+        self.cdt = C / dt
+
+
+class ThermalStepper:
+    """Crank–Nicolson stepping of every solved facet (UF-05-05), grouped by identical layer stacks.
+
+    State T is [R, J_max] like the LayerGrid (inactive nodes untouched). The tridiagonal matrix of
+    a group is constant, so each step needs one upward elimination of the right-hand side, two
+    scalar surface solves (T⁴ linearization + one Newton re-linearization) and one back-substitution.
+    """
+
+    def __init__(self, grid: LayerGrid, rows: np.ndarray, eps_lw: np.ndarray, dt: float):
+        self.rows, self.dt, self.R = rows, dt, rows.size
+        self.eps = eps_lw[rows] if eps_lw.shape[0] != rows.size else eps_lw
+        groups: dict = {}
+        for p, r in enumerate(rows):
+            n = int(grid.n_nodes[r])
+            key = (n, grid.C[r, :n].tobytes(), grid.G[r, :n - 1].tobytes(), grid.back[r])
+            groups.setdefault(key, []).append(p)
+        self.groups = []
+        for (n, _, _, back), pos in groups.items():
+            r0 = rows[pos[0]]
+            self.groups.append(_Group(np.array(pos), grid.C[r0, :n].copy(), grid.G[r0, :n - 1].copy(), back, dt))
+
+    def step(self, T: np.ndarray, f_n: Forcing, f_n1: Forcing, front_bc="energy_balance", t_n1: float | None = None
+             ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        dt = self.dt
+        T_out = T.copy()
+        q_surf = np.zeros(self.R)
+        q_back = np.zeros(self.R)
+        dirichlet = isinstance(front_bc, tuple) and front_bc[0] == "dirichlet"
+        for g in self.groups:
+            n, pos = g.n, g.pos
+            x = T[pos, :n].T                                       # [n, N]
+            rows = self.rows[pos]
+            eps = self.eps[pos]
+            flux = g.G[:, None] * (x[1:] - x[:-1])                 # into node j from node j + 1
+            rhs = g.cdt[:, None] * x
+            rhs[:-1] += 0.5 * flux
+            rhs[1:] -= 0.5 * flux
+            s_n = np.zeros(pos.size) if dirichlet else _surface_flux(x[0], f_n, eps, rows)
+            rhs[0] += 0.5 * s_n
+            bt, bh, bq = g.back.t_k, g.back.h_wm2k, g.back.q_wm2
+            qb_n = 0.0
+            if g.back.type == "heat_flux":
+                rhs[-1] += bq
+            elif g.back.type == "convective":
+                qb_n = bh * (bt - x[-1])
+                rhs[-1] += 0.5 * qb_n + 0.5 * bh * bt
+            elif g.fixed:
+                qb_n = g.G[-1] * (x[-1] - x[-2])
+                rhs[-1] = bt
+            for j in range(n - 1, 0, -1):                          # upward elimination
+                rhs[j - 1] -= g.m[j] * rhs[j]
+            if dirichlet:
+                t0_new = np.full(pos.size, front_bc[1](t_n1))
+                s0 = s1 = None
+            else:
+                t_star = x[0]
+                for _ in range(2):                                  # linearize, then one Newton re-solve
+                    s1 = 4.0 * eps * SIGMA_SB * t_star ** 3 + f_n1.h_c
+                    s0 = (f_n1.q_sw[rows] + eps * f_n1.lw_in[rows] + 3.0 * eps * SIGMA_SB * t_star ** 4
+                          + f_n1.h_c * f_n1.t_air)
+                    t_star = (rhs[0] + 0.5 * s0) / (g.be[0] + 0.5 * s1)
+                t0_new = t_star
+            y = np.empty_like(x)
+            y[0] = t0_new
+            for j in range(1, n):
+                y[j] = bt if (g.fixed and j == n - 1) else (rhs[j] - g.off[j - 1] * y[j - 1]) / g.be[j]
+            if np.any(~np.isfinite(y)) or np.any(y <= 0):
+                bad = np.any(~np.isfinite(y) | (y <= 0), axis=0)
+                raise ThermalError("non_physical_temperature", "non-finite or ≤ 0 K temperature",
+                                   facet_index=int(rows[np.argmax(bad)]))
+            if g.back.type == "heat_flux":
+                qb = np.full(pos.size, bq)
+            elif g.back.type == "convective":
+                qb = 0.5 * (qb_n + bh * (bt - y[-1]))
+            elif g.fixed:
+                qb = 0.5 * (qb_n + g.G[-1] * (y[-1] - y[-2]))
+            else:
+                qb = np.zeros(pos.size)
+            if dirichlet:
+                cnt = n - 1 if g.fixed else n
+                q_surf[pos] = np.sum(g.C[:cnt, None] * (y[:cnt] - x[:cnt]), axis=0) / dt - qb
+            else:
+                q_surf[pos] = 0.5 * (s_n + (s0 - s1 * y[0]))
+            q_back[pos] = qb
+            T_out[pos, :n] = y.T
+        return T_out, q_surf, q_back
+
+
+def _surface_flux(t0, forcing: Forcing, eps, rows):
+    return forcing.q_sw[rows] + eps * forcing.lw_in[rows] - eps * SIGMA_SB * t0 ** 4 + forcing.h_c * (forcing.t_air - t0)
+
+
+@traced("irsim.thermal.thermal_step")
+def thermal_step(T: np.ndarray, grid: LayerGrid, rows: np.ndarray, forcing_n: Forcing, forcing_n1: Forcing,
+                 eps_lw: np.ndarray, dt: float, front_bc="energy_balance", t_n1: float | None = None,
+                 stepper: ThermalStepper | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """One Crank–Nicolson step with linearized surface radiation and one Newton re-solve (UF-05-05).
+
+    T [R, J_max] holds the solved facets listed in rows (indices into the grid/forcing arrays).
+    front_bc: "energy_balance" or ("dirichlet", callable t → K) for analytic tests.
+    Returns (T_next, q_surf_mean [R], q_back_mean [R]) with fluxes positive into the slab.
+    """
+    st = stepper if stepper is not None else ThermalStepper(grid, np.asarray(rows), eps_lw, dt)
+    return st.step(T, forcing_n, forcing_n1, front_bc, t_n1)
+
+
+# ------------------------------------------------------------------ UF-05-06
+@traced("irsim.thermal.env_temperature")
+def env_temperature(t_surface: np.ndarray, facets: ThermalFacets, mode: str, t_air: float) -> float:
+    """Area-weighted mean of object and ground-cell facets (scene_mean) or the air temperature (UF-05-06)."""
+    if mode == "air":
+        return float(t_air)
+    sel = facets.kind != 2
+    a = facets.area_m2[sel]
+    if a.sum() <= 0:
+        return float(t_air)
+    t = t_surface[sel]
+    if np.any(~np.isfinite(t)):
+        raise ThermalError("non_finite_env", "NaN in facet temperatures")
+    return float(np.sum(a * t) / a.sum())
+
+
+# ------------------------------------------------------------------ UF-05-07
+@traced("irsim.thermal.run_thermal", assumptions=("A14",))
+def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, materials: Sequence,
+                weather: WeatherSeries, sun_at: Callable[[datetime], SunState],
+                lit_at: Callable[[SunState], np.ndarray], v_sky: np.ndarray, frame_times: Sequence[datetime],
+                dt_s: float, spinup_h: float, convection: tuple, t_env_mode: str,
+                log: IrRunLog | None = None) -> ThermalResult:
+    """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation."""
+    log = log if log is not None else IrRunLog()
+    nf = facets.n
+    mats = {m.index: m for m in materials}
+    solved_rows = np.nonzero(grid.n_nodes > 0)[0]
+    fixed = facets.fixed_temperature_k
+    alpha = np.zeros(nf)
+    eps = np.zeros(nf)
+    for f in solved_rows:
+        th = mats[int(facets.material_idx[f])].thermal
+        alpha[f], eps[f] = th.alpha_s, th.eps_lw
+    t_first, t_last = frame_times[0], frame_times[-1]
+    t_start = t_first - timedelta(hours=spinup_h)
+    tf = np.array([(t - t_start).total_seconds() for t in frame_times])
+    n_steps = int(math.ceil(tf[-1] / dt_s - 1e-9))
+    report = {"converged": True, "init_sensitivity_k": 0.0, "energy_residual_rel": 0.0, "n_steps": n_steps}
+    if solved_rows.size == 0:
+        t_frames = np.tile(fixed.astype(np.float32), (len(frame_times), 1))
+        t_env = np.array([env_temperature(fixed, facets, t_env_mode, weather.at((t - weather.t0).total_seconds())
+                                          ["t_air_k"]) for t in frame_times])
+        return ThermalResult(t_frames, t_env, v_sky, report)
+
+    def wt(t_rel):                      # weather time axis is relative to weather.t0
+        return t_rel + (t_start - weather.t0).total_seconds()
+
+    w0 = weather.at(wt(0.0))
+    J = grid.j_max
+    R = solved_rows.size
+    T = np.full((R, J), w0["t_air_k"])
+    lastn = grid.n_nodes[solved_rows] - 1
+    fixed_back = np.array([grid.back[r].type == "fixed_temp" for r in solved_rows])
+    if np.any(fixed_back):
+        T[np.nonzero(fixed_back)[0], lastn[fixed_back]] = [grid.back[r].t_k for r in solved_rows[fixed_back]]
+    probe_on = tf[0] > 0
+    Tp = T + 10.0 if probe_on else None
+    if Tp is not None and np.any(fixed_back):
+        Tp[np.nonzero(fixed_back)[0], lastn[fixed_back]] = T[np.nonzero(fixed_back)[0], lastn[fixed_back]]
+    surf = fixed.copy()
+    surf[solved_rows] = T[:, 0]
+    t_env = env_temperature(surf, facets, t_env_mode, w0["t_air_k"])
+    sun_prev, lit_prev = None, None
+
+    def forcing_at(step):
+        nonlocal sun_prev, lit_prev
+        t_utc = t_start + timedelta(seconds=step * dt_s)
+        sun = sun_at(t_utc)
+        if sun_prev is not None and (sun.below_horizon == sun_prev.below_horizon) and                 math.degrees(math.acos(min(1.0, float(np.dot(sun.dir_enu, sun_prev.dir_enu))))) < 0.25:
+            lit = lit_prev
+        else:
+            lit = lit_at(sun)
+            sun_prev, lit_prev = sun, lit
+        return surface_forcing(wt(step * dt_s), sun, lit, v_sky, weather, facets, alpha, t_env,
+                               convection, log, report)
+
+    stepper = ThermalStepper(grid, solved_rows, eps, dt_s)
+    f_n = forcing_at(0)
+    t_frames = np.zeros((len(frame_times), nf), dtype=np.float32)
+    env_frames = np.zeros(len(frame_times))
+    resid = np.zeros(R)
+    gross = np.zeros(R)
+    active = np.arange(J)[None, :] < grid.n_nodes[solved_rows][:, None]
+    count_store = active.copy()
+    if np.any(fixed_back):
+        count_store[np.nonzero(fixed_back)[0], lastn[fixed_back]] = False
+    C_s = grid.C[solved_rows]
+    k_next = 0
+    prev_surf, prev_env = surf.copy(), t_env
+    prev_probe = None if Tp is None else Tp[:, 0].copy()
+    for step in range(n_steps):
+        f_n1 = forcing_at(step + 1)
+        T_new, q_s, q_b = thermal_step(T, grid, solved_rows, f_n, f_n1, eps, dt_s, stepper=stepper)
+        resid += (q_s + q_b) * dt_s - np.sum(np.where(count_store, C_s * (T_new - T), 0.0), axis=1)
+        gross += np.abs(q_s) * dt_s
+        if Tp is not None:
+            Tp, _, _ = thermal_step(Tp, grid, solved_rows, f_n, f_n1, eps, dt_s, stepper=stepper)
+        T = T_new
+        surf = fixed.copy()
+        surf[solved_rows] = T[:, 0]
+        env_new = env_temperature(surf, facets, t_env_mode, f_n1.t_air)
+        t1 = (step + 1) * dt_s
+        while k_next < len(frame_times) and tf[k_next] <= t1 + 1e-9:
+            w = 1.0 - (t1 - tf[k_next]) / dt_s
+            t_frames[k_next] = ((1.0 - w) * prev_surf + w * surf).astype(np.float32)
+            env_frames[k_next] = (1.0 - w) * prev_env + w * env_new
+            if k_next == 0 and Tp is not None:
+                probe = (1.0 - w) * prev_probe + w * Tp[:, 0]
+                main = (1.0 - w) * prev_surf[solved_rows] + w * surf[solved_rows]
+                dev = np.abs(probe - main)
+                report["init_sensitivity_k"] = float(dev.max())
+                if dev.max() > 0.1:
+                    report["converged"] = False
+                    log.warn("THERMAL_NOT_CONVERGED", f"{int(np.sum(dev > 0.1))} facets, max difference "
+                                                      f"{float(dev.max()):.3f} K")
+                Tp = None
+            k_next += 1
+        prev_probe = None if Tp is None else Tp[:, 0].copy()
+        prev_surf, prev_env = surf.copy(), env_new
+        t_env = env_new
+        f_n = f_n1
+    rel = np.abs(resid) / np.maximum(gross, 1e-300)
+    report["energy_residual_rel"] = float(rel.max())
+    return ThermalResult(t_frames, env_frames, v_sky, report)

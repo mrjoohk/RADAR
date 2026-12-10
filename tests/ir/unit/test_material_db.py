@@ -96,3 +96,33 @@ def test_db_errors(tmp_path):
     with pytest.raises(ConfigError) as ei:
         build_emissivity_model("q", {"model": "glow", "source": "s"}, "LW", GRIDS["LW"])
     assert ei.value.violated_rule == "invalid_choice"
+
+
+def test_thermal_material_parsing_and_errors():
+    from irsim.scene.thermal_scene import build_thermal_material
+
+    ok = {"solar_absorptivity": 0.7, "emissivity_lw": 0.9, "source": "lab",
+          "layers": [{"thickness_m": 0.1, "k_wmk": 1.0, "rho_kgm3": 2000, "cp_jkgk": 900}],
+          "back": {"type": "convective", "t_k": 290.0, "h_wm2k": 5.0}}
+    tm = build_thermal_material("soil", ok)
+    assert tm.alpha_s == 0.7 and tm.layers.shape == (1, 4) and tm.back.type == "convective" and tm.back.h_wm2k == 5.0
+    assert build_thermal_material("p", {**ok, "back": {"type": "heat_flux", "q_wm2": -3.0}}).back.q_wm2 == -3.0
+    assert build_thermal_material("p", {k: v for k, v in ok.items() if k != "back"}).back.type == "adiabatic"
+    layer = ok["layers"][0]
+    cases = [
+        (None, "missing_required"),
+        ({**ok, "layers": []}, "out_of_range"),
+        ({**ok, "layers": [layer] * 51}, "out_of_range"),
+        ({**ok, "back": {"type": "fixed_temp"}}, "missing_required"),
+        ({**ok, "back": {"type": "convective", "t_k": 290.0}}, "missing_required"),
+        ({**ok, "back": {"type": "glue"}}, "invalid_choice"),
+        ({**ok, "layers": [{**layer, "k_wmk": float("nan")}]}, "non_finite"),
+        ({**ok, "layers": [{**layer, "thickness_m": 1e-5}]}, "out_of_range"),
+        ({**ok, "solar_absorptivity": 1.2}, "out_of_range"),
+        ({**ok, "source": ""}, "missing_source"),
+        ({**ok, "colour": 1}, "unknown_key"),
+    ]
+    for th, rule in cases:
+        with pytest.raises(ConfigError) as ei:
+            build_thermal_material("m", th)
+        assert ei.value.violated_rule == rule, rule

@@ -142,7 +142,7 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     e_sun = ctx.solar.e_sun(sun.earth_sun_au)
     fr = compute_radiometry(rr.sample, ctx.mesh, ctx.ground, ctx.materials, sun, e_sun, state, ctx.grid,
                             ctx.sensor["kind"], ctx.s, ctx.margin, ctx.sensor["ny"], ctx.sensor["nx"], ctx.mode,
-                            ctx.inverter, ctx.thermal, ctx.facets, k, xp=xp)
+                            ctx.inverter, ctx.thermal, ctx.facets, k, xp=xp, origin_m=pose.origin_m)
     t2 = time.perf_counter()
     focal, det = run_sensor(fr.rad, rr.sample.offaxis_cos, ctx.sensor, ctx.grid, ctx.s, ctx.margin, ctx.mtf,
                             ctx.fpn, ctx.dead, ctx.ref, rng, log, xp)
@@ -151,6 +151,8 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
         for name, dt in (("render", t1 - t0), ("radiometry", t2 - t1), ("sensor", t3 - t2)):
             timing[name] = timing.get(name, 0.0) + dt
     if diag is not None:
+        if fr.clamped:
+            diag["emissivity_angle_clamped"] = diag.get("emissivity_angle_clamped", 0) + fr.clamped
         for key, val in {**rr.diag, **det.diag}.items():
             if isinstance(val, (int, float)) and not isinstance(val, bool):
                 diag[key] = diag.get(key, 0) + val
@@ -163,13 +165,48 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
 
 
 # ------------------------------------------------------------------ UF-11-05
-def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog) -> RunContext:
-    if validated.phase == "P1":
-        raise IrSimError("p1_not_implemented", "thermal", "the P1 thermal model (IF-05) is not implemented yet")
+def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats, texel: float, backend_kind: str,
+             log: IrRunLog):
+    """P1: facets → layer grid → weather → sky view → time integration (IF-05 with IF-04 queries)."""
+    import dataclasses as _dc
+    from datetime import timedelta
+
+    from ..geometry.solar import solar_position
+    from ..render.thermal_geometry import lit_fraction, sky_view_factors
+    from ..thermal.facets import build_thermal_facets
+    from ..thermal.model import build_layer_grid, load_weather, run_thermal
+
+    g = validated.get
+    _, _, facet_rng = make_rng_streams(g("run.seed", 0), frames.k, g("thermal.sample_seed", 0))
+    facets, points = build_thermal_facets(mesh, ground, g("thermal.ground_cell_m"), g("thermal.ground_extent_m"),
+                                          g("thermal.sun_samples_per_facet"), facet_rng)
+    grid = build_layer_grid(facets, mats, frames.k, log)
+    spin = g("thermal.spinup_h")                     # seconds after suffix conversion
+    t0 = frames.t_utc[0] - timedelta(seconds=spin)
+    weather = load_weather(g("thermal.weather_path"), t0, frames.t_utc[-1])
+    v_sky = sky_view_factors(facets, points, mesh, g("thermal.svf_directions"), texel, backend_kind)
+    lat, lon = g("scene.origin.lat_deg"), g("scene.origin.lon_deg")
+    p_hpa, t_c, enabled = g("solar.pressure_hpa"), g("solar.temp_c"), bool(g("solar.enabled", True))
+
+    def sun_at(t):
+        sun = solar_position(t, lat, lon, p_hpa, t_c)
+        return sun if enabled else _dc.replace(sun, below_horizon=True)
+
+    def lit_at(sun):
+        return lit_fraction(facets, points, mesh, sun, texel, backend_kind)
+
+    result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
+                         g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
+                         g("thermal.t_env_mode"), log)
+    return facets, result
+
+
+def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend_kind: str = "cpu") -> RunContext:
     g = validated.get
     frames = build_frame_set(validated, state_vectors)
     mesh, ground, mats = assemble_scene(validated, log)
-    mode = "p0" if all(m.ir.emis.is_gray_isotropic and m.ir.brdf_kind == "lambert" for m in mats) else "p1"
+    gray = all(m.ir.emis.is_gray_isotropic and m.ir.brdf_kind == "lambert" for m in mats)
+    mode = "p0" if gray and validated.phase == "P0" else "p1"
     grid = validated.derived.spectral
     solar = build_solar_spectrum(g("solar.spectrum.model", "blackbody"), g("solar.spectrum.table_path"), grid)
     atm = build_atmosphere_model(validated.values, grid, float(frames.pos_m[:, 2].mean()),
@@ -186,8 +223,11 @@ def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog) -> RunC
                                   sp["fill_factor"], grid, sp["netd_ref_k"], sp["dn_per_k"])
     s = g("sensor.supersample")
     texel = g("render.shadow_texel_m") or min(validated.derived.gsd_aim_m) / (2 * s)
+    facets = thermal = None
+    if validated.phase == "P1":
+        facets, thermal = _thermal(validated, frames, mesh, ground, mats, float(texel), backend_kind, log)
     return RunContext(validated, frames, mesh, ground, mats, solar, atm, grid, mode, sp, mtf, fpn, dead, ref,
-                      BrightnessInverter(grid), float(texel), s, validated.derived.margin_px)
+                      BrightnessInverter(grid), float(texel), s, validated.derived.margin_px, thermal, facets)
 
 
 def _sensor_effective(ctx: RunContext) -> dict:
@@ -212,7 +252,7 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
               log: IrRunLog, trace) -> IrRunResult:
     timing: dict = {}
     t_start = time.perf_counter()
-    ctx = _prepare(validated, state_vectors, log)
+    ctx = _prepare(validated, state_vectors, log, backend_kind)
     timing["prepare"] = time.perf_counter() - t_start
     g = validated.get
     noise, _, _ = make_rng_streams(g("run.seed", 0), ctx.frames.k, g("thermal.sample_seed", 0))
@@ -233,6 +273,8 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
             write_frame(partial, k, fp, truth_sel)
             timing["write"] = timing.get("write", 0.0) + time.perf_counter() - tw
         write_dead(partial, ctx.dead)
+        if diag.get("emissivity_angle_clamped"):
+            log.warn("EMISSIVITY_ANGLE_CLAMPED", f"{diag['emissivity_angle_clamped']} samples beyond θ_max")
         if sat:
             total = ctx.frames.k * ctx.sensor["ny"] * ctx.sensor["nx"]
             log.warn("PIXELS_SATURATED", f"{sat} pixel-frames ({sat / total:.3%})")
@@ -244,8 +286,13 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
         run_info = {"code_version": ver, "config_hash": validated.config_hash, "input_hash": ih,
                     "backend_used": backend_used, "seed": g("run.seed", 0), "phase": validated.phase,
                     "mode": ctx.mode, "timing": timing, "solar_enabled": g("solar.enabled", True), "diagnostics": diag}
+        thermal_report = None
+        if ctx.thermal is not None:
+            thermal_report = {**ctx.thermal.report, "n_facets": ctx.facets.n, "n_object_facets": ctx.facets.n_object,
+                              "ground_grid": list(ctx.facets.ground_grid), "t_env_k": ctx.thermal.t_env_k,
+                              "v_sky_min": float(ctx.thermal.v_sky.min()), "v_sky_max": float(ctx.thermal.v_sky.max())}
         meta = build_metadata(run_info, ctx.frames, proj, _sensor_effective(ctx), ctx.materials, ctx.atm.source,
-                              ctx.solar.source, None, trace, log)
+                              ctx.solar.source, thermal_report, trace, log)
         units = {**UNITS, "signal_ideal": "e-" if ctx.sensor["kind"] == "photon" else "DN"}
         bundle = finalize_products(partial, meta, g("output.format", "npy"), units)
     except BaseException:

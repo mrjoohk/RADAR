@@ -5,6 +5,7 @@ contract says the value is immutable for the rest of the run.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
@@ -252,6 +253,70 @@ class IrRunResult:
     backend_used: str
     warnings: list
     benchmark_path: Any = None
+
+
+@dataclass(frozen=True)
+class BackSpec:
+    """Back-face boundary: adiabatic | fixed_temp (t_k) | convective (h_wm2k, t_k) | heat_flux (q_wm2, into the slab)."""
+
+    type: str
+    t_k: float = math.nan
+    h_wm2k: float = 0.0
+    q_wm2: float = 0.0
+
+
+@dataclass(frozen=True)
+class ThermalMaterial:
+    alpha_s: float
+    eps_lw: float
+    layers: np.ndarray           # float64 [J_l, 4]: thickness_m, k_wmk, rho_kgm3, cp_jkgk
+    back: BackSpec
+    source: Any
+
+
+@dataclass(frozen=True)
+class ThermalFacets:
+    """Thermal facets: object faces (1:1 with SceneMesh faces), ground cells, far-ground facets."""
+
+    n_object: int
+    ground_grid: tuple           # (x0, y0, cell_m, nx_c, ny_c)
+    far_index: dict              # region_idx (−1 = background) → facet index
+    center_m: np.ndarray         # float64 [N_f,3]
+    normal: np.ndarray           # float64 [N_f,3]
+    area_m2: np.ndarray          # float64 [N_f]
+    material_idx: np.ndarray     # int16 [N_f]
+    kind: np.ndarray             # int8 {0 object, 1 ground_cell, 2 far_ground}
+    fixed_temperature_k: np.ndarray  # float64 [N_f], NaN = solved
+
+    @property
+    def n(self) -> int:
+        return int(self.kind.shape[0])
+
+    def facet_of(self, sample: "SampleField") -> np.ndarray:
+        """Facet index per sample: object face, ground cell, or the far facet of its region."""
+        out = np.empty(sample.hit_kind.shape, dtype=np.int32)
+        obj = sample.hit_kind == 0
+        out[obj] = sample.face_idx[obj]
+        g = ~obj
+        x0, y0, cell, nxc, nyc = self.ground_grid
+        px, py = sample.point_m[..., 0], sample.point_m[..., 1]
+        ix = np.floor((px - x0) / cell).astype(np.int64)
+        iy = np.floor((py - y0) / cell).astype(np.int64)
+        inside = g & (ix >= 0) & (ix < nxc) & (iy >= 0) & (iy < nyc)
+        out[inside] = self.n_object + iy[inside] * nxc + ix[inside]
+        far = g & ~inside
+        if np.any(far):
+            lut = np.array([self.far_index[r] for r in range(-1, max(self.far_index) + 1)], dtype=np.int32)
+            out[far] = lut[sample.region_idx[far].astype(np.int64) + 1]
+        return out
+
+
+@dataclass(frozen=True)
+class ThermalResult:
+    t_frames_k: np.ndarray       # float32 [K, N_f]
+    t_env_k: np.ndarray          # float64 [K]
+    v_sky: np.ndarray            # float64 [N_f]
+    report: dict
 
 
 def frozen_mapping(d: dict) -> Mapping:
