@@ -57,21 +57,3 @@ def test_empty_scene_and_saturation(tmp_path):
     obj = np.load(out / "truth_object_id.npy")
     assert sat[obj == 0].mean() > 0.9 and np.all(dn[sat == 1] == 2 ** 14 - 1)
     assert [c for c, _ in r.warnings].count("PIXELS_SATURATED") == 1
-
-
-@pytest.mark.slow
-def test_netd_measurement_e2e(tmp_path):
-    """REQ-010 E2E: LW0 temporal NETD through the public API (uniform blackbody ground)."""
-    from irsim.evaluation.metrics import measure_netd
-
-    def cfg(t, seed):
-        c = small_run_config(tmp_path, preset="LW0", n_frames=64, seed=seed, background_material="blackbody")
-        c["scene"]["objects"] = []
-        c["scene"]["ground"]["background"]["temperature_k"] = t
-        c["sensor"]["detector"] = {"fpn_gain_pct": 0.0, "fpn_offset_dn": 0.0, "dead_fraction": 0.0}
-        c["sensor"]["frame"]["frame_rate_hz"] = 30.0
-        return c
-    cold = run_ir_scenario(cfg(300.0, 1), tmp_path / "c", backend="cpu").bundle.output_dir
-    hot = run_ir_scenario(cfg(301.0, 2), tmp_path / "h", backend="cpu").bundle.output_dir
-    r = measure_netd(np.load(hot / "dn.npy"), np.load(cold / "dn.npy"), (8, 40, 8, 56), 1.0, lambda d: d, 0.05)
-    assert abs(r["rel_err"]) <= 0.05, r

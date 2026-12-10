@@ -197,6 +197,11 @@ def _sensor_effective(ctx: RunContext) -> dict:
                 "n_lambda": ctx.grid.n, "ifov_rad": ctx.validated.derived.ifov_rad,
                 "gsd_aim_m": list(ctx.validated.derived.gsd_aim_m), "mtf": ctx.mtf.params,
                 "shadow_texel_m": ctx.texel_m})
+    g = ctx.validated.get
+    # response definitions for independent evaluation (IF-10 must not import the chain)
+    out["spectral_response"] = g("sensor.spectral.response")
+    name = "qe" if ctx.sensor["kind"] == "photon" else "absorptance"
+    out["detector_response"] = {"scalar": g(f"sensor.detector.{name}"), "table": g(f"sensor.detector.{name}_table")}
     if ctx.ref is not None:
         out["bolometer_ref"] = {"p_ref_w": ctx.ref.p_ref_w, "dpdt_w_per_k": ctx.ref.dpdt_w_per_k,
                                 "r_dn_per_w": ctx.ref.r_dn_per_w}
