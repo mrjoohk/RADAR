@@ -5,6 +5,7 @@
 > REQ-024(2026-12-01 갱신): Q-05로 기준 하드웨어(CPU 8코어, 메모리 8 GB)가 정해졌습니다. 이 설계는 benchmark.json 계측, 작업자 수 sweep·비용 모델, 작업자 간 raw 비트 동일, 피크 메모리 ≤ 8 GB를 다룹니다. 2026-12-03 갱신: Q-06으로 기준 장면(X 400 m, 셀 0.35 × 2.26 m)과 처리 시간 상한(CPU 8코어 ≤ 30분, GPU ≤ 30초)이 정해져, benchmark.json에 실행별 벽시계 시간과 시간 상한 판정을 추가했습니다.
 > P1-3 확장(2026-12-05): REQ-014 ~ REQ-019(원인 수준 스페클과 탈상관)를 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 근거는 `rd/assumptions_and_constraints_p1.md`와 `rd/clarification_log.md` Q-16 ~ Q-21입니다. 새 키를 쓰지 않은 config의 동작과 산출물은 P0와 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-05에 있습니다.
 > P1-2 확장(2026-12-07): REQ-026 ~ REQ-030(물리 산란 모델과 편파)을 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-2 절과 `rd/clarification_log.md` Q-24 ~ Q-27입니다. P1-2 키를 쓰지 않은 config의 동작과 산출물은 P1-3과 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-07에 있습니다.
+> P1-1 확장(2026-12-10): REQ-031 ~ REQ-036(메시 레이트레이싱: 그림자와 다중 반사)을 새 IF-10과, 기존 IF의 선택 필드·새 UF로 더했습니다. 가시성과 경로는 비행 궤적에 따라 달라지므로, 궤적과 무관해야 하는 IF-03(REQ-017) 밖의 IF-10에 두었습니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-1 절과 `rd/clarification_log.md` Q-29 ~ Q-35입니다. 메시 표적(building·mesh)이 없는 config는 IF-10을 부르지 않으므로 P1-2와 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-10에 있습니다. 이 IF 번호는 IR 모의기 문서(`rd/ir/`)의 번호와 별개입니다.
 
 ## 공통 규약 (모든 IF에 적용)
 
@@ -24,9 +25,10 @@
   | `ProductError` | IF-07 | `path: str` |
   | `EvaluationError` | IF-08 | `metric: str` |
   | `BackendError` | IF-09 | `requested: str` |
+  | `RaytracingError` | IF-10 (2026-12-10) | `block_index: int \| None` |
 
-- **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`, `WORKERS_CAPPED`(메모리 예산으로 작업자 수를 줄임, 2026-12-01 추가), `BASELINE_ABOVE_CRITICAL`(촬영 쌍의 B⊥가 임계 기선 이상. IF-08 쌍 평가가 pair_metrics.json의 warnings에 기록, 2026-12-05 추가), `DIELECTRIC_EXTRAPOLATED`(유전율 모델을 자료 범위 밖 주파수에 씀: 토양 f_c < 1.4 GHz, 물 f_c ≥ 8 GHz), `OH_KL_OUTSIDE_DATA`(Oh 면의 kl이 자료 범위 [2.6, 19.7] 밖, 2026-12-07 추가), `OH_MV_OUTSIDE_DATA`(Oh 면 토양 m_v가 자료 범위 [0.09, 0.31] 밖), `OH_LOW_INCIDENCE`(Oh 면 θ_loc 최솟값 20° 미만), 2026-12-08 Q-28 추가(코드 `errors.WARNING_CODES`와 맞춤, 감사 F-152). P1-1 경고 MESH_SKIPPED_STATEMENTS·MESH_NORMAL_MISMATCH·MESH_FACE_GRAZING은 IF 설계 때 여기와 코드에 함께 등록합니다.
-- **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023). P1-3(2026-12-05): config에 `scene.seed`가 있으면 scene 스트림은 `SeedSequence(scene.seed).spawn(2)[0]`, noise 스트림은 `SeedSequence(run.seed).spawn(2)[1]`입니다. scene.seed가 없으면 run.seed를 쓰므로 P0와 같습니다. 촬영 간 변위는 세 번째 스트림 `epoch` = `SeedSequence(scene.epoch.seed).spawn(3)[2]`에서만 뽑습니다. spawn 키가 다르므로 seed 값이 scene·noise와 같아도 다른 스트림입니다. 텍스처와 미세 군집 난수는 scene 스트림에서 뽑습니다. 순서는 표적 목록 순서이고, 한 표적 안에서는 기본 표본(위치·위상) → 텍스처 → 미세 군집입니다. P1-2(2026-12-07): radar.polarization이 있으면 두 스트림을 더합니다. 편파 진폭 스트림 `pol` = `SeedSequence(scene.seed 또는 run.seed).spawn(4)[3]`에서 scattering 면의 최종 점(미세점 포함)마다 φ′, φ″를 뽑습니다. 순서는 표적 목록 순서이고, 표적마다 [n] φ′ → [n] φ″입니다. 채널과 무관하게 항상 둘 다 뽑으므로 polarization만 다른 실행은 같은 φ′·φ″를 씁니다. scene 스트림 소비는 바뀌지 않습니다. 잡음은 채널별 `noise` = `SeedSequence(run.seed).spawn(2)[1].spawn(4)[c]`(c = HH 0, HV 1, VH 2, VV 3)입니다. polarization이 없으면 두 스트림을 만들지 않으며 P1-3과 같습니다.
+- **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`, `WORKERS_CAPPED`(메모리 예산으로 작업자 수를 줄임, 2026-12-01 추가), `BASELINE_ABOVE_CRITICAL`(촬영 쌍의 B⊥가 임계 기선 이상. IF-08 쌍 평가가 pair_metrics.json의 warnings에 기록, 2026-12-05 추가), `DIELECTRIC_EXTRAPOLATED`(유전율 모델을 자료 범위 밖 주파수에 씀: 토양 f_c < 1.4 GHz, 물 f_c ≥ 8 GHz), `OH_KL_OUTSIDE_DATA`(Oh 면의 kl이 자료 범위 [2.6, 19.7] 밖, 2026-12-07 추가), `OH_MV_OUTSIDE_DATA`(Oh 면 토양 m_v가 자료 범위 [0.09, 0.31] 밖), `OH_LOW_INCIDENCE`(Oh 면 θ_loc 최솟값 20° 미만), 2026-12-08 Q-28 추가(코드 `errors.WARNING_CODES`와 맞춤, 감사 F-152). P1-1(2026-12-10) 추가: `MESH_SKIPPED_STATEMENTS`(OBJ에서 읽지 않은 문장 개수, IF-01), `MESH_NORMAL_MISMATCH`(STL 저장 법선과 감김 법선이 90° 넘게 어긋난 삼각형이 1 % 초과, IF-01), `MESH_FACE_GRAZING`(메시 rough 면의 θ_loc가 모델 상한을 넘어 기여를 0으로 둔 블록 비율과 면 id, IF-10). 코드 `errors.WARNING_CODES`에는 구현 때 함께 등록합니다.
+- **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023). P1-3(2026-12-05): config에 `scene.seed`가 있으면 scene 스트림은 `SeedSequence(scene.seed).spawn(2)[0]`, noise 스트림은 `SeedSequence(run.seed).spawn(2)[1]`입니다. scene.seed가 없으면 run.seed를 쓰므로 P0와 같습니다. 촬영 간 변위는 세 번째 스트림 `epoch` = `SeedSequence(scene.epoch.seed).spawn(3)[2]`에서만 뽑습니다. spawn 키가 다르므로 seed 값이 scene·noise와 같아도 다른 스트림입니다. 텍스처와 미세 군집 난수는 scene 스트림에서 뽑습니다. 순서는 표적 목록 순서이고, 한 표적 안에서는 기본 표본(위치·위상) → 텍스처 → 미세 군집입니다. P1-2(2026-12-07): radar.polarization이 있으면 두 스트림을 더합니다. 편파 진폭 스트림 `pol` = `SeedSequence(scene.seed 또는 run.seed).spawn(4)[3]`에서 scattering 면의 최종 점(미세점 포함)마다 φ′, φ″를 뽑습니다. 순서는 표적 목록 순서이고, 표적마다 [n] φ′ → [n] φ″입니다. 채널과 무관하게 항상 둘 다 뽑으므로 polarization만 다른 실행은 같은 φ′·φ″를 씁니다. scene 스트림 소비는 바뀌지 않습니다. 잡음은 채널별 `noise` = `SeedSequence(run.seed).spawn(2)[1].spawn(4)[c]`(c = HH 0, HV 1, VH 2, VV 3)입니다. polarization이 없으면 두 스트림을 만들지 않으며 P1-3과 같습니다. P1-1(2026-12-10): 새 스트림은 없습니다. 메시 rough 면의 부산란체는 scene 스트림에서 표적 목록 순서로 뽑습니다. building은 벽(밑면 변 순서) → 지붕 다각형 순서이고, inline·파일 메시는 삼각형 순서입니다. IF-10은 난수를 쓰지 않습니다.
 - **백엔드:** 계산 집약 UF는 `backend: BackendHandle(kind ∈ {cpu, gpu}, xp: numpy | cupy)`를 인자로 받습니다. CPU 경로가 기준 구현입니다.
 - **결정성:** 누적 순서는 펄스 인덱스 오름차순, 화소 타일 순서 고정입니다. 순서가 바뀌는 병렬 리덕션은 쓰지 않습니다. 펄스 블록 스트리밍 결과는 일괄 처리 결과와 상대오차 ≤ 1e-6입니다.
 - **대용량 배열:** raw·rc·slc처럼 장치 메모리를 넘을 수 있는 배열은 IF-09의 `ArrayStore`가 `output_dir/.partial/`에 한 번만 할당합니다(np.memmap). IF-04·IF-05·IF-06은 거기에 직접 쓰고, IF-07은 복사 없이 이름 변경과 sha256 계산만 합니다.
@@ -65,6 +67,17 @@
 | `TargetRecord` 추가 필드 | IF-03 (2026-12-07, 모두 선택) | `material: MaterialRecord \| None`; `scattering: ScatteringSpec \| None`; `scattering_matrix: complex128 [2,2] \| None`(점·정준 표적에 쓴 BSA 행렬); `channel: str \| None` |
 | `DerivedQuantities` 추가 필드 | IF-01 (2026-12-07) | `polarization: str \| None`; `face_incidence_rad: dict[target_id, (θ_min, θ_max) \| None]`(None은 앞면 펄스 없음)(scattering 면, 공칭 궤적의 앞면 펄스 기준) |
 | `PolarimetricSet` | IF-08 (2026-12-07) | `bundles: dict[channel, ProductBundle]`(같은 config에서 polarization만 다른 실행, 2 ~ 4개); `scatterers: dict[channel, Scatterers]`; `platform_state`, `validated_config`(채널별, polarization 외 동일 확인) |
+| `MeshSource` | IF-01 (2026-12-10) | `kind ∈ {inline, obj, stl}`; `vertices_m: float64 [V,3]`(units_m → yaw_deg → translate_m 적용 뒤 ENU); `triangles: int32 [T,3]`(0부터, 감김 순서 그대로); `tri_group: int32 [T]`; `group_names: tuple[str]`(OBJ usemtl·inline triangle_groups, 없으면 "default"); `sha256: str \| None`(파일 바이트, inline은 None); `units_m: float64 \| None`; `transform: {translate_m float64 [3], yaw_deg float64} \| None`; `n_skipped_statements: int`; `normal_mismatch_fraction: float64 \| None`(STL만) |
+| `MeshFace` | IF-03 (2026-12-10) | `face_id: str`(building `<id>:wall:<i>`·`<id>:roof`, 메시 `<id>:<group>`, 평면 분포면 `<id>`); `target_id: str`; `surface ∈ {rough, smooth}`; `sigma0_db: float64 \| None`; `scattering: ScatteringSpec \| None`; `material: MaterialRecord \| None`; `reflector: bool`(material이 있음, Q-35); `normal: float64 [3] \| None`(평면 면만) |
+| `SceneMesh` | IF-03 (2026-12-10) | `vertices_m: float64 [V,3]`; `triangles: int32 [T,3]`(바깥에서 반시계); `tri_normal: float64 [T,3]`(감김 법선, 단위); `tri_area_m2: float64 [T]` ≥ 1e-6; `tri_face: int32 [T]`(faces 인덱스); `faces: tuple[MeshFace]`. 메시 표적(building·mesh)과 평면 분포면(2D·3D, ear-clip 삼각형)을 모두 담고, 점·정준 표적은 담지 않습니다. 궤적과 무관합니다(REQ-017) |
+| `Scatterers` 추가 필드 | IF-03·IF-10 (2026-12-10, 선택) | `tri_id: int32 [N] \| None`(IF-03: 메시 표적의 부산란체는 SceneMesh 삼각형 번호, 나머지는 −1. 메시 표적이 없으면 None); `illumination: Illumination \| None`(IF-10이 채움, IF-03 출력은 None); `n_base: int \| None`(IF-10: 앞 n_base행이 IF-03 산란체, 뒤 행은 등가 산란체이고 어느 TargetRecord에도 속하지 않음) |
+| `Illumination` | IF-10 (2026-12-10) | `block_of_pulse: int32 [K]`; `visibility: VisibilityMask`(앞 n_base행); `row_block: int32 [N]`(−1 = visibility를 따름, b ≥ 0 = 블록 b의 펄스에서만 기여). 행 n·펄스 k의 진폭 계수 f ∈ {0, 1}은 row_block[n] ≥ 0이면 [block_of_pulse[k] = row_block[n]], 아니면 visibility 비트 (n, block_of_pulse[k])입니다 |
+| `BlockPlan` | IF-10 (2026-12-10) | `update ∈ {block, pulse}`; `block_deg: float64 \| None`(pulse면 None); `block_of_pulse: int32 [K]`(비감소, 0부터 연속); `center_pulse: int32 [B]`; `radar_pos_m: float64 [B,3]`(블록 중심 펄스의 위치); `ref_point_m: float64 [3]`(각도 기준점 = 영상 격자 중심) |
+| `VisibilityMask` | IF-10 (2026-12-10) | `bits: uint8 [N_base, ⌈B/8⌉]`(np.packbits, bitorder little, 1 = 보임); `n_blocks: int`; `unpack(blocks: slice \| None) → uint8 [N_base, b]` ∈ {0, 1}(REQ-032의 v [N, 블록 수] 계약) |
+| `EquivalentScatterers` | IF-10 (2026-12-10) | `pos_m: float64 [M,3]`(p_eq, P1-A20); `amp_m: complex128 [M]`(실행 채널의 복소 산란 진폭, \|amp\|²는 RCS m²); `order: int8 [M]` ∈ {1, 2, 3}; `kind: int8 [M]`(0 = 결맞음 사슬, 1 = 혼합 경로); `block: int32 [M]`; `path_tri: int32 [M,3]`(상호작용 삼각형, 남는 칸 −1); `scat_index: int64 [M]`(혼합 경로의 부산란체 행, 사슬은 −1) |
+| `RaytracingSummary` | IF-10 (2026-12-10) | `shadow: bool`; `max_order: int`; `update`; `block_deg: float64 \| None`; `ray_spacing_lambda: float64`; `n_blocks: int`; `block_center_pulses: list[int]`; `rays_by_order: {1, 2, 3: int}`; `equivalents_by_order: {1, 2, 3: int}`; `families: {"<반사 면 id>→<산란 면 id>": {order: int, n_paths: int, sum_abs2_m2: float64}}`; `grazing: {face_id: float64}`(기여를 0으로 둔 블록 비율); `n_occluded_pairs: int`(가려진 (산란체, 블록) 쌍); `bvh: {n_nodes: int, depth: int}`; `stage_s: {bvh, visibility, chains, mixed}` — metadata.raytracing의 원본 |
+| `TracedScene` | IF-10 (2026-12-10) | `scatterers: Scatterers`(IF-03 행 그대로 + 등가 산란체 행, illumination·n_base 채움); `blocks: BlockPlan`; `equivalents: EquivalentScatterers`; `summary: RaytracingSummary` |
+| `DerivedQuantities` 추가 필드 | IF-01 (2026-12-10) | `meshes: dict[target_id, MeshSource]`(inline·파일 메시, building은 없음); `raytracing_block_deg: float64 \| None`(기본값 규칙을 적용한 실제 블록 크기 deg. update = pulse나 메시 없음은 None); `mesh_face_incidence_rad: dict[face_id, (θ_min, θ_max) \| None]`(메시 rough scattering 면, 공칭 궤적) |
 
 ---
 
@@ -105,11 +118,18 @@
       키 조합: 면에 sigma0_db와 scattering이 함께 있으면 conflicting_fields, 둘 다 없거나 scattering에 material이 없거나 material만 있으면 missing_required입니다. material은 name과 eps 중 정확히 하나를 가집니다. 둘 다 없으면 missing_required(key=…material.name), 둘 다 있으면 conflicting_fields입니다. scattering 면·scattering_matrix·orientation_deg가 있는데 radar.polarization이 없으면 missing_required(key="radar.polarization")입니다. dihedral이 아닌 정준 표적의 orientation_deg는 unknown_key입니다. scattering_matrix가 비대칭(상대 오차 > 1e-12)이면 non_reciprocal, 원소가 모두 0이면 degenerate_parameter입니다.
       모델 유효 범위(violated_rule="model_out_of_validity"): SPM ks < 0.3, gaussian이면 √2·s/l < 0.3; Oh 0.1 ≤ ks ≤ 6, 재질은 soil만; 면의 국부 입사각 범위(DerivedQuantities.face_incidence_rad, 앞면 펄스만)가 SPM [0°, 70°], Oh [10°, 70°] 안. Oh에서 corr_length_m이 있고 kl이 [2.6, 19.7] 밖이면 OH_KL_OUTSIDE_DATA, m_v가 [0.09, 0.31] 밖이면 OH_MV_OUTSIDE_DATA, 국부 입사각 최솟값이 20° 미만이면 OH_LOW_INCIDENCE 경고입니다(Oh 1992 자료 범위, Q-28).
       유전율 외삽 경고 DIELECTRIC_EXTRAPOLATED: soil이고 f_c < 1.4 GHz 또는 f_c > 10 GHz, 또는 water이고 f_c ≥ 8 GHz·0 < S < 4 ‰·S > 35 ‰·T ∉ [5, 30] °C입니다(Q-28; f_c < 1 GHz와 > 12 GHz는 frequency_out_of_band가 먼저 거부).
+    P1-1 키(2026-12-10, 모두 선택. 주지 않으면 정규화본에 없어 config_hash가 그대로입니다):
+      표적 `kind: building {footprint_m, base_z_m, height_m, walls, roof}`와 `kind: mesh`({vertices_m, triangles, triangle_groups?, groups} 또는 {file, units_m, transform?, groups}). surface는 `{surface: rough, sigma0_db | scattering + material, density ≥ 10, texture?}` 또는 `{surface: smooth, material}`입니다.
+      `raytracing {max_order ∈ {1, 2, 3}(필수), shadow(기본 true), update ∈ {block, pulse}(기본 block), block_deg, ray_spacing_lambda ∈ (0, 2](기본 0.5)}`. block_deg를 주지 않으면 {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값(없으면 Ψ)을 DerivedQuantities.raytracing_block_deg에 둡니다(§검토 이력 P11-D7). 사용자가 준 block_deg는 (0, Ψ] 밖이면 out_of_range입니다.
+      메시 파일은 여기서 읽습니다. 규칙과 violated_rule 이름은 `rd/assumptions_and_constraints_p1.md` P1-1 경계 조건표를 따릅니다: source_unreadable, unsupported_format, parse_error, units_m 없음 missing_required, 인덱스 범위 out_of_range, 같은 인덱스·넓이 < 1e-6 m²·자기 교차 밑면 degenerate_parameter, 비유한 non_finite, 장면 삼각형 > 2·10⁶ out_of_range, walls 길이 불일치 out_of_range, surface 없는 그룹 missing_required, smooth 면의 material 없음 missing_required, smooth 면의 sigma0_db·scattering·density conflicting_fields. OBJ에서 무시한 문장은 MESH_SKIPPED_STATEMENTS, STL 법선 불일치는 MESH_NORMAL_MISMATCH 경고입니다. 파일 바이트의 sha256은 input_hash에 들어갑니다(IF-09, P11-D4).
+      키 조합: 메시 표적 없이 raytracing이 있으면 unknown_key, 메시 표적이 있는데 raytracing.max_order가 없으면 missing_required(key="raytracing.max_order"), smooth 면이 있거나 max_order ≥ 2인데 radar.polarization이 없으면 missing_required(key="radar.polarization")입니다.
+      메시 rough scattering 면의 국부 입사각은 하한(Oh 10°) 위반만 model_out_of_validity입니다. 상한(70°) 초과는 오류가 아니고 IF-10이 블록 기여를 0으로 둡니다(MESH_FACE_GRAZING). 그 밖의 P1-2 모델 유효 범위(ks, √2·s/l, 재질)는 메시 면에도 그대로 적용하고, 메시가 아닌 P1-2 면의 규칙은 바꾸지 않습니다.
+      수신창·측면 검사에 메시 꼭짓점을 넣습니다. max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2만큼 넓힙니다(D = 메시 경계 상자 대각선, P11-D11).
 - Failure Modes:
     - 규칙 위반 → ConfigError(key, value, violated_rule) 발생, 이후 IF는 실행되지 않음
     - YAML/JSON 구문 오류 → ConfigError(key=None, violated_rule="parse_error")
     - 스키마에 단위가 빠진 키 → 개발 시 정적 검사(config_usage.json)에서 실패로 보고
-- Linked REQs: REQ-001, REQ-010, REQ-025, REQ-014 ~ REQ-019(P1-3 키·규칙, 2026-12-05), REQ-026 ~ REQ-030(P1-2 키·규칙, 2026-12-07)
+- Linked REQs: REQ-001, REQ-010, REQ-025, REQ-014 ~ REQ-019(P1-3 키·규칙, 2026-12-05), REQ-026 ~ REQ-030(P1-2 키·규칙, 2026-12-07), REQ-031 ~ REQ-035(P1-1 메시 입력·raytracing 키·규칙, 2026-12-10)
 
 ---
 
@@ -129,13 +149,14 @@
     수신창(t_win, n_fast)은 런 전체에서 고정입니다. 외부 궤적은 모든 펄스에서 장면·격자의 경사거리 범위가 수신창 안에 드는지 재검사합니다.
     안테나 좌표계는 속도 벡터를 따릅니다(자세·크랩·요 미모의, 가정 A9). 외부 궤적에서 속도 방향이 바뀌면 빔 지향도 그대로 따라 돕니다.
     P1-2(2026-12-07): scattering 면의 국부 입사각 범위를 실궤적으로 다시 구해, IF-01과 같은 규칙(model_out_of_validity)으로 재판정합니다.
+    P1-1(2026-12-10): 메시 rough scattering 면은 국부 입사각 하한(Oh 10°)만 실궤적으로 재판정합니다. 상한 초과는 오류가 아니고 IF-10이 블록 기여를 0으로 둡니다. 수신창 재검사에 메시 꼭짓점과 다중 반사 여유(P11-D11)를 넣습니다.
 - Failure Modes:
     - 펄스 시각이 입력 시간 범위 밖 → TrajectoryError(t_s = 범위를 벗어난 첫 펄스 시각), 산출물 미생성
     - 비단조 시각, 표본율 < 50 Hz, 비유한 값 → TrajectoryError
     - API 인자와 config 경로가 둘 다 주어짐 → ConfigError(key="platform.external.source", violated_rule="ambiguous_source")
     - 실궤적 기준 PRF·단일 PRI 규칙 위반 → ConfigError(IF-01과 같은 violated_rule 이름)
     - 실궤적에서 장면·격자가 수신창을 벗어나는 펄스 존재 → ConfigError(key="processing.receive_window", violated_rule="scene_outside_window", detail에 첫 펄스 번호)
-- Linked REQs: REQ-013, REQ-001, REQ-027(국부 입사각 재판정, 2026-12-07)
+- Linked REQs: REQ-013, REQ-001, REQ-027(국부 입사각 재판정, 2026-12-07), REQ-031(메시 면 하한 재판정, 2026-12-10)
 
 ---
 
@@ -148,9 +169,12 @@
     validated_config: ValidatedConfig (scene.targets: list of {kind ∈ {point, surface, canonical}, 위치·치수 m, σ m² 또는 σ⁰ dB, density int ≥ 10 /해상도 셀, pattern spec})
     rng_scene: numpy.random.Generator (PCG64)
     rng_epoch: numpy.random.Generator (PCG64) | None (2026-12-05, scene.epoch이 있을 때만)
+    validated_config.derived.meshes: dict[target_id, MeshSource] (2026-12-10, inline·파일 메시가 있을 때만)
 - Output Contract:
     scatterers: Scatterers (N ≥ 0, float64)
     canonical_rcs(kind, dims_m, f_c_hz) → float64 m² (공개 계산 함수, REQ-009)
+    scene_mesh: SceneMesh | None (2026-12-10, building·mesh 표적이 있을 때만)
+    (2026-12-10, IF-10이 쓰는 산란 계수 도우미) coherent_reflection(material, rms_height_m, k, normal, k_in) → (Γ complex128 [n,2,2] 국부 (ŝ, p̂) 기준, k_out float64 [n,3]); bistatic_spm(scattering, material, k, normal, k_in, k_out) → 국부 쌍정 산란 행렬 complex128 [n,2,2](부산란체 위상 φ·φ′·φ″를 곱하기 전)
 - Constraints:
     분포면 부산란체의 σ 합은 σ⁰ × 면적과 상대오차 ≤ 1e-12로 같고, 위치는 다각형 안 균일, 위상은 [0, 2π) 균일입니다.
     정준 형상은 광학 영역(최소 치수 ≥ 10λ)만 허용합니다. 1단계 aspect 패턴은 등방과 halfspace(법선, σ)이며, 새 패턴은 AspectPattern 인터페이스로만 추가합니다.
@@ -173,20 +197,26 @@
       점·정준 표적의 산란 행렬은 채널 원소 S_pq로 조립 시점에 접습니다. 정준 표적은 BSA 이론 행렬, 점표적은 사용자 행렬이나 diag(1, 1)입니다. σ = σ_target·|S_pq|², phase0 = arg S_pq입니다. 행렬은 시선과 무관하다고 둡니다(P1-A15).
       sigma0_db 면은 polarization이 있으면 HH·VV에 같은 σ⁰, HV·VH에 0입니다(P1-A16). σ = 0인 점도 Scatterers에 남기고, IF-04의 amp > 0 선택에서 빠집니다.
       polarization이 없으면 이 경로를 모두 건너뛰고 P1-3과 같은 Scatterers를 냅니다.
+    P1-1(2026-12-10, 메시 표적이 없으면 경로 불변):
+      building은 벽(밑면 변 순서) → 지붕 다각형으로 바꿉니다. rough 다각형은 P1-3 3D 면과 같은 경로(FaceFrame, ear-clip, slant_cell 밀도, 텍스처, P1-2 산란 모델·패턴)로 표본화하므로, 같은 다각형을 P1-3 면으로 준 config와 부산란체·SLC가 비트 동일합니다(REQ-031 수락 2). tri_id는 표본화에서 고른 ear-clip 삼각형의 SceneMesh 번호입니다.
+      inline·파일 메시의 rough 면은 삼각형마다 N = ⌈density·A_tri / 셀 넓이⌉(slant_cell)개를 무게중심 좌표 균일로 표본화합니다. 패턴은 같은 그룹에서 법선이 같은 삼각형끼리 하나(halfspace 또는 ChannelPattern)를 씁니다. smooth 면은 부산란체가 없습니다.
+      SceneMesh는 메시 표적과 평면 분포면(2D·3D, ear-clip 삼각형)을 모두 담고, 점·정준 표적은 담지 않습니다. 평면 분포면의 부산란체는 tri_id = −1이고 법선은 TargetRecord.normal입니다(P11-D5). MeshFace.reflector는 material이 있는 면입니다(Q-35).
+      IF-10이 쓰는 산란 계수 도우미는 결맞음 반사 Γ = diag(R_s, R_p)·exp(−2(k s cos θ)²)(P1-A21, R은 P1-2 프레넬)와 1차 SPM 쌍정 산란 행렬(P1-A22, 단상 극한 = P1-2 SPM)입니다.
+      TargetRecord(메시 표적)에 n_triangles, faces(face_id 목록), source({file, sha256, units_m, transform} | "inline" | "building")를 기록합니다. SceneMesh와 부산란체는 궤적과 무관합니다(REQ-017).
 - Failure Modes:
     - 광학 영역 밖 정준 형상 → SceneError(target_id, detail="below optical region: min_dim < 10λ")
     - 자기교차 다각형, 면적 0, density < 10, σ < 0 → SceneError
     - 산란체 0개 → 오류 없이 빈 Scatterers 반환, EMPTY_SCENE 경고
     - (P1-3) 동일 평면 오차 > 1 mm → SceneError(target_id, "non-planar polygon"). 3D 다각형의 자기교차·면적 0 → SceneError("invalid polygon")
     - (P1-3) 장면 전체 점 수 > 10⁷ → SceneError("too many sub-scatterers")
-- Linked REQs: REQ-008, REQ-009, REQ-014, REQ-016, REQ-017, REQ-018, REQ-019, REQ-026 ~ REQ-030(재질·산란 모델·채널 진폭, 2026-12-07)
+- Linked REQs: REQ-008, REQ-009, REQ-014, REQ-016, REQ-017, REQ-018, REQ-019, REQ-026 ~ REQ-030(재질·산란 모델·채널 진폭, 2026-12-07), REQ-031(메시 입력·tri_id), REQ-032 ~ REQ-034(SceneMesh·반사·쌍정 도우미, 2026-12-10)
 
 ---
 
 ## IF-04 — 신호 합성 (파형 → 에코 → 잡음)
 - IF-ID: IF-04
 - Title: 펄스마다 산란체별 지연 파형을 레이더 방정식 진폭·2D 안테나 이득·반송파 위상으로 합성하고 열잡음을 더해 압축 전 raw를 만든다 (fast 모드는 이상적 압축 신호를 직접 만든다)
-- Producer: IF-01(radar·processing), IF-02(PlatformState), IF-03(Scatterers), IF-09(rng_noise, backend)
+- Producer: IF-01(radar·processing), IF-02(PlatformState), IF-03(Scatterers), IF-09(rng_noise, backend), IF-10(Illumination·등가 산란체를 더한 Scatterers, 2026-12-10)
 - Consumer: IF-05(EchoData), IF-07(raw 산출물·메타데이터)
 - Input Contract:
     validated_config: ValidatedConfig (Pt W > 0, L_a·H_a m > 0, 손실 L dB ≥ 0, F dB ∈ [0, 15], f_c·B·f_s Hz, tp s, look angle deg(boresight off-nadir), look_side ∈ {right, left}, mode ∈ {truth, fast}, noise.enable bool, synthesis.method str(등록 이름, 기본 impulse_fft, 기준 direct), synthesis.params dict, synthesis.gate_db float ≤ 0 | null(기본 null), receiver.filter ∈ {ideal_nyquist, raised_cosine(rolloff ∈ (0, 0.2])}(기본 ideal_nyquist))
@@ -211,12 +241,17 @@
       ChannelPattern이 있는 산란체는 쌍마다 sigma_eff와 phase(= phase0 + arg m)를 냅니다. PulseContributions.amp_sqrt_w는 그 sigma_eff로, phase0_rad는 쌍별 phase로 채웁니다. 다른 산란체는 지금처럼 산란체의 phase0입니다. 그래서 direct·impulse_fft(CPU)·fast 합성은 바뀌지 않습니다.
       GPU impulse_fft는 진폭을 장치에서 직접 구하므로, ChannelPattern을 CPU 기준과 같은 식으로 장치에서 평가합니다. REQ-023 등가는 채널마다 판정합니다.
       잡음은 채널별 noise 스트림에서 뽑습니다(IF-09).
+    P1-1(2026-12-10, SynthesisRequest·PulseContributions 계약 불변):
+      Scatterers.illumination이 있으면 행 n·펄스 k의 sigma_eff에 계수 f(n, k) ∈ {0, 1}(공통 데이터형 Illumination)을 곱합니다. f = 0인 쌍은 기존 amp > 0 선택에서 빠집니다.
+      등가 산란체 행(IF-10)은 등방(pattern_id −1), σ = |amp|², phase0 = arg amp이고 자기 블록의 펄스에서만 기여합니다. 지연·안테나 이득·거리는 다른 산란체처럼 p_eq에서 펄스마다 구합니다.
+      RawSynthesizer에 선택 속성 `capabilities: frozenset[str]`(기본 빈 집합)를 더합니다. illumination이 있는데 방식이 "illumination"을 선언하지 않으면 SignalError(code="synthesizer_contract")입니다(조용히 무시하지 않음). direct·impulse_fft(CPU·GPU)는 선언하고, fast(UF-04-10)는 공통 도우미를 쓰므로 그대로 적용됩니다.
+      GPU impulse_fft는 가시성 비트·row_block·block_of_pulse를 장치로 올려 같은 계수를 곱합니다. illumination이 없으면 모든 경로가 P1-2와 비트 동일합니다.
 - Failure Modes:
     - 수신창 밖 산란체 → 제외하고 개수를 stats와 SCATTERERS_OUTSIDE_WINDOW 경고에 기록, 전부 밖이면 config의 on_all_outside ∈ {error, continue}에 따라 SignalError 또는 계속
     - 진폭·위상에 비유한 값 → SignalError(pulse_index)
     - 합성 방식이 불변식을 어김(out shape·dtype 불일치, 비유한 표본, 보고서 필드 누락) → SignalError(code="synthesizer_contract", detail에 방식 이름·버전)
     - GPU 커널 실패 → IF-09의 백엔드 정책에 따라 CPU 재실행 또는 BackendError (조용한 폴백 없음)
-- Linked REQs: REQ-002, REQ-003, REQ-004, REQ-008, REQ-010, REQ-022, REQ-023, REQ-014(등진 면, 2026-12-05), REQ-027 ~ REQ-030(채널 진폭·위상, 2026-12-07)
+- Linked REQs: REQ-002, REQ-003, REQ-004, REQ-008, REQ-010, REQ-022, REQ-023, REQ-014(등진 면, 2026-12-05), REQ-027 ~ REQ-030(채널 진폭·위상, 2026-12-07), REQ-032 ~ REQ-034(가시성 계수와 등가 산란체 합성), REQ-036(GPU 등가, 2026-12-10)
 
 ---
 
@@ -281,7 +316,7 @@
 ## IF-07 — 산출물과 메타데이터 기록
 - IF-ID: IF-07
 - Title: raw·rc·SLC·β⁰·σ⁰ 산출물과 실행 경로에서 자동 생성한 메타데이터를 형식 독립 스키마로 기록한다
-- Producer: IF-04(EchoData), IF-05(SLCImage), IF-06(CalibratedImage), IF-03(TargetRecord), IF-02(PlatformState), IF-09(ExecutionTrace, backend_used, RunLog)
+- Producer: IF-04(EchoData), IF-05(SLCImage), IF-06(CalibratedImage), IF-03(TargetRecord), IF-02(PlatformState), IF-09(ExecutionTrace, backend_used, RunLog), IF-10(RaytracingSummary, 2026-12-10)
 - Consumer: 모의 환경의 하위 모듈·분석 도구, IF-08
 - Input Contract:
     products: {raw?, rc?, slc?, slc_subaperture?(2026-12-05), beta0_db?, sigma0_db?} — config output.products에 지정된 것만, 형은 각 공통 데이터형
@@ -301,11 +336,16 @@
       scene_truth의 TargetRecord에 material(name·eps·model·extrapolated)·scattering·scattering_matrix를 기록합니다.
       model_assumptions에는 다음 항목을 실행 추적 플래그에서 자동으로 만듭니다: 편파 기준(BSA, 상호성), 면별 산란 모델(spm·oh와 유효 범위), 유전율 모델 이름, sigma0_db 면의 편파 규칙(P1-A16).
       metadata.schema.json은 선택 속성만 더합니다.
+    P1-1(2026-12-10, 선택 필드 추가):
+      metadata 최상위 선택 객체 `raytracing`(RaytracingSummary)을 기록합니다. 메시 표적이 없으면 키를 생략합니다.
+      scene_truth의 메시 표적에 n_triangles, faces(face_id 목록), source를 기록합니다. 등가 산란체 행은 어느 표적에도 속하지 않아 scene_truth에 나오지 않습니다.
+      model_assumptions에는 P1-A18 ~ P1-A29 항목(이진 그림자, SBR/PO 변형, 등가 위치, 결맞음 반사 감쇠, 쌍정 근사와 그 한계, 상호 경로, 블록 갱신, rough 면 m = 1 PO 제외, 스침각 규칙)을 실행 추적 플래그에서 자동으로 만듭니다.
+      run_info.input_hash는 메시 파일 sha256을 포함합니다(IF-09). metadata.schema.json은 선택 속성만 더합니다.
 - Failure Modes:
     - 스키마 검증 실패 → ProductError(path=metadata.json, detail에 첫 오류 경로)
     - 디스크 쓰기 실패·공간 부족 → ProductError(path), 일부만 쓰인 파일은 삭제하고 manifest에 남기지 않음
     - fast 모드에서 raw 요청 → IF-01에서 이미 거부되므로 여기 도달하면 ProductError(내부 불변식 위반)
-- Linked REQs: REQ-011, REQ-023, REQ-015, REQ-017, REQ-018(산출물·메타데이터, 2026-12-05), REQ-026, REQ-028(편파·재질 메타데이터, 2026-12-07)
+- Linked REQs: REQ-011, REQ-023, REQ-015, REQ-017, REQ-018(산출물·메타데이터, 2026-12-05), REQ-026, REQ-028(편파·재질 메타데이터, 2026-12-07), REQ-031, REQ-035(메시 scene_truth·metadata.raytracing, 2026-12-10)
 
 ---
 
@@ -323,6 +363,7 @@
     (2026-12-05) eval_spec.metrics에 {face_radiometry, speckle, texture, target_aspect}를 더합니다. speckle은 부개구 쌍 \|γ\|·다중 look ENL·강도 자기공분산, target_aspect는 미세 군집 점표적의 부개구 간 피크 상관입니다.
     (2026-12-07) 편파 묶음 평가 `evaluate_polarimetric_set`: PolarimetricSet, pol_spec {regions: list[target_id], targets: list[target_id], metrics ⊆ {channel_ratio, copol_coherence, cross_coherence, canonical, pauli, orientation}, noise_region: (x, y 범위) | None}
     (2026-12-05) 쌍 평가 `evaluate_pair`: bundle_a, bundle_b(같은 격자), 각 실행의 scatterers·platform_state·validated_config, pair_spec {regions: list[target_id], metrics ⊆ {coherence, phase_height}, snr: float | None}
+    (2026-12-10) eval_spec.metrics에 {shadow, double_bounce, mesh_rcs}를 더합니다. scatterers는 IF-03의 Scatterers(등가 산란체 행 없음)입니다. 블록 갱신 비교 `evaluate_block_update`: pulse 실행 bundle 하나, block 실행 bundle 목록(block_deg별), 각 실행의 validated_config, block_spec {targets: list[target_id], stage_s: dict[block_deg, float]}
 - Output Contract:
     metrics.json: 표적별 range/azimuth 축 라벨이 붙은 IRW(m), PSLR(dB), ISLR(dB), 위치 오차(px), 피크 RCS(dBsm); 분포면 σ⁰ 평균(dB)·ENL·K-S p; noise_enabled일 때만 NESZ(dB)
     comparison.json: 기준 BP 대비 영상 오차 에너지(dB), 점표적 피크 손실(dB), 이론 PSF 값, NESZ 예측값(dB)
@@ -335,6 +376,12 @@
       targets{target_id: {peak{채널: [re, im]}, ratio_db(피크 세기 0이면 null), zero_peak{채널: bool}, phase_deg, pauli_db{odd_over_even, even_over_odd}}}
       noise_region{hv_vh_abs_gamma, n_cells}?, skipped
     (2026-12-05) pair_metrics.json: b_perp_m, critical_b_perp_m, k_z_rad_per_m, regions{target_id: CoherenceEstimate, predicted{geo, volume, snr, temporal, total}, phase_height_slope_rad_per_m?}, warnings
+    (2026-12-10) metrics.json 선택 키:
+      `shadow`[{target, predicted_dark_m [2], measured_dark_m [2], depth_db, outside_delta_db}]
+      `double_bounce`[{target, predicted_line_m, measured_line_m, length_m, energy_dbsm, predicted_energy_dbsm{coherent, incoherent, single, total}, families{key: {sum_abs2_m2, predicted_sum_abs2_m2}}}]
+      `mesh_rcs`[{target, shape, rcs_dbsm, predicted_dbsm, pattern_loss_db}]
+      채널 비·위상(hh_vv_db, predicted_hh_vv_db, phase_hhvv_deg, predicted_phase_hhvv_deg)은 한 실행이 채널 하나이므로 pol_metrics.json의 `double_bounce`와 `targets`에 기록합니다(P11-D8).
+    (2026-12-10) block_error.json: candidates[{block_deg, diff_energy_db, shadow_edge_shift_cells, line_shift_cells, scene_stage_s}], pulse_scene_stage_s, default_block_deg, default_passes, next_larger_violates
 - Constraints:
     지표 규약: 점표적 칩 ±16 해상도 셀, ≥ 8배 FFT 보간, 축별 1D 절단, ISLR 주엽 경계는 첫 영점. 성립 조건이 안 되는 지표(잡음 off의 NESZ, 격자 > 해상도/2의 PSLR)는 산출하지 않습니다.
     기준모델(직접 BP, NESZ 예측, 지연 예산)은 IF-04·IF-05·IF-06 모듈을 import하지 않습니다(import 그래프 검사). 공통 데이터형, IF-03 장면, 산출물 파일만 공유합니다.
@@ -355,6 +402,12 @@
         Pauli 성분은 |s_hh + s_vv|², |s_hh − s_vv|²입니다.
         정준 표적 피크는 UF-08-05 칩 보간 복소 피크입니다.
       위상 기울기: 펼침 없이, 높이 구간(폭 ≤ π/(2k_z))별 평균 복소 간섭값의 인접 구간 위상차를 구간 평균 높이 차로 나눠 추정합니다. 높이 폭이 있는 영역의 쌍 |γ|는 이 기울기로 간섭 위상을 평탄화한 뒤 구합니다(구현 반영 2026-12-05).
+    P1-1 독립 기준식(2026-12-10): IF-10과 IF-03의 메시·반사·쌍정 모듈(UF-03-19 ~ UF-03-23)을 import하지 않고 이 IF 안에서 계산합니다. P1-2 독립 유전율·프레넬·SPM(UF-08-25·26)은 그대로 씁니다.
+      그림자: 영상의 어두운 구간 [y_b − h·tan θ_i, y_f], layover [y_f, y_f + h·cot θ_i](REQ-032).
+      이중 반사: ① 결맞음 8πL²h²|Γ_g·Γ_w|²/λ²·sinc²(kL sin φ)의 창 가중 펄스 평균, ② 가족별 Σ|a|²(부산란체마다 블록 중심 기하의 쌍정 SPM과 반사 계수, 경로 성립은 해석 기하), ③ 선 영역에 결상되는 단일 산란 몫. 선 위치는 앞벽 밑선의 영상 위치입니다.
+      메시 정준 표적: REQ-009 해석식 × PO 방위 패턴(평판·이면각 sinc²(k a sin φ))의 창 가중 펄스 평균, 유전체 평판은 |R(0)|².
+      측정: 그림자 단면은 건물 방위 가운데 60 %의 β⁰ 선형 평균이고, 경계는 바깥 지면 평균과 어두운 구간 평균의 dB 중간을 지나는 위치입니다. 선 에너지는 선 영역 Σ|SLC|²를 REQ-012 점표적 적분 RCS 정규화로 바꾼 값입니다.
+      혼합 경로 가족별 Σ|a|²는 산출물 metadata.raytracing.families와 비교합니다(사슬 결과는 산출물로만 읽음).
 - Failure Modes:
     - 표적 칩이 격자 밖으로 나감 → EvaluationError(metric="psf", detail에 target_id)
     - 기준 BP 규모 상한 초과 → EvaluationError(metric="reference_bp")
@@ -362,7 +415,8 @@
     - (2026-12-05) 쌍의 두 bundle 격자가 다름 → EvaluationError(metric="pair", detail="grid mismatch")
     - (2026-12-05) 독립 셀 < 1000 또는 K-분포 패치 < 200 → 해당 지표 skipped(수락 시험은 n_cells ≥ 10⁴, 패치 ≥ 2000을 따로 확인)
     - (2026-12-07) PolarimetricSet의 실행들이 polarization 외 config·격자·궤적이 다름 → EvaluationError(metric="polarimetric", detail="set mismatch"). 필요한 채널이 없는 지표(예: orientation에 HV 없음)는 skipped에 사유 기록
-- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022, REQ-014 ~ REQ-019(P1-3 지표·예측, 2026-12-05), REQ-026 ~ REQ-030(P1-2 독립 기준식·편파 지표, 2026-12-07)
+    - (2026-12-10) 예측식의 전제(수평 지면 위 상자 건물, 다른 건물·그림자와 겹치지 않음)가 깨진 표적의 shadow·double_bounce → skipped에 사유 기록(URBAN0 가운데 줄 등). block 실행과 pulse 실행의 격자·장면이 다름 → EvaluationError(metric="block_update")
+- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022, REQ-014 ~ REQ-019(P1-3 지표·예측, 2026-12-05), REQ-026 ~ REQ-030(P1-2 독립 기준식·편파 지표, 2026-12-07), REQ-032 ~ REQ-036(P1-1 독립 기준식·그림자·이중 반사·블록 비교, 2026-12-10)
 
 ---
 
@@ -380,6 +434,7 @@
     result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path?, benchmark_path?)
     benchmark.json (run_benchmark): 단계별 시간 s(raw·압축·BP·보정, profile=true일 때), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
     benchmark.json 선택 필드(2026-12-03 추가): total_wall_all_s·total_wall_median_s(run_scenario 실행별 벽시계 시간 s), time_limit {limit_s, total_wall_median_s, within_limit}(상한을 주지 않으면 limit_s·within_limit = null), peak_process_rss_b(프로세스 피크 working set B)
+    p1_raytracing_urban0.json(run_raytracing_benchmark, 2026-12-10): backend, 측정 환경(CPU 모델·코어 수, GPU 모델, 라이브러리 버전), BVH 구축 s, 차수별 광선 수, 등가 산란체 수, 단계별 시간 s(장면·가시성·경로·합성·결상), 최대 호스트·GPU 메모리 B, 경고, block 대 pulse 차 에너지 dB — REQ-036 기록
 - Constraints:
     같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. 같은 장치·드라이버의 GPU 2회 실행 → raw·slc 비트 단위 동일(비결정적 누적 금지). GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4(GPU와 CPU 사이 비트 동일은 요구하지 않음).
     gpu_fallback=allow이면 GPU 실패 시 CPU로 재실행하고 backend_used="cpu"와 GPU_FALLBACK 경고를 남깁니다. forbid이면 BackendError입니다.
@@ -387,11 +442,44 @@
     벤치마크는 warmup 1회 + 반복 ≥ 5회, 중앙값 보고. 작업자 수(processing.workers) sweep별 단계 시간·피크 메모리(모든 작업자 합)·raw sha256과 비용 모델(ns/쌍, ms/펄스, 확장 효율)을 기록합니다. 시간 상한은 실행별 run_scenario 벽시계 시간(산출물 쓰기 포함)의 중앙값으로 판정합니다. 기준 장면(Q-06, scenarios.q06_reference_config) 상한은 CPU 작업자 8 ≤ 1800 s, GPU ≤ 30 s입니다. 시간 판정 실행은 profile=false(tracemalloc 없음)로 하고, 이때 메모리 판정은 프로세스 피크 working set ≤ 예산입니다.
     P1-3(2026-12-05): 난수 스트림은 공통 규약대로 scene.seed·run.seed·scene.epoch.seed에서 만듭니다(인자가 없으면 P0 경로 그대로). 촬영 쌍은 run_scenario를 두 번 호출하고 IF-08 evaluate_pair로 평가하며, 쌍 전용 공개 API는 두지 않습니다. 텍스처·미세 군집·변위는 모두 IF-03의 부산란체에서 만들므로 영상 영역 곱셈 스페클 금지 검사(REQ-025)가 그대로 적용됩니다.
     P1-2(2026-12-07): polarization이 있으면 pol 스트림과 채널별 noise 스트림을 공통 규약대로 만듭니다. 네 채널은 run_scenario를 채널마다 호출하고 IF-08 evaluate_polarimetric_set으로 평가합니다. 편파 전용 공개 API는 두지 않고, 채널별 config는 시나리오 도우미(`scenarios.polarimetric_channel_configs`)가 만듭니다.
+    P1-1(2026-12-10): 메시 표적이 있으면 IF-03 다음, IF-04 전에 IF-10을 부르고 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03의 Scatterers를 넘깁니다. 메시 표적이 없으면 IF-10을 부르지 않습니다(회귀 비트 동일). input_hash = SHA-256(config_hash ‖ state_vectors 바이트 ‖ 메시 파일 sha256(표적 순서))이고, 메시 파일이 없으면 기존 정의와 같습니다(P11-D4). profile 단계에 bvh·visibility·chains·mixed를 더하고, GPU 단계는 최대 장치 메모리도 기록합니다. URBAN0 성능 기록은 `run_raytracing_benchmark`가 하고, 기준 장면 config는 시나리오 도우미(`scenarios.box0_config` 등)가 만듭니다. 블록 크기 비교(REQ-035)는 run_scenario를 block_deg마다 부른 뒤 IF-08 evaluate_block_update로 하고, 전용 공개 API는 두지 않습니다.
 - Failure Modes:
     - 하위 IF의 RadarSimError → 그대로 전파(재포장하지 않음), 그때까지 쓰인 부분 산출물은 삭제
     - backend=gpu인데 GPU 없음, gpu_fallback=forbid → BackendError(requested="gpu")
     - 예상하지 못한 예외 → RadarSimError(code="internal")로 감싸 원인 예외를 연결
-- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025, REQ-017, REQ-018(난수 스트림, 2026-12-05), REQ-028(채널 스트림, 2026-12-07)
+- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025, REQ-017, REQ-018(난수 스트림, 2026-12-05), REQ-028(채널 스트림, 2026-12-07), REQ-031(회귀·input_hash), REQ-036(URBAN0 기록·CPU/GPU 등가, 2026-12-10)
+
+---
+
+## IF-10 — 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
+- IF-ID: IF-10
+- Title: 블록(또는 펄스)별 레이더 위치에서 메시로 산란체의 그림자를 판정하고, 재질 면의 결맞음 정반사 사슬과 혼합 경로를 등가 산란체로 만들어 합성 입력에 더한다
+- Producer: IF-01(raytracing 설정, raytracing_block_deg), IF-02(PlatformState), IF-03(Scatterers·SceneMesh·MaterialRecord, 산란 계수 도우미), IF-09(backend, memory_budget_gb, workers)
+- Consumer: IF-04(Illumination·등가 산란체를 더한 Scatterers), IF-07(RaytracingSummary → metadata.raytracing, 경고), IF-08(산출물을 통해서만)
+- Input Contract:
+    validated_config: ValidatedConfig (raytracing {max_order ∈ {1, 2, 3}, shadow bool, update ∈ {block, pulse}, ray_spacing_lambda ∈ (0, 2]}, derived.raytracing_block_deg float64 deg ∈ (0, Ψ] | None, radar.polarization | None, f_c Hz, grid 중심 m, processing.memory_budget_gb, processing.workers)
+    platform_state: PlatformState (K 펄스)
+    scatterers: Scatterers (N ≥ 0, tri_id int32 [N])
+    scene_mesh: SceneMesh (T ≥ 1)
+    backend: BackendHandle
+- Output Contract:
+    traced: TracedScene — scatterers(앞 N행은 입력과 바이트 동일, 뒤 M행은 등가 산란체, illumination·n_base = N 채움), blocks: BlockPlan, equivalents: EquivalentScatterers (M ≥ 0), summary: RaytracingSummary
+    warnings: MESH_FACE_GRAZING(face_id, 블록 비율)
+- Constraints:
+    블록(REQ-035, P11-D9): 펄스 k의 각도 ψ_k는 영상 격자 중심에서 펄스 위치로의 시선이 정지 도플러 면과 이루는 각(UF-05-05 부호)입니다. 누적 각 a_k = Σ_{j≤k} |ψ_j − ψ_{j−1}|로 block_of_pulse = ⌊a_k / block_deg⌋를 정하고(마지막 블록은 남은 펄스), 블록 중심 펄스는 블록 펄스 번호의 가운데 값입니다. update = pulse는 펄스마다 블록 하나이고 같은 판정 함수를 씁니다.
+    가시성(REQ-032, P1-A18): 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, tri_id = −1이면 p + 1e-6 m·û입니다. 블록 중심 레이더 위치까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 0입니다. 교차는 watertight 판정(Woop 2013)이라 공유 모서리를 한 번만 셉니다. shadow = false면 이 판정만 끄고 모두 1입니다. 메시 rough scattering 면에서 θ_loc가 모델 상한 70°를 넘는 블록은 shadow와 무관하게 0이고 MESH_FACE_GRAZING에 남깁니다(P11-D6). 등지는 면(P1-3) 규칙은 IF-04의 패턴이 그대로 맡습니다.
+    결맞음 사슬(REQ-033): 블록 중심 레이더 위치에서 reflector 삼각형 쪽으로 간격 ray_spacing_lambda·λ의 광선관을 쏩니다. 광선관을 정반사로 따라가며 면마다 Γ(P1-A21)를 곱하고, 상호작용점마다 레이더 방향 PO 기여를 등가 산란체 하나(p_eq, P1-A20)로 냅니다. rough 면의 m = 1 PO는 내지 않습니다(P1-A28). sigma0_db 면에 닿으면 반사하지 않고 멈춥니다. 레이더로 가는 다리가 막히면 그 기여는 없고, m이 max_order에 이르면 멈춥니다. 광선관 발사는 결과를 바꾸지 않는 범위에서만 줄입니다(smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 보이는 영역만).
+    혼합 경로(REQ-034): 앞 N행 중 면 부산란체 s마다 reflector 면 법선별로 û를 거울 반사한 방향의 광선으로 반사면을 찾고, 두 다리가 막히지 않으면 2차 2Γ·a_s, 3차 Γ²·a_s 등가 산란체를 냅니다(P1-A23). a_s는 SPM 면이면 쌍정 SPM(IF-03 도우미), Oh·sigma0_db 면이면 들어오는 다리 θ_loc의 단상 값입니다(P1-A22). 부산란체의 φ·φ′·φ″와 σ는 단일 산란과 같은 값을 씁니다. 블록 안의 진폭은 블록 중심 값입니다. 경로 다리의 막힘 검사는 shadow 값과 무관하게 항상 합니다(P11-D6).
+    등가 산란체 진폭은 실행 채널(radar.polarization)의 복소 산란 진폭이고 BSA 기준을 씁니다(P1-2). polarization이 없는 config(max_order 1이고 smooth 면 없음)는 등가 산란체가 0개입니다.
+    엔진(Q-32, P11-D10): BVH는 호스트에서 결정적으로 한 번 만들고 두 백엔드가 같은 트리를 순회합니다. CPU는 NumPy, GPU는 CuPy 커널이고 같은 식·같은 판정 순서를 씁니다. 새 패키지는 쓰지 않습니다.
+    결정성: 같은 입력·백엔드면 출력 바이트가 같습니다. 등가 산란체 순서는 (블록, 종류, 광선관 또는 부산란체 번호, 차수)입니다. GPU 결과 압축은 접두합 순서로 하고 원자적 추가 순서에 기대지 않습니다. CPU 작업자 수와 결과는 무관합니다.
+    메모리: 광선과 (산란체, 블록) 쌍은 memory_budget_gb 안의 묶음으로 처리하고, 가시성은 비트로 저장합니다(N·B/8 바이트, P11-D3). 메모리 때문에 config를 거부하지 않습니다(REQ-036).
+    CPU/GPU 등가(REQ-036): 가시성이 다른 (산란체, 블록) 쌍 비율 ≤ 1e-4, 등가 산란체 수 상대 차 ≤ 1e-4, 최종 slc 상대오차 ≤ 1e-4입니다.
+- Failure Modes:
+    - 비유한 교차 거리·진폭·p_eq → RaytracingError(block_index)
+    - GPU 커널 실패 → IF-04와 같은 백엔드 정책(조용한 폴백 없음)
+    - scene_mesh 없이 호출(IF-09가 부르지 않으므로 내부 불변식 위반) → RaytracingError(block_index=None)
+- Linked REQs: REQ-032, REQ-033, REQ-034, REQ-035, REQ-036
 
 ---
 
@@ -429,9 +517,15 @@
 | REQ-028 | IF-01, IF-03, IF-04, IF-07, IF-08, IF-09 | ✅ Covered (2026-12-07) |
 | REQ-029 | IF-01, IF-03, IF-08 | ✅ Covered (2026-12-07) |
 | REQ-030 | IF-03, IF-04, IF-08 | ✅ Covered (2026-12-07) |
+| REQ-031 | IF-01, IF-02, IF-03, IF-07, IF-09 | ✅ Covered (2026-12-10) |
+| REQ-032 | IF-03, IF-04, IF-08, IF-10 | ✅ Covered (2026-12-10) |
+| REQ-033 | IF-01, IF-03, IF-04, IF-08, IF-10 | ✅ Covered (2026-12-10) |
+| REQ-034 | IF-01, IF-03, IF-04, IF-08, IF-10 | ✅ Covered (2026-12-10) |
+| REQ-035 | IF-01, IF-07, IF-08, IF-09, IF-10 | ✅ Covered (2026-12-10) |
+| REQ-036 | IF-04, IF-08, IF-09, IF-10 | ✅ Covered (2026-12-10) |
 
 **IF→REQ 역방향:** 모든 IF가 REQ를 하나 이상 가집니다(ORPHAN 없음).
-**책임 중복 검사:** IF-04(신호 생성)와 IF-05(신호 처리)는 지연 모델 함수 하나를 공유하지만 책임은 다릅니다. IF-06(사슬 내 보정)과 IF-08(사슬 밖 검증)은 레이더 방정식을 각각 독립 구현합니다. 이 중복은 REQ-021의 독립 예측 요건 때문에 의도한 것입니다.
+**책임 중복 검사:** IF-04(신호 생성)와 IF-05(신호 처리)는 지연 모델 함수 하나를 공유하지만 책임은 다릅니다. IF-06(사슬 내 보정)과 IF-08(사슬 밖 검증)은 레이더 방정식을 각각 독립 구현합니다. 이 중복은 REQ-021의 독립 예측 요건 때문에 의도한 것입니다. P1-1(2026-12-10): IF-10(사슬 안 경로 계산)과 IF-08(사슬 밖 예측)은 결맞음 반사·쌍정 SPM·그림자 기하를 각각 구현합니다. 같은 이유의 의도한 중복입니다. IF-10은 IF-03의 산란 계수 도우미를 부르고, IF-08은 부르지 않습니다.
 
 ---
 
@@ -538,3 +632,34 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 - **남은 위험:**
   - GPU impulse_fft에 ChannelPattern을 장치 식으로 옮기는 일이 이 확장에서 가장 큰 코드 변경입니다.
   - 원문 대조(P1-A13)가 끝나기 전에는 유전율 계수를 확정할 수 없습니다. 구현 순서는 원문 확보 → UF-03-12와 UF-08-25입니다.
+
+### 2026-12-10 — P1-1 IF 설계 (REQ-031 ~ REQ-036)
+
+새 IF-10 하나와 기존 IF의 선택 필드, 새 UF 25개를 더했습니다(`rd/if_decomposition.md` §P1-1 추가). 기존 필드는 바꾸거나 지우지 않았습니다.
+
+**설계 결정 (사용자 확인 대기)**
+
+| # | 결정 | 이유 | 검토한 대안 |
+|---|---|---|---|
+| P11-D1 | 가시성·경로 계산을 새 IF-10에 둠(IF-03 다음, IF-04 앞) | 가시성과 경로는 블록(펄스)별 레이더 위치의 함수입니다. IF-03은 궤적과 무관해야 하고(REQ-017), IF-04는 합성 방식 교체 경계라 기하 가속 구조를 넣으면 모든 방식이 그 코드를 떠안습니다. BVH·광선 교차·경로는 자료형(SceneMesh, BlockPlan, VisibilityMask, EquivalentScatterers)과 백엔드 커널이 따로인 처리 영역입니다. | IF-03에 넣기(궤적 의존, REQ-017 충돌), IF-04의 UF로 넣기(합성 경계 오염) |
+| P11-D2 | 등가 산란체를 Scatterers 뒤 행으로 덧붙이고, 펄스별 계수는 Scatterers.illumination(가시성 비트 + row_block)으로 넘김. SynthesisRequest·PulseContributions 계약은 그대로이고 RawSynthesizer에 선택 속성 capabilities를 더함 | 기존 합성기는 모두 Scatterers 행마다 진폭·위상·지연을 펄스별로 구하므로, 등가 산란체(등방, σ = \|amp\|²)를 행으로 넣으면 합성 식이 그대로 적용됩니다. 계수를 모르는 방식이 조용히 무시하지 않도록 capabilities에 "illumination"이 없으면 SignalError로 막습니다. | SynthesisRequest에 가시성·등가 산란체 인자 추가(모든 방식과 적합성 시험 수정), IF-04 안에서 경로 계산 |
+| P11-D3 | 가시성은 비트 묶음 VisibilityMask [N, ⌈B/8⌉]로 저장하고, REQ-032의 uint8 [N, B]는 unpack 보기로 제공 | pulse 갱신(REQ-035)에서는 B = K입니다. REQ-035 장면(부산란체 약 9×10⁵개, 펄스 약 10³개)에서 uint8이면 약 0.9 GB, 비트면 약 0.11 GB입니다. | uint8 그대로(8 GB 예산 압박), 희소 행렬(가려진 쌍이 많은 도심 장면에서 이득 없음) |
+| P11-D4 | 메시 파일은 IF-01이 읽고(ConfigError 유지) 결과를 DerivedQuantities.meshes에 둠. 파일 내용은 config_hash가 아니라 input_hash에 넣음 | REQ-031은 파일 오류를 ConfigError로 요구합니다. 외부 궤적(R-06)과 같은 원칙으로, config_hash는 정규화한 config만 대표하고 외부 입력 바이트는 input_hash가 덮습니다. | IF-03에서 읽기(SceneError가 되어 REQ-031 위반), 파일 sha256을 정규화본에 넣기(사용자가 주지 않은 키가 해시에 섞임) |
+| P11-D5 | SceneMesh에 평면 분포면(2D·3D)도 삼각형으로 넣되, 그 부산란체는 tri_id = −1이고 법선은 TargetRecord.normal에서 가져옴 | 제약(평면 분포면도 가림·반사에 참여)과 REQ-031 출력(메시가 아닌 면은 −1)을 함께 만족합니다. GROUND0가 지면-벽 이중 반사의 반사면이 됩니다. | 평면 분포면을 메시 표적으로 바꿈(P1-2 회귀 장면의 산란체가 바뀜) |
+| P11-D6 | 스침각 규칙(θ_loc > 70°)을 가시성 마스크에 넣되 shadow 플래그와 분리. shadow = false는 단일 산란의 가림 판정만 끄고, 경로 다리의 막힘 검사는 항상 함 | 스침각 규칙은 모델 유효성이라 그림자 유무와 무관합니다. 막힌 경로는 존재하지 않는 경로이므로 다리 검사는 경로 정의의 일부입니다. REQ-032 수락 3은 max_order 1 장면이라 영향이 없습니다. | shadow = false면 경로 막힘도 끔(물리적으로 없는 경로를 만듦) |
+| P11-D7 | 기본값: update block, shadow true, ray_spacing_lambda 0.5, block_deg = {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값(없으면 Ψ). 둘 다 잠정값이고, REQ-033·REQ-035 시험이 다른 값을 가리키면 이 표·스키마·P1-A27을 함께 고침 | **block_deg:** 블록 안에서 û를 블록 중심 값으로 고정하면 p_eq의 경로 길이 오차가 d_int·(1 − û·û_c) ≈ d_int·Δψ²/2입니다. 블록 안 위상 오차의 평균 제곱은 (k·d_int)²·Δ⁴/320입니다(Δ = 블록 폭, k = 2π/λ). BOX1(h 15 m, θ 45°)의 지면-벽 경로는 d_int가 0 ~ 21 m에 고르게 퍼지므로, 이 항만으로 Δ = 0.8°는 약 −31 dB, 0.4°는 약 −43 dB입니다. 이중 반사 선이 영상 에너지를 지배하므로(단일 산란보다 약 58 dB 큼) 다른 오차원은 이보다 작다고 봅니다. −30 dB 기준에 여유가 없는 0.8° 대신 0.4°를 둡니다. Ψ 이하로 낮추는 규칙은 좁은 개구 config(X GEOM0 aperture_fraction 0.25의 Ψ ≈ 0.39°)가 기본값 때문에 거부되지 않게 합니다. **ray_spacing:** 광선관 중심이 면에 닿으면 관 단면 전체를 세므로, 1 m 평판의 한 변 칸 수는 ⌊a/s⌋ 또는 ⌈a/s⌉입니다. s = 0.5λ(1.55 cm)면 넓이 오차 ≤ 2 %(RCS ≤ 0.17 dB), s = 1λ면 ≤ 5 %(≤ 0.43 dB)입니다. 평판 ±0.5 dB 기준에 이면각·삼면각의 관 잘림 오차가 더해지므로 0.5λ를 둡니다. | 시험 전에는 보류(REQ-031·P1-A27이 IF 설계에서 수치 고정을 요구) |
+| P11-D8 | 이중 반사와 메시 정준 표적의 채널 비·위상은 pol_metrics.json에 기록(REQ-034 출력 문구를 함께 고침) | 한 실행은 채널 하나이므로 단일 실행 metrics.json은 채널 비를 계산할 수 없습니다(P12-D7과 같은 원칙). | evaluate_run에 다른 채널 bundle 인자 추가(공개 API 확대) |
+| P11-D9 | 블록 각도 ψ는 영상 격자 중심 기준 정지 도플러 면과의 각(UF-05-05 부호)이고, 누적 각을 block_deg로 나눔. 블록 중심은 가운데 펄스 | 각도 기준을 장면의 고정점에 두면 블록 경계가 산란체와 무관하게 정해져 실행 간·백엔드 간 같습니다. 누적 각은 외부 궤적에서 ψ가 단조가 아니어도 블록 번호가 비감소입니다. | 산란체별 각도(블록이 산란체마다 달라 가시성 행렬이 정의되지 않음) |
+| P11-D10 | BVH는 호스트에서 결정적으로 한 번 만들고 두 백엔드가 같은 트리를 순회. GPU 결과 압축은 접두합 순서 | 트리 구성까지 백엔드마다 다르면 경계 판정 차이가 커집니다. 원자적 추가 순서는 실행마다 바뀌어 GPU 반복 비트 동일(REQ-036)을 깹니다. | 장치에서 BVH 구성(LBVH, 실행 간 순서 차이) |
+| P11-D11 | max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2만큼 넓힘(D = 메시 경계 상자 대각선) | p_eq는 상호작용점의 중점에서 레이더 반대쪽으로 d_int/2 밀리고, d_int ≤ (m − 1)·D입니다. 넓히지 않으면 긴 경로의 등가 산란체가 수신창 밖으로 빠져 SCATTERERS_OUTSIDE_WINDOW 경고가 나고 REQ-036의 허용 경고 목록을 어깁니다. URBAN0에서 약 284 m(빠른 시간 표본 약 1,400개)입니다. | 창 밖 등가 산란체를 경고와 함께 버림(REQ-036 위반) |
+
+**자체 점검**
+
+- **회귀:** 메시 표적이 없으면 IF-01(정규화·해시), IF-03, IF-04(illumination None), IF-07(raytracing 키 생략), IF-09(IF-10 미호출)가 모두 기존 경로입니다. 판정은 P1-1 코드 변경 전에 CPU로 기록할 P0 5종·P1-3 6종·P1-2 수락 장면 해시입니다(REQ-031 수락 3).
+- **독립성:** UF-08-31 ~ UF-08-36은 IF-10과 UF-03-19 ~ UF-03-23을 import하지 않고, import 그래프 검사 대상에 넣습니다. 혼합 경로의 쌍정 근사(P1-A22)는 예측과 사슬이 같은 근사를 따로 구현하므로, 근사 자체의 오차는 잡지 못합니다.
+- **메모리:** 가시성은 비트로 저장하고(P11-D3), 광선은 memory_budget_gb 안의 묶음으로 처리합니다.
+- **남은 위험:**
+  - 비용: 0.5λ 간격이면 광선이 면적당 약 4.2×10³개/m²입니다. URBAN0에서 앞벽 앞 반사 띠·앞벽·금속 지붕(약 7,600 m²)만 쏴도 블록당 약 3×10⁷개라 CPU 시간이 깁니다. 시간 상한은 없고(Q-34) 측정만 기록합니다.
+  - inline·파일 메시의 rough 면은 법선이 같은 삼각형끼리 패턴을 공유합니다. 법선이 모두 다른 곡면 메시는 패턴 수가 삼각형 수만큼 늘어 IF-04 패턴 평가가 느려집니다(정확성 영향 없음).
+  - PO 기여의 정규화, 쌍정 SPM식, Ling 1989·RaySAR 규약, PO ±1 dB 근거는 원문 대조 전입니다. UF 설계 전에 대조하고, 결과에 따라 UF-10-08·UF-03-23·UF-08-33의 식을 고정합니다.
+  - P11-D7의 두 기본값은 해석 추정이고, 구현 뒤 REQ-033·REQ-035 시험으로 확정합니다.

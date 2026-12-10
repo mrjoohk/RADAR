@@ -831,7 +831,7 @@
     target(building): {id, kind "building", footprint_m [[x, y] float m, ≥ 3, 반시계], base_z_m float m, height_m float m > 0, walls: surface 또는 [surface](밑면 변마다 하나), roof: surface}
     target(mesh): {id, kind "mesh", vertices_m [[x, y, z] float m], triangles [[i, j, k] int, 0부터], triangle_groups [str](선택, 없으면 모두 "default"), groups {이름: surface}} 또는 {id, kind "mesh", file: str(.obj | .stl), units_m float > 0, transform: {translate_m [3] float m, yaw_deg float}(선택), groups {OBJ usemtl 이름 또는 "default": surface}}
     surface: {surface "rough", sigma0_db 또는 scattering + material(REQ-027), density int ≥ 10, texture(선택, REQ-016)} 또는 {surface "smooth", material(REQ-026)}
-    raytracing: {max_order int ∈ {1, 2, 3}(필수, 기본값 없음), shadow bool(기본 true), update ∈ {block, pulse}(기본 block), block_deg float > 0(기본값은 REQ-035로 정해 IF 설계에 수치로 고정), ray_spacing_lambda float ∈ (0, 2](기본값은 REQ-033으로 정해 IF 설계에 고정)}. building·mesh가 있을 때만 씁니다.
+    raytracing: {max_order int ∈ {1, 2, 3}(필수, 기본값 없음), shadow bool(기본 true), update ∈ {block, pulse}(기본 block), block_deg float deg ∈ (0, 처리 개구 각도](기본값: {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 각도 이하인 가장 큰 값, 없으면 처리 개구 각도. 잠정값이고 REQ-035로 확정, IF 설계 P11-D7), ray_spacing_lambda float ∈ (0, 2](기본 0.5. 잠정값이고 REQ-033으로 확정, P11-D7)}. building·mesh가 있을 때만 씁니다.
 - Outputs:
     Mesh: vertices float64 [V, 3] m, triangles int32 [T, 3](바깥에서 볼 때 반시계), tri_group int32 [T], 그룹별 surface 정의, tri_normal float64 [T, 3]
     Scatterers.tri_id: int32 [N], 메시 위 부산란체는 그 삼각형 번호, 메시 밖 산란체(점·정준 표적, 메시가 아닌 평면 분포면은 해당 없음)는 −1
@@ -945,7 +945,7 @@
     Mesh(material이 있는 반사면), rough 부산란체(REQ-031, P1-2 채널별 진폭), 블록(또는 펄스)별 레이더 위치, radar.polarization, raytracing.max_order
 - Outputs:
     혼합 경로 등가 산란체: 위치 p_eq, 채널별 복소 진폭, 차수 m ∈ {2, 3}, 반사면 삼각형 번호, 블록 번호
-    metrics.json double_bounce 지표: {target, predicted_line_m, measured_line_m, length_m, energy_dbsm, predicted_energy_dbsm, hh_vv_db, predicted_hh_vv_db, phase_hhvv_deg, predicted_phase_hhvv_deg}
+    metrics.json double_bounce 지표: {target, predicted_line_m, measured_line_m, length_m, energy_dbsm, predicted_energy_dbsm}. 채널 비·위상 {hh_vv_db, predicted_hh_vv_db, phase_hhvv_deg, predicted_phase_hhvv_deg}은 한 실행이 채널 하나이므로 편파 묶음 평가의 pol_metrics.json double_bounce에 기록합니다(IF 설계 P11-D8).
 - Constraints:
     부산란체 s마다 반사면 법선별로 û를 그 면에서 거울 반사한 방향으로 광선을 쏘아, 처음 닿는 면이 그 법선의 반사면이고 두 다리가 막히지 않으면 경로를 만듭니다. 2차는 상호 경로 쌍(진폭 2Γ·a_s, P1-A23), 3차는 반사면 → 부산란체 → 반사면(진폭 Γ²·a_s)입니다. Γ는 REQ-033의 결맞음 반사 행렬입니다. 반사면은 material이 있는 면만입니다(sigma0_db 면 제외). 그래서 벽과 지면이 모두 재질 면이면 "지면 반사 → 벽 부산란체"와 "벽 반사 → 지면 부산란체" 두 가족이 모두 생깁니다.
     a_s는 쌍정 산란 진폭입니다. SPM 면은 1차 SPM 쌍정식(들어오는 방향 = 반사면에서 거울 반사한 k̂, 나가는 방향 = û)이고, 단상 극한에서 REQ-027 SPM과 같습니다(P1-A22). Oh 면과 sigma0_db 면은 쌍정식이 없어 들어오는 다리의 국부 입사각에서 구한 단상 값으로 근사하고, 그 한계를 P1-A22에 적습니다. 부산란체의 위상 φ는 단일 산란과 같은 값을 씁니다. 거친 면끼리의 확산 상호반사는 만들지 않습니다(Q-30).
