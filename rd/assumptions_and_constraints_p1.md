@@ -117,3 +117,100 @@
 | P1-A16 | polarization이 있는 실행에서 sigma0_db 면(편파 무관)은 HH·VV에 같은 σ⁰, HV·VH에 0을 씁니다(ρ = 1). | Q-24, 회귀 호환 | Unvalidated |
 | P1-A17 | Hallikainen 1985 계수는 원문을 열람하지 못해 2차 출처에서 옮깁니다. 둘 이상이 일치하는 1.4·6·8·10 GHz 행만 쓰고, 6 GHz ε″ c1은 출처끼리 부호가 갈려 이웃 행 추세에 맞는 +0.452를 씁니다. 콘크리트·아스팔트는 ITU-R P.2040-4 Table 3(p. 25·26)의 식을 f_c에서 계산하며, 아스팔트는 ITU 밖 L·C·X 독립 측정이 없습니다(2.6–3.9 GHz 측정 ε′ 6.2–6.8은 ITU 4.83과 차이, 혼합물 의존). 물 S = 0과 S > 0의 식 경계에서 ε_s 차이는 20 °C에서 약 0.04 %입니다. | Q-28, `evidence_pack/p1_scattering/p1a13_source_check/` | Unvalidated |
 | P1-A2(개정) | σ⁰가 입사각과 무관하다는 가정은 sigma0_db 면에만 남습니다. scattering 면은 SPM·Oh로 θ_loc 의존성을 가집니다. | P1-2 | Unvalidated |
+
+# P1-1 추가 — 메시 레이트레이싱: 그림자와 다중 반사 (2026-12-10)
+
+> 근거: `rd/problem_statement.md`의 P1-1 절, `rd/clarification_log.md` Q-29 ~ Q-35, `review_docs/261128_sar_reference_review.md` §5.2 P1-1(L-18, L-21), 전략서 C-3 ADR(`reference/SAR/sar_imaging/output_docs/260729_0847_sar_tech_strategy_v2.html`). 독립 감사 반영: `review_docs/261210_1530_fresh_eyes_audit.md`(F-127 ~ F-157).
+> 기호: û = LOS(산란체 → 레이더 단위 벡터), k̂ = −û, n̂ = 삼각형 법선(바깥쪽), 상호작용점 p₁ … p_m(m = 차수, 레이더에서 처음 닿는 점이 p₁), d_int = Σ|p_{i+1} − p_i|(내부 경로 길이), Γ = 면의 결맞음 반사 계수(채널별 2×2 행렬).
+> 출처(모두 IF 설계 전에 P1-A13과 같은 방식으로 원문 대조):
+> - SBR 광선관 추적은 Ling·Chou·Lee(1989, IEEE TAP 37(2), 194–205)에서 왔습니다. 원 논문은 공동을 빠져나온 광선을 개구면에서 PO 적분하고, 이 설계는 상호작용점마다 레이더 방향 PO를 더하는 변형을 씁니다.
+> - 다중 반사 등가 위치는 RaySAR(Auer·Hinz·Bamler 2010, IEEE TGRS 48(3))의 "첫·마지막 상호작용점 평균" 규약을 지연까지 맞도록 넓힌 것입니다. 원문이 이 규약을 이렇게 정의하는지는 아직 확인하지 않았습니다.
+> - 거친 면 결맞음 반사 감쇠 exp(−2(ks cos θ)²)(진폭)는 Kirchhoff 근사의 표준 결과입니다(Ulaby·Long 2014).
+> - 1차 SPM 쌍정식은 Ulaby·Moore·Fung(1982, Vol. II)과 Tsang·Kong·Ding(2000) 계열 교과서식이고, 단상 극한이 P1-2 REQ-027 SPM과 같아야 합니다.
+> - 광선-삼각형 교차는 Möller·Trumbore(1997)이고, 공유 모서리에서 빠지거나 두 번 세지지 않게 watertight 판정(Woop·Benthin·Wald 2013, JCGT 2(1))을 씁니다.
+
+## Constraints
+
+- **Traceability:** 그림자와 다중 반사는 메시 형상, 면 재질, 블록(또는 펄스)별 시선에서만 나옵니다. 결상 후 영상에 그림자나 밝은 선을 그리는 경로는 만들지 않습니다(REQ-025).
+- **Regression:** P1-1의 새 설정 키(building·mesh 표적, raytracing)를 쓰지 않은 config는 P1-2 구현과 raw·SLC·σ⁰가 비트 동일해야 합니다. P0 기준 5종, P1-3 수락 장면 6종, P1-2 수락 장면의 산출물 해시를 P1-1 코드 변경 전에 CPU로 기록하고(P1-2 장면은 이번에 새로 기록), 변경 뒤 같은 해시를 재현합니다(REQ-031).
+- **연결성 보존(C-3 ADR):** Scatterers는 부산란체마다 삼각형 번호(tri_id, 메시 밖은 −1)를 가지고, 장면은 메시(꼭짓점, 삼각형, 면 그룹)를 함께 넘깁니다. 가림·반사 판정은 이 메시로만 합니다.
+- **면 종류:** 메시 면은 거친 면(rough)과 매끈한 면(smooth) 중 하나입니다. 거친 면은 P1-3 3D 면과 같은 부산란체 생성(slant_cell 밀도, 텍스처)과 P1-2 산란 모델(sigma0_db 또는 scattering + material)을 씁니다. building은 벽·지붕 다각형 단위로, inline·OBJ·STL 메시는 삼각형 단위로 부산란체를 만듭니다. 매끈한 면은 material이 필요하고 부산란체가 없으며, SBR/PO로만 기여합니다. 기존 평면 분포면(2D·3D)은 거친 면으로서 가림·반사에 참여합니다.
+- **반사체 자격(Q-35):** 결맞음 정반사(SBR 사슬, 혼합 경로의 반사)는 material이 있는 면에서만 일어납니다. smooth 면은 프레넬, scattering + material인 rough 면은 프레넬 × exp(−2(k s cos θ)²)입니다. sigma0_db 면은 유전율이 없으므로 가림에만 참여하고 반사하지 않습니다.
+- **메커니즘(Q-30, Q-35):** 그림자, 재질 면의 결맞음 정반사 사슬(SBR/PO), 결맞음 정반사 + 거친 면 부산란체 쌍정 산란(혼합 경로)만 다룹니다. 거친 면끼리의 확산 상호반사, 회절, 표면파는 다루지 않습니다.
+- **차수(Q-31):** 상호작용 수 m ≤ raytracing.max_order ≤ 3입니다. m = 1은 기존 단일 산란(+ smooth 면 PO)입니다. max_order는 필수이고 기본값이 없습니다(편파가 없는 config에서 암묵적으로 실패하지 않게).
+- **편파:** 정반사마다 그 면의 국부 입사면 기준 결맞음 반사 행렬을 곱하고, 기준 변환은 P1-2 BSA 규약을 씁니다. smooth 면이 있거나 max_order ≥ 2면 radar.polarization이 필요합니다. 그림자만 쓰는 config(max_order 1, smooth 면 없음)는 편파 없이도 됩니다.
+- **합성 경로:** RawSynthesizer·SynthesisRequest 계약은 바꾸지 않습니다. 대신 다음을 선택 필드로 더합니다(IF 설계에서 확정).
+  - Scatterers: tri_id.
+  - 블록별 가시성 마스크 v[N, 블록]. PulseContributionSource의 CPU 쌍 진폭 경로와 GPU 장치 진폭 경로(UF-04-15)가 펄스의 블록 번호로 이 마스크를 곱합니다.
+  - 등가 산란체 집합(p_eq, 채널별 진폭, 블록 번호). 자기 블록 밖 펄스에서는 진폭 0입니다.
+  - p_eq = (p₁ + p_m)/2 − (d_int/2)·û입니다. 원거리에서 2|R − p_eq|가 실제 경로 길이 |R − p₁| + d_int + |p_m − R|과 1차까지 같습니다.
+- **갱신 블록(Q-33):** 가시성과 경로는 개구를 방위 각도 블록으로 나눠 블록 중심 펄스의 레이더 위치에서 계산합니다. raytracing.update = pulse이면 펄스마다 계산합니다(기준 경로). 두 결과의 차이를 REQ-035로 정량해 기록합니다.
+- **엔진(Q-32):** BVH와 교차 커널은 NumPy/CuPy로 직접 구현하고, CPU와 GPU가 같은 알고리즘·같은 판정 순서를 씁니다. 새 패키지는 설치하지 않습니다. 부동소수 연산 차이로 경계 근처 판정이 갈릴 수 있으므로, 백엔드 간 일치는 비율 상한으로 판정합니다(REQ-036).
+- **평가 독립성:** IF-08의 예측은 사슬 모듈(가속 구조, SBR, 경로)을 import하지 않는 해석식으로 계산합니다.
+  - 대상: 그림자 구간, 이중 반사 위치·세기, 메시 정준 표적 RCS, 쌍정 SPM.
+  - 한계: 혼합 경로의 쌍정 근사(P1-A22)는 예측과 사슬이 같은 식을 쓰므로, 시험은 근사 자체의 오차를 잡지 못합니다.
+- **Accuracy (P1-1 수락 허용치, 가정 P1-A25):** REQ-031 ~ REQ-036의 모든 허용치입니다.
+  - **그림자:**
+    - 영상 어두운 구간 [y_b − h·tan θ_i, y_f]의 양 끝: 예측 대비 ±1 지거리 해상도 셀.
+    - 어두운 구간 평균 β⁰: 바깥 지면 평균보다 20 dB 이상 낮음(잡음 off, 경계 2셀 제외).
+    - 어두운 구간·layover 구간에서 4셀 넘게 떨어진 지면 β⁰: 건물 없는 장면 대비 ±0.5 dB(같은 지면 부산란체).
+  - **메시 정준 표적(SBR/PO):**
+    - 평판: 4πA²/λ² × 개구 패턴 손실 대비 ±0.5 dB.
+    - 이면각·삼면각: REQ-009 해석식(이면각은 개구 패턴 손실 포함) 대비 ±1.0 dB. 이 몫은 모서리 회절을 뺀 PO 오차로 둔 제안값이고, 출처는 원문 대조 대상입니다.
+    - 유전체 평판: 도체 평판 × |R(0)|² 대비 ±0.5 dB.
+    - 편파: 이면각 HH−VV 위상 180 ± 10°, HV ≤ HH −30 dB. 삼면각·평판 HH/VV 0 ± 0.2 dB, 위상 0 ± 10°.
+  - **지면-벽 이중 반사:**
+    - 선 위치: 앞벽 밑선 예측 대비 ±0.5 지거리 셀.
+    - 방위 길이(−6 dB): 벽 길이 ±2Δaz.
+    - 선 적분 에너지: 예측(결맞음 이면각 + 비결맞음 두 가족 + 단일 산란 몫) 대비 ±1.0 dB. 결맞음 몫이 지배하므로(BOX1에서 비결맞음보다 약 58 dB 큼) 스페클 변동이 작습니다.
+    - 선 HH/VV: ±0.5 dB. 에너지 가중 HH−VV 위상: ±10°.
+    - 혼합 경로 가족별 Σ|a|²: 독립 쌍정 SPM 예측 대비 ±0.5 dB.
+    - max_order 1의 선 에너지: 단일 산란 몫 예측 대비 ±1.5 dB.
+  - **블록 갱신:**
+    - 기본 블록의 SLC와 펄스 단위 SLC의 차 에너지: 펄스 단위 SLC 에너지 −30 dB 이하.
+    - 그림자 경계·선 위치 차: 0.1 셀 이하.
+  - **CPU/GPU:**
+    - slc 상대오차 ‖Δ‖/‖ref‖ ≤ 1e-4(REQ-023과 같은 지표).
+    - GPU 반복 실행 비트 동일.
+    - 가시성 불일치 쌍 비율과 등가 산란체 수 상대 차: 각각 1e-4 이하.
+
+## Boundary Conditions
+
+| 항목 | 범위 | 범위 밖 동작 |
+|---|---|---|
+| building.footprint_m | 단순 다각형, 꼭짓점 ≥ 3, 반시계(위에서 볼 때), 유한 | 자기 교차·꼭짓점 부족: ConfigError(degenerate_parameter) / 비유한: ConfigError(non_finite) |
+| building.height_m, base_z_m | height_m > 0, base_z_m 유한 | ConfigError(out_of_range) / ConfigError(non_finite) |
+| building.walls | surface 하나 또는 밑면 변 수와 같은 길이의 surface 목록 | 길이 불일치: ConfigError(out_of_range) |
+| mesh.vertices_m, triangles | 꼭짓점 유한, 삼각형 인덱스 ∈ [0, V), 세 인덱스가 서로 다름 | ConfigError(non_finite) / ConfigError(out_of_range) / ConfigError(degenerate_parameter) |
+| 삼각형 넓이 | ≥ 1e-6 m² | ConfigError(degenerate_parameter) |
+| 삼각형 수(장면 전체) | ≤ 2·10⁶ | ConfigError(out_of_range) |
+| mesh.file | 읽을 수 있는 .obj, .stl(ASCII·binary). units_m > 0 필수 | 없음·읽기 실패: ConfigError(source_unreadable) / 다른 확장자: ConfigError(unsupported_format) / 문법 오류: ConfigError(parse_error) / units_m 없음: ConfigError(missing_required) |
+| OBJ 문법 | 읽는 문장: v, f, usemtl. f 꼭짓점은 v, v/vt, v//vn, v/vt/vn 형식이고 음수 인덱스는 뒤에서 센 상대 인덱스. 삼각형보다 큰 다각형은 첫 꼭짓점 기준 부채꼴로 나눔. 경고 없이 무시: 빈 줄, #주석, mtllib, o, g, s, vt, vn | 그 밖의 문장(l, p, vp, curv 등)은 무시하고 개수를 경고(MESH_SKIPPED_STATEMENTS) |
+| STL 저장 법선 | 감김 순서로 법선을 정하고 저장 법선은 대조만 함 | 1 % 넘는 삼각형이 90° 넘게 어긋나면 경고(MESH_NORMAL_MISMATCH) |
+| 면 그룹 | 모든 삼각형이 surface 정의(rough 또는 smooth)를 가짐 | ConfigError(missing_required) |
+| smooth 면 | material 필요, scattering·sigma0_db·density 금지 | ConfigError(missing_required) / ConfigError(conflicting_fields) |
+| 메시 rough 면 θ_loc | 레이더를 향하는 펄스에서 모델 상한(SPM·Oh 70°)을 넘으면 그 펄스(블록) 기여 0 | 경고 MESH_FACE_GRAZING(면 id, 펄스 비율). 하한(Oh 10°) 위반은 ConfigError(model_out_of_validity). 메시가 아닌 P1-2 면 규칙은 그대로 |
+| raytracing.max_order | {1, 2, 3}, 필수 | 없음: ConfigError(missing_required) / 범위 밖: ConfigError(invalid_choice) |
+| raytracing.update | {block, pulse}. block_deg > 0이고 처리 개구 각도 이하 | ConfigError(invalid_choice) / ConfigError(out_of_range) |
+| raytracing.ray_spacing_lambda | (0, 2] | ConfigError(out_of_range) |
+| raytracing + 편파 | smooth 면이 있거나 max_order ≥ 2면 radar.polarization 필요 | ConfigError(missing_required) |
+| building·mesh 없이 raytracing | 메시가 없으면 raytracing 키를 쓸 수 없음 | ConfigError(unknown_key) |
+| 메모리 | 가시성·경로 계산은 광선 묶음을 나눠 processing.memory_budget_gb 안에서 처리함. 메모리로 config를 거부하지 않음(메시 크기는 삼각형 수 상한으로 제한) | — |
+
+## Assumptions
+
+| ID | 가정 | 근거 | 상태 |
+|---|---|---|---|
+| P1-A18 | 그림자는 기하광학의 이진 가림입니다. 산란체에서 블록 중심 레이더 위치까지의 선분이 다른 삼각형과 만나면 그 블록의 기여는 0입니다. 반그림자와 회절은 없습니다. 출발점은 메시 위 산란체면 법선 방향, 법선이 없는 산란체(tri_id = −1)면 û 방향으로 1e-6 m 띄우고, 자기 삼각형과 t ≤ 1e-6 m 교차는 판정에서 뺍니다. | Q-30, 기하광학 | Unvalidated |
+| P1-A19 | 재질 면 사슬은 SBR입니다. 광선관을 레이더에서 쏘아 결맞음 정반사로 따라가고, 매 상호작용점에서 레이더 방향 PO 적분을 더합니다(Ling 1989의 개구면 적분과 다른 변형). 모서리 회절(PTD)은 넣지 않으므로 이면각·삼면각 RCS가 해석식과 ±1 dB 안에서 다를 수 있습니다. | Ling·Chou·Lee 1989, 원문 대조 대상 | Unvalidated |
+| P1-A20 | 다중 반사 경로는 등가 점 p_eq = (p₁ + p_m)/2 − (d_int/2)·û에서 나오는 산란체로 합성합니다. 블록 안에서 상호작용점은 고정하고, 2차 오차(장면 크기² / 거리 수준)는 펄스 단위 기준 경로와의 차이로 정량합니다. | RaySAR 규약의 확장, Q-33 | Unvalidated |
+| P1-A21 | 재질 면의 결맞음 반사 계수는 Γ_p = R_p(θ)·exp(−2(k s cos θ)²)입니다(R_p: P1-2 프레넬, s: 그 면의 rms_height_m, smooth 면은 s = 0). SBR 사슬과 혼합 경로가 같은 Γ를 씁니다. | Kirchhoff 결맞음 반사, Ulaby·Long 2014, Q-35 | Unvalidated |
+| P1-A22 | 혼합 경로에서 SPM 부산란체의 진폭은 1차 SPM 쌍정식으로 구합니다(들어오는 방향 = 반사면에서 거울 반사한 k̂, 나가는 방향 = û). Oh·sigma0_db 부산란체는 쌍정식이 없어 들어오는 다리의 국부 입사각에서 구한 단상 값으로 근사합니다. 수평 지면 + 수직 벽처럼 정반사 방향에 가까운 배치에서는 이 근사가 비결맞음 몫을 과소 평가합니다(gaussian SPM에서 W(0)/W(2k sin θ) 비, X 대역 l = 10 mm, θ 45°에서 약 9 dB). | Q-35, P1-2 Oh·sigma0_db는 단상뿐 | Unvalidated |
+| P1-A23 | 상호 경로 쌍(레이더 → 반사면 → 부산란체 → 레이더와 그 역순)은 길이가 같고 결맞게 더합니다(진폭 2Γ·a_s). 반사면 → 부산란체 → 반사면 경로(3차)는 진폭 Γ²·a_s입니다. | 상호성 | Unvalidated |
+| P1-A24 | 매끈한 유전체 면은 반사 계수로 가중한 PO를 쓰고, metal은 완전 도체입니다. 면의 투과·내부 다중 반사는 없습니다. | Q-30 | Unvalidated |
+| P1-A25 | 위 P1-1 Accuracy 허용치는 제안값입니다. 사용자 확인 전까지 수락 판정에 쓰되, 활용처가 정해지면 함께 개정합니다. | 이 절 | Unvalidated |
+| P1-A26 | 메시 삼각형은 바깥에서 볼 때 반시계 감김이고 법선은 바깥을 향합니다. OBJ의 vn과 STL 저장 법선은 법선 결정에 쓰지 않습니다. | Q-29 | Unvalidated |
+| P1-A27 | 기본 block_deg는 후보 {0.8°, 0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 REQ-035 기준을 만족하는 가장 큰 값입니다. ray_spacing_lambda 기본값은 REQ-033을 만족하는 값입니다. 둘 다 IF 설계에서 수치로 고정하고 metadata와 evidence에 기록합니다. 기준 장면 하나에서 정한 값이므로 URBAN0의 차이도 기록합니다. | Q-33 | Unvalidated |
+| P1-A28 | rough 면의 첫 상호작용(m = 1)은 부산란체가 맡고, SBR은 그 면의 m = 1 PO를 더하지 않습니다(이중 계산과 유한 면 가장자리의 PO 절단 산란 방지). rough 면의 결맞음 성분은 사슬 중간 반사와 m ≥ 2 PO로만 나옵니다. | Q-35 | Unvalidated |
+| P1-A29 | 메시 rough 면에서 θ_loc가 모델 상한을 넘는 펄스(옆벽 등 스침각)는 기여 0으로 둡니다. 스침각 후방 산란은 작으므로 영향이 작다고 보고, 경고로 범위를 기록합니다. | 감사 F-131 | Unvalidated |
+| P1-A1(개정) | 다른 물체에 의한 그림자와 다중 반사는 building·mesh 표적이 있는 config에서 P1-1이 다룹니다. 메시가 없는 config는 P1-A1 그대로입니다. | Q-30 | Unvalidated |
