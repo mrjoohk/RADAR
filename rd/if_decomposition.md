@@ -110,7 +110,7 @@ P1-1 추가 (2026-12-10)
 P1-1 개정 (2026-12-10, 메시 표적이 없으면 경로 불변)
 
 - UF-01-02 normalize_with_schema: building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다(yaw_deg·block_deg는 deg로 받고 내부 rad). raytracing의 shadow·update·ray_spacing_lambda 기본값은 raytracing이 있을 때만 채웁니다.
-- UF-01-03 derive_radar_quantities: DerivedQuantities에 meshes(UF-01-09), raytracing_block_deg(사용자 값, 없으면 {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse면 None), mesh_face_incidence_rad(메시 rough scattering 면마다 공칭 궤적으로 UF-01-08)를 더합니다. 수신창·측면 검사에 메시 꼭짓점을 넣고, max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2 넓힙니다(D = 메시 경계 상자 대각선).
+- UF-01-03 derive_radar_quantities: DerivedQuantities에 meshes(UF-01-09), raytracing_block_deg(사용자 값, 없으면 {0.8°, 0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse면 None), mesh_face_incidence_rad(메시 rough scattering 면마다 공칭 궤적으로 UF-01-08)를 더합니다. 수신창·측면 검사에 메시 꼭짓점을 넣고, max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2 넓힙니다(D = 메시 경계 상자 대각선).
 - UF-01-04 check_config_rules: 메시 rough 면은 face_incidence 검사(상한 포함)에서 빼고 UF-01-10이 하한만 판정합니다. 그 밖의 규칙은 그대로입니다.
 - UF-01-08 compute_face_incidence_range: building 벽·지붕 다각형은 그대로 쓰고, inline·파일 메시는 그룹마다 삼각형별 결과의 최솟값·최댓값을 냅니다.
 
@@ -307,7 +307,7 @@ P1-1 추가 (2026-12-10)
 │
 └── UF-03-23: compute_bistatic_spm           [UF-03-12 ~ UF-03-14 계수 공유]
       Input:  ScatteringSpec (spm), MaterialRecord, k float64, normal float64 [3], k_in float64 [n,3], k_out float64 [n,3] (단위) → Output: f complex128 [n,2,2] (국부 쌍정 h·v 기준 진폭 계수), sigma0_bistatic float64 [n,2,2] ≥ 0
-      Note: 1차 SPM 쌍정 산란 진폭 α_pq(θ_i, θ_s, φ_s)와 거칠기 스펙트럼 W(k_sx − k_ix, k_sy − k_iy)(gaussian·exponential). 출처는 Ulaby·Moore·Fung 1982 Vol. II / Tsang·Kong·Ding 2000이고 원문 대조 뒤 식을 고정함. k_out = −k_in(단상 극한)에서 UF-03-14의 SPM σ⁰·Bragg 위상과 같아야 함(≤ 1e-12). 부산란체 진폭은 IF-10이 √σ_i와 φ·φ′·φ″로 조립.
+      Note: 1차 SPM 쌍정 산란 진폭 α_pq(θ_i, θ_s, φ_s)와 거칠기 스펙트럼 W(k_sx − k_ix, k_sy − k_iy)(gaussian·exponential). 식은 `evidence_pack/p1_raytracing/source_check/`의 확인한 쌍정 SPM 식(맥스웰 경계조건에서 유도해 확인, 교과서 원문은 미열람). k_out = −k_in(단상 극한)에서 UF-03-14의 SPM σ⁰·Bragg 위상과 같아야 함(≤ 1e-12). 부산란체 진폭은 IF-10이 √σ_i와 φ·φ′·φ″로 조립.
       Verification Owner: UF-local
 
 P1-1 개정 (2026-12-10, 메시 표적이 없으면 경로 불변)
@@ -776,7 +776,7 @@ P1-1 추가 (2026-12-10) — 독립 기준식(UF-08-31, UF-08-33, UF-08-34, UF-0
 │
 ├── UF-08-34: predict_double_bounce           [depends on UF-08-25, UF-08-26, UF-08-33]
 │     Input:  지면·앞벽 기하(벽 길이 L, 높이 h, 밑선 위치), 지면·벽의 재질·거칠기, PlatformState(처리 개구 펄스), 방위 창, 채널, Scatterers(IF-03, 위치·σ·소속 면), 블록 중심 펄스 목록(metadata.raytracing) → Output: line_m float64 (앞벽 밑선의 영상 위치), energy_m2 {coherent, incoherent, single, total} float64, families {key: sum_abs2_m2 float64}, hh_vv_db float64, phase_hhvv_deg float64
-│     Note: ① 8πL²h²|Γ_g·Γ_w|²/λ²·sinc²(kL sin φ)의 창 가중 펄스 평균(Γ는 UF-08-26의 프레넬 × exp(−2(ks cos θ)²), 채널 행렬은 BSA 이면각 규약) ② 가족별 Σ|a|²를 부산란체마다 블록 중심 기하의 쌍정 SPM(UF-08-33)과 반사 계수로 구해 합산(경로 성립은 해석 기하: 반사점이 반사면 안, 두 다리가 건물에 막히지 않음) ③ 선 영역에 결상되는 단일 산란 부산란체의 σ 합(P1-2 σ⁰, layover 투영).
+│     Note: ① 8πL²h²|Γ_g·Γ_w|²/λ²·F(h)·sinc²(kL sin φ)의 창 가중 펄스 평균(F(h) = |∫₀¹ exp(j·c·t²)dt|², c = k·h²·sin²θ_i/R, 벽 높이 방향 근거리 손실, Q-36. θ_i가 45°가 아니면 8π 대신 16π sin²θ_i)(Γ는 UF-08-26의 프레넬 × exp(−2(ks cos θ)²), 채널 행렬은 BSA 이면각 규약) ② 가족별 Σ|a|²를 부산란체마다 블록 중심 기하의 쌍정 SPM(UF-08-33)과 반사 계수로 구해 합산(경로 성립은 해석 기하: 반사점이 반사면 안, 두 다리가 건물에 막히지 않음) ③ 선 영역에 결상되는 단일 산란 부산란체의 σ 합(P1-2 σ⁰, layover 투영).
 │     Verification Owner: UF-local
 │
 ├── UF-08-35: measure_double_bounce_line
@@ -886,7 +886,7 @@ Output: traced (TracedScene), warnings
 │
 ├── UF-10-03: intersect_rays                 [depends on UF-10-02]
 │     Input:  BVH, SceneMesh, origins float64 [n,3] m, dirs float64 [n,3] (단위), t_min float64 m, t_max float64 [n] m, exclude_tri int32 [n] (−1 = 없음), mode ∈ {any, closest}, backend → Output: hit_tri int32 [n] (−1 = 없음), t float64 [n] m
-│     Note: 스택 기반 BVH 순회 + watertight 광선-삼각형 판정(Woop·Benthin·Wald 2013: 광선 축 정렬 전단 변환, 모서리 함수 부호, 0인 모서리는 고정밀 재계산), 양면 판정. closest에서 t가 같으면 작은 삼각형 번호. 출처 원문 대조 대상.
+│     Note: 스택 기반 BVH 순회 + watertight 광선-삼각형 판정(Woop·Benthin·Wald 2013: 광선 축 정렬 전단 변환, 모서리 함수 부호, 0인 모서리는 고정밀 재계산), 양면 판정. closest에서 t가 같으면 작은 삼각형 번호. 논문 본문은 미열람(Embree 변형 구현만 확인).
 │     Verification Owner: UF-local
 │
 ├── UF-10-04: compute_visibility             [depends on UF-10-01, UF-10-03]
@@ -895,13 +895,13 @@ Output: traced (TracedScene), warnings
 │     Verification Owner: UF-local
 │
 ├── UF-10-05: compute_equivalent_position
-│     Input:  p_first float64 [n,3] m, p_last float64 [n,3] m, d_int float64 [n] m ≥ 0, los_unit float64 [n,3] → Output: p_eq float64 [n,3] m
-│     Note: p_eq = (p_first + p_last)/2 − (d_int/2)·û(P1-A20). m = 1이면 p_eq = p₁. 3차 혼합 경로(반사점 → 부산란체 → 같은 반사점)는 p_first = p_last = 반사점, d_int = 2|s − p_r|.
+│     Input:  p_first float64 [n,3] m, p_last float64 [n,3] m, d_int float64 [n] m ≥ 0, radar_pos_m float64 [3] (블록 중심) → Output: p_eq float64 [n,3] m
+│     Note: p_eq = R_c + (L_tot/2)·unit((p_first + p_last)/2 − R_c), L_tot = |R_c − p_first| + d_int + |p_last − R_c|(P1-A20, P11-D12). 2|R_c − p_eq| = L_tot가 정확히 성립함. m = 1이면 p_eq = p₁. 3차 혼합 경로(반사점 → 부산란체 → 같은 반사점)는 p_first = p_last = 반사점, d_int = 2|s − p_r|.
 │     Verification Owner: UF-local
 │
 ├── UF-10-06: launch_ray_tubes               [depends on UF-10-01]
 │     Input:  블록 중심 레이더 위치 float64 [3] m, SceneMesh(reflector 삼각형), 간격 s = ray_spacing_lambda·λ float64 m → Output: origins float64 [n,3], dirs float64 [n,3], tube_area_m2 float64 [n] (시선에 수직인 단면), tube_id int64 [n]
-│     Note: 블록 중심 시선 축에 수직인 평면에 간격 s의 정사각 격자를 두고 reflector 삼각형의 투영과 만나는 칸만 쏨. 격자 원점은 장면 고정점 기준(블록마다 같은 규칙). smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 투영되는 영역만 쏨(결과를 바꾸지 않는 축소).
+│     Note: 블록 중심 시선 축에 수직인 평면에 간격 s의 정사각 격자를 두고 reflector 삼각형의 투영과 만나는 칸만 쏨. dirs는 레이더 위치에서 칸 중심을 향함(구면파, P11-D12). 격자 원점은 장면 고정점 기준(블록마다 같은 규칙). smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 투영되는 영역만 쏨(결과를 바꾸지 않는 축소).
 │     Verification Owner: UF-local
 │
 ├── UF-10-07: propagate_specular_rays        [depends on UF-10-03, UF-10-06, UF-03-22]
@@ -911,7 +911,7 @@ Output: traced (TracedScene), warnings
 │
 ├── UF-10-08: compute_po_contribution        [depends on UF-10-05, UF-10-07]
 │     Input:  interactions, 블록 중심 û float64 [3], k float64, channel ∈ {HH, HV, VH, VV}, 면 종류(rough·smooth) → Output: EquivalentScatterers 행(pos_m, amp_m complex128, order, kind 0, block, path_tri)
-│     Note: 관 단면의 PO 레이더 방향 기여(관 발자국 위의 위상 기울기에 따른 sinc 가중 포함), 채널 원소는 BSA 규약으로 누적 행렬을 레이더 h/v 기준에 맞춘 뒤 고름. rough 면의 m = 1과 귀환 다리가 막힌 상호작용은 내지 않음(P1-A28). PO 정규화의 세부는 Ling 1989 원문 대조 뒤 UF 설계에서 고정.
+│     Note: 관 단면의 PO 레이더 방향 기여(관 발자국 위의 위상 기울기에 따른 sinc 가중 포함), 채널 원소는 BSA 규약으로 누적 행렬을 레이더 h/v 기준에 맞춘 뒤 고름. rough 면의 m = 1과 귀환 다리가 막힌 상호작용은 내지 않음(P1-A28). 정반사 귀환에서 관 하나의 진폭은 2√π·A_관/λ(`evidence_pack/p1_raytracing/source_check/`에서 유도·수치 확인, Ling 1989 본문은 미열람).
 │     Verification Owner: UF-local
 │
 ├── UF-10-09: trace_mixed_paths              [depends on UF-10-03, UF-10-05, UF-03-22, UF-03-23]
@@ -1047,7 +1047,7 @@ Output: traced (TracedScene), warnings
 | UF-10-02 | IF-10 | build_bvh | SceneMesh | BVH | UF-local |
 | UF-10-03 | IF-10 | intersect_rays | BVH, SceneMesh, float64 [n,3] ×2, float64, float64 [n], int32 [n], enum | int32 [n], float64 [n] | UF-local |
 | UF-10-04 | IF-10 | compute_visibility | Scatterers, SceneMesh, BlockPlan, bool, float64 | VisibilityMask, dict, int | UF-local |
-| UF-10-05 | IF-10 | compute_equivalent_position | float64 [n,3] ×2, float64 [n], float64 [n,3] | float64 [n,3] | UF-local |
+| UF-10-05 | IF-10 | compute_equivalent_position | float64 [n,3] ×2, float64 [n], float64 [3] | float64 [n,3] | UF-local |
 | UF-10-06 | IF-10 | launch_ray_tubes | float64 [3], SceneMesh, float64 | float64 [n,3] ×2, float64 [n], int64 [n] | UF-local |
 | UF-10-07 | IF-10 | propagate_specular_rays | 광선관, BVH, SceneMesh, int, float64 | interactions | UF-local |
 | UF-10-08 | IF-10 | compute_po_contribution | interactions, float64 [3], float64, channel | EquivalentScatterers | UF-local |

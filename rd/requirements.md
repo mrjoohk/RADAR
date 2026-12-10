@@ -821,7 +821,7 @@
 > 입력: `rd/problem_statement.md` P1-1 절, `rd/clarification_log.md` Q-29 ~ Q-35, `rd/assumptions_and_constraints_p1.md` P1-1 절(P1-A18 ~ P1-A29). 독립 감사 반영: `review_docs/261210_1530_fresh_eyes_audit.md`(F-127 ~ F-157).
 > 공통 조건: 수락 수치는 X 대역(f_c 9.65 GHz, λ ≈ 3.107 cm) × GEOM0 기준이고, 따로 적지 않으면 잡음 off입니다. GEOM0에서 레이더는 +y 쪽에 있고 −y 쪽을 봅니다. 그래서 건물의 +y 벽(앞벽)이 레이더를 향하고, 그림자는 건물의 −y 쪽 지면에 생깁니다. 지거리 해상도 셀은 약 0.35 m, 방위 해상도 셀 Δaz는 aperture_fraction 0.5에서 약 1.13 m입니다. 영상 격자는 지면(z = grid.z_m)에 있으므로, 높이 z인 점은 레이더 쪽(+y)으로 z·cot θ_i만큼 옮겨 결상됩니다(layover).
 > 기준 건물 **BOX0** = 밑면 20 m(방위, x) × 10 m(거리, y), 중심 (0, 0), base_z_m 0, 높이 10 m인 상자 건물입니다. 벽 4면과 지붕만 있고 바닥은 없습니다(삼각형 10개). 기준 건물 **BOX1** = 밑면 60 m × 10 m, 높이 15 m인 상자 건물이고, 앞벽만 rough concrete SPM(s = 1 mm, l = 10 mm, gaussian, density 10), 옆벽·뒷벽은 rough sigma0_db −15 dB, 지붕은 rough sigma0_db −20 dB입니다. 지면 **GROUND0** = SOIL0 SPM(s = 1 mm, l = 10 mm, gaussian), density 10인 수평 사각형입니다. 장면의 표적 목록에서 지면은 건물보다 앞에 둡니다(건물 유무와 관계없이 지면 부산란체가 같은 난수로 생김).
-> 기호: û = LOS(산란체 → 레이더), p₁ … p_m = 상호작용점, d_int = 내부 경로 길이, p_eq = (p₁ + p_m)/2 − (d_int/2)·û(P1-A20), Γ = 결맞음 반사 계수(P1-A21). 예측값은 IF-08의 독립 해석식으로 계산합니다(가속 구조·SBR·경로 모듈 import 금지). 정준 표적 해석식은 REQ-009의 식입니다.
+> 기호: û = LOS(산란체 → 레이더), p₁ … p_m = 상호작용점, d_int = 내부 경로 길이, p_eq = R_c + (L_tot/2)·unit((p₁ + p_m)/2 − R_c)(R_c = 블록 중심 레이더 위치, L_tot = |R_c − p₁| + d_int + |p_m − R_c|, P1-A20), Γ = 결맞음 반사 계수(P1-A21). 예측값은 IF-08의 독립 해석식으로 계산합니다(가속 구조·SBR·경로 모듈 import 금지). 정준 표적 해석식은 REQ-009의 식입니다.
 
 ### REQ-031 — 메시 형상 입력과 삼각형 연결성
 - ID: REQ-031
@@ -831,7 +831,7 @@
     target(building): {id, kind "building", footprint_m [[x, y] float m, ≥ 3, 반시계], base_z_m float m, height_m float m > 0, walls: surface 또는 [surface](밑면 변마다 하나), roof: surface}
     target(mesh): {id, kind "mesh", vertices_m [[x, y, z] float m], triangles [[i, j, k] int, 0부터], triangle_groups [str](선택, 없으면 모두 "default"), groups {이름: surface}} 또는 {id, kind "mesh", file: str(.obj | .stl), units_m float > 0, transform: {translate_m [3] float m, yaw_deg float}(선택), groups {OBJ usemtl 이름 또는 "default": surface}}
     surface: {surface "rough", sigma0_db 또는 scattering + material(REQ-027), density int ≥ 10, texture(선택, REQ-016)} 또는 {surface "smooth", material(REQ-026)}
-    raytracing: {max_order int ∈ {1, 2, 3}(필수, 기본값 없음), shadow bool(기본 true), update ∈ {block, pulse}(기본 block), block_deg float deg ∈ (0, 처리 개구 각도](기본값: {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 각도 이하인 가장 큰 값, 없으면 처리 개구 각도. 잠정값이고 REQ-035로 확정, IF 설계 P11-D7), ray_spacing_lambda float ∈ (0, 2](기본 0.5. 잠정값이고 REQ-033으로 확정, P11-D7)}. building·mesh가 있을 때만 씁니다.
+    raytracing: {max_order int ∈ {1, 2, 3}(필수, 기본값 없음), shadow bool(기본 true), update ∈ {block, pulse}(기본 block), block_deg float deg ∈ (0, 처리 개구 각도](기본값: {0.8°, 0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 각도 이하인 가장 큰 값, 없으면 처리 개구 각도. 잠정값이고 REQ-035로 확정, IF 설계 P11-D7), ray_spacing_lambda float ∈ (0, 2](기본 0.5. 잠정값이고 REQ-033으로 확정, P11-D7)}. building·mesh가 있을 때만 씁니다.
 - Outputs:
     Mesh: vertices float64 [V, 3] m, triangles int32 [T, 3](바깥에서 볼 때 반시계), tri_group int32 [T], 그룹별 surface 정의, tri_normal float64 [T, 3]
     Scatterers.tri_id: int32 [N], 메시 위 부산란체는 그 삼각형 번호, 메시 밖 산란체(점·정준 표적, 메시가 아닌 평면 분포면은 해당 없음)는 −1
@@ -881,7 +881,7 @@
     가시성 v: uint8 [N, 블록 수](update = pulse면 [N, 펄스 수]), 0 = 가려짐, 1 = 보임
     metrics.json shadow 지표: {target, predicted_dark_m [2], measured_dark_m [2], depth_db, outside_delta_db}
 - Constraints:
-    출발점은 메시 위 산란체(tri_id ≥ 0)면 p + 1e-6 m·n̂, 법선이 없는 산란체(tri_id = −1: 점·정준 표적과 메시가 아닌 면의 부산란체)면 p + 1e-6 m·û입니다. 출발점에서 레이더 위치 R까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 v = 0입니다(P1-A18). 공유 모서리는 watertight 판정으로 한 번만 셉니다. 가려진 블록의 진폭은 0이고, 등지는 면(n̂·û ≤ 0)의 기존 규칙(P1-3)은 그대로입니다.
+    출발점은 메시 위 산란체(tri_id ≥ 0)면 p + 1e-6 m·n̂, 법선이 없는 산란체(tri_id = −1: 점·정준 표적과 메시가 아닌 면의 부산란체)면 p + 1e-6 m·û입니다. 출발점에서 레이더 위치 R까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 v = 0입니다(P1-A18). 교차는 watertight 판정으로 해서 공유 모서리 틈으로 빠지지 않게 합니다. 가려진 블록의 진폭은 0이고, 등지는 면(n̂·û ≤ 0)의 기존 규칙(P1-3)은 그대로입니다.
     그림자 예측(IF-08, 영상 좌표): 수평 지면 위 상자 건물(앞벽 y_f, 뒷벽 y_b, 높이 h)에서 영상의 어두운 구간은 [y_b − h·tan θ_i, y_f]입니다. 먼 끝은 지붕 뒷모서리가 지면에 드리운 그림자 끝이고, 가까운 끝은 앞벽 밑선입니다(건물 바닥 아래 지면은 앞벽·지붕에 가려짐). 앞벽·지붕의 layover 구간은 [y_f, y_f + h·cot θ_i]입니다.
 - Acceptance Criteria:
     Given 벽·지붕 rough(sigma0_db −10 dB, density 10)인 BOX0, 그 앞에 둔 80 m × 80 m 수평 지면(sigma0_db −15 dB, density 10), aperture_fraction 0.5, Taylor 창, raytracing {max_order 1, shadow true},
@@ -949,7 +949,7 @@
 - Constraints:
     부산란체 s마다 반사면 법선별로 û를 그 면에서 거울 반사한 방향으로 광선을 쏘아, 처음 닿는 면이 그 법선의 반사면이고 두 다리가 막히지 않으면 경로를 만듭니다. 2차는 상호 경로 쌍(진폭 2Γ·a_s, P1-A23), 3차는 반사면 → 부산란체 → 반사면(진폭 Γ²·a_s)입니다. Γ는 REQ-033의 결맞음 반사 행렬입니다. 반사면은 material이 있는 면만입니다(sigma0_db 면 제외). 그래서 벽과 지면이 모두 재질 면이면 "지면 반사 → 벽 부산란체"와 "벽 반사 → 지면 부산란체" 두 가족이 모두 생깁니다.
     a_s는 쌍정 산란 진폭입니다. SPM 면은 1차 SPM 쌍정식(들어오는 방향 = 반사면에서 거울 반사한 k̂, 나가는 방향 = û)이고, 단상 극한에서 REQ-027 SPM과 같습니다(P1-A22). Oh 면과 sigma0_db 면은 쌍정식이 없어 들어오는 다리의 국부 입사각에서 구한 단상 값으로 근사하고, 그 한계를 P1-A22에 적습니다. 부산란체의 위상 φ는 단일 산란과 같은 값을 씁니다. 거친 면끼리의 확산 상호반사는 만들지 않습니다(Q-30).
-    IF-08 예측(수평 지면 + 수직 앞벽): ① 결맞음 이면각 — 앞벽 밑선에 놓이고, 선 적분 에너지는 8πL²h²|Γ_g·Γ_w|²/λ² × sinc²(k L sin φ)를 처리 개구 펄스에 걸쳐 창 가중 평균한 값입니다. 채널별 Γ_g·Γ_w는 P1-2 BSA 규약의 이면각 산란 행렬에 맞춥니다(PEC 극한에서 HH−VV 180°). ② 비결맞음 두 가족 — 경로 진폭의 제곱합 Σ|a|²를 독립 쌍정 SPM식으로 구합니다. ③ 단일 산란 몫 — 선 영역에 결상되는 지면·벽 부산란체의 σ⁰·넓이 합입니다.
+    IF-08 예측(수평 지면 + 수직 앞벽): ① 결맞음 이면각 — 앞벽 밑선에 놓이고, 선 적분 에너지는 8πL²h²|Γ_g·Γ_w|²/λ² × F(h) × sinc²(k L sin φ)를 처리 개구 펄스에 걸쳐 창 가중 평균한 값입니다. F(h) = |∫₀¹ exp(j·c·t²)dt|², c = k·h²·sin²θ_i/R는 벽 높이 방향의 근거리(구면파) 손실입니다(R = 개구 중심에서 앞벽 밑선까지 거리, θ_i = 그 점의 입사각. BOX1에서 −4.2 dB, Q-36). 채널별 Γ_g·Γ_w는 P1-2 BSA 규약의 이면각 산란 행렬에 맞춥니다(PEC 극한에서 HH−VV 180°). ② 비결맞음 두 가족 — 경로 진폭의 제곱합 Σ|a|²를 독립 쌍정 SPM식으로 구합니다. ③ 단일 산란 몫 — 선 영역에 결상되는 지면·벽 부산란체의 σ⁰·넓이 합입니다.
     선 적분 에너지는 선 영역(방위 x ∈ [−L/2 − 2Δaz, L/2 + 2Δaz], 거리 앞벽 밑선 ±2 지거리 셀)의 Σ|SLC|²를 REQ-012 점표적 적분 RCS와 같은 정규화로 바꾼 값(m², dBsm)입니다.
 - Acceptance Criteria:
     Given GROUND0 160 m × 80 m와 그 위의 BOX1, look 45°, aperture_fraction 0.5, Taylor 창, raytracing {max_order 2, shadow true}, HH·VV,
@@ -977,7 +977,7 @@
 ### REQ-035 — 경로 갱신 블록과 펄스 단위 기준의 차이 정량
 - ID: REQ-035
 - Title: 가시성과 다중 반사 경로를 방위 각도 블록마다 계산하고, 펄스마다 계산한 기준 경로와의 차이를 정량해 기본 블록 크기를 정한다
-- Context: 펄스마다 광선을 쏘면 비용이 (산란체 수 × 펄스 수)에 비례합니다. 블록 단위 갱신은 이 비용을 줄이지만, 블록 경계에서 가시성이 계단처럼 바뀌고 p_eq의 2차 오차가 생깁니다. fast/truth처럼 근사의 오차를 수치로 남겨야 합니다(Q-33, P1-A20, P1-A27).
+- Context: 펄스마다 광선을 쏘면 비용이 (산란체 수 × 펄스 수)에 비례합니다. 블록 단위 갱신은 이 비용을 줄이지만, 블록 경계에서 가시성이 계단처럼 바뀌고, 블록 중심에서 벗어난 펄스에서 p_eq의 위상 오차가 생깁니다. fast/truth처럼 근사의 오차를 수치로 남겨야 합니다(Q-33, P1-A20, P1-A27).
 - Inputs:
     raytracing.update ∈ {block, pulse}, raytracing.block_deg float > 0
     같은 config의 block 실행과 pulse 실행
@@ -990,7 +990,7 @@
 - Acceptance Criteria:
     Given REQ-034 장면(GROUND0, BOX1, max_order 2, shadow true), aperture_fraction 1.0, HH, 처리 개구 각도 이하인 후보 block_deg 전부와 update = pulse,
     When  각 실행의 SLC를 pulse 실행과 비교하면,
-    Then  기본 block_deg에서 차 에너지 Σ|SLC_block − SLC_pulse|² / Σ|SLC_pulse|² ≤ −30 dB이고, 그림자 경계와 이중 반사 선의 위치 차가 0.1 셀 이하이며, 기본값보다 한 단계 큰 후보(처리 개구 이하일 때)는 이 기준 중 하나를 위반하고, 모든 후보의 결과가 block_error.json에 기록된다.
+    Then  기본 block_deg에서 차 에너지 Σ|SLC_block − SLC_pulse|² / Σ|SLC_pulse|² ≤ −30 dB이고, 그림자 경계와 이중 반사 선의 위치 차가 0.1 셀 이하이며, 기본값보다 한 단계 큰 후보(후보 목록에 있고 처리 개구 이하일 때)는 이 기준 중 하나를 위반하고, 모든 후보의 결과가 block_error.json에 기록된다.
     Given 같은 config를 update = block과 update = pulse로 실행,
     When  metadata를 보면,
     Then  metadata.raytracing에 update와 실제 block_deg(pulse는 null)가 기록된다.

@@ -1,0 +1,4 @@
+scene +-15 m, m=2: phase error rad | old formula at centre: rms 2.1 max 13.5 | new at centre: rms 2.26e-10 max 7.36e-10 | new at +0.2 deg: rms 0.00365 max 0.0412 | new at +0.4 deg: rms 0.00729 max 0.0823
+scene +-15 m, m=3: phase error rad | old formula at centre: rms 1.48 max 10.7 | new at centre: rms 2.08e-10 max 7.36e-10 | new at +0.2 deg: rms 0.00339 max 0.0383 | new at +0.4 deg: rms 0.00678 max 0.0766
+scene +-30 m, m=2: phase error rad | old formula at centre: rms 8.24 max 56.1 | new at centre: rms 2.22e-10 max 7.36e-10 | new at +0.2 deg: rms 0.0141 max 0.166 | new at +0.4 deg: rms 0.0281 max 0.333
+scene +-30 m, m=3: phase error rad | old formula at centre: rms 6.07 max 58.4 | new at centre: rms 2.1e-10 max 7.36e-10 | new at +0.2 deg: rms 0.0135 max 0.148 | new at +0.4 deg: rms 0.0271 max 0.296

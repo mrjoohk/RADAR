@@ -1,0 +1,10 @@
+aperture deg 1.5770655461038499 pulses 776
+quadratic phase at wall top rad 3.2177625961078555 analytic loss dB -4.244701562535781
+line energy rel. to exact-path PO: far p_eq 4.25 dB, centre-exact p_eq -0.000 dB
+diff energy vs exact-path PO: far 2.4 dB, centre-exact -215.8 dB
+block 0.800 deg: diff vs pulse far -45.9 dB, centre-exact -45.9 dB
+block 0.400 deg: diff vs pulse far -51.3 dB, centre-exact -49.4 dB
+block 0.200 deg: diff vs pulse far -57.2 dB, centre-exact -55.0 dB
+block 0.100 deg: diff vs pulse far -63.2 dB, centre-exact -60.1 dB
+block 0.050 deg: diff vs pulse far -71.1 dB, centre-exact -68.0 dB
+block 0.025 deg: diff vs pulse far -76.3 dB, centre-exact -73.5 dB

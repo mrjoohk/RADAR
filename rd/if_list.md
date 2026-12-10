@@ -120,7 +120,7 @@
       유전율 외삽 경고 DIELECTRIC_EXTRAPOLATED: soil이고 f_c < 1.4 GHz 또는 f_c > 10 GHz, 또는 water이고 f_c ≥ 8 GHz·0 < S < 4 ‰·S > 35 ‰·T ∉ [5, 30] °C입니다(Q-28; f_c < 1 GHz와 > 12 GHz는 frequency_out_of_band가 먼저 거부).
     P1-1 키(2026-12-10, 모두 선택. 주지 않으면 정규화본에 없어 config_hash가 그대로입니다):
       표적 `kind: building {footprint_m, base_z_m, height_m, walls, roof}`와 `kind: mesh`({vertices_m, triangles, triangle_groups?, groups} 또는 {file, units_m, transform?, groups}). surface는 `{surface: rough, sigma0_db | scattering + material, density ≥ 10, texture?}` 또는 `{surface: smooth, material}`입니다.
-      `raytracing {max_order ∈ {1, 2, 3}(필수), shadow(기본 true), update ∈ {block, pulse}(기본 block), block_deg, ray_spacing_lambda ∈ (0, 2](기본 0.5)}`. block_deg를 주지 않으면 {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값(없으면 Ψ)을 DerivedQuantities.raytracing_block_deg에 둡니다(§검토 이력 P11-D7). 사용자가 준 block_deg는 (0, Ψ] 밖이면 out_of_range입니다.
+      `raytracing {max_order ∈ {1, 2, 3}(필수), shadow(기본 true), update ∈ {block, pulse}(기본 block), block_deg, ray_spacing_lambda ∈ (0, 2](기본 0.5)}`. block_deg를 주지 않으면 {0.8°, 0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값(없으면 Ψ)을 DerivedQuantities.raytracing_block_deg에 둡니다(§검토 이력 P11-D7). 사용자가 준 block_deg는 (0, Ψ] 밖이면 out_of_range입니다.
       메시 파일은 여기서 읽습니다. 규칙과 violated_rule 이름은 `rd/assumptions_and_constraints_p1.md` P1-1 경계 조건표를 따릅니다: source_unreadable, unsupported_format, parse_error, units_m 없음 missing_required, 인덱스 범위 out_of_range, 같은 인덱스·넓이 < 1e-6 m²·자기 교차 밑면 degenerate_parameter, 비유한 non_finite, 장면 삼각형 > 2·10⁶ out_of_range, walls 길이 불일치 out_of_range, surface 없는 그룹 missing_required, smooth 면의 material 없음 missing_required, smooth 면의 sigma0_db·scattering·density conflicting_fields. OBJ에서 무시한 문장은 MESH_SKIPPED_STATEMENTS, STL 법선 불일치는 MESH_NORMAL_MISMATCH 경고입니다. 파일 바이트의 sha256은 input_hash에 들어갑니다(IF-09, P11-D4).
       키 조합: 메시 표적 없이 raytracing이 있으면 unknown_key, 메시 표적이 있는데 raytracing.max_order가 없으면 missing_required(key="raytracing.max_order"), smooth 면이 있거나 max_order ≥ 2인데 radar.polarization이 없으면 missing_required(key="radar.polarization")입니다.
       메시 rough scattering 면의 국부 입사각은 하한(Oh 10°) 위반만 model_out_of_validity입니다. 상한(70°) 초과는 오류가 아니고 IF-10이 블록 기여를 0으로 둡니다(MESH_FACE_GRAZING). 그 밖의 P1-2 모델 유효 범위(ks, √2·s/l, 재질)는 메시 면에도 그대로 적용하고, 메시가 아닌 P1-2 면의 규칙은 바꾸지 않습니다.
@@ -404,7 +404,7 @@
       위상 기울기: 펼침 없이, 높이 구간(폭 ≤ π/(2k_z))별 평균 복소 간섭값의 인접 구간 위상차를 구간 평균 높이 차로 나눠 추정합니다. 높이 폭이 있는 영역의 쌍 |γ|는 이 기울기로 간섭 위상을 평탄화한 뒤 구합니다(구현 반영 2026-12-05).
     P1-1 독립 기준식(2026-12-10): IF-10과 IF-03의 메시·반사·쌍정 모듈(UF-03-19 ~ UF-03-23)을 import하지 않고 이 IF 안에서 계산합니다. P1-2 독립 유전율·프레넬·SPM(UF-08-25·26)은 그대로 씁니다.
       그림자: 영상의 어두운 구간 [y_b − h·tan θ_i, y_f], layover [y_f, y_f + h·cot θ_i](REQ-032).
-      이중 반사: ① 결맞음 8πL²h²|Γ_g·Γ_w|²/λ²·sinc²(kL sin φ)의 창 가중 펄스 평균, ② 가족별 Σ|a|²(부산란체마다 블록 중심 기하의 쌍정 SPM과 반사 계수, 경로 성립은 해석 기하), ③ 선 영역에 결상되는 단일 산란 몫. 선 위치는 앞벽 밑선의 영상 위치입니다.
+      이중 반사: ① 결맞음 8πL²h²|Γ_g·Γ_w|²/λ²·F(h)·sinc²(kL sin φ)의 창 가중 펄스 평균(F(h) = |∫₀¹ exp(j·c·t²)dt|², c = k·h²·sin²θ_i/R, 근거리 손실, Q-36), ② 가족별 Σ|a|²(부산란체마다 블록 중심 기하의 쌍정 SPM과 반사 계수, 경로 성립은 해석 기하), ③ 선 영역에 결상되는 단일 산란 몫. 선 위치는 앞벽 밑선의 영상 위치입니다.
       메시 정준 표적: REQ-009 해석식 × PO 방위 패턴(평판·이면각 sinc²(k a sin φ))의 창 가중 펄스 평균, 유전체 평판은 |R(0)|².
       측정: 그림자 단면은 건물 방위 가운데 60 %의 β⁰ 선형 평균이고, 경계는 바깥 지면 평균과 어두운 구간 평균의 dB 중간을 지나는 위치입니다. 선 에너지는 선 영역 Σ|SLC|²를 REQ-012 점표적 적분 RCS 정규화로 바꾼 값입니다.
       혼합 경로 가족별 Σ|a|²는 산출물 metadata.raytracing.families와 비교합니다(사슬 결과는 산출물로만 읽음).
@@ -467,8 +467,8 @@
     warnings: MESH_FACE_GRAZING(face_id, 블록 비율)
 - Constraints:
     블록(REQ-035, P11-D9): 펄스 k의 각도 ψ_k는 영상 격자 중심에서 펄스 위치로의 시선이 정지 도플러 면과 이루는 각(UF-05-05 부호)입니다. 누적 각 a_k = Σ_{j≤k} |ψ_j − ψ_{j−1}|로 block_of_pulse = ⌊a_k / block_deg⌋를 정하고(마지막 블록은 남은 펄스), 블록 중심 펄스는 블록 펄스 번호의 가운데 값입니다. update = pulse는 펄스마다 블록 하나이고 같은 판정 함수를 씁니다.
-    가시성(REQ-032, P1-A18): 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, tri_id = −1이면 p + 1e-6 m·û입니다. 블록 중심 레이더 위치까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 0입니다. 교차는 watertight 판정(Woop 2013)이라 공유 모서리를 한 번만 셉니다. shadow = false면 이 판정만 끄고 모두 1입니다. 메시 rough scattering 면에서 θ_loc가 모델 상한 70°를 넘는 블록은 shadow와 무관하게 0이고 MESH_FACE_GRAZING에 남깁니다(P11-D6). 등지는 면(P1-3) 규칙은 IF-04의 패턴이 그대로 맡습니다.
-    결맞음 사슬(REQ-033): 블록 중심 레이더 위치에서 reflector 삼각형 쪽으로 간격 ray_spacing_lambda·λ의 광선관을 쏩니다. 광선관을 정반사로 따라가며 면마다 Γ(P1-A21)를 곱하고, 상호작용점마다 레이더 방향 PO 기여를 등가 산란체 하나(p_eq, P1-A20)로 냅니다. rough 면의 m = 1 PO는 내지 않습니다(P1-A28). sigma0_db 면에 닿으면 반사하지 않고 멈춥니다. 레이더로 가는 다리가 막히면 그 기여는 없고, m이 max_order에 이르면 멈춥니다. 광선관 발사는 결과를 바꾸지 않는 범위에서만 줄입니다(smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 보이는 영역만).
+    가시성(REQ-032, P1-A18): 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, tri_id = −1이면 p + 1e-6 m·û입니다. 블록 중심 레이더 위치까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 0입니다. 교차는 watertight 판정(Woop 2013)이라 공유 모서리 틈으로 빠지지 않습니다. 모서리 위 교차는 두 삼각형이 모두 보고할 수 있지만 any 판정 결과는 같고, closest는 작은 삼각형 번호를 씁니다. shadow = false면 이 판정만 끄고 모두 1입니다. 메시 rough scattering 면에서 θ_loc가 모델 상한 70°를 넘는 블록은 shadow와 무관하게 0이고 MESH_FACE_GRAZING에 남깁니다(P11-D6). 등지는 면(P1-3) 규칙은 IF-04의 패턴이 그대로 맡습니다.
+    결맞음 사슬(REQ-033): 블록 중심 레이더 위치에서 reflector 삼각형 쪽으로 간격 ray_spacing_lambda·λ의 광선관을 쏩니다. 광선관을 정반사로 따라가며 면마다 Γ(P1-A21)를 곱하고, 상호작용점마다 레이더 방향 PO 기여를 등가 산란체 하나(p_eq = R_c + (L_tot/2)·unit((p₁ + p_m)/2 − R_c), P1-A20, P11-D12)로 냅니다. L_tot은 추적한 실제 전체 경로 길이입니다. rough 면의 m = 1 PO는 내지 않습니다(P1-A28). sigma0_db 면에 닿으면 반사하지 않고 멈춥니다. 레이더로 가는 다리가 막히면 그 기여는 없고, m이 max_order에 이르면 멈춥니다. 광선관 발사는 결과를 바꾸지 않는 범위에서만 줄입니다(smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 보이는 영역만).
     혼합 경로(REQ-034): 앞 N행 중 면 부산란체 s마다 reflector 면 법선별로 û를 거울 반사한 방향의 광선으로 반사면을 찾고, 두 다리가 막히지 않으면 2차 2Γ·a_s, 3차 Γ²·a_s 등가 산란체를 냅니다(P1-A23). a_s는 SPM 면이면 쌍정 SPM(IF-03 도우미), Oh·sigma0_db 면이면 들어오는 다리 θ_loc의 단상 값입니다(P1-A22). 부산란체의 φ·φ′·φ″와 σ는 단일 산란과 같은 값을 씁니다. 블록 안의 진폭은 블록 중심 값입니다. 경로 다리의 막힘 검사는 shadow 값과 무관하게 항상 합니다(P11-D6).
     등가 산란체 진폭은 실행 채널(radar.polarization)의 복소 산란 진폭이고 BSA 기준을 씁니다(P1-2). polarization이 없는 config(max_order 1이고 smooth 면 없음)는 등가 산란체가 0개입니다.
     엔진(Q-32, P11-D10): BVH는 호스트에서 결정적으로 한 번 만들고 두 백엔드가 같은 트리를 순회합니다. CPU는 NumPy, GPU는 CuPy 커널이고 같은 식·같은 판정 순서를 씁니다. 새 패키지는 쓰지 않습니다.
@@ -637,7 +637,7 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 
 새 IF-10 하나와 기존 IF의 선택 필드, 새 UF 25개를 더했습니다(`rd/if_decomposition.md` §P1-1 추가). 기존 필드는 바꾸거나 지우지 않았습니다.
 
-**설계 결정 (사용자 확인 대기)**
+**설계 결정 (사용자 확인 2026-12-10, P11-D7 개정과 P11-D12는 Q-36)**
 
 | # | 결정 | 이유 | 검토한 대안 |
 |---|---|---|---|
@@ -647,11 +647,12 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 | P11-D4 | 메시 파일은 IF-01이 읽고(ConfigError 유지) 결과를 DerivedQuantities.meshes에 둠. 파일 내용은 config_hash가 아니라 input_hash에 넣음 | REQ-031은 파일 오류를 ConfigError로 요구합니다. 외부 궤적(R-06)과 같은 원칙으로, config_hash는 정규화한 config만 대표하고 외부 입력 바이트는 input_hash가 덮습니다. | IF-03에서 읽기(SceneError가 되어 REQ-031 위반), 파일 sha256을 정규화본에 넣기(사용자가 주지 않은 키가 해시에 섞임) |
 | P11-D5 | SceneMesh에 평면 분포면(2D·3D)도 삼각형으로 넣되, 그 부산란체는 tri_id = −1이고 법선은 TargetRecord.normal에서 가져옴 | 제약(평면 분포면도 가림·반사에 참여)과 REQ-031 출력(메시가 아닌 면은 −1)을 함께 만족합니다. GROUND0가 지면-벽 이중 반사의 반사면이 됩니다. | 평면 분포면을 메시 표적으로 바꿈(P1-2 회귀 장면의 산란체가 바뀜) |
 | P11-D6 | 스침각 규칙(θ_loc > 70°)을 가시성 마스크에 넣되 shadow 플래그와 분리. shadow = false는 단일 산란의 가림 판정만 끄고, 경로 다리의 막힘 검사는 항상 함 | 스침각 규칙은 모델 유효성이라 그림자 유무와 무관합니다. 막힌 경로는 존재하지 않는 경로이므로 다리 검사는 경로 정의의 일부입니다. REQ-032 수락 3은 max_order 1 장면이라 영향이 없습니다. | shadow = false면 경로 막힘도 끔(물리적으로 없는 경로를 만듦) |
-| P11-D7 | 기본값: update block, shadow true, ray_spacing_lambda 0.5, block_deg = {0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값(없으면 Ψ). 둘 다 잠정값이고, REQ-033·REQ-035 시험이 다른 값을 가리키면 이 표·스키마·P1-A27을 함께 고침 | **block_deg:** 블록 안에서 û를 블록 중심 값으로 고정하면 p_eq의 경로 길이 오차가 d_int·(1 − û·û_c) ≈ d_int·Δψ²/2입니다. 블록 안 위상 오차의 평균 제곱은 (k·d_int)²·Δ⁴/320입니다(Δ = 블록 폭, k = 2π/λ). BOX1(h 15 m, θ 45°)의 지면-벽 경로는 d_int가 0 ~ 21 m에 고르게 퍼지므로, 이 항만으로 Δ = 0.8°는 약 −31 dB, 0.4°는 약 −43 dB입니다. 이중 반사 선이 영상 에너지를 지배하므로(단일 산란보다 약 58 dB 큼) 다른 오차원은 이보다 작다고 봅니다. −30 dB 기준에 여유가 없는 0.8° 대신 0.4°를 둡니다. Ψ 이하로 낮추는 규칙은 좁은 개구 config(X GEOM0 aperture_fraction 0.25의 Ψ ≈ 0.39°)가 기본값 때문에 거부되지 않게 합니다. **ray_spacing:** 광선관 중심이 면에 닿으면 관 단면 전체를 세므로, 1 m 평판의 한 변 칸 수는 ⌊a/s⌋ 또는 ⌈a/s⌉입니다. s = 0.5λ(1.55 cm)면 넓이 오차 ≤ 2 %(RCS ≤ 0.17 dB), s = 1λ면 ≤ 5 %(≤ 0.43 dB)입니다. 평판 ±0.5 dB 기준에 이면각·삼면각의 관 잘림 오차가 더해지므로 0.5λ를 둡니다. | 시험 전에는 보류(REQ-031·P1-A27이 IF 설계에서 수치 고정을 요구) |
+| P11-D7 | 기본값: update block, shadow true, ray_spacing_lambda 0.5, block_deg = {0.8°, 0.4°, 0.2°, 0.1°, 0.05°, 0.025°} 중 처리 개구 Ψ 이하인 가장 큰 값(없으면 Ψ). 둘 다 잠정값이고, REQ-033·REQ-035 시험이 다른 값을 가리키면 이 표·스키마·P1-A27을 함께 고침 | **block_deg:** 최대 0.8°입니다(Q-36). BOX1 이중 반사 선을 직접 계산하면 펄스 단위 기준과의 차 에너지가 0.8°에서 −45.9 dB, 0.4°에서 −49.4 dB라 −30 dB 기준을 통과합니다(`evidence_pack/p1_raytracing/source_check/` 발견 2, 그림자와 거친 면 성분은 이 계산에 없음). 처음 정한 0.4°는 틀린 추정에서 나온 값이었습니다. 0.8°가 후보 중 가장 커서, 그대로 확정되면 REQ-035의 "한 단계 큰 후보는 위반" 조건은 해당 사항이 없습니다. Ψ 이하로 낮추는 규칙은 좁은 개구 config(X GEOM0 aperture_fraction 0.25의 Ψ ≈ 0.39°)가 기본값 때문에 거부되지 않게 합니다. **ray_spacing:** 광선관 중심이 면에 닿으면 관 단면 전체를 세므로, 1 m 평판의 한 변 칸 수는 ⌊a/s⌋ 또는 ⌈a/s⌉입니다. s = 0.5λ(1.55 cm)면 넓이 오차 ≤ 2 %(RCS ≤ 0.17 dB), s = 1λ면 ≤ 5 %(≤ 0.43 dB)입니다. 평판 ±0.5 dB 기준에 이면각·삼면각의 관 잘림 오차가 더해지므로 0.5λ를 둡니다. | 시험 전에는 보류(REQ-031·P1-A27이 IF 설계에서 수치 고정을 요구) |
 | P11-D8 | 이중 반사와 메시 정준 표적의 채널 비·위상은 pol_metrics.json에 기록(REQ-034 출력 문구를 함께 고침) | 한 실행은 채널 하나이므로 단일 실행 metrics.json은 채널 비를 계산할 수 없습니다(P12-D7과 같은 원칙). | evaluate_run에 다른 채널 bundle 인자 추가(공개 API 확대) |
 | P11-D9 | 블록 각도 ψ는 영상 격자 중심 기준 정지 도플러 면과의 각(UF-05-05 부호)이고, 누적 각을 block_deg로 나눔. 블록 중심은 가운데 펄스 | 각도 기준을 장면의 고정점에 두면 블록 경계가 산란체와 무관하게 정해져 실행 간·백엔드 간 같습니다. 누적 각은 외부 궤적에서 ψ가 단조가 아니어도 블록 번호가 비감소입니다. | 산란체별 각도(블록이 산란체마다 달라 가시성 행렬이 정의되지 않음) |
 | P11-D10 | BVH는 호스트에서 결정적으로 한 번 만들고 두 백엔드가 같은 트리를 순회. GPU 결과 압축은 접두합 순서 | 트리 구성까지 백엔드마다 다르면 경계 판정 차이가 커집니다. 원자적 추가 순서는 실행마다 바뀌어 GPU 반복 비트 동일(REQ-036)을 깹니다. | 장치에서 BVH 구성(LBVH, 실행 간 순서 차이) |
-| P11-D11 | max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2만큼 넓힘(D = 메시 경계 상자 대각선) | p_eq는 상호작용점의 중점에서 레이더 반대쪽으로 d_int/2 밀리고, d_int ≤ (m − 1)·D입니다. 넓히지 않으면 긴 경로의 등가 산란체가 수신창 밖으로 빠져 SCATTERERS_OUTSIDE_WINDOW 경고가 나고 REQ-036의 허용 경고 목록을 어깁니다. URBAN0에서 약 284 m(빠른 시간 표본 약 1,400개)입니다. | 창 밖 등가 산란체를 경고와 함께 버림(REQ-036 위반) |
+| P11-D11 | max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2만큼 넓힘(D = 메시 경계 상자 대각선) | p_eq는 상호작용점의 중점에서 레이더 반대쪽으로 약 d_int/2 밀리고, d_int ≤ (m − 1)·D입니다. 넓히지 않으면 긴 경로의 등가 산란체가 수신창 밖으로 빠져 SCATTERERS_OUTSIDE_WINDOW 경고가 나고 REQ-036의 허용 경고 목록을 어깁니다. URBAN0에서 약 284 m(빠른 시간 표본 약 1,400개)입니다. | 창 밖 등가 산란체를 경고와 함께 버림(REQ-036 위반) |
+| P11-D12 | 등가 위치를 블록 중심의 실제 경로 길이로 정함: p_eq = R_c + (L_tot/2)·unit((p₁ + p_m)/2 − R_c), L_tot = \|R_c − p₁\| + d_int + \|p_m − R_c\|. 광선관은 레이더 위치에서 점광원처럼 쏨 | 처음 식 (p₁ + p_m)/2 − (d_int/2)·û는 평면파 근사라, GEOM0(R ≈ 7.07 km)에서 15 m 벽의 이중 반사를 4.2 dB, 30 m 벽을 12.8 dB 과대평가했습니다. 새 식은 블록 중심에서 정확하고 비용이 같습니다(Q-36, `evidence_pack/p1_raytracing/source_check/` 발견 1). | 예측식만 보정(사슬이 틀린 채 남음), 벽을 높이 방향으로 나눠 근사(관마다 이미 정확한 길이를 앎) |
 
 **자체 점검**
 
@@ -661,5 +662,6 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 - **남은 위험:**
   - 비용: 0.5λ 간격이면 광선이 면적당 약 4.2×10³개/m²입니다. URBAN0에서 앞벽 앞 반사 띠·앞벽·금속 지붕(약 7,600 m²)만 쏴도 블록당 약 3×10⁷개라 CPU 시간이 깁니다. 시간 상한은 없고(Q-34) 측정만 기록합니다.
   - inline·파일 메시의 rough 면은 법선이 같은 삼각형끼리 패턴을 공유합니다. 법선이 모두 다른 곡면 메시는 패턴 수가 삼각형 수만큼 늘어 IF-04 패턴 평가가 느려집니다(정확성 영향 없음).
-  - PO 기여의 정규화, 쌍정 SPM식, Ling 1989·RaySAR 규약, PO ±1 dB 근거는 원문 대조 전입니다. UF 설계 전에 대조하고, 결과에 따라 UF-10-08·UF-03-23·UF-08-33의 식을 고정합니다.
-  - P11-D7의 두 기본값은 해석 추정이고, 구현 뒤 REQ-033·REQ-035 시험으로 확정합니다.
+  - 원문 대조 결과(2026-12-10, `evidence_pack/p1_raytracing/source_check/`): 쌍정 SPM식과 PO 정규화는 유도·수치로 확인했습니다. Ling 1989 본문, RaySAR 규약, Woop 2013 논문, ±1 dB 허용치 근거는 확인하지 못했습니다.
+  - **등가 위치 식:** 원문 대조가 찾은 평면파 근사 결함은 P11-D12로 고쳤습니다(Q-36).
+  - P11-D7의 두 기본값은 잠정값이고, 구현 뒤 REQ-033·REQ-035 시험으로 확정합니다.
