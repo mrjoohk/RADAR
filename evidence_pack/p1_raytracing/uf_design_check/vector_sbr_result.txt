@@ -1,0 +1,7 @@
+plate     HH err -0.10 dB VV err -0.10 dB  HH-VV phase -0.0 deg  HV/HH -240.7 dB  | m=1 only HH 0.0 dB rel
+dihedral  HH err -0.05 dB VV err -0.05 dB  HH-VV phase 180.0 deg  HV/HH -117.4 dB  | m=1 only HH -88.9 dB rel
+trihedral HH err 0.09 dB VV err 0.04 dB  HH-VV phase -0.0 deg  HV/HH -52.2 dB  | m=1 only HH -47.2 dB rel
+concrete/metal plate HH dB -8.098, |R(0)|^2 dB -8.098
+20 m metal roof at 45 deg, spacing 0.50 lam: HH -22.5 dBsm (specular peak 93.2)
+20 m metal roof at 45 deg, spacing 0.37 lam: HH 3.3 dBsm (specular peak 93.2)
+monostatic limit: max rel. diff vs channel_response (complex, 4 channels) 2.6346602022640834e-07

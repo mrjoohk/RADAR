@@ -71,11 +71,11 @@
 | `MeshFace` | IF-03 (2026-12-10) | `face_id: str`(building `<id>:wall:<i>`·`<id>:roof`, 메시 `<id>:<group>`, 평면 분포면 `<id>`); `target_id: str`; `surface ∈ {rough, smooth}`; `sigma0_db: float64 \| None`; `scattering: ScatteringSpec \| None`; `material: MaterialRecord \| None`; `reflector: bool`(material이 있음, Q-35); `normal: float64 [3] \| None`(평면 면만) |
 | `SceneMesh` | IF-03 (2026-12-10) | `vertices_m: float64 [V,3]`; `triangles: int32 [T,3]`(바깥에서 반시계); `tri_normal: float64 [T,3]`(감김 법선, 단위); `tri_area_m2: float64 [T]` ≥ 1e-6; `tri_face: int32 [T]`(faces 인덱스); `faces: tuple[MeshFace]`. 메시 표적(building·mesh)과 평면 분포면(2D·3D, ear-clip 삼각형)을 모두 담고, 점·정준 표적은 담지 않습니다. 궤적과 무관합니다(REQ-017) |
 | `Scatterers` 추가 필드 | IF-03·IF-10 (2026-12-10, 선택) | `tri_id: int32 [N] \| None`(IF-03: 메시 표적의 부산란체는 SceneMesh 삼각형 번호, 나머지는 −1. 메시 표적이 없으면 None); `illumination: Illumination \| None`(IF-10이 채움, IF-03 출력은 None); `n_base: int \| None`(IF-10: 앞 n_base행이 IF-03 산란체, 뒤 행은 등가 산란체이고 어느 TargetRecord에도 속하지 않음) |
-| `Illumination` | IF-10 (2026-12-10) | `block_of_pulse: int32 [K]`; `visibility: VisibilityMask`(앞 n_base행); `row_block: int32 [N]`(−1 = visibility를 따름, b ≥ 0 = 블록 b의 펄스에서만 기여). 행 n·펄스 k의 진폭 계수 f ∈ {0, 1}은 row_block[n] ≥ 0이면 [block_of_pulse[k] = row_block[n]], 아니면 visibility 비트 (n, block_of_pulse[k])입니다 |
+| `Illumination` | IF-10 (2026-12-10) | `block_of_pulse: int32 [K]`; `visibility: VisibilityMask`(앞 n_base행); `row_blocks: int32 [N,2]`(앞 n_base행은 (−1, −1) = visibility를 따름, 등가 산란체 행은 [시작 블록, 끝 블록)). 행 n·펄스 k의 진폭 계수 f ∈ {0, 1}은 등가 산란체 행이면 block_of_pulse[k] ∈ [row_blocks[n,0], row_blocks[n,1])이고, 아니면 visibility 비트 (n, block_of_pulse[k])입니다(UF 설계 P11-D14) |
 | `BlockPlan` | IF-10 (2026-12-10) | `update ∈ {block, pulse}`; `block_deg: float64 \| None`(pulse면 None); `block_of_pulse: int32 [K]`(비감소, 0부터 연속); `center_pulse: int32 [B]`; `radar_pos_m: float64 [B,3]`(블록 중심 펄스의 위치); `ref_point_m: float64 [3]`(각도 기준점 = 영상 격자 중심) |
 | `VisibilityMask` | IF-10 (2026-12-10) | `bits: uint8 [N_base, ⌈B/8⌉]`(np.packbits, bitorder little, 1 = 보임); `n_blocks: int`; `unpack(blocks: slice \| None) → uint8 [N_base, b]` ∈ {0, 1}(REQ-032의 v [N, 블록 수] 계약) |
-| `EquivalentScatterers` | IF-10 (2026-12-10) | `pos_m: float64 [M,3]`(p_eq, P1-A20); `amp_m: complex128 [M]`(실행 채널의 복소 산란 진폭, \|amp\|²는 RCS m²); `order: int8 [M]` ∈ {1, 2, 3}; `kind: int8 [M]`(0 = 결맞음 사슬, 1 = 혼합 경로); `block: int32 [M]`; `path_tri: int32 [M,3]`(상호작용 삼각형, 남는 칸 −1); `scat_index: int64 [M]`(혼합 경로의 부산란체 행, 사슬은 −1) |
-| `RaytracingSummary` | IF-10 (2026-12-10) | `shadow: bool`; `max_order: int`; `update`; `block_deg: float64 \| None`; `ray_spacing_lambda: float64`; `n_blocks: int`; `block_center_pulses: list[int]`; `rays_by_order: {1, 2, 3: int}`; `equivalents_by_order: {1, 2, 3: int}`; `families: {"<반사 면 id>→<산란 면 id>": {order: int, n_paths: int, sum_abs2_m2: float64}}`; `grazing: {face_id: float64}`(기여를 0으로 둔 블록 비율); `n_occluded_pairs: int`(가려진 (산란체, 블록) 쌍); `bvh: {n_nodes: int, depth: int}`; `stage_s: {bvh, visibility, chains, mixed}` — metadata.raytracing의 원본 |
+| `EquivalentScatterers` | IF-10 (2026-12-10) | `pos_m: float64 [M,3]`(p_eq, P1-A20); `amp_m: complex128 [M]`(실행 채널의 복소 산란 진폭, \|amp\|²는 RCS m²); `order: int8 [M]` ∈ {1, 2, 3}; `kind: int8 [M]`(0 = 결맞음 사슬, 1 = 혼합 경로); `block_range: int32 [M,2]`(기여하는 블록 구간 [시작, 끝)); `path_tri: int32 [M,3]`(상호작용 삼각형, 남는 칸 −1. 여러 관을 합친 행은 진폭이 가장 큰 관); `scat_index: int64 [M]`(혼합 경로의 부산란체 행, 사슬은 −1) |
+| `RaytracingSummary` | IF-10 (2026-12-10) | `shadow: bool`; `max_order: int`; `update`; `block_deg: float64 \| None`; `ray_spacing_lambda: float64`; `n_blocks: int`; `block_center_pulses: list[int]`; `rays_by_order: {1, 2, 3: int}`; `equivalents_by_order: {1, 2, 3: int}`(합친 뒤 행 수); `cell_m: float64`(합치는 칸 크기); `families: {"<반사 면 id>→<산란 면 id>": {order: int, n_paths: int, sum_abs2_m2: float64}}`((경로, 블록) 쌍마다 \|amp\|² 합); `grazing: {face_id: float64}`(기여를 0으로 둔 블록 비율); `n_occluded_pairs: int`(가려진 (산란체, 블록) 쌍); `bvh: {n_nodes: int, depth: int}`; `stage_s: {bvh, visibility, chains, mixed}` — metadata.raytracing의 원본 |
 | `TracedScene` | IF-10 (2026-12-10) | `scatterers: Scatterers`(IF-03 행 그대로 + 등가 산란체 행, illumination·n_base 채움); `blocks: BlockPlan`; `equivalents: EquivalentScatterers`; `summary: RaytracingSummary` |
 | `DerivedQuantities` 추가 필드 | IF-01 (2026-12-10) | `meshes: dict[target_id, MeshSource]`(inline·파일 메시, building은 없음); `raytracing_block_deg: float64 \| None`(기본값 규칙을 적용한 실제 블록 크기 deg. update = pulse나 메시 없음은 None); `mesh_face_incidence_rad: dict[face_id, (θ_min, θ_max) \| None]`(메시 rough scattering 면, 공칭 궤적) |
 
@@ -245,7 +245,7 @@
       Scatterers.illumination이 있으면 행 n·펄스 k의 sigma_eff에 계수 f(n, k) ∈ {0, 1}(공통 데이터형 Illumination)을 곱합니다. f = 0인 쌍은 기존 amp > 0 선택에서 빠집니다.
       등가 산란체 행(IF-10)은 등방(pattern_id −1), σ = |amp|², phase0 = arg amp이고 자기 블록의 펄스에서만 기여합니다. 지연·안테나 이득·거리는 다른 산란체처럼 p_eq에서 펄스마다 구합니다.
       RawSynthesizer에 선택 속성 `capabilities: frozenset[str]`(기본 빈 집합)를 더합니다. illumination이 있는데 방식이 "illumination"을 선언하지 않으면 SignalError(code="synthesizer_contract")입니다(조용히 무시하지 않음). direct·impulse_fft(CPU·GPU)는 선언하고, fast(UF-04-10)는 공통 도우미를 쓰므로 그대로 적용됩니다.
-      GPU impulse_fft는 가시성 비트·row_block·block_of_pulse를 장치로 올려 같은 계수를 곱합니다. illumination이 없으면 모든 경로가 P1-2와 비트 동일합니다.
+      GPU impulse_fft는 가시성 비트·block_of_pulse를 장치로 올려 같은 계수를 곱합니다. 등가 산란체 행은 CPU·GPU 모두 그 펄스에서 켜지는 행만 평가합니다. illumination이 없으면 모든 경로가 P1-2와 비트 동일합니다.
 - Failure Modes:
     - 수신창 밖 산란체 → 제외하고 개수를 stats와 SCATTERERS_OUTSIDE_WINDOW 경고에 기록, 전부 밖이면 config의 on_all_outside ∈ {error, continue}에 따라 SignalError 또는 계속
     - 진폭·위상에 비유한 값 → SignalError(pulse_index)
@@ -467,9 +467,9 @@
     warnings: MESH_FACE_GRAZING(face_id, 블록 비율)
 - Constraints:
     블록(REQ-035, P11-D9): 펄스 k의 각도 ψ_k는 영상 격자 중심에서 펄스 위치로의 시선이 정지 도플러 면과 이루는 각(UF-05-05 부호)입니다. 누적 각 a_k = Σ_{j≤k} |ψ_j − ψ_{j−1}|로 block_of_pulse = ⌊a_k / block_deg⌋를 정하고(마지막 블록은 남은 펄스), 블록 중심 펄스는 블록 펄스 번호의 가운데 값입니다. update = pulse는 펄스마다 블록 하나이고 같은 판정 함수를 씁니다.
-    가시성(REQ-032, P1-A18): 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, tri_id = −1이면 p + 1e-6 m·û입니다. 블록 중심 레이더 위치까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 0입니다. 교차는 watertight 판정(Woop 2013)이라 공유 모서리 틈으로 빠지지 않습니다. 모서리 위 교차는 두 삼각형이 모두 보고할 수 있지만 any 판정 결과는 같고, closest는 작은 삼각형 번호를 씁니다. shadow = false면 이 판정만 끄고 모두 1입니다. 메시 rough scattering 면에서 θ_loc가 모델 상한 70°를 넘는 블록은 shadow와 무관하게 0이고 MESH_FACE_GRAZING에 남깁니다(P11-D6). 등지는 면(P1-3) 규칙은 IF-04의 패턴이 그대로 맡습니다.
-    결맞음 사슬(REQ-033): 블록 중심 레이더 위치에서 reflector 삼각형 쪽으로 간격 ray_spacing_lambda·λ의 광선관을 쏩니다. 광선관을 정반사로 따라가며 면마다 Γ(P1-A21)를 곱하고, 상호작용점마다 레이더 방향 PO 기여를 등가 산란체 하나(p_eq = R_c + (L_tot/2)·unit((p₁ + p_m)/2 − R_c), P1-A20, P11-D12)로 냅니다. L_tot은 추적한 실제 전체 경로 길이입니다. rough 면의 m = 1 PO는 내지 않습니다(P1-A28). sigma0_db 면에 닿으면 반사하지 않고 멈춥니다. 레이더로 가는 다리가 막히면 그 기여는 없고, m이 max_order에 이르면 멈춥니다. 광선관 발사는 결과를 바꾸지 않는 범위에서만 줄입니다(smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 보이는 영역만).
-    혼합 경로(REQ-034): 앞 N행 중 면 부산란체 s마다 reflector 면 법선별로 û를 거울 반사한 방향의 광선으로 반사면을 찾고, 두 다리가 막히지 않으면 2차 2Γ·a_s, 3차 Γ²·a_s 등가 산란체를 냅니다(P1-A23). a_s는 SPM 면이면 쌍정 SPM(IF-03 도우미), Oh·sigma0_db 면이면 들어오는 다리 θ_loc의 단상 값입니다(P1-A22). 부산란체의 φ·φ′·φ″와 σ는 단일 산란과 같은 값을 씁니다. 블록 안의 진폭은 블록 중심 값입니다. 경로 다리의 막힘 검사는 shadow 값과 무관하게 항상 합니다(P11-D6).
+    가시성(REQ-032, P1-A18): 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, tri_id = −1이면 p + 1e-6 m·û입니다. 블록 중심 레이더 위치까지의 선분이 자기 삼각형(과 점이 속한 평면 면, P11-D15)이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 0입니다. 교차는 watertight 판정(Woop 2013)이라 공유 모서리 틈으로 빠지지 않습니다. 모서리 위 교차는 두 삼각형이 모두 보고할 수 있지만 any 판정 결과는 같고, closest는 작은 삼각형 번호를 씁니다. shadow = false면 이 판정만 끄고 모두 1입니다. 메시 rough scattering 면에서 θ_loc가 모델 상한 70°를 넘는 블록은 shadow와 무관하게 0이고 MESH_FACE_GRAZING에 남깁니다(P11-D6). 등지는 면(P1-3) 규칙은 IF-04의 패턴이 그대로 맡습니다.
+    결맞음 사슬(REQ-033): 블록 중심 레이더 위치에서 reflector 삼각형 쪽으로 간격 ray_spacing_lambda·λ의 광선관을 쏩니다. 광선관을 정반사로 따라가며 면마다 Γ(P1-A21)를 곱하고, 상호작용점마다 레이더 방향 PO 기여를 등가 산란체 하나(p_eq = R_c + (L_tot/2)·unit((p₁ + p_m)/2 − R_c), P1-A20, P11-D12)로 냅니다. L_tot은 추적한 실제 전체 경로 길이입니다. 한 블록에서 p_eq가 같은 칸(0.4·min(c/2B, λ/2Ψ))에 드는 관은 블록 중심 위상을 맞춰 한 행으로 합칩니다(P11-D13). rough 면의 m = 1 PO는 내지 않습니다(P1-A28). sigma0_db 면에 닿으면 반사하지 않고 멈춥니다. 레이더로 가는 다리가 막히면 그 기여는 없고, m이 max_order에 이르면 멈춥니다. 광선관 발사는 결과를 바꾸지 않는 범위에서만 줄입니다(smooth 면은 전부, rough reflector는 정반사 방향으로 다른 삼각형이 보이는 영역만).
+    혼합 경로(REQ-034): 앞 N행 중 면 부산란체 s마다 reflector 면 법선별로 û를 거울 반사한 방향의 광선으로 반사면을 찾고, 두 다리가 막히지 않으면 2차 2Γ·a_s, 3차 Γ²·a_s 등가 산란체를 냅니다(P1-A23). a_s는 SPM 면이면 쌍정 SPM(IF-03 도우미), Oh·sigma0_db 면이면 들어오는 다리 θ_loc의 단상 값입니다(P1-A22). 부산란체의 φ·φ′·φ″와 σ는 단일 산란과 같은 값을 씁니다. 블록 안의 진폭은 블록 중심 값입니다. update = pulse에서는 경로 성립을 펄스마다 보되, 진폭은 0.1° 묶음의 중심 값을 씁니다(P11-D14). 경로 다리의 막힘 검사는 shadow 값과 무관하게 항상 합니다(P11-D6).
     등가 산란체 진폭은 실행 채널(radar.polarization)의 복소 산란 진폭이고 BSA 기준을 씁니다(P1-2). polarization이 없는 config(max_order 1이고 smooth 면 없음)는 등가 산란체가 0개입니다.
     엔진(Q-32, P11-D10): BVH는 호스트에서 결정적으로 한 번 만들고 두 백엔드가 같은 트리를 순회합니다. CPU는 NumPy, GPU는 CuPy 커널이고 같은 식·같은 판정 순서를 씁니다. 새 패키지는 쓰지 않습니다.
     결정성: 같은 입력·백엔드면 출력 바이트가 같습니다. 등가 산란체 순서는 (블록, 종류, 광선관 또는 부산란체 번호, 차수)입니다. GPU 결과 압축은 접두합 순서로 하고 원자적 추가 순서에 기대지 않습니다. CPU 작업자 수와 결과는 무관합니다.
@@ -635,9 +635,9 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 
 ### 2026-12-10 — P1-1 IF 설계 (REQ-031 ~ REQ-036)
 
-새 IF-10 하나와 기존 IF의 선택 필드, 새 UF 25개를 더했습니다(`rd/if_decomposition.md` §P1-1 추가). 기존 필드는 바꾸거나 지우지 않았습니다.
+새 IF-10 하나와 기존 IF의 선택 필드, 새 UF 26개를 더했습니다(`rd/if_decomposition.md` §P1-1 추가). 기존 필드는 바꾸거나 지우지 않았습니다.
 
-**설계 결정 (사용자 확인 2026-12-10, P11-D7 개정과 P11-D12는 Q-36)**
+**설계 결정 (사용자 확인 2026-12-10, P11-D7 개정과 P11-D12는 Q-36. P11-D13 ~ D16은 UF 설계에서 더했고 확인 대기)**
 
 | # | 결정 | 이유 | 검토한 대안 |
 |---|---|---|---|
@@ -653,6 +653,10 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 | P11-D10 | BVH는 호스트에서 결정적으로 한 번 만들고 두 백엔드가 같은 트리를 순회. GPU 결과 압축은 접두합 순서 | 트리 구성까지 백엔드마다 다르면 경계 판정 차이가 커집니다. 원자적 추가 순서는 실행마다 바뀌어 GPU 반복 비트 동일(REQ-036)을 깹니다. | 장치에서 BVH 구성(LBVH, 실행 간 순서 차이) |
 | P11-D11 | max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2만큼 넓힘(D = 메시 경계 상자 대각선) | p_eq는 상호작용점의 중점에서 레이더 반대쪽으로 약 d_int/2 밀리고, d_int ≤ (m − 1)·D입니다. 넓히지 않으면 긴 경로의 등가 산란체가 수신창 밖으로 빠져 SCATTERERS_OUTSIDE_WINDOW 경고가 나고 REQ-036의 허용 경고 목록을 어깁니다. URBAN0에서 약 284 m(빠른 시간 표본 약 1,400개)입니다. | 창 밖 등가 산란체를 경고와 함께 버림(REQ-036 위반) |
 | P11-D12 | 등가 위치를 블록 중심의 실제 경로 길이로 정함: p_eq = R_c + (L_tot/2)·unit((p₁ + p_m)/2 − R_c), L_tot = \|R_c − p₁\| + d_int + \|p_m − R_c\|. 광선관은 레이더 위치에서 점광원처럼 쏨 | 처음 식 (p₁ + p_m)/2 − (d_int/2)·û는 평면파 근사라, GEOM0(R ≈ 7.07 km)에서 15 m 벽의 이중 반사를 4.2 dB, 30 m 벽을 12.8 dB 과대평가했습니다. 새 식은 블록 중심에서 정확하고 비용이 같습니다(Q-36, `evidence_pack/p1_raytracing/source_check/` 발견 1). | 예측식만 보정(사슬이 틀린 채 남음), 벽을 높이 방향으로 나눠 근사(관마다 이미 정확한 길이를 앎) |
+| P11-D13 | (UF 설계) 관별 기여를 칸 단위로 합치는 UF-10-11을 더함. 칸 = 0.4·min(c/2B, λ/2Ψ)(X 대역 0.1 m) | 관마다 등가 산란체를 두면 BOX1에서 블록당 약 5×10⁶행(추정)이고, 펄스 단위 기준 실행(776펄스)에서는 수십억 행이 됩니다. 합치면 블록당 약 10³행입니다. 블록 중심에서는 정확하고, 0.8° 블록 가장자리에서 진폭 손실이 약 0.3 %입니다. | 광선 간격을 넓힘(평판·이면각 오차 증가), 합성기에 관 진폭을 직접 넘김(합성기 계약 변경) |
+| P11-D14 | (UF 설계) 등가 산란체 행에 블록 하나 대신 블록 구간을 두고, 합성기는 그 펄스에서 켜지는 행만 평가. 펄스 단위 실행의 혼합 경로는 성립을 펄스마다 보되 진폭은 0.1° 묶음의 중심 값 | 혼합 경로 등가 산란체는 부산란체를 반사면에 내린 점이라 위치가 펄스마다 거의 같고 진폭도 천천히 변합니다. 펄스마다 새 행을 만들면 BOX1에서 약 10⁸행(추정 6 GB)이 됩니다. 이 몫은 결맞음 선보다 약 54 dB 작습니다. | 펄스마다 행 생성(메모리 8 GB 초과 위험), 디스크에 저장 |
+| P11-D15 | (UF 설계) 가림 판정에서 점이 속한 평면 면 전체를 제외 | 미세 군집이나 촬영 간 변위로 면 아래로 내려간 점은 자기 면에 가려져 절반이 사라집니다. 평면은 자기 점을 가릴 수 없으므로 제외해도 다른 판정은 바뀌지 않습니다. | 변위 전 위치로 판정(위치를 따로 저장해야 함) |
+| P11-D16 | (UF 설계) 사슬의 전기장을 3차원 벡터로 따라가고, 채널 값은 레이더 h·v 벡터(BSA)와의 내적. 관 진폭은 (2√π/λ)·A·w·(e_p·E_r) | 면마다 기준을 바꾸는 2 × 2 행렬보다 부호 실수가 적습니다. 평판·이면각·삼면각 RCS가 해석식과 0.1 dB 안, 이면각 HH−VV 180°, 쌍정 SPM 단상 극한이 P1-2 코드와 일치함을 수치로 확인했습니다(`evidence_pack/p1_raytracing/uf_design_check/`). | 국부 기준 2 × 2 행렬의 곱 |
 
 **자체 점검**
 

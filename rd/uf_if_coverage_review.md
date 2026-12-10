@@ -1,12 +1,13 @@
 # UF→IF Coverage Review (Stage 7.5, Gate G2)
 
-> 입력: `rd/uf.md` (UF 106개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 9개), `rd/if_decomposition.md`, `rd/requirements.md`
-> 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 9건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 5건을 찾았고 모두 고쳤습니다(회차별 내역은 §4).
+> 입력: `rd/uf.md` (UF 132개, 2026-12-10 P1-1 추가 26개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 10개), `rd/if_decomposition.md`, `rd/requirements.md`
+> 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 12건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 8건을 찾았고 모두 고쳤습니다(회차별 내역은 §4).
 > 개정(2026-11-28, Q-14 반영): 수신기 필터 H_rx, 대역 제한 direct(os_factor 16), 대역 내 −70 dB 기준, 게이트 기본값 없음, impulse_fft 엔진 선택지에 맞춰 IF-01·IF-04·IF-05·IF-07·IF-08 항목과 간선을 갱신했습니다. UF 수와 Verification Owner는 바뀌지 않았습니다.
 > 사슬 검증 반영(2026-11-28, `rd/uf_chain_validation_report.md`): 형·shape 누락 2건, 암묵 변환 1건, fast 모드 입력 1건, 분해 트리 의존 2건을 고쳤습니다. REQ 시험 모듈 9개를 조립·수락 UF의 사슬 검증에 연결했습니다.
 > 남은 제약(2026-12-01 갱신): Q-05가 정해져 REQ-024의 GATE-BLOCKED가 풀렸습니다. 2026-12-03: Q-06으로 기준 장면과 처리 시간 상한이 정해져 UF-09-06에 시간 판정을 넣었습니다.
 > P1-3 개정(2026-12-05): REQ-014 ~ REQ-019 수락 항목 23개, 새 간선 20개, 공유 UF 3개, 중복 후보 4개를 검토했습니다. CHAIN BREAK 1건(UF-03-08/03-03 → 03-09의 uv 입력)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
 > P1-2 개정(2026-12-07): REQ-026 ~ REQ-030 수락 항목과 IF 제약 23개, 새 간선 24개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 1건(UF-03-18 → 03-02의 σ·phase0 적용 시점)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다. 편파 회전·추정량의 부호 규약을 uf.md IF-03 §P1-2 머리말에 고정했습니다.
+> P1-1 개정(2026-12-10): REQ-031 ~ REQ-036 수락 항목과 IF 제약 23개, 새 간선 27개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 3건(삼각형 번호 출력 누락, 반사장 형태, 등가 산란체의 블록 지정)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
 
 ## 1. IF 수락 항목 × UF 커버리지
 
@@ -176,6 +177,34 @@
 | 채널마다 CPU·GPU 등가와 GPU 실행 간 비트 동일 (IF-04 제약, REQ-023) | UF-04-15 | PASS |
 | 묶음 불일치 오류·채널 부족 skipped (IF-08 Failure Modes) | UF-08-30 | PASS |
 
+### P1-1 — 메시 레이트레이싱 (REQ-031 ~ REQ-036, 2026-12-10)
+
+| 수락 항목 | 담당 UF | 상태 |
+|---|---|---|
+| 다섯 형태로 준 BOX0가 같은 형상(삼각형 10개, 면별 넓이, 바깥 법선), metadata n_triangles·source (REQ-031) | UF-01-09, 03-19, 03-20, 07-02 | PASS |
+| building과 P1-3 3D 면 다섯 개의 부산란체·SLC 비트 동일, tri_id가 그 점의 삼각형 (REQ-031) | UF-03-05, 03-08, 03-19 ~ 03-21, 04-07(모두 보임이면 비트 동일), 09-05 | PASS |
+| P1-1 키 없는 P0·P1-3·P1-2 장면 산출물 해시 불변 (REQ-031) | UF-01-02, 01-05, 03-05, 04-07, 04-14, 04-15, 07-02, 09-05 | PASS |
+| 오류 config 9종의 violated_rule (REQ-031) | UF-01-09, 01-10 | PASS |
+| 옆벽 θ_loc ≈ 89° config 통과, MESH_FACE_GRAZING, 기여 0 (REQ-031) | UF-01-04, 01-10, 02-05, 10-04, 10-10 | PASS |
+| OBJ·STL 문법, 건너뛴 문장·법선 불일치 경고 (경계 조건표) | UF-01-09 | PASS |
+| 영상 어두운 구간 ±1셀, 깊이 ≥ 20 dB, 바깥 ±0.5 dB (REQ-032) | UF-10-01 ~ 10-04, 10-10, 04-07, 08-31, 08-32, 08-12 | PASS |
+| 그림자 안·밖 점표적의 v (REQ-032) | UF-10-03, 10-04 | PASS |
+| shadow = false면 건물 뒤 지면이 그대로 (REQ-032) | UF-10-04 | PASS |
+| 메시 평판·이면각·삼면각 RCS·편파, max_order 1 대조, 유전체 평판 (REQ-033) | UF-03-22, 10-05 ~ 10-08, 10-11, 10-10, 08-36, 08-12, 08-30 | PASS |
+| 이중 반사 선 위치·길이·에너지·HH/VV·위상 (REQ-034) | UF-03-22, 10-05 ~ 10-11, 08-34, 08-35, 08-12, 08-30 | PASS |
+| 혼합 경로 가족별 Σ\|a\|² ±0.5 dB (REQ-034) | UF-03-23, 10-09, 10-10(families), 08-33, 08-34 | PASS |
+| max_order 1·sigma0_db 면에서 경로 0개 (REQ-034) | UF-10-06, 10-07, 10-09, 08-34 | PASS |
+| 벽 높이에 따른 근거리 손실 반영 (REQ-034, Q-36) | UF-10-05, 08-34 | PASS |
+| 기본 block_deg의 차 에너지 ≤ −30 dB, block_error.json (REQ-035) | UF-10-01, 10-11, 08-37 | PASS |
+| metadata.raytracing의 update·block_deg (REQ-035) | UF-01-03, 10-10, 07-02, 07-03 | PASS |
+| URBAN0 성능 JSON, 호스트 메모리 ≤ 8 GB, 허용 경고만 (REQ-036) | UF-09-08, 09-04, 10-04(묶음 처리), 10-11, 04-14, 01-03(수신창 확장) | PASS |
+| CPU·GPU slc ≤ 1e-4, GPU 반복 비트 동일, 가시성·행 수 차 ≤ 1e-4 (REQ-036) | UF-10-02, 10-03, 10-11, 04-15 | PASS |
+| URBAN0 9동 지표(측정 또는 skipped), 앞·뒷줄 위치 (REQ-036) | UF-08-12, 08-31 ~ 08-35 | PASS |
+| 계수를 모르는 합성 방식 거부 (IF-04 제약, P11-D2) | UF-04-02, 04-12 | PASS |
+| input_hash에 메시 파일 포함 (IF-09 제약, P11-D4) | UF-01-09(sha256), 09-05 | PASS |
+| 메모리·광선 수 상한 초과를 오류로 알림(조용히 줄이지 않음) (IF-10 제약) | UF-10-06, 10-09, 10-11 | PASS |
+| 독립 기준식의 사슬 import 금지 (IF-08 제약) | UF-08-31, 08-33, 08-34, 08-36 | PASS |
+
 ## 2. I/O 연결 검사 (DAG 간선)
 
 IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대신 실제 생산자 → 소비자 간선마다 형·shape를 대조했습니다.
@@ -275,6 +304,33 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-08-27 / 28 / 29 → 08-30 | 예측 dict, θ̂_or, Pauli [n] | pol_metrics.json | OK |
 | UF-08-25 ~ 27 → 08-12 | σ⁰ 예측 | predicted_sigma0_db·predicted_beta0_db | OK |
 | UF-03-12·03-18 → 07-02 | MaterialRecord, S | scene_truth TargetRecord | OK |
+| UF-01-09 → 01-03 / 03-20 | MeshSource | derived.meshes / sources | OK |
+| UF-01-03 → 01-10 | meshes, mesh_face_incidence_rad | 같음 | OK |
+| UF-03-19 → 03-20 / 03-05 | list[FacePolygon] | faces / 다각형별 표본화 | OK |
+| UF-03-08 → 03-05 | ear-clip 삼각형 번호 int32 [N] | poly_tri_map 색인 | **FIXED** (기존 UF-03-08이 번호를 돌려주지 않았음) |
+| UF-03-20 → 03-05 / 10-02 | SceneMesh, poly_tri_map | 같음 | OK |
+| UF-03-21 → 03-05 | partial Scatterers + tri_id | partials | OK |
+| UF-03-05 → 10-10 | (Scatterers, SceneMesh) | scatterers, scene_mesh | OK |
+| UF-10-01 → 10-04 / 10-09 / 10-10 | BlockPlan | 같음 | OK |
+| UF-10-02 → 10-03 | BVH | 같음 | OK |
+| UF-10-03 → 10-04 / 10-07 / 10-09 | hit_tri int32 [n], t float64 [n] | 교차 판정 | OK |
+| UF-10-06 → 10-07 | RayTubes(dirs, cross, tube_id) | tubes | OK |
+| UF-03-22 → 10-07 / 10-09 | gamma_s·gamma_p, k_out, 기준 벡터 | 반사장 갱신 | OK |
+| UF-10-07 → 10-08 | Interactions(e_refl [m,3,2], path_m, cross) | hits | **FIXED** (분해의 [2,2] 누적 행렬로는 관 발자국과 벡터 기준을 낼 수 없었음) |
+| UF-10-05 → 10-08 / 10-09 | p_eq float64 [n,3] | pos_m | OK |
+| UF-10-08 → 10-11 → 10-10 | EquivalentScatterers kind 0 | 같음 | OK |
+| UF-03-23 → 10-09 | f complex128 [n,2,2] + 기준 벡터 | 쌍정 진폭 | OK |
+| UF-10-09 → 10-10 | EquivalentScatterers kind 1, families | 같음 | OK |
+| UF-10-04 → 10-10 | VisibilityMask, grazing | Illumination, 경고 | OK |
+| UF-10-10 → 04-07 / 04-14 / 04-15 | Illumination(row_blocks [N,2]) | 행별 계수 | **FIXED** (블록 하나짜리 row_block으로는 펄스 단위 실행의 행 수를 줄일 수 없었음) |
+| UF-10-10 → 07-02 | RaytracingSummary | metadata.raytracing | OK |
+| UF-07-02 → 08-34 / 08-12 | metadata.raytracing | block_center_pulses, families | OK |
+| UF-08-25 / 08-26 → 08-34 | eps, 프레넬 | Γ | OK |
+| UF-08-33 → 08-34 | f [n,2,2] | 가족 예측 | OK |
+| UF-08-31 → 08-32 | dark_m, layover_m | 같음 | OK |
+| UF-08-35 → 08-30 | line_pixels bool [Ny,Nx] | 채널 비·위상 영역 | OK |
+| UF-08-32 / 08-35 → 08-37 | 위치 m | 셀 단위 차 | OK |
+| UF-08-37 → 09-08 | diff_energy_db | block_vs_pulse_diff_db | OK |
 
 **IF 간 공유 UF (복제 금지):**
 
@@ -291,6 +347,9 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-01-08 | IF-01 UF-01-03(공칭 궤적), IF-02 UF-02-05(실궤적) | θ_loc 유효 범위 판정이 두 IF에서 같은 식이어야 함(P12-D6) |
 | UF-03-06 | IF-01 UF-01-03, IF-02 UF-02-05 (FaceFrame) | 입사각 범위가 장면 구성과 같은 면 정의를 써야 함. 궤적과 무관한 함수라 IF-02 ‖ IF-03 병렬 실행에 지장 없음 |
 | UF-03-17 | IF-04 UF-04-07(ChannelPattern.evaluate_complex), UF-04-15(GPU는 같은 식을 장치로 옮기고 REQ-023 등가로 묶음) | 채널 진폭 식이 하나여야 CPU·GPU·합성 방식 간 결과가 같음 |
+| UF-03-13 | IF-10 UF-10-07·10-09(UF-03-22를 거쳐) | 결맞음 반사와 거친 면 산란이 같은 프레넬 식을 써야 함 |
+| UF-03-17 | IF-10 UF-10-09(Oh·sigma0_db의 단상 근사) | 혼합 경로의 단상 값이 단일 산란과 같은 식이어야 함 |
+| UF-10-03 | IF-10 안의 가시성·사슬·혼합 경로 | 교차 판정이 하나여야 그림자와 경로가 서로 어긋나지 않음 |
 
 ## 3. 중복 책임 검사
 
@@ -312,14 +371,21 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-04-15 GPU 채널 식 ↔ UF-03-13 ~ 03-17 | NOT REDUNDANT | 같은 식의 장치 이식. 채널마다 CPU 기준과 REQ-023 등가 시험으로 묶음 |
 | UF-08-27 Lee 경로 ↔ UF-08-28(추정량) | NOT REDUNDANT | 하나는 기하 예측, 하나는 영상 측정. 수락 판정이 둘을 비교함 |
 | UF-08-29(Pauli) ↔ UF-08-28(원편파) | NOT REDUNDANT | 같은 입력에서 서로 다른 분해 지표를 냄 |
+| UF-03-23(쌍정 SPM 닫힌 식) ↔ UF-08-33(쌍정 SPM 선형계 풀이) | INTENTIONAL | 가족별 Σ\|a\|² 판정이 사슬 식의 옮김 오류를 공유하지 않도록 다른 방법으로 구함(REQ-034) |
+| UF-03-22·10-09(반사·혼합 경로) ↔ UF-08-34(이중 반사 예측) | INTENTIONAL | 선 에너지·편파 예측이 광선 추적과 독립이어야 함(REQ-034) |
+| UF-03-01(정준 RCS) ↔ UF-08-36(메시 정준 예측) | INTENTIONAL | 메시 표적의 예측이 사슬 모듈을 import하지 않아야 함(REQ-033) |
+| UF-01-04 ↔ UF-01-10(config 규칙) | NOT REDUNDANT | 하나는 기존 키, 하나는 메시·raytracing 키. P1-2 유효 범위 함수는 공유 |
+| UF-03-08 ↔ UF-03-21(표본화) | NOT REDUNDANT | 다각형 단위와 삼각형 단위. 다각형 경로를 유지해야 P1-3 면과 비트 동일(REQ-031) |
+| UF-10-08 ↔ UF-10-11 | NOT REDUNDANT | 관 하나의 진폭 계산과 관들의 합치기 |
 
-REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건 포함).
+REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건, P1-1 후보 6건 포함).
 
 ## 4. Gate G2 판정
 
 - UNCOVERED: 0건
-- REDUNDANT: 0건 (의도적 독립 중복 9건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건)
-- CHAIN BREAK: 5건 발견, 5건 수정(UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로)
-- Verification Owner: `if_decomposition.md`와 106개 모두 일치. P0 72개(UF-local 57, guard-rail+chain 8, IF-acceptance 7) + P1-3 20개(UF-local 18, guard-rail+chain 1, IF-acceptance 1) + P1-2 14개(UF-local 13, IF-acceptance 1)
-- `validate_uf_design.py`: 통과(106 UF blocks, 2026-12-07)
+- REDUNDANT: 0건 (의도적 독립 중복 12건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건, P1-1 3건)
+- CHAIN BREAK: 8건 발견, 8건 수정(UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로, P1-1 UF-03-08 삼각형 번호 출력·UF-10-07 반사장 벡터 출력·Illumination 블록 구간)
+- Verification Owner: `if_decomposition.md`와 132개 중 131개 일치. UF-06-02만 분해 문서의 트리(IF-acceptance)가 분해 문서의 표·uf.md(guard-rail+chain)와 다르고, P0 때부터 있던 차이라 고치지 않았습니다(아래 개수는 트리 기준). P0 72개(UF-local 57, guard-rail+chain 8, IF-acceptance 7) + P1-3 20개(UF-local 18, guard-rail+chain 1, IF-acceptance 1) + P1-2 14개(UF-local 13, IF-acceptance 1) + P1-1 26개(UF-local 23, guard-rail+chain 1, IF-acceptance 2)
+- `validate_uf_design.py`: 통과(132 UF blocks, 2026-12-10)
 - **Gate G2: PASS.** 구현(`uf-implementor`)에 들어갈 수 있습니다. REQ-024 시간 상한은 Q-06 기준 장면에서 UF-09-06이 판정합니다(2026-12-03). P1-3 UF 20개와 개정 12개도 PASS입니다(2026-12-05). 이 UF들의 시험은 아직 없으므로 구현 단계에서 먼저 써서 실패를 확인합니다. P1-2 UF 14개와 개정 19개(UF-04-11은 무변경 주석)도 PASS입니다(2026-12-07, 독립 감사 반영 2026-12-08: review_docs/261208_fresh_eyes_audit.md). 단, 유전율 UF(UF-03-12, UF-08-25)의 계수는 원문에서 옮긴 값만 쓰고 원문 대조(P1-A13) 전 수락 판정은 unvalidated로 표시하며, 편파 시험은 구현 단계에서 먼저 써서 실패를 확인합니다.
+- P1-1 UF 26개와 개정 20개도 PASS입니다(2026-12-10). 시험은 아직 없으므로 구현에서 먼저 써서 실패를 확인합니다. 코드를 바꾸기 전에 기준 해시(P0 5종·P1-3 6종·P1-2 수락 장면)를 CPU로 기록합니다(REQ-031).

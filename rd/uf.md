@@ -1,6 +1,6 @@
 # UF Blocks — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 
-> 입력: `rd/if_decomposition.md` (IF 9개, UF 106개 — P1-2 추가 14개와 기존 UF 19개 개정(UF-04-11은 무변경 주석), 2026-12-07; P1-3 추가 20개와 기존 UF 12개 개정, 2026-12-05), `rd/if_list.md` (공통 규약·공통 데이터형), `rd/requirements.md`
+> 입력: `rd/if_decomposition.md` (IF 10개, UF 132개 — P1-1 추가 26개와 기존 UF 20개 개정, 2026-12-10; P1-2 추가 14개와 기존 UF 19개 개정(UF-04-11은 무변경 주석), 2026-12-07; P1-3 추가 20개와 기존 UF 12개 개정, 2026-12-05), `rd/if_list.md` (공통 규약·공통 데이터형), `rd/requirements.md`
 > 공통 규약은 다시 적지 않습니다: SI 단위, ENU 좌표계, 기하·위상·누적은 float64/complex128, 실패는 `RadarSimError` 하위 예외, 진행 가능한 이상은 `RunLog.warn`, 난수는 IF-09의 호스트 Generator만 사용.
 > 상수: c = 299 792 458 m/s, k = 1.380 649e-23 J/K, T0 = 290 K, WGS84 a = 6 378 137 m, f = 1/298.257 223 563.
 > 표기: "해상도 단위"는 거리 c/(2B), 방위 λ/(2·Ψ) (Ψ = 처리 개구 각)입니다. IRW는 해상도 단위 × 윈도우별 3 dB 폭 계수입니다.
@@ -46,7 +46,7 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04).
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다.
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
@@ -58,6 +58,8 @@
     - (P1-2) 복소수 값이 [re, im] 두 실수 목록이 아님(스칼라, 세 원소, 문자열): ConfigError(violated_rule="type_mismatch")
     - (P1-2) radar.polarization·material.name이 열거값 밖(예: "RR", "granite"): ConfigError(violated_rule="invalid_choice")
     - (P1-2) P1-2 키를 주지 않은 config: 정규화본의 키 집합과 값이 P1-3과 같음
+    - (P1-1) P1-1 키를 주지 않은 config: 정규화본의 키 집합과 값이 P1-2와 같음
+    - (P1-1) surface의 미등록 하위 키, 표적 kind의 미등록 값: ConfigError(unknown_key / invalid_choice)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -68,6 +70,8 @@
       - tests/unit/test_config_validation.py::test_p1_keys_absent_keep_p0_normalized_keys
       - tests/unit/test_config_validation.py::test_p12_keys_normalized_with_complex_pairs
       - tests/unit/test_config_validation.py::test_p12_keys_absent_keep_p13_normalized_keys
+      - tests/unit/test_config_validation.py::test_p11_keys_normalized_with_defaults  (PLANNED P1-1)
+      - tests/unit/test_config_validation.py::test_p11_keys_absent_keep_p12_normalized_keys  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -84,7 +88,7 @@
 - Algorithm Summary:
     λ = c/f_c, θ_az = 0.886·λ/L_a, θ_el = 0.886·λ/H_a, B_D = 2v·θ_az/λ를 계산합니다. 해상도 단위는 거리 c/(2B)(지상 ÷ sinθ_i), 방위 λ/(2Ψ)이고 Ψ 기본값은 θ_az입니다.
     공칭 궤적의 첫·끝 펄스 위치에서 장면∪격자 꼭짓점까지 거리로 R_min/R_max를 구합니다. t_win = 2R_min/c − tp/2 − 16/B, 창 끝 = 2R_max/c + tp/2 + 16/B, n_fast = ceil(창 길이·f_s)입니다.
-    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다. P1-2 개정(2026-12-07): DerivedQuantities에 polarization(str | None)과 face_incidence_rad(dict[target_id → (θ_min, θ_max) | None])를 더합니다. face_incidence_rad는 scattering 면마다 UF-03-06 FaceFrame과 공칭 직선 궤적 p_k = p_0 + v·t_k(k = 0 … n_pulses − 1)로 UF-01-08을 불러 구합니다. 기존 필드 값은 바뀌지 않습니다.
+    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다. P1-2 개정(2026-12-07): DerivedQuantities에 polarization(str | None)과 face_incidence_rad(dict[target_id → (θ_min, θ_max) | None])를 더합니다. face_incidence_rad는 scattering 면마다 UF-03-06 FaceFrame과 공칭 직선 궤적 p_k = p_0 + v·t_k(k = 0 … n_pulses − 1)로 UF-01-08을 불러 구합니다. 기존 필드 값은 바뀌지 않습니다. P1-1 개정(2026-12-10): DerivedQuantities에 meshes(dict[target_id, MeshSource]), raytracing_block_deg(사용자 값, 없으면 {0.8, 0.4, 0.2, 0.1, 0.05, 0.025}° 중 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse나 메시 없음은 None), mesh_face_incidence_rad(메시 rough scattering 면마다 UF-01-08)를 더합니다. 메시 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣고, max_order ≥ 2면 R_max에 (max_order − 1)·D/2를 더합니다(D = 메시 경계 상자 대각선, P11-D11).
 - Edge Cases:
     - B = 0, v = 0, L_a·H_a ≤ 0 (스키마 범위를 통과했더라도): ZeroDivision 대신 ConfigError(violated_rule="degenerate_parameter")
     - 장면·격자 꼭짓점이 공칭 궤적의 반대편(look_side 반대쪽)에 있음: ConfigError(key="scene", violated_rule="scene_on_wrong_side")
@@ -93,6 +97,9 @@
     - (P1-3) 3D 꼭짓점이 레이더 반대쪽: ConfigError(violated_rule="scene_on_wrong_side")
     - (P1-3) 부개구가 없으면 subapertures = 빈 튜플
     - (P1-2) polarization이 없거나 scattering 면이 없음: polarization = None, face_incidence_rad = 빈 dict
+    - (P1-1) Ψ = 0.39°(X, aperture_fraction 0.25)이고 block_deg 없음: 0.2°
+    - (P1-1) 메시 꼭짓점이 레이더 반대쪽: ConfigError(violated_rule="scene_on_wrong_side")
+    - (P1-1) 메시 표적 없음: meshes = 빈 dict, raytracing_block_deg = None, 나머지 값 불변
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -102,6 +109,8 @@
       - tests/unit/test_config_validation.py::test_derived_includes_slant_cell_and_subapertures
       - tests/unit/test_config_validation.py::test_receive_window_covers_3d_polygon_vertices
       - tests/unit/test_config_validation.py::test_derived_face_incidence_range_on_nominal_track
+      - tests/unit/test_config_validation.py::test_default_block_deg_not_above_processed_aperture  (PLANNED P1-1)
+      - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -119,7 +128,7 @@
 - Algorithm Summary:
     REQ-001의 9개 규칙(B ≤ 0.15f_c, 대역 범위, f_s ≥ 1.2B, 격자 ≤ 해상도/2, PRF ≥ 1.2B_D, tp ≤ 0.5/PRF, 고도, 단일 PRI, 미등록 키)과 fast 모드 raw 금지를 고정 순서로 판정합니다. 첫 위반에서 ConfigError를 냅니다.
     Taylor nbar < 2A²+0.5(A = acosh(10^(−sll/20))/π)이면 TAYLOR_NBAR_LOW 경고, 분포면 z와 격자 z 차이가 0.1·지상 해상도 이상이면 GRID_SURFACE_HEIGHT_MISMATCH 경고를 냅니다.
-    선택된 합성 방식의 supported_backends에 요청 backend가 없으면 거부하고, receiver.filter가 raised_cosine이면 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 확인합니다. P1-3 개정(2026-12-05): texture·microstructure·epoch 범위(out_of_range), microstructure_too_large(분포면 면 내 ≤ 0.5·min(ρ_r, ρ_az), 점표적 각 성분 ≤ max(ρ_r, ρ_az), P1-D2·Q-22), unknown_target, ambiguous_polygon_height, outside_beam(|center| + width/2 > θ_az/2), outside_processed_aperture, missing_subaperture 규칙을 기존 규칙 뒤에 고정 순서로 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다. P1-2 개정(2026-12-07): 기존 규칙 뒤에 고정 순서로 다음을 판정합니다. out_of_range·non_finite(새 수치 키), conflicting_fields(sigma0_db와 scattering 공존, material에 name과 eps 공존), missing_required(둘 다 없음, scattering에 material 없음, material만 있음, material에 name과 eps가 모두 없음(key=…material.name), scattering 면·scattering_matrix·orientation_deg가 있는데 radar.polarization 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal(|S_hv − S_vh| > 1e-12·max|S_pq|), degenerate_parameter(S 원소가 모두 0), model_out_of_validity(SPM ks < 0.3·gaussian √2·s/l < 0.3, Oh 0.1 ≤ ks ≤ 6·재질 soil, water는 SPM만, derived.face_incidence_rad가 SPM [0°, 70°]·Oh [10°, 70°] 안). 경고 DIELECTRIC_EXTRAPOLATED(soil이고 f_c < 1.4 GHz 또는 f_c > 10 GHz, water이고 f_c ≥ 8 GHz 또는 0 < S < 4 ‰·S > 35 ‰ 또는 T ∉ [5, 30] °C)와 OH_KL_OUTSIDE_DATA(Oh이고 corr_length_m가 있으며 kl ∉ [2.6, 19.7]), OH_MV_OUTSIDE_DATA(Oh이고 m_v ∉ [0.09, 0.31]), OH_LOW_INCIDENCE(Oh이고 face_incidence_rad 최솟값 < 20°)를 더합니다(Q-28). 앞면 펄스가 없는 scattering 면(face_incidence_rad = None)은 유효 범위 판정에서 뺍니다.
+    선택된 합성 방식의 supported_backends에 요청 backend가 없으면 거부하고, receiver.filter가 raised_cosine이면 통과 대역 (1 − rolloff)·f_s/2 ≥ B/2를 확인합니다. P1-3 개정(2026-12-05): texture·microstructure·epoch 범위(out_of_range), microstructure_too_large(분포면 면 내 ≤ 0.5·min(ρ_r, ρ_az), 점표적 각 성분 ≤ max(ρ_r, ρ_az), P1-D2·Q-22), unknown_target, ambiguous_polygon_height, outside_beam(|center| + width/2 > θ_az/2), outside_processed_aperture, missing_subaperture 규칙을 기존 규칙 뒤에 고정 순서로 더합니다. GRID_SURFACE_HEIGHT_MISMATCH는 P0 형식 면에만 적용합니다. P1-2 개정(2026-12-07): 기존 규칙 뒤에 고정 순서로 다음을 판정합니다. out_of_range·non_finite(새 수치 키), conflicting_fields(sigma0_db와 scattering 공존, material에 name과 eps 공존), missing_required(둘 다 없음, scattering에 material 없음, material만 있음, material에 name과 eps가 모두 없음(key=…material.name), scattering 면·scattering_matrix·orientation_deg가 있는데 radar.polarization 없음), unknown_key(dihedral 밖 orientation_deg), non_reciprocal(|S_hv − S_vh| > 1e-12·max|S_pq|), degenerate_parameter(S 원소가 모두 0), model_out_of_validity(SPM ks < 0.3·gaussian √2·s/l < 0.3, Oh 0.1 ≤ ks ≤ 6·재질 soil, water는 SPM만, derived.face_incidence_rad가 SPM [0°, 70°]·Oh [10°, 70°] 안). 경고 DIELECTRIC_EXTRAPOLATED(soil이고 f_c < 1.4 GHz 또는 f_c > 10 GHz, water이고 f_c ≥ 8 GHz 또는 0 < S < 4 ‰·S > 35 ‰ 또는 T ∉ [5, 30] °C)와 OH_KL_OUTSIDE_DATA(Oh이고 corr_length_m가 있으며 kl ∉ [2.6, 19.7]), OH_MV_OUTSIDE_DATA(Oh이고 m_v ∉ [0.09, 0.31]), OH_LOW_INCIDENCE(Oh이고 face_incidence_rad 최솟값 < 20°)를 더합니다(Q-28). 앞면 펄스가 없는 scattering 면(face_incidence_rad = None)은 유효 범위 판정에서 뺍니다. P1-1 개정(2026-12-10): 메시 rough 면은 face_incidence 유효 범위 검사에서 빼고 UF-01-10이 하한만 봅니다. 새 규칙은 없습니다.
 - Edge Cases:
     - 경계값 정확히 일치(f_s = 1.2B, PRF = 1.2B_D): 통과(≥ 비교), 시험으로 고정
     - raised_cosine 통과 대역 < B/2(예: rolloff 0.2, f_s = 1.2B): ConfigError(key="receiver.filter", violated_rule="receiver_passband_below_band")
@@ -133,6 +142,7 @@
     - (P1-2) REQ-027 수락 3의 여섯 config: 차례로 model_out_of_validity, model_out_of_validity, out_of_range, missing_required, conflicting_fields, out_of_range
     - (P1-2) metal 재질의 SPM 면: 통과(완전 도체 극한), metal·water의 Oh 면: model_out_of_validity
     - (P1-2, Q-28) 경고 경계: Oh m_v = 0.09·0.31 정확히와 θ_loc 최솟값 = 20° 정확히는 경고 없음, water S = 4·35 ‰와 T = 5·30 °C 정확히는 경고 없음, S = 0은 경고 없음(증류수 식), soil f_c = 10 GHz 정확히는 경고 없음
+    - (P1-1) 메시가 아닌 P1-2 면의 θ_loc > 70°: 지금처럼 model_out_of_validity
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -146,6 +156,7 @@
       - tests/unit/test_config_validation.py::test_point_microcluster_1m_accepted_surface_limit_enforced
       - tests/unit/test_config_validation.py::test_p12_rule_violations_each_raise_matching_rule
       - tests/unit/test_config_validation.py::test_p12_validity_boundaries_and_warnings
+      - tests/unit/test_config_validation.py::test_flat_face_upper_incidence_limit_unchanged  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -249,21 +260,102 @@
 - Algorithm Summary:
     펄스마다 h_k = n̂·(p_k − origin)를 구합니다. 면 위 모든 점에서 cos θ = h_k/|p_k − x|이므로 앞뒤 판정은 면 전체에 같고, h_k > 0인 펄스만 씁니다.
     θ_max는 꼭짓점까지 최대 거리 d_max에서 arccos(h_k/d_max)입니다. θ_min은 p_k를 면에 내린 발이 다각형 안이면 0이고, 밖이면 발에서 다각형 경계까지 최단거리 e로 arccos(h_k/√(h_k² + e²))입니다. 전 펄스에 대해 최소·최대를 냅니다(분해 문서의 펄스·꼭짓점 표본 근사를 정확 극값으로 바꿈).
+    P1-1 개정(2026-12-10): building 면은 다각형 FaceFrame으로 지금처럼 부르고, inline·파일 메시 그룹은 삼각형마다 불러 최솟값·최댓값을 합칩니다(호출자가 반복, 이 UF의 식은 불변).
 - Edge Cases:
     - 모든 펄스에서 h_k ≤ 0(등진 면): None, n_front_pulses = 0 반환, 오류 아님(유효 범위 판정에서 빠짐)
     - h_k = 0 정확히(시선이 면 안에 놓임): 등진 펄스로 처리(P1-3 halfspace의 los·n̂ = 0 규약과 같음)
     - K < 1, pos_m 비유한, 형상 불일치, normal이 단위벡터가 아님(|‖n̂‖ − 1| > 1e-9): RadarSimError(detail="invalid incidence-range input"), 내부 불변식 위반
     - 발이 다각형 경계 위(e = 0): θ_min = 0
+    - (P1-1) 그룹의 모든 삼각형이 등짐: None
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_flat_face_matches_look_angles
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_matches_dense_grid_bruteforce
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_backfacing_returns_none
+      - tests/unit/test_surface_scattering_models.py::test_mesh_group_incidence_range_is_union_of_triangles  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+### P1-1 추가 (2026-12-10)
+
+- UF-ID: UF-01-09
+- Parent IF: IF-01
+- Goal: 메시 표적 명세나 OBJ·STL 파일을 읽어 ENU 좌표의 MeshSource를 만든다
+- I/O Contract:
+    Input:
+      - spec: dict, {vertices_m [[x, y, z]] m, triangles [[i, j, k]] 0부터, triangle_groups [str]?} 또는 {file: str, units_m: float64 > 0, transform?: {translate_m [3] m, yaw_rad float64 rad}}
+      - base_dir: Path, config 파일의 디렉터리(config가 dict면 작업 디렉터리), 상대 경로의 기준
+    Output:
+      - source: MeshSource, vertices_m float64 [V, 3] m, triangles int32 [T, 3], tri_group int32 [T], 나머지는 if_list.md 공통 데이터형
+      - warnings: list[tuple[str, str]], (code, detail), code ∈ {MESH_SKIPPED_STATEMENTS, MESH_NORMAL_MISMATCH}
+- Algorithm Summary:
+    확장자(.obj | .stl, 대소문자 무시)로 파서를 고릅니다. OBJ는 v·f·usemtl을 읽고, f의 꼭짓점은 첫 번호만 쓰며(v, v/vt, v//vn, v/vt/vn), 음수는 그 줄까지 읽은 꼭짓점 수 기준 상대 번호입니다. 삼각형보다 큰 다각형은 첫 꼭짓점 부채꼴로 나눕니다.
+    STL은 84 + 50·n = 파일 길이면 binary, 아니면 ASCII(solid·facet 문법)로 읽고, 좌표가 비트 일치하는 꼭짓점을 처음 나온 순서로 합칩니다. 저장 법선과 감김 법선의 내적이 음수인 삼각형 비율을 normal_mismatch_fraction에 둡니다.
+    좌표 × units_m → z축 yaw 회전 → translate 순서로 변환합니다. 파일 바이트의 SHA-256을 기록합니다. 그룹이 없으면 "default" 하나입니다.
+- Edge Cases:
+    - 파일 없음·읽기 실패: ConfigError(violated_rule="source_unreadable")
+    - .ply 등 다른 확장자: ConfigError(violated_rule="unsupported_format")
+    - 문법 오류(숫자 아님, f 꼭짓점 2개 이하, binary 길이 부족): ConfigError(violated_rule="parse_error", detail=줄 번호 또는 바이트 위치)
+    - units_m 없음: ConfigError(violated_rule="missing_required")
+    - OBJ의 무시 목록(빈 줄, #, mtllib, o, g, s, vt, vn) 밖의 문장: 건너뛰고 개수를 MESH_SKIPPED_STATEMENTS로 경고
+    - 저장 법선이 0벡터인 STL 삼각형: 불일치로 세지 않음
+    - normal_mismatch_fraction > 0.01: MESH_NORMAL_MISMATCH 경고, 법선은 감김 순서 그대로
+    - 머리가 "solid"로 시작하는 binary STL: 길이 규칙으로 binary로 읽음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_mesh_input.py::test_box0_from_five_sources_has_same_geometry  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_obj_face_forms_and_negative_indices  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_obj_usemtl_groups_and_polygon_fan  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_obj_skipped_statements_warn_with_count  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_stl_binary_starting_with_solid_is_read_as_binary  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_stl_normal_mismatch_warns  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_units_yaw_translate_order  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_missing_file_and_unknown_extension_raise  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-01-10
+- Parent IF: IF-01
+- Goal: 정규화 config의 메시 표적·raytracing 키에 P1-1 경계 조건 규칙을 적용해 위반을 거부한다
+- I/O Contract:
+    Input:
+      - normalized: Mapping[str, ConfigValue], UF-01-02 출력
+      - derived: DerivedQuantities, meshes·mesh_face_incidence_rad(rad)·processed_aperture_rad(rad) 포함
+    Output:
+      - warnings: list[tuple[str, str]], UF-01-09 경고를 표적 순서로 모은 목록; 위반이 있으면 반환 대신 ConfigError
+- Algorithm Summary:
+    UF-01-04 뒤에 다음 순서로 판정하고 첫 위반에서 ConfigError를 냅니다. (1) raytracing 키 조합, (2) 표적마다 형상, (3) surface, (4) 편파 필요, (5) 국부 입사각 하한.
+    형상은 밑면 단순 다각형·반시계·꼭짓점 ≥ 3, height_m > 0, walls 길이 ∈ {1, 밑면 변 수}, 인덱스 ∈ [0, V)와 서로 다름, 삼각형 넓이 ≥ 1e-6 m², 장면 삼각형 합 ≤ 2·10⁶입니다. surface는 rough(sigma0_db와 scattering 중 하나, scattering이면 material)와 smooth(material만)이고, scattering이면 P1-2 모델 유효 범위(ks, √2·s/l, 재질)를 UF-01-04와 같은 함수로 봅니다.
+    violated_rule 이름은 assumptions_and_constraints_p1.md P1-1 경계 조건표 그대로입니다.
+- Edge Cases:
+    - 메시 표적이 없는데 raytracing이 있음: ConfigError(key="raytracing", violated_rule="unknown_key")
+    - 메시 표적이 있는데 raytracing.max_order 없음: ConfigError(key="raytracing.max_order", violated_rule="missing_required"), {1, 2, 3} 밖: invalid_choice
+    - smooth 면이 있거나 max_order ≥ 2인데 radar.polarization 없음: ConfigError(key="radar.polarization", violated_rule="missing_required")
+    - smooth 그룹에 sigma0_db·scattering·density가 있음: ConfigError(violated_rule="conflicting_fields"), material 없음: missing_required
+    - 넓이 1e-8 m² 삼각형, 같은 인덱스, 자기 교차·시계 방향 밑면: ConfigError(violated_rule="degenerate_parameter")
+    - 사용자 block_deg = Ψ 정확히: 통과(≤ 비교), 초과·0 이하: out_of_range
+    - 메시 rough Oh 면의 θ_loc 최솟값 < 10°: ConfigError(violated_rule="model_out_of_validity"). 상한 70° 초과(옆벽 89°)는 통과
+    - 메시 표적도 raytracing도 없는 config: 아무 판정도 하지 않음(기존 경로)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_mesh_input.py::test_req031_nine_invalid_configs_raise_expected_rules  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_grazing_side_wall_config_is_accepted  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_oh_face_below_ten_degrees_is_rejected  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_footprint_winding_and_self_intersection  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_block_deg_boundary_at_processed_aperture  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_config_without_mesh_skips_mesh_rules  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
 
 ## IF-02 — 플랫폼 궤적 생성·보간
 
@@ -389,19 +481,21 @@
 - Algorithm Summary:
     max|vel|로 B_D를 다시 계산해 PRF ≥ 1.2·B_D를 확인하고, 펄스마다 장면∪격자 꼭짓점까지의 최소·최대 경사거리를 구합니다.
     모든 펄스에서 2R_max/c + tp ≤ 1/PRF와 [2R_min/c − tp/2, 2R_max/c + tp/2] ⊂ 고정 수신창을 검사합니다.
-    P1-2 개정(2026-12-07): scattering 면마다 실궤적 pos_m으로 UF-01-08을 불러 θ_loc 범위를 다시 구하고, IF-01과 같은 유효 범위(SPM [0°, 70°], Oh [10°, 70°])를 판정합니다. 직선 궤적이면 IF-01 판정과 결과가 같아야 합니다.
+    P1-2 개정(2026-12-07): scattering 면마다 실궤적 pos_m으로 UF-01-08을 불러 θ_loc 범위를 다시 구하고, IF-01과 같은 유효 범위(SPM [0°, 70°], Oh [10°, 70°])를 판정합니다. 직선 궤적이면 IF-01 판정과 결과가 같아야 합니다. P1-1 개정(2026-12-10): 메시 rough scattering 면은 실궤적에서 θ_loc 하한(Oh 10°)만 재판정합니다. 수신창 검사의 꼭짓점에 메시 꼭짓점을 더하고, max_order ≥ 2면 R_max에 UF-01-03과 같은 여유를 더합니다.
 - Edge Cases:
     - 한 펄스라도 창을 벗어남: ConfigError(key="processing.receive_window", violated_rule="scene_outside_window", detail=첫 펄스 번호)
     - 순간 속도가 상승해 PRF 조건 위반: ConfigError(key="radar.prf_hz", violated_rule="prf_below_doppler_bandwidth")
     - 직선 궤적(이미 IF-01에서 판정): 같은 판정을 반복하되 결과가 일치해야 함(회귀 방어)
     - (P1-2) 실궤적의 θ_loc 범위가 모델 유효 범위 밖: ConfigError(key="scene.targets[<i>].scattering", violated_rule="model_out_of_validity", detail=면 id와 범위)
     - (P1-2) scattering 면이 없음: 추가 판정 없음(P1-3과 같은 결과)
+    - (P1-1) 메시 옆벽의 θ_loc > 70°: 통과(IF-10이 블록 기여를 0으로 둠)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_detects_window_exit
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_detects_prf_violation
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_face_incidence_validity_on_real_track
+      - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -536,12 +630,14 @@
 - Algorithm Summary:
     halfspace는 normal을 단위화하고 σ_eff = σ·[los·n̂ > 0]입니다. isotropic은 σ를 그대로 돌려주는 객체이고 pattern_id = −1과 같습니다.
     P1-2 개정(2026-12-07): channel_specs마다 UF-03-17을 본체로 하는 ChannelPattern을 만들어 예약 이름 `face:<id>`에 붙입니다(그 면에는 halfspace를 붙이지 않음). 위상 없는 evaluate(los, σ)는 채널 진폭이 φ′ − φ·φ″ − φ에 의존해 정의되지 않으므로 오류로 막습니다(설계 반영: if_list.md ChannelPattern 행).
+    P1-1 개정(2026-12-10): building 면은 face_id 이름 `face:<face_id>`로 halfspace 또는 ChannelPattern을 만듭니다. inline·파일 메시 그룹은 법선이 같은(성분 차 ≤ 1e-12) 삼각형끼리 패턴 하나를 쓰고 이름은 `face:<id>:<group>#<번호>`입니다.
 - Edge Cases:
     - normal이 영벡터·비유한: SceneError(detail="invalid pattern normal")
     - 미지원 kind: SceneError(detail="unknown pattern kind")
     - los·n̂ = 0 정확히(경계): 0으로 처리(반공간 밖), 시험으로 고정
     - (P1-2) ChannelPattern.evaluate(los, σ)(위상 없는 호출): SignalError(detail="channel pattern requires evaluate_complex"), 위상 없는 근사로 조용히 대체하지 않음
     - (P1-2) channel_specs 이름이 사용자 패턴 이름과 겹침: SceneError(detail="reserved pattern name")
+    - (P1-1) 법선이 모두 다른 곡면 메시: 패턴 수 = 삼각형 수(느리지만 허용)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -549,6 +645,7 @@
       - tests/unit/test_scatterer_contract.py::test_pattern_spec_rejects_bad_normal
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_evaluate_complex_matches_uf_03_17
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_plain_evaluate_raises
+      - tests/unit/test_mesh_scatterers.py::test_mesh_patterns_shared_by_equal_normals  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -567,7 +664,7 @@
 - Algorithm Summary:
     부분 집합을 targets 목록 순서대로 이어 붙이고 TargetRecord slice를 오프셋만큼 옮깁니다. 패턴 이름을 pattern_id로 풀고, 결과를 읽기 전용 배열로 동결합니다.
     P1-3 개정(2026-12-05): IF-03 진입점이 표적마다 UF-03-06(3D 면) → UF-03-07 → UF-03-08 또는 UF-03-03 → UF-03-09(texture) → UF-03-10(microstructure)을 고정 순서로 호출하고, 조립 뒤 scene.epoch이 있으면 UF-03-11을 호출합니다. 3D 면에는 halfspace 패턴 `face:<id>`(FaceFrame.normal)를 자동으로 붙이고, TargetRecord 추가 필드(normal, area_true_m2, density_rule, n_points, texture, microstructure, epoch_sigma_m)를 채웁니다. P1 키를 쓰면 장면 전체 점 수 ≤ 10⁷를 검사합니다.
-    P1-2 개정(2026-12-07): polarization이 있으면 다음 순서로 합니다. (1) scattering 면마다 UF-03-12로 MaterialRecord를 만들고(같은 재질 명세는 한 번), UF-03-07 → UF-03-08(단위 σ⁰) → 텍스처 → 미세 군집을 거친 뒤 UF-03-04로 ChannelPattern을 붙입니다. (2) 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다. (3) sigma0_db 면은 HH·VV면 그대로, HV·VH면 σ = 0입니다(P1-A16). (4) 표적 조립이 끝나면 UF-03-16으로 pol_phase_rad를 붙이고, TargetRecord에 material·scattering·scattering_matrix·channel을 채웁니다. epoch 변위(UF-03-11)는 위치만 바꾸므로 순서와 무관하고 스트림도 다릅니다. polarization이 없으면 이 단계를 모두 건너뛰고 pol_phase_rad = None입니다.
+    P1-2 개정(2026-12-07): polarization이 있으면 다음 순서로 합니다. (1) scattering 면마다 UF-03-12로 MaterialRecord를 만들고(같은 재질 명세는 한 번), UF-03-07 → UF-03-08(단위 σ⁰) → 텍스처 → 미세 군집을 거친 뒤 UF-03-04로 ChannelPattern을 붙입니다. (2) 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다. (3) sigma0_db 면은 HH·VV면 그대로, HV·VH면 σ = 0입니다(P1-A16). (4) 표적 조립이 끝나면 UF-03-16으로 pol_phase_rad를 붙이고, TargetRecord에 material·scattering·scattering_matrix·channel을 채웁니다. epoch 변위(UF-03-11)는 위치만 바꾸므로 순서와 무관하고 스트림도 다릅니다. polarization이 없으면 이 단계를 모두 건너뛰고 pol_phase_rad = None입니다. P1-1 개정(2026-12-10): building 표적은 UF-03-19의 다각형마다 P1-3 면 경로(UF-03-06 → 07 → 08 → 09, scattering이면 ChannelPattern)를 그대로 거치고, mesh 표적은 삼각형마다 UF-03-21을 부릅니다. smooth 면은 건너뜁니다. 메시 표적 하나의 면들은 조립 뒤 TargetRecord 하나(kind "building" | "mesh", index = 이어진 구간)로 모으고, 면별 정보는 선택 필드 faces(면마다 face_id, index, normal | None, area, sigma0_db | scattering·material)에 둡니다. UF-03-16은 이 faces의 구간도 scattering 면으로 봅니다. 메시 표적이 있으면 UF-03-20으로 SceneMesh를 만들고 tri_id를 채워 (Scatterers, SceneMesh)를 돌려줍니다. 기존 build_scene은 Scatterers만 돌려주는 껍질로 남깁니다.
 - Edge Cases:
     - 전체 N = 0: 빈 Scatterers 반환, EMPTY_SCENE 경고
     - 미정의 패턴 이름 참조: SceneError(target_id, detail="unknown pattern name")
@@ -578,6 +675,10 @@
     - (P1-2) polarization 없는 P0·P1-3 config: Scatterers 배열과 TargetRecord가 P1-3과 비트 동일, rng_pol 미소비
     - (P1-2) polarization만 다른 두 실행: pos_m·phase0_rad(면)·pol_phase_rad·scattering 면 sigma_m2가 비트 동일, 채널 차이는 ChannelPattern과 점·정준 표적 σ·phase0에만 있음
     - (P1-2) σ = 0이 된 점(HV의 sigma0_db 면, 삼면각 HV): Scatterers에 남김
+    - (P1-1) building(rough sigma0_db 5면)과 같은 다섯 다각형의 P1-3 3D 면 config: 부산란체 위치·σ·위상이 비트 동일(REQ-031)
+    - (P1-1) 메시 표적 없음: tri_id = None, SceneMesh = None, 배열·기록 불변
+    - (P1-1) planned_points에 메시 표적의 예상 점 수를 더함
+    - (P1-1) epoch 대상이 메시 표적: 변위만 더하고 tri_id는 그대로
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
@@ -589,6 +690,8 @@
       - tests/unit/test_polarimetric_amplitudes.py::test_assemble_channel_runs_share_positions_and_phases
       - tests/unit/test_polarimetric_amplitudes.py::test_assemble_sigma0db_face_zero_in_cross_pol
       - tests/unit/test_scattering_matrix.py::test_assemble_applies_gain_and_phase_after_microstructure
+      - tests/unit/test_mesh_scatterers.py::test_building_scatterers_equal_p13_faces  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle  (PLANNED P1-1)
     Chain Verification:
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
@@ -677,13 +780,14 @@
 - Algorithm Summary:
     uv 꼭짓점을 ear-clip으로 삼각분할하고, 면적 비례 범주 추출 → 무게중심 균일 표본 → 위상 순서로 난수를 소비합니다(UF-03-03과 같은 순서).
     3D 위치는 pos = origin + a·u + b·v입니다. Σσ_i = σ⁰·A이고 상대오차 ≤ 1e-12입니다. P0 형식 면은 이 UF가 아니라 UF-03-03을 그대로 씁니다.
-    P1-2 개정(2026-12-07): scattering 면은 sigma0_db 대신 단위 σ⁰(선형 1)로 σ_i = A_true/N이고, 채널 σ⁰는 ChannelPattern이 펄스마다 곱합니다. P0 형식 수평 다각형도 scattering이면 UF-03-06의 P0 형식 경로(n̂ = Up)로 이 UF를 씁니다. 난수 소비 순서는 같습니다.
+    P1-2 개정(2026-12-07): scattering 면은 sigma0_db 대신 단위 σ⁰(선형 1)로 σ_i = A_true/N이고, 채널 σ⁰는 ChannelPattern이 펄스마다 곱합니다. P0 형식 수평 다각형도 scattering이면 UF-03-06의 P0 형식 경로(n̂ = Up)로 이 UF를 씁니다. 난수 소비 순서는 같습니다. P1-1 개정(2026-12-10): 표본화에서 고른 ear-clip 삼각형 번호 int32 [N]을 함께 돌려줍니다. 표본 값과 난수 소비는 그대로입니다.
 - Edge Cases:
     - density < 10: SceneError(detail="density below 10 per resolution cell")
     - σ⁰ 범위 밖: SceneError(detail="sigma0_db outside [-60, 10]")
     - N > 10⁷: SceneError(detail="too many sub-scatterers")
     - 모든 점이 면 위(평면 거리 ≤ 1e-9 m)이고 다각형 안: 시험으로 확인
     - (P1-2) scattering 면: Σσ_i = A_true(상대오차 ≤ 1e-12)
+    - (P1-1) 삼각형 번호를 쓰지 않는 호출(P1-3·P1-2): 결과 비트 동일
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -691,6 +795,7 @@
       - tests/unit/test_tilted_surface.py::test_face_points_on_plane_and_inside_polygon
       - tests/unit/test_tilted_surface.py::test_face_sampling_deterministic_for_seed
       - tests/unit/test_tilted_surface.py::test_scattering_face_unit_sigma0_sum_equals_true_area
+      - tests/unit/test_mesh_scatterers.py::test_face_sampling_unchanged_with_triangle_index  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1022,6 +1127,170 @@
       - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
+### P1-1 추가 (2026-12-10)
+
+> 레이트레이싱 공통 규약(UF-03-22·23, UF-10-06 ~ 11, UF-08-33·34): 시간 규약 exp(+jωt), 전파 exp(−jk·r), ε = ε′ − jε″. 전기장은 3차원 벡터로 따라가고, 송신·수신 기준은 P1-2 BSA 벡터 h = ẑ × k̂/|·|, v = h × k̂(k̂ = 레이더 → 장면)를 양쪽에 그대로 씁니다. 채널 값은 S_pq = e_p·E(송신 e_q)입니다. 등가 산란체의 진폭은 σ = |S|²(m²), 위상 arg S이고, 거리 위상은 p_eq에서 나옵니다. 이 규약에서 평판·삼면각 HH−VV 0°, 이면각 180°, 쌍정 SPM의 단상 극한 = UF-03-17임을 수치로 확인했습니다(2026-12-10, evidence_pack/p1_raytracing/uf_design_check/).
+
+- UF-ID: UF-03-19
+- Parent IF: IF-03
+- Goal: 상자 건물 명세를 벽과 지붕의 3D 다각형 목록으로 바꾼다
+- I/O Contract:
+    Input:
+      - spec: dict, footprint_m float64 [M, 2] m(M ≥ 3, 위에서 반시계), base_z_m float64 m, height_m float64 m > 0, walls: surface 또는 list[surface] [M], roof: surface
+      - target_id: str
+    Output:
+      - polygons: list[FacePolygon(face_id: str, vertices_m: float64 [4 | M, 3] m, surface: dict)], 길이 M + 1, 벽 0 … M−1 다음 지붕
+- Algorithm Summary:
+    벽 i는 밑면 변 (P_i, P_{i+1})의 사각형 [P_i@base, P_{i+1}@base, P_{i+1}@top, P_i@top]이고, 밑면이 반시계라 법선(Newell)이 바깥을 향합니다. 지붕은 밑면 다각형을 top 높이에 그대로 둔 것이라 법선이 +z입니다. 바닥은 만들지 않습니다.
+    face_id는 `<id>:wall:<i>`, `<id>:roof`입니다. walls가 하나면 모든 변에 같은 surface를 씁니다.
+- Edge Cases:
+    - 오목한 밑면(ㄱ자): 벽은 변마다 하나, 지붕은 오목 다각형 그대로(삼각분할은 UF-03-20)
+    - 밑면이 시계 방향·자기 교차, height_m ≤ 0(IF-01이 먼저 거부): SceneError(target_id, detail="invalid footprint"), 내부 불변식 위반
+    - walls 목록 길이 ≠ M: SceneError(target_id, detail="walls length mismatch"), 내부 불변식 위반
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_mesh_scatterers.py::test_box0_polygons_order_and_outward_normals  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_concave_footprint_walls_and_roof  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_wall_surface_list_maps_to_edges  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-20
+- Parent IF: IF-03
+- Goal: 장면의 모든 메시 면과 평면 분포면을 삼각형 메시 SceneMesh로 모은다
+- I/O Contract:
+    Input:
+      - faces: list[FacePolygon], 표적 목록 순서(building의 벽·지붕, 메시가 아닌 2D·3D 평면 분포면; 2D면 z_m을 붙인 3D 꼭짓점)
+      - sources: dict[target_id, MeshSource], inline·파일 메시
+      - surfaces: dict[face_id, {surface, sigma0_db | scattering, material}], MaterialRecord는 UF-03-12 출력
+    Output:
+      - mesh: SceneMesh(if_list.md 공통 데이터형), tri_normal float64 [T, 3] 단위벡터, tri_area_m2 float64 [T] ≥ 1e-6
+      - poly_tri_map: dict[face_id, int32 [n_ear]], 다각형의 ear-clip 삼각형 순서 → SceneMesh 삼각형 번호
+- Algorithm Summary:
+    표적 목록 순서로 면을 돕니다. 다각형은 UF-03-06 FaceFrame의 uv에서 UF-03-03·03-08과 같은 ear-clip으로 나누므로, 표본화가 고른 삼각형 번호와 poly_tri_map이 맞습니다. 메시 표적은 삼각형을 그대로 넣습니다.
+    법선은 (b − a) × (c − a)를 정규화한 것이고 넓이는 그 길이의 절반입니다. MeshFace는 다각형마다 하나, inline·파일 메시는 그룹마다 하나이고, reflector = (material이 있음)입니다. 같은 평면인 면만 MeshFace.normal을 채웁니다(다각형은 항상, 그룹은 법선 성분 차 ≤ 1e-12일 때).
+- Edge Cases:
+    - 메시 표적이 없는 장면: 호출하지 않음(scene_mesh = None)
+    - 넓이 < 1e-6 m² 삼각형(다각형 분할에서 생김): SceneError(target_id, detail="degenerate triangle")
+    - 점·정준 표적: 담지 않음(가림·반사에 참여하지 않음)
+    - surface 정의가 없는 그룹: SceneError(target_id, detail="group without surface"), 내부 불변식 위반
+    - 같은 입력 두 번: 배열이 비트 동일(궤적·seed와 무관, REQ-017)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_mesh_scatterers.py::test_box0_mesh_has_ten_triangles_with_outward_normals  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_poly_tri_map_matches_ear_clip_sampling  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_flat_ground_is_included_as_reflector_when_material_given  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_sigma0_face_is_not_reflector  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-21
+- Parent IF: IF-03
+- Goal: inline·파일 메시의 rough 삼각형 하나에 부산란체를 균일하게 뿌린다
+- I/O Contract:
+    Input:
+      - vertices_m: ndarray float64, m, [3, 3], 감김 순서
+      - tri_id: int ≥ 0, SceneMesh 번호
+      - surface: dict, {sigma0_db float dB ∈ [−60, 10] | scattering, density int ≥ 10}
+      - cell_area_m2: float64, m², > 0 (DerivedQuantities.density_cell_slant_m2)
+      - rng_scene: numpy.random.Generator
+    Output:
+      - partial: Scatterers, pos_m float64 [N, 3], sigma_m2 float64 [N], phase0_rad float64 [N] ∈ [0, 2π), tri_id int32 [N]
+- Algorithm Summary:
+    N = ⌈density·A_tri/cell_area⌉. 난수는 무게중심(2N개) → 위상(N개) 순서로 씁니다(삼각형 선택 추출이 없는 점만 UF-03-03과 다름). r1 + r2 > 1이면 (1 − r1, 1 − r2)로 접고 pos = a + r1(b − a) + r2(c − a)입니다.
+    σ_i = σ⁰·A_tri/N(sigma0_db 면) 또는 A_tri/N(scattering 면, 단위 σ⁰)입니다. 텍스처는 그룹이 한 평면이면 UF-03-06 FaceFrame, 아니면 그 삼각형의 FaceFrame으로 UF-03-09를 씁니다.
+- Edge Cases:
+    - Σσ_i = σ⁰·A_tri(상대오차 ≤ 1e-12)
+    - density < 10: SceneError(detail="density below 10 per resolution cell")
+    - 장면 전체 점 수 > 10⁷: UF-03-05가 planned_points 합으로 먼저 거부
+    - 모든 점의 평면 거리 ≤ 1e-9 m, 무게중심 좌표 ∈ [−1e-12, 1 + 1e-12]
+    - smooth 그룹: 호출하지 않음(부산란체 없음)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_mesh_scatterers.py::test_triangle_samples_inside_and_on_plane  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_triangle_sigma_sum_equals_sigma0_area  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_triangle_count_follows_slant_cell_rule  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-22
+- Parent IF: IF-03
+- Goal: 재질 면의 결맞음 정반사 계수와 반사 방향·국부 편파 기준을 구한다
+- I/O Contract:
+    Input:
+      - material: MaterialRecord(eps | pec); rms_height_m: float64, m, ≥ 0(smooth 면 0); k_rad_per_m: float64, rad/m
+      - normal: ndarray float64, [3] 또는 [n, 3], 단위벡터
+      - k_in: ndarray float64, [n, 3], 단위벡터, 면으로 들어가는 전파 방향(k_in·n̂ < 0)
+      - xp: numpy | cupy
+    Output:
+      - gamma_s, gamma_p: ndarray complex128, [n], |Γ| ≤ 1
+      - k_out: ndarray float64, [n, 3] = k_in − 2(k_in·n̂)n̂
+      - s_hat, p_in, p_out: ndarray float64, [n, 3], 단위벡터
+- Algorithm Summary:
+    θ = arccos(−k_in·n̂), (R_h, R_v) = UF-03-13, Γ_s = R_h·f, Γ_p = R_v·f, f = exp(−2(k·s·cos θ)²)입니다(P1-A21).
+    ŝ = k_in × n̂/|·|, p̂_in = ŝ × k_in, p̂_out = ŝ × k_out이고, 반사장은 E_r = Γ_s(ŝ·E)ŝ + Γ_p(p̂_in·E)p̂_out입니다. 이 부호에서 완전 도체(R_h = −1, R_v = +1)의 접선 전기장이 0이 됩니다(수치 확인: evidence_pack/p1_raytracing/uf_design_check/).
+- Edge Cases:
+    - 수직 입사(|k_in × n̂| < 1e-9): ŝ = n̂ × East(|n̂·East| > 0.9면 n̂ × North)를 정규화. Γ_s·Γ_p 부호 차이 때문에 E_r은 ŝ 선택과 무관해야 함(시험)
+    - 뒷면 입사(k_in·n̂ ≥ 0): SignalError(detail="reflection from back side"), 호출자(UF-10-07·09)가 먼저 거름
+    - θ → π/2: UF-03-13 입력을 π/2 − 1e-9로 자름
+    - sigma0_db 면(material 없음): 호출하지 않음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_sbr_tracing.py::test_pec_reflection_cancels_tangential_field  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_rough_reflection_attenuation_factor  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_normal_incidence_independent_of_basis_choice  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_fresnel_magnitudes_match_p12  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-23
+- Parent IF: IF-03
+- Goal: SPM 면의 1차 쌍정 산란 진폭 계수를 구한다
+- I/O Contract:
+    Input:
+      - spec: ScatteringSpec(model spm, rms_height_m, corr_length_m m, correlation); material: MaterialRecord; k_rad_per_m: float64, rad/m
+      - normal: ndarray float64, [3] 또는 [n, 3], 단위벡터
+      - k_in: ndarray float64, [n, 3], 단위벡터, k_in·n̂ < 0; k_out: ndarray float64, [n, 3], 단위벡터, k_out·n̂ > 0
+      - xp: numpy | cupy
+    Output:
+      - f: ndarray complex128, [n, 2, 2], 행 = 산란 기준 (h_s, v_s), 열 = 입사 기준 (h_i, v_i), |f_pq|² = σ⁰_pq
+      - h_i, v_i, h_s, v_s: ndarray float64, [n, 3], 단위벡터
+- Algorithm Summary:
+    기준은 h_i = n̂ × k_in/|·|, v_i = h_i × k_in, h_s = n̂ × k_out/|·|, v_s = h_s × k_out(FSA)이고 φ = 접선 성분 사이의 각입니다. α_pq는 evidence_pack/p1_raytracing/source_check/README.md의 닫힌 식(맥스웰 경계조건에서 유도해 확인)이고, 완전 도체는 ε → ∞ 극한 α_hh = cos φ, α_vh = sin φ/cos θ_s, α_hv = sin φ/cos θ_i, α_vv = (sin θ_i sin θ_s − cos φ)/(cos θ_i cos θ_s)입니다.
+    f = −g·α, g = √(16π k⁴ cos²θ_i cos²θ_s·S(q)), q = k·|접선(k_out − k_in)|, S는 ∫S d²q = s²인 2차원 스펙트럼으로 gaussian S = s²l²/(4π)·e^{−q²l²/4}, exponential S = s²l²/(2π)·(1 + q²l²)^{−3/2}입니다. 부호 −는 단상 극한이 P1-2 채널 진폭(UF-03-17)과 부호까지 같게 하는 규약입니다.
+- Edge Cases:
+    - 단상 극한(k_out = −k_in): 레이더 기준으로 옮긴 네 채널 복소값이 UF-03-17과 같음(√σ⁰_hh 대비 차 ≤ 1e-9)
+    - 수직 입사·산란(접선 성분 < 1e-9): h = n̂ × East 고정 규칙, φ = 0
+    - k_out·n̂ ≤ 0 또는 k_in·n̂ ≥ 0: f = 0(가려진 쪽)
+    - Oh·sigma0_db 면: 호출하지 않음(UF-10-09의 단상 근사)
+    - ε = 1(대비 없음): f = 0
+    - 상반성: f_pq(k_in → k_out)와 f_qp(−k_out → −k_in)의 크기가 같음(시험)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_bistatic_spm.py::test_backscatter_limit_matches_p12_channel_response  (PLANNED P1-1)
+      - tests/unit/test_bistatic_spm.py::test_reciprocity_of_bistatic_amplitudes  (PLANNED P1-1)
+      - tests/unit/test_bistatic_spm.py::test_matches_maxwell_perturbation_solution  (PLANNED P1-1)
+      - tests/unit/test_bistatic_spm.py::test_pec_limit_matches_large_epsilon  (PLANNED P1-1)
+      - tests/unit/test_bistatic_spm.py::test_spectrum_integral_equals_height_variance  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
 ## IF-04 — 신호 합성 (파형 → 에코 → 잡음)
 
 > 교체 경계: `RawSynthesizer` 플러그인(UF-04-09 direct, UF-04-15 impulse_fft, 이후 등록 방식)만 바뀝니다. UF-04-03~08·13·14는 방식이 선택해 쓰는 공통 도우미, UF-04-11·12는 방식과 무관합니다.
@@ -1072,12 +1341,14 @@
 - Algorithm Summary:
     모듈 수준 레지스트리(dict[name → factory])에서 방식을 찾습니다. params_schema로 UF-01-02와 같은 규칙(미등록 키 거부, 기본값, 단위)을 적용하고 backend 지원 여부를 확인합니다.
     레지스트리 등록은 `register_raw_synthesizer(cls)` 데코레이터로 합니다. 같은 이름의 중복 등록은 거부합니다.
+    P1-1 개정(2026-12-10): RawSynthesizer의 선택 속성 capabilities: frozenset[str](없으면 빈 집합)를 읽습니다. 기본 제공 direct·impulse_fft는 {"illumination"}을 선언합니다.
 - Edge Cases:
     - 미등록 이름: ConfigError(key="synthesis.method", violated_rule="unknown_synthesis_method")
     - 지원하지 않는 backend: ConfigError(violated_rule="backend_not_supported")
     - params에 미등록 키·단위 없는 스키마 키: ConfigError(key="synthesis.params.<k>", violated_rule="unknown_key" | "unit_missing")
     - 같은 이름 중복 등록: 등록 시점에 RadarSimError(code="duplicate_synthesizer")
     - engine=finufft인데 finufft(CPU)·cufinufft(GPU 백엔드)를 import할 수 없음: ConfigError(key="synthesis.params.engine", violated_rule="engine_unavailable"), 자동 설치나 builtin 대체 없음
+    - (P1-1) capabilities가 없는 기존 등록 방식: 빈 집합으로 봄(등록 거부하지 않음)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -1086,6 +1357,7 @@
       - tests/unit/test_synthesizer_registry.py::test_duplicate_registration_rejected
       - tests/unit/test_synthesizer_registry.py::test_builtin_params_schema_units_and_ranges
       - tests/unit/test_synthesizer_registry.py::test_finufft_engine_unavailable_rejected
+      - tests/unit/test_synthesizer_registry.py::test_capabilities_default_empty_and_builtin_declared  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1221,12 +1493,15 @@
 - Algorithm Summary:
     pattern_id = −1은 σ를 [k, n_c]로 브로드캐스트합니다. 나머지는 pattern_id별로 묶어 AspectPattern.evaluate를 한 번씩 호출하고 결과를 제자리에 씁니다.
     P1-2 개정(2026-12-07): ChannelPattern인 pattern_id 묶음은 evaluate_complex(los, σ, phase0, pol_phase)를 불러 sigma_eff와 쌍별 phase를 받습니다. 같은 청크의 나머지 열은 phase0입니다. 청크에 ChannelPattern이 없으면 phase_rad = None을 내고 배열을 만들지 않으므로, 편파 키가 없는 실행은 계산·할당과 값이 P1-3과 같습니다.
+    P1-1 개정(2026-12-10): illumination이 있으면 sigma_eff에 f(n, k)를 곱합니다. 앞 n_base행은 가시성 비트(n, block_of_pulse[k]), 뒤 행은 block_of_pulse[k] ∈ [row_blocks[n,0], row_blocks[n,1])이면 1입니다. phase는 바꾸지 않습니다.
 - Edge Cases:
     - 패턴이 음수·NaN 반환: SignalError(detail="aspect pattern returned invalid sigma", pattern_id)
     - 범위 밖 pattern_id: SignalError(detail="unknown pattern_id")
     - 모든 산란체가 등방: 패턴 호출 0회
     - (P1-2) ChannelPattern이 있는데 pol_phase_rad = None: SignalError(detail="channel pattern requires pol_phase_rad")
     - (P1-2) evaluate_complex가 비유한 phase 반환: SignalError(detail="aspect pattern returned invalid phase", pattern_id)
+    - (P1-1) illumination = None: 지금과 비트 동일
+    - (P1-1) 모든 비트가 1: illumination 없는 결과와 비트 동일(σ·1.0)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -1235,6 +1510,8 @@
       - tests/unit/test_scatterer_contract.py::test_aspect_sigma_rejects_negative_pattern_output
       - tests/unit/test_polarimetric_amplitudes.py::test_aspect_sigma_channel_pattern_returns_pair_phase
       - tests/unit/test_scatterer_contract.py::test_aspect_sigma_without_channel_pattern_unchanged
+      - tests/unit/test_shadow_visibility.py::test_illumination_factor_zeroes_hidden_pairs  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_all_visible_is_bit_identical  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1371,15 +1648,18 @@
 - Algorithm Summary:
     파형을 만들고 방식을 고릅니다. truth면 SynthesisRequest를 구성해 synthesizer.synthesize(out)를 호출하고 불변식(shape·dtype·유한·보고서 필드)을 검사합니다. fast면 UF-04-10을 호출합니다.
     펄스 블록 순서로 UF-04-11을 적용하고, SynthesisInfo·stats·경고를 조립합니다. 작업자 수는 processing.workers(None이면 min(코어 수, 8))를 memory_budget_gb(기본 8) 안으로 줄여 정하고, 줄였으면 WORKERS_CAPPED 경고를 남깁니다(구현 반영 2026-12-01).
+    P1-1 개정(2026-12-10): illumination이 있는데 고른 방식의 capabilities에 "illumination"이 없으면 합성 전에 SignalError(code="synthesizer_contract")를 냅니다. 작업자 메모리 추정의 산란체 수는 n_base + (한 작업 펄스 구간에서 켜지는 등가 산란체 행의 최댓값)입니다.
 - Edge Cases:
     - 방식이 불변식 위반(비유한 표본, 보고서 누락): SignalError(code="synthesizer_contract", detail=방식 이름·버전)
     - 모든 산란체가 창 밖: on_all_outside="error"면 SignalError, "continue"면 SCATTERERS_OUTSIDE_WINDOW 경고 후 0 raw
     - 산란체 0개 + 잡음 off: raw = 0, EMPTY_SCENE 경고(IF-03에서 이미 기록되어 있으면 중복 기록 안 함)
+    - (P1-1) capabilities 없는 방식 + 메시 없음: 지금처럼 동작
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
       - tests/unit/test_raw_echo_radar_equation.py::test_synthesize_echo_rejects_contract_violation
       - tests/unit/test_raw_echo_radar_equation.py::test_synthesize_echo_all_outside_policy
+      - tests/unit/test_shadow_visibility.py::test_synthesizer_without_illumination_is_rejected  (PLANNED P1-1)
     Chain Verification:
       - tests/integration/test_raw_to_range_compression_integration.py::test_point_target_raw_compresses_to_predicted_peak
       - tests/e2e/test_fast_mode_e2e.py::test_fast_mode_produces_rc_slc_without_raw
@@ -1427,7 +1707,7 @@
 - Algorithm Summary:
     블록·청크마다 UF-04-03 → 04 → 05(exact) → 06 → 13 → 07 → 08을 차례로 계산하고(04·05는 p − x를 한 번만 계산해 공유), [τ0 − tp/2, τ0 + tp/2]가 수신창과 겹치는 쌍만 남깁니다.
     청크 결과는 정렬 없이 펄스별 개수로 (펄스, 산란체) 순서에 배치합니다(M4). 순서와 값은 청크 크기·작업자 수와 무관하게 결정적이며, map_blocks는 고정 8펄스 작업을 스레드 workers개로 나눠 실행하고 결과·계수를 펄스 순으로 합칩니다(구현 반영 2026-12-01).
-    P1-2 개정(2026-12-07): PulseContributions.phase0_rad를 UF-04-07의 쌍별 phase로 채웁니다(필드 이름·형태 불변). ChannelPattern이 없으면 지금처럼 산란체 phase0를 모으므로 비트 동일합니다. amp > 0 선택은 그대로라 σ_eff = 0인 쌍(HV의 sigma0_db 면, 삼면각 HV, 등진 면)은 빠집니다.
+    P1-2 개정(2026-12-07): PulseContributions.phase0_rad를 UF-04-07의 쌍별 phase로 채웁니다(필드 이름·형태 불변). ChannelPattern이 없으면 지금처럼 산란체 phase0를 모으므로 비트 동일합니다. amp > 0 선택은 그대로라 σ_eff = 0인 쌍(HV의 sigma0_db 면, 삼면각 HV, 등진 면)은 빠집니다. P1-1 개정(2026-12-10): 등가 산란체 행은 그 작업의 펄스 구간과 블록 구간이 겹치는 행만 평가합니다(앞 n_base행은 항상). 펄스 단위 실행처럼 행이 많을 때의 비용을 줄이는 것이고 결과는 전체를 평가한 것과 같습니다. n_outside_window·n_gated_pairs도 평가한 쌍만 셉니다.
 - Edge Cases:
     - 산란체 0개: 빈 PulseContributions만 산출, 오류 아님
     - 기여 쌍이 블록당 메모리 상한 초과: chunk를 절반으로 줄여 재시도, 최소 1024에서도 초과면 SignalError(detail="contribution block too large")
@@ -1435,6 +1715,8 @@
     - (P1-2) 채널 실행의 기여 쌍: (펄스, 산란체) 순서 규칙이 다른 채널과 같고, amp > 0 집합만 다를 수 있음
     - (P1-2) phase_rad = None(ChannelPattern 없음): 지금처럼 산란체 phase0를 모음
     - (P1-2) 편파 실행의 작업자 메모리: ChannelPattern 임시 배열(쌍당 complex128 [2,2] 회전 행렬과 국부 성분)을 작업자당 바이트 추정(contributions.py WORKER_BYTES_PER_SCATTERER)에 더하고, 구현 후 실측으로 갱신
+    - (P1-1) 등가 산란체 없음: 순서·값이 지금과 비트 동일
+    - (P1-1) 겹치는 행이 없음: 앞 n_base행만
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
@@ -1444,6 +1726,7 @@
       - tests/unit/test_raw_echo_radar_equation.py::test_scatterer_chunk_default_follows_worker_count
       - tests/unit/test_raw_echo_radar_equation.py::test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budget
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_carry_pair_phase_from_channel_pattern
+      - tests/unit/test_shadow_visibility.py::test_inactive_equivalent_rows_are_skipped  (PLANNED P1-1)
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
       - tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
@@ -1462,13 +1745,15 @@
 - Algorithm Summary:
     펄스마다 과표본 격자(f_s·oversample) 위에 쌍별 복소 가중 A·exp(−j2πf_cτ0 + jφ0)를 Kaiser 창 sinc 분수 지연 커널(taps)로 τ0 위치에 배치합니다. 이 배치와 FFT는 type-1 NUFFT Σ w_i·exp(−j2πfτ0_i)와 같은 계산이므로, engine=finufft이면 FINUFFT(CPU)·cuFINUFFT(GPU)를 tol로 호출해 같은 스펙트럼을 얻습니다. 파형 스펙트럼은 UF-04-01의 S(f)·H_rx(f)를 씁니다.
     τ̇로 생기는 펄스 내 도플러 f_d = −f_c·τ̇는 위상 오차가 max_intrapulse_phase 이하가 되도록 도플러 묶음으로 나눕니다. 묶음마다 FFT → 도플러 이동 파형 스펙트럼 곱 → IFFT를 하고, 합산·다운샘플해 out[k]에 씁니다. 구현 반영(2026-12-01): 묶음 중심과의 잔여 도플러 δ는 Taylor 전개 Σ_{m ≤ taylor_order} w·(j2πδ)^m/m!·M_m(f)로 보정합니다(M_m은 UF-04-01 모멘트 스펙트럼). taylor_order 0은 넓은 방위 장면에서 대역 내 오차 −67.9 dB로 적합성 기준을 못 넘으므로 기본은 1입니다.
-    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 8192쌍씩 나눠(캐시 블로킹) 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다. 펄스 작업은 UF-04-14 map_blocks로 병렬 실행하고, backend=gpu면 같은 식 전체를 CuPy float64로 장치에서 계산하고, 배치는 펄스·가중 집합별 2의 거듭제곱 척도의 int64 두 워드 고정소수점 원자적 덧셈이라 실행 간 비트 동일합니다(CPU 대비 상대오차 ~1e-10)(구현 반영 2026-12-01). P1-2 개정(2026-12-07): backend=gpu의 장치 진폭 계산(_aspect_sigma)에 ChannelPattern을 장치 식으로 넣습니다. 식은 UF-03-13 ~ UF-03-17(프레넬, SPM/Oh, 기준 회전, 채널 원소, VH는 HV와 같은 (0,1) 식)과 같고, pol_phase_rad를 장치로 올려 쌍별 위상 phase0 + arg m을 가중 A·exp(−j2πf_cτ0 + jφ)에 씁니다. CPU 경로(builtin·finufft)는 PulseContributions의 쌍별 phase를 이미 쓰므로 바뀌지 않습니다. 장치 식이 아직 없는 상태에서 ChannelPattern 실행이 GPU로 오면 BackendError(detail="channel pattern not available on device")로 실패하고 gpu_fallback 정책을 따릅니다(호스트 evaluate로 위상 없이 대체하지 않음).
+    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 8192쌍씩 나눠(캐시 블로킹) 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다. 펄스 작업은 UF-04-14 map_blocks로 병렬 실행하고, backend=gpu면 같은 식 전체를 CuPy float64로 장치에서 계산하고, 배치는 펄스·가중 집합별 2의 거듭제곱 척도의 int64 두 워드 고정소수점 원자적 덧셈이라 실행 간 비트 동일합니다(CPU 대비 상대오차 ~1e-10)(구현 반영 2026-12-01). P1-2 개정(2026-12-07): backend=gpu의 장치 진폭 계산(_aspect_sigma)에 ChannelPattern을 장치 식으로 넣습니다. 식은 UF-03-13 ~ UF-03-17(프레넬, SPM/Oh, 기준 회전, 채널 원소, VH는 HV와 같은 (0,1) 식)과 같고, pol_phase_rad를 장치로 올려 쌍별 위상 phase0 + arg m을 가중 A·exp(−j2πf_cτ0 + jφ)에 씁니다. CPU 경로(builtin·finufft)는 PulseContributions의 쌍별 phase를 이미 쓰므로 바뀌지 않습니다. 장치 식이 아직 없는 상태에서 ChannelPattern 실행이 GPU로 오면 BackendError(detail="channel pattern not available on device")로 실패하고 gpu_fallback 정책을 따릅니다(호스트 evaluate로 위상 없이 대체하지 않음). P1-1 개정(2026-12-10): GPU 경로는 가시성 비트와 block_of_pulse를 장치에 올려 같은 계수를 곱하고, 등가 산란체 행은 펄스 묶음(32개)마다 켜지는 행만 올립니다.
 - Edge Cases:
     - taps·oversample이 범위 밖: ConfigError(key="synthesis.params.<k>", violated_rule="out_of_range")
     - 도플러 묶음 수 > 64(극단 기하): SignalError(detail="too many doppler bins; use direct"), 조용히 정확도를 낮추지 않음
     - 임펄스가 과표본 격자 끝에서 커널 일부가 잘림: 창 밖 부분만 버림(direct와 같은 끝 규칙)
     - (P1-2) GPU 편파 실행: 채널마다 CPU 대비 REQ-023 허용치 안, 5회 실행 raw 비트 동일
     - (P1-2) HV·VH GPU 실행: 잡음 off raw 비트 동일
+    - (P1-1) illumination = None: raw 비트 동일
+    - (P1-1) CPU와 GPU의 raw: REQ-023 허용치 안
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -1480,6 +1765,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_raw_bit_identical_over_five_runs
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_channel_pattern_matches_cpu_per_channel
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_hv_vh_raw_bit_identical
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1988,13 +2274,14 @@
 - Algorithm Summary:
     flags 항목을 고정 규칙 표로 문장화합니다(예: noise → "thermal noise k·T0·F·f_s" 또는 "noise disabled"). 호출된 모듈의 declared_assumptions를 합집합으로 더합니다. 수동 문자열 입력 경로는 없습니다.
     P1-3 개정(2026-12-05): 실행 추적 플래그 density_rule·texture·microstructure·epoch·subaperture에서 가정 문장(예: "speckle texture: gamma per patch, K-distributed intensity")을 자동으로 만듭니다. 플래그가 없으면 P0와 같은 항목입니다.
-    P1-2 개정(2026-12-07): 플래그 polarization·surface_models(면별 모델과 유효 범위)·dielectric_models·sigma0_db_polarization_rule이 있으면 "polarization basis: BSA, reciprocal (S_hv = S_vh)", "surface scattering: <모델> (<유효 범위>)", "dielectric: <모델 이름>", "sigma0_db surfaces: HH = VV, cross-pol zero" 같은 문장을 자동으로 만듭니다. 플래그가 없으면 P1-3과 같은 항목입니다.
+    P1-2 개정(2026-12-07): 플래그 polarization·surface_models(면별 모델과 유효 범위)·dielectric_models·sigma0_db_polarization_rule이 있으면 "polarization basis: BSA, reciprocal (S_hv = S_vh)", "surface scattering: <모델> (<유효 범위>)", "dielectric: <모델 이름>", "sigma0_db surfaces: HH = VV, cross-pol zero" 같은 문장을 자동으로 만듭니다. 플래그가 없으면 P1-3과 같은 항목입니다. P1-1 개정(2026-12-10): 플래그 raytracing(shadow, max_order, update, block_deg, ray_spacing_lambda, cell_m, polarized)이 있으면 P1-A18 ~ P1-A29의 가정 문장을 만듭니다. 차수 2 이상에서만 성립하는 항목(P1-A19 ~ A24, A28)은 polarized일 때만 넣습니다.
 - Edge Cases:
     - flags 필수 항목 누락: ProductError(detail="trace missing flag <name>")
     - 같은 가정 키를 두 모듈이 다른 문장으로 선언: ProductError(detail="conflicting assumption")
     - 호출되지 않은 모듈의 가정: 포함하지 않음(시험으로 확인)
     - (P1-3) P1 플래그가 하나도 없는 실행: model_assumptions가 P0와 같음
     - (P1-2) polarization 없는 실행: model_assumptions가 P1-3과 같음
+    - (P1-1) raytracing 플래그 없음: model_assumptions가 P1-2와 같음
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -2002,6 +2289,7 @@
       - tests/unit/test_product_metadata.py::test_assumptions_exclude_unexecuted_modules
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p1_flags
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p12_flags
+      - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2018,7 +2306,7 @@
 - Algorithm Summary:
     고정 매핑 표로 필드를 채웁니다. 펄스별 t_k·위치·속도는 별도 npy(platform_state.npy)로 쓰고 metadata에는 파일 참조와 sha256만 둡니다. scene_truth는 TargetRecord 요약입니다.
     P1-3 개정(2026-12-05): 선택 필드 subapertures(center_rad·width_rad, slc_subaperture 첫 축 순서), scene_seed, epoch(seed·sigma_m·targets), scene_truth의 TargetRecord 추가 필드를 기록합니다. 스키마는 선택 필드만 더합니다.
-    P1-2 개정(2026-12-07): polarization이 있으면 metadata.polarization {channel, basis: "BSA"}를 쓰고, 없으면 키를 생략합니다. scene_truth의 TargetRecord에 material(name·eps [re, im]·model·extrapolated·pec)·scattering·scattering_matrix([2,2] 원소마다 [re, im])·channel을 기록합니다. config_values의 복소수(rho_hhvv, scattering_matrix 원소)도 [re, im]으로 바꿔 기록합니다(현재 _jsonable에 complex 분기가 없어 json 직렬화가 실패함). 스키마는 선택 필드만 더합니다.
+    P1-2 개정(2026-12-07): polarization이 있으면 metadata.polarization {channel, basis: "BSA"}를 쓰고, 없으면 키를 생략합니다. scene_truth의 TargetRecord에 material(name·eps [re, im]·model·extrapolated·pec)·scattering·scattering_matrix([2,2] 원소마다 [re, im])·channel을 기록합니다. config_values의 복소수(rho_hhvv, scattering_matrix 원소)도 [re, im]으로 바꿔 기록합니다(현재 _jsonable에 complex 분기가 없어 json 직렬화가 실패함). 스키마는 선택 필드만 더합니다. P1-1 개정(2026-12-10): 최상위 raytracing(RaytracingSummary)과 scene_truth 메시 표적의 n_triangles·faces(face_id 목록)·source를 기록합니다.
 - Edge Cases:
     - 선택 산출물이 없음(rc 미요청): 해당 항목 생략, 스키마의 선택 필드로 처리
     - 비유한 수치(NaN): ProductError(detail="non-finite metadata value", 필드 경로)
@@ -2026,6 +2314,8 @@
     - (P1-3) P1 키 없는 실행: 새 필드를 쓰지 않음(스키마 검증 통과)
     - (P1-2) metal(eps = None): material.eps 키 생략, pec = true 기록
     - (P1-2) polarization 없는 실행: polarization 키 없음(스키마 검증 통과)
+    - (P1-1) 메시 표적 없음: raytracing 키를 생략
+    - (P1-1) update = pulse: block_deg = null
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
@@ -2035,6 +2325,7 @@
       - tests/unit/test_product_metadata.py::test_metadata_records_p1_scene_fields
       - tests/unit/test_product_metadata.py::test_metadata_records_polarization_and_material
       - tests/unit/test_product_metadata.py::test_metadata_config_values_complex_as_re_im
+      - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded  (PLANNED P1-1)
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
@@ -2052,12 +2343,13 @@
 - Algorithm Summary:
     jsonschema Draft202012Validator로 전체 오류를 모아 경로 순으로 정렬합니다. 첫 오류 경로와 총 개수를 ProductError에 담습니다.
     jsonschema가 없으면 내장한 2020-12 부분집합 검증기(type·enum·required·properties·additionalProperties·items·minimum·maximum·pattern)로 같은 방식으로 검사합니다(구현 반영 2026-12-01).
-    P1-2 개정(2026-12-07): 스키마에 선택 속성 polarization{channel enum [HH, HV, VH, VV], basis enum ["BSA"]}과 scene_truth 추가 필드만 더합니다. 내장 부분집합 검증기가 지원하는 키워드만 쓰므로 검증기는 바꾸지 않습니다.
+    P1-2 개정(2026-12-07): 스키마에 선택 속성 polarization{channel enum [HH, HV, VH, VV], basis enum ["BSA"]}과 scene_truth 추가 필드만 더합니다. 내장 부분집합 검증기가 지원하는 키워드만 쓰므로 검증기는 바꾸지 않습니다. P1-1 개정(2026-12-10): 스키마에 선택 속성 raytracing과 scene_truth 항목의 n_triangles·faces·source를 더합니다. required는 바꾸지 않습니다.
 - Edge Cases:
     - 스키마 파일 없음·깨짐: ProductError(path=schema_path, detail="schema unreadable")
     - 추가 필드(additionalProperties=false 위반): ProductError(detail=필드 경로)
     - 빈 metadata: ProductError(첫 필수 필드 경로)
     - (P1-2) metadata.polarization.channel = "RR": ProductError(detail=필드 경로)
+    - (P1-1) raytracing 없는 기존 metadata: 그대로 통과
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -2065,6 +2357,7 @@
       - tests/unit/test_product_metadata.py::test_schema_reports_first_error_path
       - tests/unit/test_product_metadata.py::test_schema_reports_type_range_and_pattern_violations
       - tests/unit/test_product_metadata.py::test_schema_accepts_polarization_and_rejects_bad_channel
+      - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2436,7 +2729,7 @@
 - Algorithm Summary:
     산출물을 memmap으로 열고, 표적 종류별로 해당 UF를 호출합니다. 성립 조건(잡음, 격자 간격, 칩 범위)이 안 되는 지표는 skipped에 기록합니다. fast 모드 실행이면 fast/truth 비교 보고(reports/fast_mode/)를 함께 씁니다.
     P1-3 개정(2026-12-05): eval_spec.metrics의 face_radiometry(3D 면마다 UF-08-20 마스크 + UF-08-09, 예측 β⁰ = σ⁰/|n̂·n̂_sp|), speckle(UF-08-13 ~ 17: 부개구 쌍 |γ|·다중 look ENL·자기공분산), texture(패치 중심 강도 → UF-08-21), target_aspect(UF-08-23 → UF-08-13, 예측 UF-08-19)를 처리해 metrics.json 선택 키 faces·speckle·texture·target_aspect로 기록합니다. 기존 키는 바뀌지 않습니다. 점표적 칩은 psf·position·point_rcs를 요청했을 때만 추출합니다(구현 반영 2026-12-05).
-    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다.
+    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다.
 - Edge Cases:
     - 요청 지표의 필수 산출물 없음(reference_bp인데 raw 없음): 해당 지표 skipped(reason)
     - 표적 0개 장면: psf·position·point_rcs는 skipped, distributed·nesz만 평가
@@ -2446,6 +2739,8 @@
     - (2026-12-07) sigma0_db 산출물 없이 point_rcs·distributed·nesz 요청: 해당 지표 skipped(reason="sigma0_db product required"). 이전에는 기록 없이 빠졌습니다.
     - (2026-12-07) speckle 추정기의 성립 조건 미충족(영역이 작아 lag 쌍이 없음, 독립 셀 부족 등): speckle.autocovariance 또는 speckle.subaperture를 skipped(reason=EvaluationError detail)로 기록하고 평가를 계속함. 이전에는 실행 전체가 실패했습니다.
     - (P1-2) sigma0_db 면: 지금처럼 config σ⁰를 예측값으로 씀(편파 실행의 HV·VH는 σ⁰ = 0이라 distributed 평균을 skipped(reason="zero cross-pol by P1-A16"))
+    - (P1-1) 수평 지면 위 상자가 아님, 벽 요 각 > 1°, 그림자·선 영역이 다른 건물의 그림자·layover와 겹침: skipped에 사유
+    - (P1-1) metadata에 raytracing이 없음: 세 지표 모두 skipped(reason="no raytracing")
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
@@ -2466,6 +2761,9 @@
       - tests/integration/test_incidence_dependent_sigma0_integration.py::test_spm_sigma0_follows_incidence_prediction
       - tests/integration/test_incidence_dependent_sigma0_integration.py::test_oh_sigma0_and_ratios_follow_prediction
       - tests/integration/test_orientation_angle_integration.py::test_tilted_face_vv_beta0_vs_rotated_prediction
+      - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth  (PLANNED P1-1)
+      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction  (PLANNED P1-1)
+      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions  (PLANNED P1-1)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -2978,6 +3276,7 @@
 - Algorithm Summary:
     먼저 채널별 validated_config에서 radar.polarization을 뺀 config_hash, BPGrid, platform_state가 모두 같은지 확인합니다. 영역은 UF-08-20(기울어진 면) 또는 분포면 마스크 안 독립 셀에서 채널 σ⁰·비, UF-08-13 HH-VV·HH-HV 상관, UF-08-28 방위각, UF-08-29 Pauli 평균을 구하고, 예측은 UF-08-25(재질에서 정한 model) → 26 → 27이고, 방위각 예측은 추정량과 같이 π/2 주기로 (−π/4, π/4]에 접어 비교합니다.
     표적은 UF-08-05 칩 보간 복소 피크로 채널 비·위상차·Pauli를 구하고, noise_region은 HV·VH SLC의 UF-08-13 상관입니다. 필요한 채널·산출물이 없는 지표는 skipped에 사유를 남기고 계속합니다.
+    P1-1 개정(2026-12-10): HH·VV 묶음이면 이중 반사 선 영역(UF-08-35 line_pixels, HH 기준)의 에너지 비와 에너지 가중 arg⟨s_hh·s_vv*⟩, 메시 정준 표적 피크의 채널 비·위상을 예측(UF-08-34, BSA 행렬)과 함께 pol_metrics.json의 double_bounce·targets에 적습니다.
 - Edge Cases:
     - 묶음의 config(polarization 외)·격자·궤적이 다름: EvaluationError(metric="polarimetric", detail="set mismatch")
     - 같은 채널이 두 번: EvaluationError(metric="polarimetric", detail="duplicate channel")
@@ -2985,6 +3284,7 @@
     - 독립 셀 < 1000: 해당 영역 지표 skipped(수락 시험은 셀 수를 따로 확인)
     - pol_metrics.json이 이미 있음: EvaluationError(metric="report", detail="exists")
     - 채널 피크 세기가 0(예: 잡음 off의 이면각 ψ = 0 HV): ratio_db = null, zero_peak = true로 기록(JSON에 −∞를 쓰지 않음). 수락 시험은 zero_peak를 "≤ −40 dB" 통과로 판정
+    - (P1-1) HH·VV 중 하나가 없음: double_bounce를 skipped에 기록
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
@@ -3000,7 +3300,222 @@
       - tests/integration/test_orientation_angle_integration.py::test_tilted_face_vv_beta0_vs_rotated_prediction
       - tests/integration/test_orientation_angle_integration.py::test_flat_face_no_cross_pol_and_zero_orientation
       - tests/integration/test_eval_skipped_reasons_integration.py::test_polarimetric_set_mismatch_and_missing_channel_skips
+      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction  (PLANNED P1-1)
+      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions  (PLANNED P1-1)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+### P1-1 추가 (2026-12-10)
+
+- UF-ID: UF-08-31
+- Parent IF: IF-08
+- Goal: 상자 건물이 영상에 만드는 그림자와 layover 구간을 해석식으로 예측한다
+- I/O Contract:
+    Input:
+      - y_front, y_back: float64, m, 지거리 축(레이더 쪽 +) 좌표, y_back < y_front
+      - height_m: float64, m, > 0; incidence_rad: float64, rad, ∈ (0, π/2), 개구 중심
+    Output:
+      - dark_m: tuple[float64, float64], m, = (y_back − h·tan θ_i, y_front)
+      - layover_m: tuple[float64, float64], m, = (y_front, y_front + h·cot θ_i)
+- Algorithm Summary:
+    수평 지면 격자에 결상한 좌표입니다. 먼 끝은 지붕 뒷모서리의 그림자 끝, 가까운 끝은 앞벽 밑선입니다(REQ-032). 지거리 축은 격자 중심에서 개구 중심 레이더 쪽을 향한 수평 단위벡터이고, GEOM0에서는 +y입니다.
+- Edge Cases:
+    - BOX0(y ∈ [−5, 5], h 10 m, 45°): dark = (−15, 5), layover = (5, 15)
+    - height_m ≤ 0, 입사각 범위 밖: EvaluationError(metric="shadow")
+    - 벽이 지거리 축과 나란하지 않은 건물(요 각 > 1°): 호출자가 skipped 처리
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_predictions.py::test_shadow_interval_for_box0  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_shadow_interval_scales_with_incidence  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-32
+- Parent IF: IF-08
+- Goal: 영상의 거리 단면에서 그림자 양 끝과 깊이를 잰다
+- I/O Contract:
+    Input:
+      - beta0_db: ndarray float32, dB, [Ny, Nx]; grid: BPGrid
+      - x_span_m: tuple[float64, float64], m, 건물 방위 구간
+      - dark_m, layover_m: tuple[float64, float64], m, UF-08-31 출력
+      - ground_res_m: float64, m, > 0
+      - reference_beta0_db: ndarray float32, dB, [Ny, Nx] | None, 건물 없는 장면
+    Output:
+      - measured_dark_m: tuple[float64, float64], m
+      - depth_db: float64, dB, 바깥 지면 평균 − 어두운 구간 평균
+      - outside_delta_db: float64, dB | None, 바깥 지면의 건물 없는 장면 대비 차
+- Algorithm Summary:
+    방위 가운데 60 %의 β⁰(선형)를 평균해 거리 단면을 만듭니다. 바깥 지면은 어두운·layover 구간에서 4셀 넘게 떨어진 곳, 어두운 구간 평균은 예측 구간의 양 끝 2셀을 뺀 곳입니다. 두 평균의 dB 중간을 지나는 위치를 예측 끝 ±5 m 안에서 선형 보간으로 찾습니다.
+- Edge Cases:
+    - 중간값을 지나는 곳이 없음: EvaluationError가 아니라 skipped(reason="no shadow edge")
+    - 어두운 구간이 4셀 이하: skipped(reason="shadow too short")
+    - 바깥 지면 화소 없음: skipped(reason="no ground outside")
+    - reference_beta0_db = None: outside_delta_db = None
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_metrics.py::test_shadow_edges_on_synthetic_profile  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_shadow_depth_and_outside_delta  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_shadow_skipped_when_edge_missing  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-33
+- Parent IF: IF-08
+- Goal: SPM 면의 쌍정 산란 진폭을 사슬과 따로 구현해 예측한다
+- I/O Contract:
+    Input:
+      - spec: ScatteringSpec; eps: complex128 | "pec"(UF-08-25); k_rad_per_m: float64, rad/m
+      - normal: ndarray float64, [3]; k_in, k_out: ndarray float64, [n, 3], 단위벡터
+    Output:
+      - f: ndarray complex128, [n, 2, 2], 행 (h_s, v_s)·열 (h_i, v_i)
+      - h_i, v_i, h_s, v_s: ndarray float64, [n, 3]
+- Algorithm Summary:
+    UF-03-23을 import하지 않고, 닫힌 식 대신 1차 섭동의 경계조건 4 × 4 선형계를 점마다 풉니다(evidence_pack/p1_raytracing/source_check/scripts/bistatic_spm_check.py와 같은 방법). 같은 식을 두 번 옮기는 것보다 옮김 오류를 잘 잡습니다. σ⁰ 정규화는 16π k⁴ cos²θ_i cos²θ_s|α|²S(q)입니다.
+- Edge Cases:
+    - 단상 극한의 σ⁰_hh·σ⁰_vv가 UF-08-26 SPM과 같음(상대 차 ≤ 1e-9)
+    - 수직 입사(접선 성분 < 1e-9): 접선 방향을 1e-9로 살짝 기울여 풂
+    - 가려진 쪽: f = 0
+    - 사슬 모듈 import 금지(import 그래프 검사 대상)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_backscatter_limit  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_matches_chain_formula  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_imports_no_chain_module  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-34
+- Parent IF: IF-08
+- Goal: 지면-벽 이중 반사 선의 위치·에너지·편파 특성을 독립 해석식으로 예측한다
+- I/O Contract:
+    Input:
+      - box: dict, 앞벽 밑선 양 끝 m, 벽 길이 L m, 높이 h m; ground·wall: {scattering, material | sigma0_db}
+      - platform_state: PlatformState, 처리 개구 펄스; az_window: WindowSpec; channel: str
+      - scatterers: Scatterers(IF-03, 등가 산란체 행 없음)
+      - raytracing: dict, metadata.raytracing(max_order, update, block_center_pulses)
+    Output:
+      - line_m: float64, m, 앞벽 밑선의 지거리 좌표
+      - energy_m2: dict[{coherent, incoherent, single, total}, float64], m²
+      - families: dict[str, float64], (경로, 블록) 쌍의 Σ|a|², m²
+      - hh_vv_db: float64, dB; phase_hhvv_deg: float64, deg, coherent 성분
+- Algorithm Summary:
+    ① coherent = 16π·sin²θ_i·L²h²|Γ_g·Γ_w|²/λ² × F(h) × ⟨sinc²(kL sin φ_k)⟩입니다(45°에서 8π). ⟨·⟩는 처리 개구 펄스의 방위 창 제곱 가중 평균, F(h) = |∫₀¹exp(j c t²)dt|², c = k h² sin²θ_i/R입니다(1,000구간 사다리꼴). Γ는 UF-08-26의 프레넬 × exp(−2(ks cos θ)²)이고, 지면은 θ_i, 벽은 π/2 − θ_i에서 구합니다. HH−VV 위상은 arg(Γ_gh Γ_wh·conj(Γ_gv Γ_wv)) + 180°입니다.
+    ② families는 부산란체마다 블록 중심 기하로 구합니다. 지면 반사 → 벽: 벽 점의 거울상 광선이 지면 다각형 안에 닿으면, 벽 반사 → 지면: 지면 점의 거울상 광선이 벽의 높이·길이 안에 닿으면 경로가 있습니다. 진폭은 UF-08-33과 Γ로 UF-10-09와 같은 정의(상호 쌍 합)를 따로 구현합니다. incoherent = families 합 ÷ 블록 수입니다(같은 점이 모든 블록에서 같은 위상으로 더해지므로).
+    ③ single은 선 영역(앞벽 밑선 ±2 지거리 셀)에 결상되는(y + z·cot θ_i) 지면·벽 부산란체의 σ_i·σ⁰ 합입니다. max_order = 1이면 ①·②는 0입니다.
+- Edge Cases:
+    - 지면이 sigma0_db: ① = 0, 지면 반사 가족 = 0
+    - 지면·벽이 모두 sigma0_db: ①·② = 0
+    - update = pulse: families = None(블록 단위 정의라 비교하지 않음)
+    - HV·VH 채널: coherent = 0(수평 지면·수직 벽), hh_vv_db = None
+    - 경사 지면·요 각 > 1°인 벽·상자가 아닌 건물: EvaluationError가 아니라 skipped(reason="prediction premise")
+    - 사슬 모듈 import 금지(import 그래프 검사 대상)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_predictions.py::test_coherent_energy_matches_direct_path_sum  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_near_field_loss_for_tall_wall  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_family_prediction_zero_without_reflector  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_copol_phase_is_180_for_pec  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_prediction_imports_no_chain_module  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-35
+- Parent IF: IF-08
+- Goal: 영상에서 이중 반사 선의 위치·길이·적분 에너지를 잰다
+- I/O Contract:
+    Input:
+      - sigma0_db: ndarray float32, dB, [Ny, Nx]; grid: BPGrid
+      - line_m: float64, m, 예측 지거리; x_span_m: tuple[float64, float64], m, 벽 방위 구간
+      - ground_res_m, az_res_m: float64, m, > 0
+    Output:
+      - measured_line_m: float64, m
+      - length_m: float64, m, −6 dB 길이
+      - energy_m2: float64, m²
+      - line_pixels: ndarray bool, [Ny, Nx], 선 영역
+- Algorithm Summary:
+    거리 단면은 방위 가운데 60 %의 선형 평균이고, 예측 ±3셀 안의 최대 화소와 이웃 둘에 포물선을 맞춰 위치를 냅니다. 방위 단면은 거리 ±2셀을 더하고 3셀 이동 평균한 값이며, 가운데 60 % 평균의 1/4(−6 dB) 이상이 이어지는 가장 긴 구간이 길이입니다.
+    선 영역은 방위 [−L/2 − 2Δaz, L/2 + 2Δaz], 거리 예측 ±2셀이고, energy = Σσ⁰·A_pix입니다(UF-08-08과 같은 정규화, 배경은 빼지 않음: 예측 ③이 배경 몫).
+- Edge Cases:
+    - 선 영역이 격자 밖: skipped(reason="line outside grid")
+    - 최대가 탐색 구간 끝: skipped(reason="no line peak")
+    - −200 dB 하한 화소: 선형 1e-20으로 취급
+    - 잡음 on: energy에 잡음 몫이 포함되므로 detail에 noise_enabled 기록
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_metrics.py::test_line_position_and_length_on_synthetic_line  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_line_energy_matches_point_rcs_normalisation  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_line_skipped_when_outside_grid  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-36
+- Parent IF: IF-08
+- Goal: 메시 정준 표적(평판·이면각·삼면각)의 영상 RCS를 해석식과 개구 패턴으로 예측한다
+- I/O Contract:
+    Input:
+      - shape: str, ∈ {plate, dihedral, trihedral}; dims_m: tuple[float64, ...], m; wavelength_m: float64, m
+      - platform_state: PlatformState, 처리 개구 펄스; target_pos_m: ndarray float64, m, [3]; az_window: WindowSpec
+      - eps: complex128 | "pec", 평판 재질
+    Output:
+      - rcs_m2: float64, m²
+      - pattern_loss_db: float64, dB, ≤ 0
+- Algorithm Summary:
+    평판 4πa²b²/λ², 이면각 8πa²b²/λ², 삼면각 4πa⁴/(3λ²)에 개구 손실 ⟨sinc²(k a sin φ_k)⟩을 곱합니다(a = 방위 변, 삼면각은 손실 없음). φ_k는 펄스 시선과 개구 중심 시선의 방위각, ⟨·⟩는 방위 창 제곱 가중 평균입니다. 유전체 평판은 |R(0)|²을 더 곱합니다. UF-03-01을 import하지 않습니다.
+- Edge Cases:
+    - X 대역 1 m 평판, aperture_fraction 0.25: pattern_loss_db ∈ (−0.71, 0)
+    - 미지원 shape: EvaluationError(metric="mesh_rcs")
+    - 삼면각 축이 시선에서 5° 넘게 벗어남: skipped(reason="trihedral not facing radar")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_predictions.py::test_plate_prediction_with_aperture_loss  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_dihedral_and_trihedral_predictions  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_dielectric_plate_prediction  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-37
+- Parent IF: IF-08
+- Goal: 블록 단위 실행과 펄스 단위 실행의 차이를 정량해 기본 블록 크기를 판정한다
+- I/O Contract:
+    Input:
+      - pulse_bundle: ProductBundle(update = pulse); block_bundles: dict[float64 deg, ProductBundle]
+      - validated_configs: 각 실행의 ValidatedConfig
+      - block_spec: dict, {targets: list[str], stage_s: dict[float64, float64] s, pulse_stage_s: float64 s, default_block_deg: float64 deg}
+    Output:
+      - block_error.json: {candidates: [{block_deg, diff_energy_db, shadow_edge_shift_cells, line_shift_cells, scene_stage_s}], pulse_scene_stage_s, default_block_deg, default_passes bool, next_larger_violates bool | null}
+- Algorithm Summary:
+    차 에너지는 Σ|SLC_b − SLC_p|²/Σ|SLC_p|²(dB), 경계·선 위치는 UF-08-32·35로 각각 재서 뺀 값(셀)입니다. 통과 기준은 −30 dB 이하와 0.1셀 이하입니다(REQ-035).
+    next_larger_violates는 후보 목록에서 기본값 바로 위 크기의 판정이고, 그런 후보가 없으면(기본값이 최대이거나 처리 개구를 넘음) null입니다.
+- Edge Cases:
+    - 격자·장면이 다름: EvaluationError(metric="block_update")
+    - pulse 실행의 SLC가 모두 0: EvaluationError(metric="block_update", detail="empty reference")
+    - 그림자·선 지표가 skipped인 표적: 그 칸은 null이고 차 에너지로만 판정
+    - 두 SLC가 비트 동일: diff_energy_db = −inf 대신 −400으로 기록
+- Verification Plan:
+    Ownership: IF-acceptance
+    Unit Verification:
+      - N/A — ownership: IF-acceptance
+    Chain Verification:
+      - tests/integration/test_block_vs_pulse_integration.py::test_default_block_within_tolerance_of_pulse_update  (PLANNED P1-1)
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
 
 ## IF-09 — 실행 조정 (공개 API)
 
@@ -3110,15 +3625,18 @@
       - record: StageRecord(stage, wall_s float64 ≥ 0, peak_host_mem_b int, peak_device_mem_b int | None, backend_used)
 - Algorithm Summary:
     perf_counter로 시간을 잽니다. GPU면 시작·끝에 장치 동기화를 합니다. 호스트 피크는 tracemalloc과 프로세스 RSS 최대값, 장치 피크는 CuPy 메모리 풀 최대값입니다.
+    P1-1 개정(2026-12-10): GPU 단계의 장치 메모리는 지금처럼 메모리 풀 총량을 기록하고, IF-10 단계는 RaytracingSummary.stage_s의 하위 시간을 StageRecord와 따로 둡니다(합이 단계 시간과 5 % 안에서 같음).
 - Edge Cases:
     - fn 예외: record를 status="error"로 남기고 예외 재발생
     - CPU 백엔드: peak_device_mem_b = None
     - profile=false: 측정 없이 fn만 호출(오버헤드 0에 가깝게)
+    - (P1-1) IF-10을 부르지 않은 실행: raytracing 단계 기록 없음
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/unit/test_profiling.py::test_stage_record_fields_filled
       - tests/unit/test_profiling.py::test_stage_record_on_exception
+      - tests/unit/test_profiling.py::test_raytracing_stage_recorded_only_with_mesh  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3136,13 +3654,15 @@
 - Algorithm Summary:
     trace_context 안에서 IF-01 → (IF-02 ‖ IF-03) → IF-04 → IF-05 → IF-06 → IF-07 → (IF-08) 순서로 각 단계를 profile_stage로 감싸 호출합니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트)입니다.
     오류가 나면 .partial을 정리하고 예외를 전파합니다. GPU BackendError + allow면 CPU로 한 번 재실행합니다.
-    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04). P1-3 개정(2026-12-05): scene.seed·scene.epoch.seed를 UF-09-01에 넘기고 rng_epoch를 IF-03에 전달합니다. slc_subaperture가 요청되면 ArrayStore에 할당합니다. 촬영 쌍은 이 함수를 두 번 호출하고 UF-08-24로 평가합니다(쌍 API 없음, P1-D6). P1-2 개정(2026-12-07): radar.polarization을 UF-09-01의 channel로 넘겨 rng_pol과 채널별 rng_noise를 만들고, rng_pol을 IF-03에 전달합니다. 편파 전용 공개 API는 두지 않습니다. 채널 묶음은 `scenarios.polarimetric_channel_configs(config, channels)`(radar.polarization만 바꾼 config 목록)로 만들어 이 함수를 채널마다 부르고 UF-08-30으로 평가합니다(P12-D7).
+    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04). P1-3 개정(2026-12-05): scene.seed·scene.epoch.seed를 UF-09-01에 넘기고 rng_epoch를 IF-03에 전달합니다. slc_subaperture가 요청되면 ArrayStore에 할당합니다. 촬영 쌍은 이 함수를 두 번 호출하고 UF-08-24로 평가합니다(쌍 API 없음, P1-D6). P1-2 개정(2026-12-07): radar.polarization을 UF-09-01의 channel로 넘겨 rng_pol과 채널별 rng_noise를 만들고, rng_pol을 IF-03에 전달합니다. 편파 전용 공개 API는 두지 않습니다. 채널 묶음은 `scenarios.polarimetric_channel_configs(config, channels)`(radar.polarization만 바꾼 config 목록)로 만들어 이 함수를 채널마다 부르고 UF-08-30으로 평가합니다(P12-D7). P1-1 개정(2026-12-10): 메시 표적이 있으면 scene 단계 다음에 raytracing 단계(UF-10-10)를 실행해 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03 Scatterers를 넘깁니다. input_hash는 메시 파일이 있을 때만 SHA-256(config_hash ‖ state_vectors 바이트 ‖ 파일 sha256들(표적 순서))입니다. raytracing 단계의 BackendError도 gpu_fallback 정책을 따릅니다.
 - Edge Cases:
     - output_dir이 비어 있지 않음: ProductError(path, detail="output_dir not empty"), 실행 전 거부
     - 하위 RadarSimError: 재포장 없이 전파, 그 외 예외는 RadarSimError(code="internal")로 감싸 원인 연결
     - GPU 재실행 후에도 실패: 원래 예외와 재실행 예외를 함께 보고
     - (P1-3) 새 키가 없는 P0 기준 config 5종: raw·slc·sigma0_db sha256이 P1-3 전 기록값과 같음
     - (P1-2) P0 기준 config 5종과 P1-3 수락 장면 config 6종: 산출물 해시가 기록값(`evidence_pack/p1_speckle/p0_regression_hashes_20261205.json`, `evidence_pack/p1_scattering/p13_regression_hashes.json`)과 같음
+    - (P1-1) 메시 표적 없음: 호출 순서·산출물·해시가 P1-2와 같음
+    - (P1-1) 같은 경로의 메시 파일 내용이 바뀜: config_hash는 같고 input_hash가 다름
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
@@ -3161,6 +3681,8 @@
       - tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
       - tests/integration/test_polarimetric_coherence_integration.py::test_p0_and_p13_configs_match_recorded_hashes
       - tests/integration/test_polarimetric_coherence_integration.py::test_hv_vh_bit_identical_without_noise_decorrelated_with_noise
+      - tests/integration/test_mesh_face_equivalence_integration.py::test_building_run_equals_p13_faces_run  (PLANNED P1-1)
+      - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics  (PLANNED P1-1)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -3214,6 +3736,412 @@
       - tests/unit/test_array_store.py::test_allocate_and_finalize_rename_only
       - tests/unit/test_array_store.py::test_insufficient_disk_rejected
       - tests/unit/test_array_store.py::test_discard_removes_only_own_files
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+### P1-1 추가 (2026-12-10)
+
+- UF-ID: UF-09-08
+- Parent IF: IF-09
+- Goal: 도심 기준 장면을 백엔드마다 실행해 레이트레이싱 성능 기록을 남긴다
+- I/O Contract:
+    Input:
+      - config: dict, scenarios.urban0_config 출력
+      - output_dir: Path; backends: tuple[str, ...] ⊆ (cpu, gpu); pulse_reference: bool, 기본 true
+    Output:
+      - p1_raytracing_urban0.json: {backend별 {hardware, bvh_build_s, rays_by_order, n_equivalents, stage_s{scene, visibility, paths, raw, bp}, peak_host_mem_b, peak_device_mem_b | null, warnings}, block_vs_pulse_diff_db | null}
+- Algorithm Summary:
+    백엔드마다 run_scenario(gpu_fallback = forbid)를 warmup 없이 한 번 실행하고, 단계 시간은 StageRecord와 RaytracingSummary.stage_s에서, 최대 호스트 메모리는 프로세스 최대 작업 집합에서 읽습니다. 백엔드마다 새 프로세스로 돌려 최대 메모리가 섞이지 않게 합니다.
+    pulse_reference면 GPU로 update = pulse 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다.
+- Edge Cases:
+    - GPU 없음: gpu 항목을 사유와 함께 생략(CPU로 대신하지 않음)
+    - 실행 실패: 예외를 그대로 올리고 파일을 쓰지 않음
+    - 경고가 허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖: 기록은 하되 시험이 실패 처리
+    - 출력 파일이 이미 있음: 덮어쓰기 전에 backend 키 단위로 합침
+- Verification Plan:
+    Ownership: IF-acceptance
+    Unit Verification:
+      - N/A — ownership: IF-acceptance
+    Chain Verification:
+      - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics  (PLANNED P1-1)
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+## IF-10 — 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
+
+> 좌표·편파 규약은 IF-03 §P1-1 머리말을 따릅니다. `RayTubes`·`Interactions`·`BVH`는 이 IF 안에서만 쓰는 자료형이라 if_list.md 공통 데이터형에 넣지 않습니다.
+
+- UF-ID: UF-10-01
+- Parent IF: IF-10
+- Goal: 펄스를 방위 각도 블록으로 나누고 블록마다 중심 펄스의 레이더 위치를 정한다
+- I/O Contract:
+    Input:
+      - platform_state: PlatformState, pos_m·vel_mps float64 [K, 3], K ≥ 2
+      - ref_point_m: ndarray float64, m, [3], 영상 격자 중심
+      - update: str, ∈ {block, pulse}
+      - block_deg: float64, deg, > 0 (update = pulse면 None)
+    Output:
+      - plan: BlockPlan, block_of_pulse int32 [K](비감소, 0부터 연속), center_pulse int32 [B], radar_pos_m float64 [B, 3] m
+- Algorithm Summary:
+    ψ_k = arcsin(û_k·v̂_k), û_k = (ref − p_k)/|·|(기준점이 진행 방향 앞이면 +, UF-05-05 부호). 누적 각 a_k = Σ_{1≤j≤k} |ψ_j − ψ_{j−1}|(a_0 = 0), 블록 = ⌊a_k/block_rad⌋입니다.
+    빈 번호는 당겨서 연속으로 만들고, 블록 중심 펄스는 그 블록 펄스 번호의 가운데(짝수 개면 작은 쪽)입니다. update = pulse면 block_of_pulse = 0 … K−1입니다.
+- Edge Cases:
+    - block_deg가 전체 각도보다 큼: 블록 1개
+    - 마지막 블록이 짧음: 그대로 둠(합치지 않음)
+    - 외부 궤적에서 ψ가 되돌아감: 누적 각이라 블록 번호는 비감소
+    - block_deg ≤ 0 또는 비유한, K < 2: RaytracingError(block_index=None, detail="invalid block plan input"), 내부 불변식 위반
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_raytracing_blocks.py::test_block_boundaries_follow_azimuth_angle  (PLANNED P1-1)
+      - tests/unit/test_raytracing_blocks.py::test_center_pulse_is_middle_index  (PLANNED P1-1)
+      - tests/unit/test_raytracing_blocks.py::test_pulse_update_is_one_block_per_pulse  (PLANNED P1-1)
+      - tests/unit/test_raytracing_blocks.py::test_non_monotonic_squint_keeps_block_index_monotonic  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-02
+- Parent IF: IF-10
+- Goal: 장면 메시의 경계 상자 계층(BVH)을 결정적으로 만든다
+- I/O Contract:
+    Input:
+      - mesh: SceneMesh, vertices_m float64 [V, 3] m, triangles int32 [T, 3], 1 ≤ T ≤ 2·10⁶
+    Output:
+      - bvh: BVH, node_min·node_max float64 [n_nodes, 3] m, node_left int32 [n_nodes](오른쪽 자식은 왼쪽 + 1, 잎은 −1), node_first·node_count int32 [n_nodes](잎의 tri_order 구간, 안쪽 노드는 0), tri_order int32 [T], depth int
+- Algorithm Summary:
+    호스트(NumPy)에서 위에서 아래로 나눕니다. 노드의 삼각형 중심 상자에서 가장 긴 축을 고르고, (그 축 중심 좌표, 삼각형 번호) 순으로 정렬해 가운데에서 둘로 나눕니다. 삼각형 ≤ 4개면 잎입니다.
+    경계 상자는 꼭짓점 최소·최대를 바깥쪽으로 1 ulp(np.nextafter) 넓힙니다. 노드 배열은 너비 우선 순서이고 그대로 CuPy로 올립니다.
+- Edge Cases:
+    - T = 1: 뿌리가 잎
+    - 모든 삼각형 중심이 같음: 번호 순으로 절반씩 나눔(무한 재귀 없음)
+    - T = 0: RaytracingError(block_index=None, detail="empty mesh"), 내부 불변식 위반
+    - 깊이 > 63: RaytracingError(detail="bvh too deep")(중앙값 분할이라 T ≤ 2·10⁶에서 깊이 ≤ 21)
+    - 같은 메시 두 번: 배열이 비트 동일
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_bvh.py::test_every_triangle_appears_once  (PLANNED P1-1)
+      - tests/unit/test_bvh.py::test_child_boxes_contain_triangles  (PLANNED P1-1)
+      - tests/unit/test_bvh.py::test_build_is_deterministic  (PLANNED P1-1)
+      - tests/unit/test_bvh.py::test_coincident_centroids_terminate  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-03
+- Parent IF: IF-10
+- Goal: 광선 묶음과 장면 메시의 교차를 찾는다(가림 여부 또는 가장 가까운 삼각형)
+- I/O Contract:
+    Input:
+      - bvh: BVH; mesh: SceneMesh
+      - origins: ndarray float64, m, [n, 3]; dirs: ndarray float64, [n, 3], 단위벡터
+      - t_min: float64, m, > 0 (1e-6); t_max: ndarray float64, m, [n]
+      - exclude_tri: ndarray int32, [n](−1 = 없음); exclude_face: ndarray int32, [n](SceneMesh.faces 번호, −1 = 없음)
+      - mode: str, ∈ {any, closest}; backend: BackendHandle
+    Output:
+      - hit_tri: ndarray int32, [n], −1 = 없음
+      - t: ndarray float64, m, [n], 교차 없으면 +inf
+- Algorithm Summary:
+    BVH를 깊이 우선 스택으로 돌며 상자 판정(슬랩, 출구 거리에 (1 + 4·2⁻⁵²) 여유)을 통과한 잎의 삼각형을 검사합니다. 왼쪽 자식을 먼저 봅니다.
+    삼각형은 광선 주축 정렬 전단 변환 뒤 변 함수 U·V·W의 부호가 모두 ≥ 0이거나 모두 ≤ 0이고 합이 0이 아니면 만난 것이고(양면), t ∈ (t_min, t_max)와 제외 조건을 봅니다. 꼭짓점마다 같은 연산을 쓰므로 공유 모서리 양쪽에서 부호가 맞아 틈으로 빠지지 않습니다.
+    any는 하나 찾으면 멈추고, closest는 t가 가장 작은 것(같으면 작은 번호)입니다. CPU는 광선 배열 단위 NumPy, GPU는 같은 식의 float64 CUDA 커널이고 광선마다 스레드 하나입니다.
+- Edge Cases:
+    - 방향 성분이 0: 슬랩 역수 ±inf 허용, 0·inf(NaN)는 판정 통과로 봄(놓치지 않는 쪽)
+    - 광선이 공유 모서리·꼭짓점을 정확히 지남: 적어도 한 삼각형이 보고함(둘 다 보고할 수 있음)
+    - 면과 평행한 광선(U + V + W = 0): 만나지 않음
+    - t_max ≤ t_min: 만나지 않음
+    - 비유한 origins·dirs: RaytracingError(detail="non-finite ray")
+    - GPU 커널 실패: BackendError로 올려 IF-09 정책을 따름
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_ray_triangle.py::test_hit_distance_and_index_on_known_triangles  (PLANNED P1-1)
+      - tests/unit/test_ray_triangle.py::test_no_gap_on_shared_edges_random_rays  (PLANNED P1-1)
+      - tests/unit/test_ray_triangle.py::test_exclude_triangle_and_face  (PLANNED P1-1)
+      - tests/unit/test_ray_triangle.py::test_parallel_and_degenerate_rays_miss  (PLANNED P1-1)
+      - tests/unit/test_bvh.py::test_bvh_matches_bruteforce_any_and_closest  (PLANNED P1-1)
+      - tests/unit/test_bvh.py::test_gpu_matches_cpu_hits  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-04
+- Parent IF: IF-10
+- Goal: 블록마다 산란체가 레이더에 보이는지 판정해 가시성 비트와 스침각 통계를 만든다
+- I/O Contract:
+    Input:
+      - scatterers: Scatterers, pos_m float64 [N, 3] m, tri_id int32 [N], targets
+      - mesh: SceneMesh; bvh: BVH; plan: BlockPlan
+      - shadow: bool; grazing_limit_rad: float64, rad (70°)
+      - backend: BackendHandle; memory_budget_b: int, B
+    Output:
+      - visibility: VisibilityMask, bits uint8 [N, ⌈B/8⌉], 1 = 보임
+      - grazing: dict[face_id, float64 ∈ [0, 1]], 레이더를 향한 (점, 블록) 쌍 중 θ_loc 상한을 넘은 비율, 0보다 큰 면만
+      - n_occluded_pairs: int, 가림으로 0이 된 쌍 수
+- Algorithm Summary:
+    점마다 소속 면을 정합니다: tri_id ≥ 0이면 그 삼각형의 면, −1이면 TargetRecord 구간으로 찾은 평면 분포면, 점·정준 표적은 없음. 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, 아니면 p + 1e-6 m·û이고, 블록 중심 레이더 위치까지 UF-10-03 any로 봅니다(t_max = |R − p|).
+    제외는 자기 삼각형과, 소속 면이 평면이면 그 면 전체입니다. 평면은 자기 점을 가릴 수 없고, 미세 군집·촬영 간 변위로 면에서 벗어난 점이 자기 면에 가려지는 것을 막습니다. n̂·û ≤ 0인 점은 광선을 쏘지 않고 1로 둡니다(등진 면은 IF-04 패턴이 0으로 만듦).
+    메시 rough scattering 면에서 θ_loc > 70°인 쌍은 shadow와 무관하게 0으로 둡니다. (점, 블록) 쌍은 예산 안의 묶음으로 처리하고 비트로 묶습니다(little).
+- Edge Cases:
+    - shadow = false: 광선을 쏘지 않고 스침각 규칙만 적용
+    - 메시가 아닌 P1-2 면의 θ_loc > 70°: IF-01이 이미 거부했으므로 여기서 다루지 않음
+    - 점표적이 건물 안에 있음: 모든 블록에서 0
+    - N = 0: bits [0, ⌈B/8⌉]
+    - 면 하나의 점이 모두 등짐: grazing에 넣지 않음(0으로 나누지 않음)
+    - 출발점이 레이더와 1 m 안: RaytracingError(block_index, detail="scatterer at radar position")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_shadow_visibility.py::test_point_targets_inside_and_outside_box_shadow  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_shadow_length_matches_height_times_tan  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_own_planar_face_never_occludes_displaced_points  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_shadow_false_keeps_all_but_grazing  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_grazing_side_wall_is_zero_and_reported  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_packed_bits_roundtrip  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_result_independent_of_batch_size_and_workers  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-05
+- Parent IF: IF-10
+- Goal: 다중 반사 경로를 대신할 등가 산란체의 위치를 실제 경로 길이로 정한다
+- I/O Contract:
+    Input:
+      - p_first, p_last: ndarray float64, m, [n, 3], 레이더에서 처음·마지막 상호작용점
+      - d_int: ndarray float64, m, [n], ≥ 0, 내부 경로 길이
+      - radar_pos_m: ndarray float64, m, [3], 블록 중심 레이더 위치
+    Output:
+      - p_eq: ndarray float64, m, [n, 3]
+- Algorithm Summary:
+    L_tot = |R_c − p_first| + d_int + |p_last − R_c|, p_eq = R_c + (L_tot/2)·unit((p_first + p_last)/2 − R_c)입니다(P1-A20, P11-D12). 그래서 2|R_c − p_eq| = L_tot입니다.
+- Edge Cases:
+    - m = 1(p_first = p_last, d_int = 0): p_eq = p₁(차 ≤ 1e-9 m)
+    - 3차 혼합 경로(반사점 → 부산란체 → 같은 반사점): p_first = p_last = 반사점, d_int = 2|s − p_r|
+    - n = 0: 빈 배열
+    - 비유한 입력, d_int < 0, 중점이 R_c와 1 m 안: RaytracingError(detail="invalid equivalent position input")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_po_facet.py::test_equivalent_position_matches_total_path  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_single_bounce_position_is_hit_point  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_phase_error_small_at_block_edge_for_mirror_chains  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-06
+- Parent IF: IF-10
+- Goal: 블록 중심 레이더 위치에서 반사면 쪽으로 쏠 광선관 격자를 만든다
+- I/O Contract:
+    Input:
+      - radar_pos_m: ndarray float64, m, [3]
+      - mesh: SceneMesh; ref_point_m: ndarray float64, m, [3], 메시 경계 상자 중심
+      - spacing_m: float64, m, = ray_spacing_lambda·λ
+      - max_order: int, ∈ {1, 2, 3}
+    Output:
+      - batches: Iterator[RayTubes], dirs float64 [n, 3] 단위벡터(출발점은 모두 radar_pos_m), cross float64 [n, 2, 3] 단면 축, tube_id int64 [n](격자 행·열 번호로 만든 값, 오름차순), 묶음당 n ≤ 2²⁰
+      - ref_range_m: float64, m, = |ref − R_c|
+- Algorithm Summary:
+    기준점을 지나고 시선에 수직인 평면에 축 e1 = û × ẑ/|·|(û = 기준점 → 레이더), e2 = e1 × û, 간격 s의 격자를 두고 칸 중심 (i + ½, j + ½)·s로 광선을 쏩니다. 관 하나는 입체각 (s/L_ref)²이고, 경로 길이 L에서 단면은 (s·L/L_ref)²입니다.
+    쏠 칸은 다음 직사각형들의 합집합입니다(64 × 64칸 타일 단위로 모아 한 번씩). smooth 면 삼각형은 투영의 경계 상자. 거친 reflector 평면 T는 max_order ≥ 2일 때만, T 앞쪽에 있는 다른 reflector 삼각형 U를 T에 거울 대칭한 U′의 투영 경계 상자 ∩ T의 투영 경계 상자입니다. T에서 반사한 광선이 U에 닿으려면 U′ 쪽을 향해야 하므로 빠지는 광선이 없습니다.
+- Edge Cases:
+    - reflector가 없음: 묶음 0개
+    - max_order = 1이고 smooth 면이 없음: 묶음 0개
+    - 곡면 메시의 거친 reflector(그룹이 한 평면이 아님): 줄이지 않고 투영 경계 상자 전체
+    - û가 ẑ와 평행(바로 위): e1 = East
+    - 광선 수 > 2·10⁹/블록: RaytracingError(block_index, detail="too many ray tubes"), 간격을 조용히 늘리지 않음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_sbr_tracing.py::test_tube_grid_covers_smooth_plate  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_launch_region_reduction_keeps_second_bounce_hits  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_no_tubes_without_reflectors  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_tube_ids_are_deterministic  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-07
+- Parent IF: IF-10
+- Goal: 광선관을 재질 면에서 정반사로 따라가며 상호작용점마다 전기장과 경로를 기록한다
+- I/O Contract:
+    Input:
+      - tubes: RayTubes; radar_pos_m: ndarray float64, m, [3]
+      - bvh: BVH; mesh: SceneMesh(면별 reflector·material·rms_height_m)
+      - max_order: int, ∈ {1, 2, 3}; k_rad_per_m: float64, rad/m
+      - backend: BackendHandle
+    Output:
+      - hits: Interactions, 배열 길이 m: tube_id int64, order int8 ∈ {1, 2, 3}, tri int32, point float64 [m, 3] m, p_first float64 [m, 3] m, k_in float64 [m, 3], e_refl complex128 [m, 3, 2](송신 h·v 단위장에 대한 반사장 벡터), path_m float64 [m](레이더 → 이 점), cross float64 [m, 2, 3], path_tri int32 [m, 3]
+      - n_rays: dict[int, int], 차수별 광선 수
+- Algorithm Summary:
+    송신장은 h = ẑ × k̂/|·|, v = h × k̂(P1-2 BSA 벡터)입니다. 차수마다 UF-10-03 closest로 닿은 삼각형을 찾고, 앞면(k_in·n̂ < 0)의 reflector면 UF-03-22로 E_r과 k_out을 구해 기록하고 이어 갑니다(자기 삼각형과, 평면이면 자기 면을 제외). 단면 축은 반사마다 거울 대칭합니다.
+    상호작용점마다 레이더까지 UF-10-03 any로 귀환 다리를 검사해 막히면 기록하지 않습니다(사슬은 계속). 마지막 점이 레이더를 등지면(n̂·û ≤ 0) 기록하지 않습니다.
+- Edge Cases:
+    - sigma0_db 면이나 뒷면에 닿음: 그 관은 끝(반사·기록 없음)
+    - 아무것도 닿지 않음: 그 관은 끝
+    - 차수가 max_order에 이름: 기록하고 끝
+    - 거친 면의 m = 1: 기록하지 않지만 사슬은 이어 감(P1-A28)
+    - shadow = false: 귀환 다리 검사는 그대로 함(P11-D6)
+    - 반사장이 비유한: RaytracingError(block_index, detail="non-finite field")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_sbr_tracing.py::test_dihedral_two_bounces_return_to_radar  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_trihedral_three_bounces_return_to_radar  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_sigma0_face_stops_the_chain  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_back_face_hit_stops_the_chain  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_blocked_return_leg_is_not_recorded  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_rough_first_bounce_not_recorded_but_continued  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_max_order_limits_interactions  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-08
+- Parent IF: IF-10
+- Goal: 상호작용점의 관 단면이 레이더로 되돌리는 PO 진폭과 등가 위치를 구한다
+- I/O Contract:
+    Input:
+      - hits: Interactions(UF-10-07)
+      - radar_pos_m: ndarray float64, m, [3]; ref_range_m: float64, m; spacing_m: float64, m
+      - k_rad_per_m: float64, rad/m; channel: str, ∈ {HH, HV, VH, VV}
+    Output:
+      - parts: EquivalentScatterers(kind 0, 관마다 한 행), pos_m float64 [m, 3], amp_m complex128 [m] m(|amp|² = RCS m²), order, block, path_tri
+- Algorithm Summary:
+    û = unit(R_c − point), A = (s·path/L_ref)², S = (2√π/λ)·A·w·(e_p·E_r^{(q)})입니다. e_p·e_q는 레이더 h 또는 v(채널 pq), E_r^{(q)}는 송신 q의 반사장입니다. 정반사 귀환에서 관 진폭의 합이 REQ-009 식과 같습니다.
+    w = Π_{i=1,2} sinc(g·a_i/2), g = k(k_in − û), a_i는 단면 축을 k_in을 따라 면에 내린 발자국 변입니다. 정반사에서 벗어난 방향의 위상 기울기를 관 안에서 적분한 값이라, 45°로 본 평평한 금속 지붕처럼 이웃 관이 2π씩 어긋나는 경우에도 격자 잡음이 생기지 않습니다(evidence_pack/p1_raytracing/uf_design_check/).
+    p_eq는 UF-10-05(p_first, point, d_int = path − |R_c − p_first|)로 구합니다. 위상은 p_eq의 거리로 들어가므로 amp에는 arg S만 남깁니다.
+- Edge Cases:
+    - S = 0(교차 편파 등): 행을 내지 않음
+    - 평판 정면: 관 합의 RCS가 4πA²/λ² 대비 ±0.2 dB(간격 0.5λ)
+    - 이면각: HH−VV 위상 180°, 삼면각·평판: 0°
+    - 유전체 평판: 도체 평판 × |R(0)|²
+    - sinc 인자가 매우 큼(스침각 발자국): w → 0, 오류 아님
+    - 비유한 진폭: RaytracingError(block_index, detail="non-finite amplitude")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_po_facet.py::test_plate_tube_sum_matches_analytic_rcs  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_dihedral_rcs_and_copol_phase  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_trihedral_rcs_and_copol_phase  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_dielectric_plate_scales_with_fresnel  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_off_specular_roof_has_no_grating_lobe  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-09
+- Parent IF: IF-10
+- Goal: 거친 면 부산란체가 반사면을 거쳐 되돌리는 혼합 경로를 찾아 등가 산란체로 만든다
+- I/O Contract:
+    Input:
+      - scatterers: Scatterers 앞 N행, pos_m·sigma_m2·phase0_rad·pol_phase_rad·tri_id·targets(면별 scattering·material·sigma0_db·법선)
+      - mesh: SceneMesh; bvh: BVH; plan: BlockPlan(담당 블록 번호 목록)
+      - max_order: int, ∈ {2, 3}; k_rad_per_m: float64, rad/m; channel: str; backend: BackendHandle
+    Output:
+      - parts: EquivalentScatterers(kind 1), pos_m float64 [m, 3], amp_m complex128 [m] m, order ∈ {2, 3}, block_range int32 [m, 2], scat_index int64 [m], path_tri int32 [m, 3]
+      - families: dict["<반사 면>→<산란 면>", {order, n_paths int, sum_abs2_m2 float64}], (경로, 블록) 쌍마다 |amp|²을 더한 값
+- Algorithm Summary:
+    reflector 면을 평면(법선 차 ≤ 1e-9, 거리 차 ≤ 1e-6 m)으로 묶고, 부산란체 s와 레이더가 모두 앞쪽인 평면마다 레이더의 거울상 R′으로 광선을 쏩니다. UF-10-03 closest로 처음 닿은 면이 그 평면의 reflector면 반사점 p_r이고, p_r → 레이더를 any로 검사합니다.
+    레이더 → p_r 방향 k₁, 반사 뒤 k₂(UF-03-22), û = unit(R_c − s)로, 2차는 X_pq = e_p·F(k₂ → û)·Γ·e_q, 진폭 a = √σ_i·e^{jφ}·(X + Xᵀ)_pq입니다(상호 경로 쌍, P1-A23. 동일 편파면 2X). 3차는 Y_pq = e_p·Γ·F(k₂ → −k₂)·Γ·e_q, a = √σ_i·e^{jφ}·Y_pq입니다. F는 SPM이면 UF-03-23의 f를 벡터로 편 것이고, Oh·sigma0_db면 들어오는 다리의 θ에서 구한 단상 값 f = [[s_hh, s_hv], [−s_hv, −s_vv]]입니다(UF-03-17의 국부 성분, sigma0_db는 s_hh = s_vv = √σ⁰의 몫이 σ_i에 이미 있어 1, P1-A22).
+    p_eq는 UF-10-05(2차: p_r·s·|s − p_r|, 3차: p_r·p_r·2|s − p_r|)입니다. update = pulse면 경로 성립은 펄스마다 보고, 진폭과 p_eq는 0.1° 묶음의 중심 펄스 값을 이어지는 성립 구간마다 한 행으로 냅니다(block_range). block이면 블록마다 한 행입니다.
+- Edge Cases:
+    - 점·정준 표적: 부산란체가 아니라 제외
+    - 들어오는 다리나 나가는 다리의 θ_loc > 70°(SPM·Oh): 경로 없음
+    - s가 반사 평면 위 또는 뒤(거리 ≤ 1e-6 m): 경로 없음
+    - sigma0_db 면: 부산란체는 될 수 있고 반사면은 될 수 없음(Q-35)
+    - HV·VH 채널의 sigma0_db 부산란체(σ_i = 0): 행 없음
+    - 지면·벽이 모두 sigma0_db: 행 0개
+    - max_order = 1: 호출하지 않음
+    - 혼합 경로 행의 합 > 5·10⁷(약 3 GB): RaytracingError(detail="too many mixed paths"), 조용히 버리지 않음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_mixed_paths.py::test_ground_wall_double_bounce_position_is_wall_base  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_second_order_amplitude_is_twice_one_way  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_third_order_path_geometry  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_reflector_eligibility  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_blocked_leg_removes_path  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_family_sums  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_pulse_update_merges_amplitude_groups  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_cross_pol_symmetrised  (PLANNED P1-1)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-10
+- Parent IF: IF-10
+- Goal: 블록 계획부터 혼합 경로까지를 조립해 합성 입력 TracedScene을 만든다
+- I/O Contract:
+    Input:
+      - validated_config: ValidatedConfig; platform_state: PlatformState
+      - scatterers: Scatterers(N행, tri_id 포함); scene_mesh: SceneMesh
+      - backend: BackendHandle
+    Output:
+      - traced: TracedScene(if_list.md 공통 데이터형)
+      - warnings: list[tuple[str, str]], MESH_FACE_GRAZING(면마다 하나, detail = 면 id와 비율)
+- Algorithm Summary:
+    UF-10-01 → UF-10-02 → UF-10-04(모든 블록) → 블록마다 UF-10-06 → 07 → 08 → 11, 이어서 UF-10-09 순서입니다. polarization이 없으면 UF-10-06 ~ 09·11을 건너뜁니다.
+    등가 산란체를 (시작 블록, kind, 순번) 순서로 Scatterers 뒤에 붙입니다(pattern_id −1, σ = |amp|², phase0 = arg amp mod 2π, tri_id −1, pol_phase 0). Illumination(row_blocks는 앞 N행 (−1, −1), 뒤 행은 블록 구간), n_base = N, RaytracingSummary를 채우고 실행 추적 플래그 raytracing을 기록합니다.
+- Edge Cases:
+    - 등가 산란체 0개(max_order 1, smooth 면 없음): scatterers는 illumination만 더한 같은 배열
+    - 앞 N행이 입력과 바이트 동일한지, 뒤 행이 유한한지, row_blocks가 [0, B] 안인지 방어 시험
+    - scene_mesh = None으로 호출: RaytracingError(block_index=None, detail="no mesh")
+    - 같은 입력·백엔드 두 번: 출력 바이트 동일, 작업자 수와 무관
+    - polarization 없이 max_order ≥ 2(IF-01이 먼저 거부): RaytracingError, 내부 불변식 위반
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/unit/test_raytracing_assembly.py::test_base_rows_unchanged_and_rows_sorted  (PLANNED P1-1)
+      - tests/unit/test_raytracing_assembly.py::test_no_polarization_gives_shadow_only  (PLANNED P1-1)
+      - tests/unit/test_raytracing_assembly.py::test_missing_mesh_raises  (PLANNED P1-1)
+    Chain Verification:
+      - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth  (PLANNED P1-1)
+      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions  (PLANNED P1-1)
+      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction  (PLANNED P1-1)
+      - tests/integration/test_block_vs_pulse_integration.py::test_default_block_within_tolerance_of_pulse_update  (PLANNED P1-1)
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-10-11
+- Parent IF: IF-10
+- Goal: 한 블록에서 가까이 모인 관별 기여를 작은 칸마다 하나의 등가 산란체로 합친다
+- I/O Contract:
+    Input:
+      - parts: EquivalentScatterers(kind 0, 관마다 한 행, 한 블록)
+      - radar_pos_m: ndarray float64, m, [3]; k_rad_per_m: float64, rad/m
+      - cell_m: float64, m, = 0.4·min(c/2B, λ/2Ψ)
+      - backend: BackendHandle
+    Output:
+      - merged: EquivalentScatterers(kind 0), (차수, 칸) 순서로 정렬, 행 수 ≪ 관 수
+- Algorithm Summary:
+    칸 번호는 ⌊(p_eq − o)/cell⌋이고, o = 메시 경계 상자 중심 + (0.37, 0.41, 0.43)·cell입니다. 벽 밑선처럼 좌표가 칸 경계에 딱 놓이는 흔한 배치를 피하려는 오프셋입니다. 차수와 칸이 같은 행을 합칩니다.
+    위치 p̄는 |amp| 가중 평균, 진폭은 Σ amp_i·exp(−2jk(|R_c − p_i| − |R_c − p̄|))입니다. 그래서 블록 중심에서 합이 그대로이고, 블록 가장자리에서는 방위 칸 폭만큼의 위상 차(X 대역 0.1 m·0.4°에서 ±0.14 rad, 진폭 손실 약 0.3 %)만 남습니다.
+    GPU 합은 int64 고정소수점 원자적 덧셈이라 순서와 무관하게 비트 동일하고, CPU 합은 tube_id 순서의 float64입니다.
+- Edge Cases:
+    - 입력 0행: 빈 결과
+    - 합한 |amp| = 0(상쇄): 행을 내지 않음
+    - 가중치 합이 0(모든 amp = 0): 들어오지 않음(UF-10-08이 거름)
+    - 고정소수점 한도(|합| ≥ 2²⁰ m) 초과: RaytracingError(detail="amplitude overflow")
+    - path_tri는 칸에서 |amp|이 가장 큰 관의 값(같으면 작은 tube_id)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_po_facet.py::test_merge_preserves_coherent_sum_at_block_center  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_merge_error_below_tolerance_at_block_edge  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_merge_is_independent_of_input_order  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_points_on_cell_boundary_stay_in_one_cell  (PLANNED P1-1)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local

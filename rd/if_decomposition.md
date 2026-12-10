@@ -23,7 +23,7 @@ P1-3(2026-12-05): IF-03 안에서는 표적마다 기본 표본 → 텍스처 �
 
 P1-2(2026-12-07): polarization이 있으면 IF-03이 표적마다 기본 표본 → 텍스처 → 미세 군집을 마친 뒤, scattering 면의 점에 pol 스트림의 φ′·φ″를 붙이고 ChannelPattern을 만듭니다. 점·정준 표적의 산란 행렬은 조립 시점에 채널 원소로 접습니다. IF-04는 쌍마다 ChannelPattern을 평가해 amp·phase를 채웁니다. 네 채널은 run_scenario를 채널마다 호출한 뒤 IF-08 UF-08-30 evaluate_polarimetric_set입니다. 공유 UF `UF-01-08 compute_face_incidence_range`는 IF-01(공칭 궤적)과 IF-02(실궤적)가 함께 호출합니다.
 
-P1-1(2026-12-10): 메시 표적(building·mesh)이 있으면 IF-01이 메시 파일을 읽어 검증하고(UF-01-09·UF-01-10), IF-03이 SceneMesh와 tri_id를 가진 Scatterers를 만듭니다(UF-03-19 ~ UF-03-21). IF-10은 블록 계획 → BVH → 블록마다 가시성 → 결맞음 사슬 → 혼합 경로 → 조립 순서로 TracedScene을 만들고(UF-10-01 ~ UF-10-10), IF-04는 그 Scatterers의 Illumination 계수를 펄스마다 곱합니다. 산란 계수 도우미 UF-03-22(결맞음 반사)·UF-03-23(쌍정 SPM)은 IF-10이 부르고, IF-08은 같은 식을 따로 구현합니다(UF-08-33·UF-08-34). 블록 크기 비교는 run_scenario를 block_deg마다 부른 뒤 UF-08-37입니다.
+P1-1(2026-12-10): 메시 표적(building·mesh)이 있으면 IF-01이 메시 파일을 읽어 검증하고(UF-01-09·UF-01-10), IF-03이 SceneMesh와 tri_id를 가진 Scatterers를 만듭니다(UF-03-19 ~ UF-03-21). IF-10은 블록 계획 → BVH → 블록마다 가시성 → 결맞음 사슬 → 혼합 경로 → 조립 순서로 TracedScene을 만들고(UF-10-01 ~ UF-10-11), IF-04는 그 Scatterers의 Illumination 계수를 펄스마다 곱합니다. 산란 계수 도우미 UF-03-22(결맞음 반사)·UF-03-23(쌍정 SPM)은 IF-10이 부르고, IF-08은 같은 식을 따로 구현합니다(UF-08-33·UF-08-34). 블록 크기 비교는 run_scenario를 block_deg마다 부른 뒤 UF-08-37입니다.
 
 ---
 
@@ -307,7 +307,7 @@ P1-1 추가 (2026-12-10)
 │
 └── UF-03-23: compute_bistatic_spm           [UF-03-12 ~ UF-03-14 계수 공유]
       Input:  ScatteringSpec (spm), MaterialRecord, k float64, normal float64 [3], k_in float64 [n,3], k_out float64 [n,3] (단위) → Output: f complex128 [n,2,2] (국부 쌍정 h·v 기준 진폭 계수), sigma0_bistatic float64 [n,2,2] ≥ 0
-      Note: 1차 SPM 쌍정 산란 진폭 α_pq(θ_i, θ_s, φ_s)와 거칠기 스펙트럼 W(k_sx − k_ix, k_sy − k_iy)(gaussian·exponential). 식은 `evidence_pack/p1_raytracing/source_check/`의 확인한 쌍정 SPM 식(맥스웰 경계조건에서 유도해 확인, 교과서 원문은 미열람). k_out = −k_in(단상 극한)에서 UF-03-14의 SPM σ⁰·Bragg 위상과 같아야 함(≤ 1e-12). 부산란체 진폭은 IF-10이 √σ_i와 φ·φ′·φ″로 조립.
+      Note: 1차 SPM 쌍정 산란 진폭 α_pq(θ_i, θ_s, φ_s)와 거칠기 스펙트럼 W(k_sx − k_ix, k_sy − k_iy)(gaussian·exponential). 식은 `evidence_pack/p1_raytracing/source_check/`의 확인한 쌍정 SPM 식(맥스웰 경계조건에서 유도해 확인, 교과서 원문은 미열람). k_out = −k_in(단상 극한)에서 UF-03-17의 SPM 채널 진폭과 같아야 함(√σ⁰_hh 대비 ≤ 1e-9). 부산란체 진폭은 IF-10이 √σ_i와 φ·φ′·φ″로 조립.
       Verification Owner: UF-local
 
 P1-1 개정 (2026-12-10, 메시 표적이 없으면 경로 불변)
@@ -421,8 +421,8 @@ P1-2 개정 (2026-12-07, 새 UF 없음, RawSynthesizer·PulseContributions 계�
 P1-1 개정 (2026-12-10, 새 UF 없음, illumination이 없으면 경로 불변)
 
 - UF-04-07 evaluate_aspect_sigma: Scatterers.illumination이 있으면 sigma_eff에 펄스별 계수 f(n, k)(공통 데이터형 Illumination)를 곱합니다. 등가 산란체 행은 pattern_id −1이라 sigma_eff = |amp|², phase = arg amp입니다.
-- UF-04-14 build_pulse_contributions: 변경 없음(f = 0인 쌍은 기존 amp > 0 선택에서 빠짐).
-- UF-04-15 synthesize_raw_impulse_fft(GPU 경로): 가시성 비트·row_block·block_of_pulse를 장치로 올려 같은 계수를 곱합니다. CPU 기준과의 등가는 REQ-036으로 판정합니다.
+- UF-04-14 build_pulse_contributions: 그 작업의 펄스에서 켜지는 등가 산란체 행만 평가합니다(결과는 전체 평가와 같음, P11-D14).
+- UF-04-15 synthesize_raw_impulse_fft(GPU 경로): 가시성 비트·block_of_pulse를 장치로 올려 같은 계수를 곱하고, 등가 산란체 행은 펄스 묶음마다 켜지는 행만 올립니다. CPU 기준과의 등가는 REQ-036으로 판정합니다.
 - UF-04-02 resolve_raw_synthesizer: RawSynthesizer 선택 속성 capabilities(기본 빈 집합)를 읽습니다. direct·impulse_fft는 {"illumination"}을 선언합니다.
 - UF-04-12 synthesize_echo_data: Scatterers.illumination이 있는데 방식이 "illumination"을 선언하지 않으면 SignalError(code="synthesizer_contract")입니다. fast 모드(UF-04-10)는 UF-04-14를 쓰므로 계수가 그대로 적용됩니다.
 
@@ -780,8 +780,8 @@ P1-1 추가 (2026-12-10) — 독립 기준식(UF-08-31, UF-08-33, UF-08-34, UF-0
 │     Verification Owner: UF-local
 │
 ├── UF-08-35: measure_double_bounce_line
-│     Input:  slc complex64 [Ny,Nx], BPGrid, 예측 line_m, 벽 방위 구간 float64 [2] m, 해상도(지거리·Δaz) float64 m, RangeGain → Output: measured_line_m float64, length_m float64, energy_m2 float64 (REQ-012 점표적 적분 RCS 정규화), line_pixels bool [Ny,Nx]
-│     Note: 거리 단면 최대 위치(포물선 보간), 방위 단면(거리 ±2셀 합, 3셀 이동 평균)이 가운데 60 % 평균의 −6 dB 이상인 길이, 선 영역 Σ|SLC|²의 적분 RCS. 채널 비·위상은 UF-08-30이 두 채널의 line_pixels로 구함.
+│     Input:  sigma0_db float32 [Ny,Nx], BPGrid, 예측 line_m, 벽 방위 구간 float64 [2] m, 해상도(지거리·Δaz) float64 m → Output: measured_line_m float64, length_m float64, energy_m2 float64 (REQ-012 점표적 적분 RCS 정규화), line_pixels bool [Ny,Nx]
+│     Note: 거리 단면 최대 위치(포물선 보간), 방위 단면(거리 ±2셀 합, 3셀 이동 평균)이 가운데 60 % 평균의 −6 dB 이상인 길이, 선 영역 Σσ⁰·A_pix의 적분 RCS(UF-08-08과 같은 정규화). 채널 비·위상은 UF-08-30이 두 채널의 line_pixels로 구함.
 │     Verification Owner: UF-local
 │
 ├── UF-08-36: predict_mesh_canonical_rcs
@@ -871,7 +871,7 @@ P1-1 추가·개정 (2026-12-10)
 Input:  validated_config, platform_state, scatterers (tri_id), scene_mesh, backend
 Output: traced (TracedScene), warnings
 
-[→ sequential: UF-10-01 블록 계획 → UF-10-02 BVH(호스트 1회) → 블록마다 UF-10-04 가시성 → UF-10-06 → UF-10-07 → UF-10-08 결맞음 사슬 → UF-10-09 혼합 경로 → UF-10-10 조립]
+[→ sequential: UF-10-01 블록 계획 → UF-10-02 BVH(호스트 1회) → 블록마다 UF-10-04 가시성 → UF-10-06 → UF-10-07 → UF-10-08 → UF-10-11 결맞음 사슬 → UF-10-09 혼합 경로 → UF-10-10 조립]
 [블록끼리는 독립이라 processing.workers로 나눌 수 있고, 결과는 블록 오름차순으로 합칩니다. 광선과 (산란체, 블록) 쌍은 memory_budget_gb 안의 묶음으로 처리합니다. UF-10-03은 CPU(NumPy)와 GPU(CuPy)가 같은 식·같은 판정 순서입니다.]
 
 ├── UF-10-01: plan_update_blocks
@@ -885,13 +885,13 @@ Output: traced (TracedScene), warnings
 │     Verification Owner: UF-local
 │
 ├── UF-10-03: intersect_rays                 [depends on UF-10-02]
-│     Input:  BVH, SceneMesh, origins float64 [n,3] m, dirs float64 [n,3] (단위), t_min float64 m, t_max float64 [n] m, exclude_tri int32 [n] (−1 = 없음), mode ∈ {any, closest}, backend → Output: hit_tri int32 [n] (−1 = 없음), t float64 [n] m
+│     Input:  BVH, SceneMesh, origins float64 [n,3] m, dirs float64 [n,3] (단위), t_min float64 m, t_max float64 [n] m, exclude_tri·exclude_face int32 [n] (−1 = 없음), mode ∈ {any, closest}, backend → Output: hit_tri int32 [n] (−1 = 없음), t float64 [n] m
 │     Note: 스택 기반 BVH 순회 + watertight 광선-삼각형 판정(Woop·Benthin·Wald 2013: 광선 축 정렬 전단 변환, 모서리 함수 부호, 0인 모서리는 고정밀 재계산), 양면 판정. closest에서 t가 같으면 작은 삼각형 번호. 논문 본문은 미열람(Embree 변형 구현만 확인).
 │     Verification Owner: UF-local
 │
 ├── UF-10-04: compute_visibility             [depends on UF-10-01, UF-10-03]
 │     Input:  Scatterers (pos_m float64 [N,3], tri_id int32 [N]), 점별 법선 원천(SceneMesh.tri_normal, TargetRecord.normal), SceneMesh.faces, BlockPlan, shadow bool, 메시 rough scattering 면의 θ_loc 상한 float64 rad (70°) → Output: VisibilityMask, grazing {face_id: 블록 비율 float64}, n_occluded_pairs int
-│     Note: 출발점 p + 1e-6·n̂(tri_id ≥ 0) 또는 p + 1e-6·û(tri_id = −1)에서 블록 중심 레이더까지 any 교차(자기 삼각형 제외, t ∈ (1e-6, |R − p|)). shadow = false면 교차 판정을 건너뜀. 메시 rough scattering 면 점은 θ_loc > 70°인 블록을 0으로 둠(shadow와 무관). 결과는 비트로 묶어 저장.
+│     Note: 출발점 p + 1e-6·n̂(tri_id ≥ 0) 또는 p + 1e-6·û(tri_id = −1)에서 블록 중심 레이더까지 any 교차(자기 삼각형과 자기 평면 면 제외(P11-D15), t ∈ (1e-6, |R − p|)). shadow = false면 교차 판정을 건너뜀. 메시 rough scattering 면 점은 θ_loc > 70°인 블록을 0으로 둠(shadow와 무관). 결과는 비트로 묶어 저장.
 │     Verification Owner: UF-local
 │
 ├── UF-10-05: compute_equivalent_position
@@ -905,13 +905,13 @@ Output: traced (TracedScene), warnings
 │     Verification Owner: UF-local
 │
 ├── UF-10-07: propagate_specular_rays        [depends on UF-10-03, UF-10-06, UF-03-22]
-│     Input:  광선관(UF-10-06), BVH, SceneMesh, max_order int ∈ {1, 2, 3}, k float64 rad/m → Output: interactions {tube_id int64, order int8, tri int32, point float64 [3], k_in float64 [3], chain complex128 [2,2] (레이더 h/v 기준 누적), d_path float64 m, p_first float64 [3], return_blocked bool}
+│     Input:  광선관(UF-10-06), BVH, SceneMesh, max_order int ∈ {1, 2, 3}, k float64 rad/m → Output: interactions {tube_id int64, order int8, tri int32, point float64 [3], k_in float64 [3], e_refl complex128 [3,2] (송신 h·v에 대한 반사장 벡터), d_path float64 m, p_first float64 [3], return_blocked bool}
 │     Note: closest 교차로 닿는 삼각형을 찾고, reflector면 Γ(UF-03-22)를 곱해 거울 방향으로 이어감. sigma0_db 면에 닿거나 아무것도 닿지 않거나 차수가 max_order에 이르면 멈춤. 상호작용점마다 레이더로 가는 다리를 any 교차로 검사.
 │     Verification Owner: UF-local
 │
 ├── UF-10-08: compute_po_contribution        [depends on UF-10-05, UF-10-07]
-│     Input:  interactions, 블록 중심 û float64 [3], k float64, channel ∈ {HH, HV, VH, VV}, 면 종류(rough·smooth) → Output: EquivalentScatterers 행(pos_m, amp_m complex128, order, kind 0, block, path_tri)
-│     Note: 관 단면의 PO 레이더 방향 기여(관 발자국 위의 위상 기울기에 따른 sinc 가중 포함), 채널 원소는 BSA 규약으로 누적 행렬을 레이더 h/v 기준에 맞춘 뒤 고름. rough 면의 m = 1과 귀환 다리가 막힌 상호작용은 내지 않음(P1-A28). 정반사 귀환에서 관 하나의 진폭은 2√π·A_관/λ(`evidence_pack/p1_raytracing/source_check/`에서 유도·수치 확인, Ling 1989 본문은 미열람).
+│     Input:  interactions, 블록 중심 û float64 [3], k float64, channel ∈ {HH, HV, VH, VV}, 면 종류(rough·smooth) → Output: EquivalentScatterers 행(관마다 하나: pos_m, amp_m complex128, order, kind 0, block_range, path_tri)
+│     Note: 관 단면의 PO 레이더 방향 기여(관 발자국 위의 위상 기울기에 따른 sinc 가중 포함), 채널 원소는 레이더 h·v 벡터(BSA)와 반사장의 내적. rough 면의 m = 1과 귀환 다리가 막힌 상호작용은 내지 않음(P1-A28). 정반사 귀환에서 관 하나의 진폭은 2√π·A_관/λ(`evidence_pack/p1_raytracing/source_check/`에서 유도·수치 확인, Ling 1989 본문은 미열람).
 │     Verification Owner: UF-local
 │
 ├── UF-10-09: trace_mixed_paths              [depends on UF-10-03, UF-10-05, UF-03-22, UF-03-23]
@@ -919,9 +919,14 @@ Output: traced (TracedScene), warnings
 │     Note: 부산란체마다 reflector 법선별로 û를 거울 반사한 방향의 closest 교차가 그 법선의 reflector 면이면, 두 다리(부산란체 → 반사점, 반사점 → 레이더)를 any 교차로 검사. 2차 진폭 2Γ·a_s(P1-A23), 3차 Γ²·a_s. a_s는 SPM이면 쌍정 SPM(UF-03-23), Oh·sigma0_db면 들어오는 다리 θ_loc의 단상 값(P1-A22)에 √σ_i와 φ·φ′·φ″를 곱함. p_eq는 UF-10-05.
 │     Verification Owner: UF-local
 │
-└── UF-10-10: assemble_traced_scene          [depends on UF-10-01 ~ UF-10-09]
+├── UF-10-11: aggregate_equivalents          [depends on UF-10-08]
+│     Input:  EquivalentScatterers(관마다 한 행, 한 블록), 블록 중심 레이더 위치 float64 [3], k float64, cell_m float64 = 0.4·min(c/2B, λ/2Ψ) → Output: EquivalentScatterers(합친 행)
+│     Note: 관마다 등가 산란체를 두면 BOX1에서 블록당 약 5×10⁶행이라 합성이 불가능함. 차수와 칸이 같은 관을 블록 중심 위상을 맞춰 하나로 합쳐 약 10³행으로 줄임(P11-D13).
+│     Verification Owner: UF-local
+│
+└── UF-10-10: assemble_traced_scene          [depends on UF-10-01 ~ UF-10-09, UF-10-11]
       Input:  validated_config, platform_state, scatterers, scene_mesh, backend → Output: traced (TracedScene), warnings list[(code, detail)]
-      Note: 블록 계획·BVH·블록별 가시성·사슬·혼합 경로를 조립하고, 등가 산란체를 Scatterers 뒤에 덧붙임(pattern_id −1, σ = |amp|², phase0 = arg amp, tri_id −1, pol_phase 0). Illumination과 RaytracingSummary(families Σ|a|², 차수별 수, 단계 시간)를 채우고 MESH_FACE_GRAZING 경고를 냄. 방어 시험: 앞 N행이 입력과 바이트 동일, 비유한 값 없음, row_block 범위.
+      Note: 블록 계획·BVH·블록별 가시성·사슬·혼합 경로를 조립하고, 등가 산란체를 Scatterers 뒤에 덧붙임(pattern_id −1, σ = |amp|², phase0 = arg amp, tri_id −1, pol_phase 0). Illumination과 RaytracingSummary(families Σ|a|², 차수별 수, 단계 시간)를 채우고 MESH_FACE_GRAZING 경고를 냄. 방어 시험: 앞 N행이 입력과 바이트 동일, 비유한 값 없음, row_blocks 범위.
       Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-032 ~ REQ-035 통합 시험(tests/integration/test_building_shadow_integration.py, tests/integration/test_mesh_canonical_rcs_integration.py, tests/integration/test_double_bounce_integration.py, tests/integration/test_block_vs_pulse_integration.py)  (PLANNED P1-1)
 
 ---
@@ -1052,12 +1057,13 @@ Output: traced (TracedScene), warnings
 | UF-10-07 | IF-10 | propagate_specular_rays | 광선관, BVH, SceneMesh, int, float64 | interactions | UF-local |
 | UF-10-08 | IF-10 | compute_po_contribution | interactions, float64 [3], float64, channel | EquivalentScatterers | UF-local |
 | UF-10-09 | IF-10 | trace_mixed_paths | Scatterers, SceneMesh, BVH, float64 [3], int, float64, channel | EquivalentScatterers | UF-local |
+| UF-10-11 | IF-10 | aggregate_equivalents | EquivalentScatterers, float64 [3], float64 ×2 | EquivalentScatterers | UF-local |
 | UF-10-10 | IF-10 | assemble_traced_scene | ValidatedConfig, PlatformState, Scatterers, SceneMesh, BackendHandle | TracedScene, warnings | guard-rail + IF-chain |
 | UF-08-31 | IF-08 | predict_shadow_interval | float64 ×4 | float64 [2] ×2 | UF-local |
 | UF-08-32 | IF-08 | measure_shadow_profile | float32 [Ny,Nx], BPGrid, float64 [2] ×3 | float64 [2], float64 ×2 | UF-local |
 | UF-08-33 | IF-08 | predict_bistatic_spm | ScatteringSpec, complex128, float64, float64 [3], float64 [n,3] ×2 | complex128 [n,2,2], float64 [n,2,2] | UF-local |
 | UF-08-34 | IF-08 | predict_double_bounce | 벽·지면 기하·재질, PlatformState, window, channel, Scatterers | dict (line, energy, families, ratio, phase) | UF-local |
-| UF-08-35 | IF-08 | measure_double_bounce_line | complex64 [Ny,Nx], BPGrid, float64, float64 [2], RangeGain | float64 ×3, bool [Ny,Nx] | UF-local |
+| UF-08-35 | IF-08 | measure_double_bounce_line | float32 [Ny,Nx] (σ⁰ dB), BPGrid, float64, float64 [2] | float64 ×3, bool [Ny,Nx] | UF-local |
 | UF-08-36 | IF-08 | predict_mesh_canonical_rcs | enum, float64[], float64, PlatformState, window | float64 ×2 | UF-local |
 | UF-08-37 | IF-08 | evaluate_block_update | ProductBundle, list[ProductBundle], block_spec | block_error.json | IF-acceptance |
 | UF-09-08 | IF-09 | run_raytracing_benchmark | config, Path, set[backend] | p1_raytracing_urban0.json | IF-acceptance |
@@ -1072,9 +1078,9 @@ Output: traced (TracedScene), warnings
 - polarization이 없으면 모두 기존 경로 그대로입니다.
 - UF-03-17은 펄스별 수학식이라 단독 판정이 가능하므로 UF-local입니다. 사슬 판정은 UF-08-30과 REQ-027·REQ-030 통합 시험이 합니다.
 
-**P1-1 추가(2026-12-10):** 25개(UF-local 22, guard-rail + IF-chain 1, IF-acceptance 2), 누계 131개. 새 IF-10에 10개가 있습니다.
+**P1-1 추가(2026-12-10):** 26개(UF-local 23, guard-rail + IF-chain 1, IF-acceptance 2), 누계 132개. 새 IF-10에 11개가 있습니다(UF-10-11은 UF 설계에서 추가).
 
-- 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-04, UF-01-08, UF-02-05, UF-03-04, UF-03-05, UF-03-08, UF-04-02, UF-04-07, UF-04-12, UF-04-15(GPU 경로), UF-07-01, UF-07-02, UF-07-03, UF-08-12, UF-08-30, UF-09-04, UF-09-05.
+- 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-04, UF-01-08, UF-02-05, UF-03-04, UF-03-05, UF-03-08, UF-04-02, UF-04-07, UF-04-12, UF-04-14, UF-04-15(GPU 경로), UF-07-01, UF-07-02, UF-07-03, UF-08-12, UF-08-30, UF-09-04, UF-09-05.
 - 메시 표적이 없으면 모두 기존 경로 그대로입니다.
 - UF-10-04·UF-10-07·UF-10-09는 블록 하나의 기하에서 결과가 정해지므로(점표적 가림, 평판 반사, 거울 반사점) 단독 판정이 가능해 UF-local입니다. 영상 수준 판정은 UF-10-10의 IF-chain 시험과 UF-08-37·UF-09-08이 합니다.
 
@@ -1114,7 +1120,7 @@ Output: traced (TracedScene), warnings
 | REQ-030 | UF-03-15, UF-03-17, UF-08-27, UF-08-28, UF-08-30 |
 | REQ-031 | UF-01-02, UF-01-03, UF-01-09, UF-01-10, UF-03-04, UF-03-05, UF-03-08, UF-03-19 ~ UF-03-21, UF-07-02, UF-09-05 |
 | REQ-032 | UF-10-01 ~ UF-10-04, UF-10-10, UF-04-07, UF-08-31, UF-08-32 |
-| REQ-033 | UF-03-22, UF-10-05 ~ UF-10-08, UF-10-10, UF-04-07, UF-08-30, UF-08-36 |
+| REQ-033 | UF-03-22, UF-10-05 ~ UF-10-08, UF-10-10, UF-10-11, UF-04-07, UF-08-30, UF-08-36 |
 | REQ-034 | UF-03-22, UF-03-23, UF-10-05, UF-10-09, UF-10-10, UF-08-30, UF-08-33 ~ UF-08-35 |
 | REQ-035 | UF-01-03, UF-10-01, UF-07-02, UF-08-37 |
 | REQ-036 | UF-10-02, UF-10-03, UF-04-15, UF-09-04, UF-09-05, UF-09-08 |
