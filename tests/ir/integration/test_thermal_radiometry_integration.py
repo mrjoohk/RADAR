@@ -30,7 +30,7 @@ def test_thermal_map_equals_p0_temperature_map(tmp_path):
     # plate edges ≤ max_facet_m: no subdivision (REQ-016 acceptance 2)
     cfg1 = p1_config(tmp_path, preset="MW0", objects=[obj], background=bg, thermal_over={"max_facet_m": 10.0})
     p1 = run_ir_scenario(cfg1, tmp_path / "p1", backend=BACKEND)
-    ctx = _prepare(validate_ir_config(cfg1), None, IrRunLog(), BACKEND)
+    ctx = _prepare(validate_ir_config(cfg1), None, IrRunLog())
     assert ctx.facets.n_object == 2 and np.all(ctx.thermal.v_sky[:2] > 1 - 1e-12)
     np.save(tmp_path / "tmap.npy", ctx.thermal.t_frames_k[0][:2].astype(np.float64))
     cfg0 = p1_config(tmp_path, preset="MW0", objects=[{**obj, "temperature_map_path": str(tmp_path / "tmap.npy")}],

@@ -88,7 +88,7 @@ def test_lit_fraction_pole_shadow_cells(tmp_path):
                                     np.random.default_rng(1))
     z = math.radians(60.0)
     sun = SunState(z, math.radians(90.0), np.array([math.sin(z), 0.0, math.cos(z)]), 1.0, False)
-    lit = lit_fraction(fac, pts, mesh, sun, 0.02)
+    lit = lit_fraction(fac, pts, mesh, sun)
     # analytic shadow: convex hull of the base square and the top square shifted by −H/tan(30°) in x
     L = 10.0 / math.tan(math.radians(30.0))
     poly = np.array([[0.5, -0.5], [0.5, 0.5], [-0.5 - L, 0.5], [-0.5 - L, -0.5]])
@@ -110,4 +110,4 @@ def test_lit_fraction_pole_shadow_cells(tmp_path):
             assert lit[f] == 1.0
     assert np.all(lit[fac.kind == 2] == 1.0)
     night = SunState(2.0, 0.0, np.array([0.0, 0.4, -0.9]), 1.0, True)
-    assert np.all(lit_fraction(fac, pts, mesh, night, 0.02) == 0.0)
+    assert np.all(lit_fraction(fac, pts, mesh, night) == 0.0)

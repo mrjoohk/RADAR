@@ -20,6 +20,45 @@ from irsim.runner.run import _prepare, run_ir_scenario
 BACKEND = "gpu" if probe_gpu() else "cpu"
 
 
+def _check_pixel_temperatures(ctx, k, obj_id, truth, rng_m):
+    """Every pixel's truth temperature equals, bit for bit, the model temperature of the facet it sees.
+
+    The pixel → facet mapping is rebuilt here from the recorded range and the pixel ray (triangle
+    containment, ground-cell index), not from the chain's face_idx or facet_of. Where float32 range
+    rounding leaves a point within 2 mm of a facet edge, any of the touching facets is accepted.
+    """
+    from irsim.geometry.camera import pixel_rays
+
+    pose, fac, t_model = ctx.frames.poses[k], ctx.facets, ctx.thermal.t_frames_k[k]
+    ny, nx = obj_id.shape
+    rc = np.stack(np.meshgrid(np.arange(ny), np.arange(nx), indexing="ij"), axis=-1).astype(float)
+    pts = pose.origin_m + rng_m[..., None].astype(float) * pixel_rays(pose, rc)
+    tri = ctx.mesh.vertices[ctx.mesh.faces]
+    x0, y0, cell, nxc, nyc = fac.ground_grid
+    eps = 2e-3
+    seen = {"plate": 0, "cells": 0, "far": 0}
+    for r in range(ny):
+        for c in range(nx):
+            x, y = pts[r, c, :2]
+            if obj_id[r, c] == 0:                       # horizontal plate: 2-D containment in each triangle
+                a, b, d = tri[:, 0, :2], tri[:, 1, :2], tri[:, 2, :2]
+                inside = np.ones(len(tri), bool)
+                for p, q in ((a, b), (b, d), (d, a)):
+                    e = q - p
+                    side = (e[:, 0] * (y - p[:, 1]) - e[:, 1] * (x - p[:, 0])) / np.linalg.norm(e, axis=1)
+                    inside &= side >= -eps
+                ids, key = np.nonzero(inside)[0], "plate"
+            else:
+                cand = {(int(np.floor((x + sx - x0) / cell)), int(np.floor((y + sy - y0) / cell)))
+                        for sx in (-eps, eps) for sy in (-eps, eps)}
+                ids = [fac.n_object + iy * nxc + ix if 0 <= ix < nxc and 0 <= iy < nyc else fac.far_index[-1]
+                       for ix, iy in cand]
+                key = "far" if ids == [fac.far_index[-1]] else "cells"
+            assert len(ids) and truth[r, c] in t_model[ids], (k, r, c, key, truth[r, c], t_model[ids])
+            seen[key] += 1
+    return seen
+
+
 @pytest.mark.slow
 def test_noon_midnight_truth_and_brightness(tmp_path):
     plate = write_plate_obj(tmp_path / "plate.obj", 6.0, 1.0, material="p")
@@ -31,11 +70,11 @@ def test_noon_midnight_truth_and_brightness(tmp_path):
     obj_id = np.load(out / "truth_object_id.npy")
     truth = np.load(out / "truth_temperature_k.npy")
     bt = np.load(out / "brightness_temp_k.npy")
-    ctx = _prepare(validate_ir_config(cfg), None, IrRunLog(), BACKEND)         # same deterministic thermal run
-    plate_facets = np.nonzero(ctx.facets.kind == 0)[0]
+    ctx = _prepare(validate_ir_config(cfg), None, IrRunLog())         # same deterministic thermal run
+    rng_m = np.load(out / "truth_range_m.npy")
     for k in range(2):
-        # every plate pixel's truth temperature is, bit for bit, one of the plate facets' model temperatures
-        assert np.all(np.isin(truth[k][obj_id[k] == 0], ctx.thermal.t_frames_k[k][plate_facets]))
+        checked = _check_pixel_temperatures(ctx, k, obj_id[k], truth[k], rng_m[k])
+        assert checked["plate"] > 20 and checked["cells"] > 200 and checked["far"] > 200, checked
     assert bt[0][obj_id[0] == 0].mean() > bt[1][obj_id[1] == 0].mean() + 10.0
 
 

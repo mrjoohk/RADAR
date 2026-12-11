@@ -9,20 +9,16 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ir_support import p1_config, write_box_obj  # noqa: E402
 
-from radarsim.runner import probe_gpu
-
 from irsim.config.validate import validate_ir_config
 from irsim.errors import IrRunLog
 from irsim.runner.run import _prepare
-
-BACKEND = "gpu" if probe_gpu() else "cpu"
 
 
 def test_shadowed_ground_cools(tmp_path):
     pole = write_box_obj(tmp_path / "pole.obj", 1, 1, 6, material="p")
     objs = [{"id": "pole", "mesh_path": str(pole), "axes": "z_up", "parts": {"p": {"material": "paint_black_metal"}}}]
     cfg = p1_config(tmp_path, objects=objs, times=("2026-06-21T05:00:00Z",))       # afternoon, sun in the west
-    ctx = _prepare(validate_ir_config(cfg), None, IrRunLog(), BACKEND)
+    ctx = _prepare(validate_ir_config(cfg), None, IrRunLog())
     fac, th = ctx.facets, ctx.thermal
     cells = np.nonzero(fac.kind == 1)[0]
     t = th.t_frames_k[0][cells].astype(float)

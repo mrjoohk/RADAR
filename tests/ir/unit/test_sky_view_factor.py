@@ -4,15 +4,11 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from radarsim.runner import probe_gpu
-
 from irsim.errors import ConfigError
 from irsim.evaluation.references import svf_analytic_reference
 from irsim.render.thermal_geometry import fibonacci_hemisphere, sky_view_factors
 from irsim.thermal.facets import build_thermal_facets
 from irsim.types import GroundModel, SceneMesh
-
-BACKEND = "gpu" if probe_gpu() else "cpu"
 
 
 def _mesh(quads):
@@ -45,7 +41,7 @@ def test_open_wall_canyon_analytic():
     wall = _mesh([[[0.0, -20.0, 0.0], [0.0, 20.0, 0.0], [0.0, 20.0, 2.0], [0.0, -20.0, 2.0]]])
     fac, pts = build_thermal_facets(wall, GroundModel((), 0, 300.0), 1.0, (20.0, 22.0, -1.0, 1.0), 16,
                                     np.random.default_rng(0))
-    v = sky_view_factors(fac, pts, wall, 1024, 0.05, BACKEND)
+    v = sky_view_factors(fac, pts, wall, 1024)
     open_cells = v[fac.kind == 1]
     assert np.all(np.abs(open_cells - svf_analytic_reference("open_horizontal")) <= 0.01)
     assert np.all(np.abs(v[:2] - svf_analytic_reference("vertical_wall")) <= 0.01)
@@ -53,7 +49,7 @@ def test_open_wall_canyon_analytic():
     canyon = _mesh([[[-5, -L, 0], [-5, L, 0], [-5, L, 10], [-5, -L, 10]], [[5, -L, 0], [5, -L, 10], [5, L, 10], [5, L, 0]]])
     fac, pts = build_thermal_facets(canyon, GroundModel((), 0, 300.0), 1.0, (-0.5, 0.5, -0.5, 0.5), 16,
                                     np.random.default_rng(0))
-    v = sky_view_factors(fac, pts, canyon, 1024, 0.1, BACKEND)
+    v = sky_view_factors(fac, pts, canyon, 1024)
     ref = svf_analytic_reference("canyon_floor_center", {"H_m": 10.0, "W_m": 10.0})
     assert abs(v[fac.kind == 1][0] - ref) <= 0.02
     assert v[fac.kind == 2][0] == 1.0
@@ -64,5 +60,5 @@ def test_svf_direction_count_guard():
     fac, pts = build_thermal_facets(wall, GroundModel((), 0, 300.0), 1.0, (1.0, 2.0, -1.0, 1.0), 4,
                                     np.random.default_rng(0))
     with pytest.raises(ConfigError) as ei:
-        sky_view_factors(fac, pts, wall, 32, 0.1)
+        sky_view_factors(fac, pts, wall, 32)
     assert (ei.value.key, ei.value.violated_rule) == ("thermal.svf_directions", "out_of_range")

@@ -253,16 +253,37 @@ class ThermalStepper:
             r0 = rows[pos[0]]
             self.groups.append(_Group(np.array(pos), grid.C[r0, :n].copy(), grid.G[r0, :n - 1].copy(), back, dt))
 
+    def split(self, T: np.ndarray) -> list[np.ndarray]:
+        """[R, J_max] → one [n, N] array per group (node-major, so every node row is contiguous)."""
+        return [np.ascontiguousarray(T[g.pos, :g.n].T) for g in self.groups]
+
+    def surface(self, xs: list[np.ndarray]) -> np.ndarray:
+        """Surface temperature of every row [R]."""
+        out = np.empty(self.R)
+        for g, x in zip(self.groups, xs):
+            out[g.pos] = x[0]
+        return out
+
     def step(self, T: np.ndarray, f_n: Forcing, f_n1: Forcing, front_bc="energy_balance", t_n1: float | None = None
              ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        dt = self.dt
+        """advance() on the [R, J_max] layout."""
+        ys, q_surf, q_back, _ = self.advance(self.split(T), f_n, f_n1, front_bc, t_n1)
         T_out = T.copy()
+        for g, y in zip(self.groups, ys):
+            T_out[g.pos, :g.n] = y.T
+        return T_out, q_surf, q_back
+
+    def advance(self, xs: list[np.ndarray], f_n: Forcing, f_n1: Forcing, front_bc="energy_balance",
+                t_n1: float | None = None) -> tuple[list[np.ndarray], np.ndarray, np.ndarray, np.ndarray]:
+        """(group states after the step, q_surf [R], q_back [R], stored heat Σ C ΔT [R] J/m²)."""
+        dt = self.dt
+        ys = []
         q_surf = np.zeros(self.R)
         q_back = np.zeros(self.R)
+        stored = np.zeros(self.R)
         dirichlet = isinstance(front_bc, tuple) and front_bc[0] == "dirichlet"
-        for g in self.groups:
+        for g, x in zip(self.groups, xs):                          # x [n, N]
             n, pos = g.n, g.pos
-            x = T[pos, :n].T                                       # [n, N]
             rows = self.rows[pos]
             eps = self.eps[pos]
             flux = g.G[:, None] * (x[1:] - x[:-1])                 # into node j from node j + 1
@@ -298,7 +319,7 @@ class ThermalStepper:
             y[0] = t0_new
             for j in range(1, n):
                 y[j] = bt if (g.fixed and j == n - 1) else (rhs[j] - g.off[j - 1] * y[j - 1]) / g.be[j]
-            if np.any(~np.isfinite(y)) or np.any(y <= 0):
+            if not (y.min() > 0 and y.max() < np.inf):              # also catches NaN
                 bad = np.any(~np.isfinite(y) | (y <= 0), axis=0)
                 raise ThermalError("non_physical_temperature", "non-finite or ≤ 0 K temperature",
                                    facet_index=int(rows[np.argmax(bad)]))
@@ -310,14 +331,16 @@ class ThermalStepper:
                 qb = 0.5 * (qb_n + g.G[-1] * (y[-1] - y[-2]))
             else:
                 qb = np.zeros(pos.size)
+            cnt = n - 1 if g.fixed else n                           # a fixed back node stores nothing
+            heat = g.C[:cnt] @ (y[:cnt] - x[:cnt])
+            stored[pos] = heat
             if dirichlet:
-                cnt = n - 1 if g.fixed else n
-                q_surf[pos] = np.sum(g.C[:cnt, None] * (y[:cnt] - x[:cnt]), axis=0) / dt - qb
+                q_surf[pos] = heat / dt - qb
             else:
                 q_surf[pos] = 0.5 * (s_n + (s0 - s1 * y[0]))
             q_back[pos] = qb
-            T_out[pos, :n] = y.T
-        return T_out, q_surf, q_back
+            ys.append(y)
+        return ys, q_surf, q_back, stored
 
 
 def _surface_flux(t0, forcing: Forcing, eps, rows):
@@ -326,16 +349,16 @@ def _surface_flux(t0, forcing: Forcing, eps, rows):
 
 @traced("irsim.thermal.thermal_step")
 def thermal_step(T: np.ndarray, grid: LayerGrid, rows: np.ndarray, forcing_n: Forcing, forcing_n1: Forcing,
-                 eps_lw: np.ndarray, dt: float, front_bc="energy_balance", t_n1: float | None = None,
-                 stepper: ThermalStepper | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+                 eps_lw: np.ndarray, dt: float, front_bc="energy_balance", t_n1: float | None = None
+                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """One Crank–Nicolson step with linearized surface radiation and one Newton re-solve (UF-05-05).
 
     T [R, J_max] holds the solved facets listed in rows (indices into the grid/forcing arrays).
+    run_thermal keeps one ThermalStepper for the whole run instead of calling this.
     front_bc: "energy_balance" or ("dirichlet", callable t → K) for analytic tests.
     Returns (T_next, q_surf_mean [R], q_back_mean [R]) with fluxes positive into the slab.
     """
-    st = stepper if stepper is not None else ThermalStepper(grid, np.asarray(rows), eps_lw, dt)
-    return st.step(T, forcing_n, forcing_n1, front_bc, t_n1)
+    return ThermalStepper(grid, np.asarray(rows), eps_lw, dt).step(T, forcing_n, forcing_n1, front_bc, t_n1)
 
 
 # ------------------------------------------------------------------ UF-05-06
@@ -421,32 +444,29 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     env_frames = np.zeros(len(frame_times))
     resid = np.zeros(R)
     gross = np.zeros(R)
-    active = np.arange(J)[None, :] < grid.n_nodes[solved_rows][:, None]
-    count_store = active.copy()
-    if np.any(fixed_back):
-        count_store[np.nonzero(fixed_back)[0], lastn[fixed_back]] = False
-    C_s = grid.C[solved_rows]
+    advance = traced("irsim.thermal.thermal_step")(stepper.advance)
+    state = stepper.split(T)
+    probe_state = None if Tp is None else stepper.split(Tp)
     k_next = 0
     prev_surf, prev_env = surf.copy(), t_env
-    prev_probe = None if Tp is None else Tp[:, 0].copy()
+    prev_probe = None if probe_state is None else stepper.surface(probe_state)
     for step in range(n_steps):
         f_n1 = forcing_at(step + 1)
-        T_new, q_s, q_b = thermal_step(T, grid, solved_rows, f_n, f_n1, eps, dt_s, stepper=stepper)
-        resid += (q_s + q_b) * dt_s - np.sum(np.where(count_store, C_s * (T_new - T), 0.0), axis=1)
+        state, q_s, q_b, stored = advance(state, f_n, f_n1)
+        resid += (q_s + q_b) * dt_s - stored
         gross += np.abs(q_s) * dt_s
-        if Tp is not None:
-            Tp, _, _ = thermal_step(Tp, grid, solved_rows, f_n, f_n1, eps, dt_s, stepper=stepper)
-        T = T_new
+        if probe_state is not None:
+            probe_state = advance(probe_state, f_n, f_n1)[0]
         surf = fixed.copy()
-        surf[solved_rows] = T[:, 0]
+        surf[solved_rows] = stepper.surface(state)
         env_new = env_temperature(surf, facets, t_env_mode, f_n1.t_air)
         t1 = (step + 1) * dt_s
         while k_next < len(frame_times) and tf[k_next] <= t1 + 1e-9:
             w = 1.0 - (t1 - tf[k_next]) / dt_s
             t_frames[k_next] = ((1.0 - w) * prev_surf + w * surf).astype(np.float32)
             env_frames[k_next] = (1.0 - w) * prev_env + w * env_new
-            if k_next == 0 and Tp is not None:
-                probe = (1.0 - w) * prev_probe + w * Tp[:, 0]
+            if k_next == 0 and probe_state is not None:
+                probe = (1.0 - w) * prev_probe + w * stepper.surface(probe_state)
                 main = (1.0 - w) * prev_surf[solved_rows] + w * surf[solved_rows]
                 dev = np.abs(probe - main)
                 report["init_sensitivity_k"] = float(dev.max())
@@ -454,9 +474,9 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                     report["converged"] = False
                     log.warn("THERMAL_NOT_CONVERGED", f"{int(np.sum(dev > 0.1))} facets, max difference "
                                                       f"{float(dev.max()):.3f} K")
-                Tp = None
+                probe_state = None
             k_next += 1
-        prev_probe = None if Tp is None else Tp[:, 0].copy()
+        prev_probe = None if probe_state is None else stepper.surface(probe_state)
         prev_surf, prev_env = surf.copy(), env_new
         t_env = env_new
         f_n = f_n1

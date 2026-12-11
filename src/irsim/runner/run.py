@@ -5,6 +5,7 @@ UF-11-04 run_frame           UF-11-05 run_ir_scenario     UF-11-06 run_benchmark
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import math
@@ -29,7 +30,7 @@ from radarsim.types import StateVectors
 
 from ..atmosphere.models import AtmosphereModel, build_atmosphere_model
 from ..config.validate import validate_ir_config
-from ..errors import BackendError, ConfigError, IrRunLog, IrSimError, ProductError, translate_radarsim_error
+from ..errors import BackendError, ConfigError, IrRunLog, IrSimError, RenderError, translate_radarsim_error
 from ..geometry.frames import build_frame_set
 from ..geometry.solar import SolarSpectrum, build_solar_spectrum
 from ..products.writer import (UNITS, array_specs, build_metadata, finalize_products, init_partial_output,
@@ -165,14 +166,14 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
 
 
 # ------------------------------------------------------------------ UF-11-05
-def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats, texel: float, backend_kind: str,
-             log: IrRunLog):
+def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats, log: IrRunLog,
+             backend_kind: str):
     """P1: facets → layer grid → weather → sky view → time integration (IF-05 with IF-04 queries)."""
     import dataclasses as _dc
     from datetime import timedelta
 
     from ..geometry.solar import solar_position
-    from ..render.thermal_geometry import lit_fraction, sky_view_factors
+    from ..render.thermal_geometry import FacetVisibility, lit_fraction, sky_view_factors
     from ..thermal.facets import build_thermal_facets
     from ..thermal.model import build_layer_grid, load_weather, run_thermal
 
@@ -184,7 +185,8 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     spin = g("thermal.spinup_h")                     # seconds after suffix conversion
     t0 = frames.t_utc[0] - timedelta(seconds=spin)
     weather = load_weather(g("thermal.weather_path"), t0, frames.t_utc[-1])
-    v_sky = sky_view_factors(facets, points, mesh, g("thermal.svf_directions"), texel, backend_kind)
+    visibility = FacetVisibility(facets, points, mesh, backend_kind)
+    v_sky = sky_view_factors(facets, points, mesh, g("thermal.svf_directions"), visibility)
     lat, lon = g("scene.origin.lat_deg"), g("scene.origin.lon_deg")
     p_hpa, t_c, enabled = g("solar.pressure_hpa"), g("solar.temp_c"), bool(g("solar.enabled", True))
 
@@ -193,7 +195,7 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
         return sun if enabled else _dc.replace(sun, below_horizon=True)
 
     def lit_at(sun):
-        return lit_fraction(facets, points, mesh, sun, texel, backend_kind)
+        return lit_fraction(facets, points, mesh, sun, visibility)
 
     result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
@@ -225,7 +227,7 @@ def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend
     texel = g("render.shadow_texel_m") or min(validated.derived.gsd_aim_m) / (2 * s)
     facets = thermal = None
     if validated.phase == "P1":
-        facets, thermal = _thermal(validated, frames, mesh, ground, mats, float(texel), backend_kind, log)
+        facets, thermal = _thermal(validated, frames, mesh, ground, mats, log, backend_kind)
     return RunContext(validated, frames, mesh, ground, mats, solar, atm, grid, mode, sp, mtf, fpn, dead, ref,
                       BrightnessInverter(grid), float(texel), s, validated.derived.margin_px, thermal, facets)
 
@@ -301,6 +303,12 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
     return IrRunResult(bundle, validated.config_hash, ih, backend_used, list(log.entries))
 
 
+def _is_gpu_failure(exc: Exception) -> bool:
+    """Device failures only: an input or physics error would fail on the CPU as well."""
+    return (isinstance(exc, BackendError) or (isinstance(exc, RenderError) and exc.code == "gpu_oom")
+            or type(exc).__module__.split(".")[0] in ("cupy", "cupy_backends"))
+
+
 @traced("irsim.runner.run_ir_scenario")
 def _run_scenario_traced(config, output_dir, state_vectors, backend, device_probe, trace) -> IrRunResult:
     log = IrRunLog()
@@ -309,13 +317,15 @@ def _run_scenario_traced(config, output_dir, state_vectors, backend, device_prob
     fallback = validated.get("run.gpu_fallback", "allow")
     handle, used, _ = select_ir_backend(requested, fallback, device_probe, log)
     out = Path(output_dir)
+    warned, traced_state = list(log.entries), copy.deepcopy(vars(trace))
     try:
         return _run_once(validated, out, state_vectors, handle.kind, used, log, trace)
-    except (BackendError, ProductError, ConfigError):
-        raise
     except Exception as exc:
-        if used != "gpu" or fallback != "allow":
+        if used != "gpu" or fallback != "allow" or not _is_gpu_failure(exc):
             raise
+        # forget the abandoned attempt: its warnings and traced modules did not produce the outputs
+        log.entries[:] = warned
+        vars(trace).update(traced_state)
         log.warn("GPU_FALLBACK", f"GPU run failed ({type(exc).__name__}: {exc}); rerun on CPU")
         return _run_once(validated, out, state_vectors, "cpu", "cpu", log, trace)
 

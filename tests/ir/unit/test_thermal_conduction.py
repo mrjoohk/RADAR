@@ -105,14 +105,19 @@ def test_periodic_semi_infinite_amplitude_phase():
             rec.append(T[0].copy())
     ts, rec = np.array(ts), np.array(rec)
     d = math.sqrt(2 * 5e-7 / w)
+    # complex amplitude of every node, sin(ωt) as phase reference: T_j − T0 = Im[Z_j e^{iωt}]
+    basis = np.column_stack([np.sin(w * ts), np.cos(w * ts), np.ones_like(ts)])
+    coef = np.linalg.lstsq(basis, rec - T0, rcond=None)[0]
+    Z = coef[0] + 1j * coef[1]
+    log_amp, phase = np.log(np.abs(Z)), np.unwrap(np.angle(Z))
+    depth = np.arange(n) * h
     for z in (0.05, 0.1, 0.2):
-        j = int(round(z / h))
-        zj = j * h
-        a, b, _ = np.linalg.lstsq(np.column_stack([np.sin(w * ts), np.cos(w * ts), np.ones_like(ts)]),
-                                  rec[:, j] - T0, rcond=None)[0]
-        amp, lag = math.hypot(a, b), ((-math.atan2(b, a)) % (2 * math.pi)) / w
-        assert abs(amp / (10 * math.exp(-zj / d)) - 1) <= 0.01, z
-        assert abs(lag - zj / (d * w)) <= 0.02 * P, z
+        # the acceptance depths fall between nodes (spacing 2.9 cm); log-amplitude and phase are
+        # interpolated linearly, which is exact for a damped wave
+        amp = math.exp(np.interp(z, depth, log_amp))
+        lag = -np.interp(z, depth, phase) / w
+        assert abs(amp / (10 * math.exp(-z / d)) - 1) <= 0.01, (z, amp)
+        assert abs(lag - z / (d * w)) <= 0.02 * P, (z, lag)
 
 
 def test_run_thermal_simulation_guards():
