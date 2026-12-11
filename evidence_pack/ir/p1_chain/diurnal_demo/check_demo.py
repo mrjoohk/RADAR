@@ -1,0 +1,139 @@
+"""Check the demo images against calculations that share no code with the irsim chain.
+
+1. Turret-roof temperature (image truth) vs a lumped-capacity heat balance of the 20 mm steel plate.
+2. Turret-roof brightness temperature (LWIR, MWIR) vs a hand-written Planck/atmosphere calculation.
+
+Usage: python check_demo.py <work_dir> <out.json>
+"""
+from __future__ import annotations
+
+import csv
+import json
+import math
+import sys
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parents[3] / "src"))
+from make_demo import EXTINCTION, TIMES, VEHICLES  # noqa: E402
+
+H, C, KB, SIGMA = 6.62607015e-34, 299792458.0, 1.380649e-23, 5.670374419e-8
+T_SUN, R_SUN, AU = 5772.0, 6.957e8, 1.495978707e11
+PROPS = {"armor_paint": (0.80, 0.94, {"LW0": 0.94, "MW0": 0.90}), "armor_lowe": (0.80, 0.40, {"LW0": 0.40, "MW0": 0.40})}
+CAP = 0.02 * 7850.0 * 470.0                         # J/(m²·K)
+BAND = {"LW0": (8e-6, 12e-6), "MW0": (3.7e-6, 4.8e-6)}
+
+
+def utc(s):
+    return datetime.fromisoformat(s.replace("Z", "+00:00"))
+
+
+def sun_zenith(t):
+    """Low-precision solar position (Astronomical Almanac form), refraction ignored."""
+    n = (t - datetime(2000, 1, 1, 12, tzinfo=timezone.utc)).total_seconds() / 86400.0
+    g = math.radians(357.528 + 0.9856003 * n)
+    q = 280.460 + 0.9856474 * n
+    lam = math.radians(q + 1.915 * math.sin(g) + 0.020 * math.sin(2 * g))
+    eps = math.radians(23.439 - 4e-7 * n)
+    dec = math.asin(math.sin(eps) * math.sin(lam))
+    ra = math.degrees(math.atan2(math.cos(eps) * math.sin(lam), math.cos(lam)))
+    gmst = 280.46061837 + 360.98564736629 * n
+    ha = math.radians((gmst + 127.0 - ra + 180.0) % 360.0 - 180.0)
+    lat = math.radians(36.0)
+    cz = math.sin(lat) * math.sin(dec) + math.cos(lat) * math.cos(dec) * math.cos(ha)
+    return math.acos(cz), 1.00014 - 0.01671 * math.cos(g)
+
+
+def lumped_roof(rows, alpha, eps):
+    """Explicit 5 s heat balance of a horizontal open plate from 48 h before the first frame."""
+    t0, tw = utc(TIMES[0]) - timedelta(hours=48), np.array([(utc(r["time_utc"])).timestamp() for r in rows])
+    col = {k: np.array([float(r[k]) for r in rows]) for k in rows[0] if k != "time_utc"}
+    dt, out, temp = 5.0, {}, None
+    wanted = {utc(s).timestamp(): s for s in TIMES}
+    for i in range(int((utc(TIMES[-1]) - t0).total_seconds() / dt) + 1):
+        ts = t0.timestamp() + i * dt
+        w = {k: float(np.interp(ts, tw, v)) for k, v in col.items()}
+        if temp is None:
+            temp = w["t_air_k"]
+        if ts in wanted:
+            out[wanted[ts]] = temp
+        cz = math.cos(sun_zenith(datetime.fromtimestamp(ts, timezone.utc))[0])
+        q = alpha * (w["dni_wm2"] * max(0.0, cz) + w["dhi_wm2"]) + eps * (w["dlw_wm2"] - SIGMA * temp ** 4)
+        q += (5.7 + 3.8 * w["wind_mps"]) * (w["t_air_k"] - temp)
+        temp += dt * q / CAP
+    return [out[s] for s in TIMES]
+
+
+def planck(lam, t):
+    return 2 * H * C ** 2 / lam ** 5 / np.expm1(H * C / (lam * KB * t))
+
+
+def brightness(band, eps, t, when):
+    lam = np.linspace(*BAND[band], 801)
+    f = lambda y: float(np.sum((y[1:] + y[:-1]) / 2 * np.diff(lam)))   # noqa: E731
+    beta, hs, air = EXTINCTION[band] * 1e-3, 2000.0, planck(lam, 293.0)
+    tau = math.exp(-beta * hs * (1 - math.exp(-568.0 / hs)) / math.cos(math.radians(45.0)))
+    zen, au = sun_zenith(utc(when))
+    sun = 0.0
+    if zen < math.pi / 2:
+        sun = planck(lam, T_SUN) * math.pi * (R_SUN / (au * AU)) ** 2 * math.exp(-beta * hs / math.cos(zen)) * math.cos(zen)
+    sky = math.pi * (1 - math.exp(-1.66 * beta * hs)) * air
+    target = f(tau * (eps * planck(lam, t) + (1 - eps) / math.pi * (sun + sky)) + (1 - tau) * air)
+    lo, hi = 200.0, 500.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if f(planck(lam, mid)) < target else (lo, mid)
+    return lo
+
+
+def roof_mask(work, band, vid):
+    """Pixels whose surface point is on the turret roof (z ≈ 2.3 m), one pixel inside its edge."""
+    from irsim.geometry.camera import pixel_rays
+    from irsim.geometry.frames import build_frame_set
+    from irsim.config.validate import validate_ir_config
+    from make_demo import config
+    pose = build_frame_set(validate_ir_config(config(band, work)), None).poses[0]
+    rng = np.load(work / band / "truth_range_m.npy")[0].astype(float)
+    rc = np.stack(np.meshgrid(np.arange(rng.shape[0]), np.arange(rng.shape[1]), indexing="ij"), axis=-1).astype(float)
+    p = pose.origin_m + rng[..., None] * pixel_rays(pose, rc)
+    _, _, x, y = VEHICLES[vid]
+    return (np.abs(p[..., 2] - 2.3) < 0.005) & (np.abs(p[..., 0] - x - 0.15) < 0.8) & (np.abs(p[..., 1] - y) < 0.6)
+
+
+def main():
+    work, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
+    rows = list(csv.DictReader((work / "weather.csv").open(encoding="utf-8")))
+    doc, worst = {"times_utc": TIMES, "roof": {}}, {"temperature_k": 0.0, "brightness_k": 0.0}
+    for vid, (mat, *_rest) in VEHICLES.items():
+        rec = doc["roof"][vid] = {}
+        for band in BAND:
+            m = roof_mask(work, band, vid)
+            truth = np.load(work / band / "truth_temperature_k.npy")[:, m].astype(float)
+            bt = np.load(work / band / "brightness_temp_k.npy")[:, m].astype(float)
+            rec[band] = {"n_pixels": int(m.sum()), "truth_mean_k": truth.mean(1).tolist(),
+                         "truth_spread_k": np.ptp(truth, axis=1).tolist(), "brightness_mean_k": bt.mean(1).tolist()}
+            if mat in PROPS:
+                pred = [brightness(band, PROPS[mat][2][band], t, w) for t, w in zip(truth.mean(1), TIMES)]
+                rec[band]["brightness_predicted_k"] = pred
+                worst["brightness_k"] = max(worst["brightness_k"], float(np.max(np.abs(np.array(pred) - bt.mean(1)))))
+        if mat in PROPS:
+            pred = lumped_roof(rows, *PROPS[mat][:2])
+            rec["lumped_prediction_k"] = pred
+            worst["temperature_k"] = max(worst["temperature_k"],
+                                         float(np.max(np.abs(np.array(pred) - rec["LW0"]["truth_mean_k"]))))
+    doc["max_abs_difference"] = worst
+    out.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    for vid, r in doc["roof"].items():
+        print(vid, "truth", np.round(r["LW0"]["truth_mean_k"], 2), "lumped", np.round(r.get("lumped_prediction_k", []), 2))
+        for band in BAND:
+            print("   ", band, r[band]["n_pixels"], "BT", np.round(r[band]["brightness_mean_k"], 2), "pred",
+                  np.round(r[band].get("brightness_predicted_k", []), 2))
+    print(worst)
+
+
+if __name__ == "__main__":
+    main()

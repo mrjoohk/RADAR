@@ -41,6 +41,7 @@
     - `DEGENERATE_FACES_REMOVED`, `EMPTY_SCENE`
     - `ATMOSPHERE_ALTITUDE_MISMATCH`, `SUPERSAMPLING_LOW`, `PIXELS_SATURATED`, `GPU_FALLBACK`
     - `EMISSIVITY_ANGLE_CLAMPED`(IF-07이 소재 모델의 클램프 개수를 받아 실행당 1회 기록), `SKY_LW_ESTIMATED`, `THERMAL_NOT_CONVERGED`, `THERMAL_DEPTH_SHALLOW`
+    - `FACES_SEEN_FROM_BEHIND`(P1, IF-11이 객체마다 실행당 1회 기록. 온도를 푸는 면이 뒤쪽에서 보이면 렌더링은 양면이지만 열 모델은 반시계 쪽만 풀어 그 면의 온도가 반대쪽 값임을 알림)
     - `UNVALIDATED_MATERIAL`
 - **난수:** 모든 난수는 IF-11이 만듭니다. `SeedSequence(run.seed).spawn(2)` → (noise_root, fpn)입니다. 프레임 k의 잡음 생성기는 `Generator(PCG64(noise_root.spawn(K)[k]))`입니다. 열 면 표본점은 `SeedSequence(thermal.sample_seed, spawn_key=(7,))`에서 뽑습니다(기본 0, run.seed와 독립이라 seed만 다른 실행의 signal_ideal이 같음). 장치 난수는 없습니다(REQ-018).
 - **백엔드:**

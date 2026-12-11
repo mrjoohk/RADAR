@@ -1,0 +1,1005 @@
+{
+ "schema_version": "1.0",
+ "code_version": "irsim 0.1.0+gfb9e43b",
+ "config_hash": "306026ac61d72861803c9492c4df5cdca1b1005fa724f5225ffd47a5cde23645",
+ "input_hash": "306026ac61d72861803c9492c4df5cdca1b1005fa724f5225ffd47a5cde23645",
+ "backend_used": "gpu",
+ "seed": 0,
+ "phase": "P1",
+ "radiometry_mode": "p1",
+ "timing_s": {
+  "prepare": 245.82616629998665,
+  "render": 9.602893799950834,
+  "radiometry": 25.41398450010456,
+  "sensor": 1.3558422999922186,
+  "write": 0.026340699929278344,
+  "total": 283.65340539999306
+ },
+ "frames": [
+  {
+   "k": 0,
+   "t_s": 0.0,
+   "t_utc": "2026-06-21T15:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 2.094896445140896,
+    "azimuth_rad": 6.126573800849997,
+    "earth_sun_au": 1.0162592625449298,
+    "below_horizon": true
+   }
+  },
+  {
+   "k": 1,
+   "t_s": 10800.0,
+   "t_utc": "2026-06-21T18:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 1.9419573224895104,
+    "azimuth_rad": 0.6261736826870293,
+    "earth_sun_au": 1.0162673791139663,
+    "below_horizon": true
+   }
+  },
+  {
+   "k": 2,
+   "t_s": 21600.0,
+   "t_utc": "2026-06-21T21:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 1.4440502459535451,
+    "azimuth_rad": 1.1544957032163465,
+    "earth_sun_au": 1.0162754228491626,
+    "below_horizon": false
+   }
+  },
+  {
+   "k": 3,
+   "t_s": 32400.0,
+   "t_utc": "2026-06-22T00:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 0.8288976908687952,
+    "azimuth_rad": 1.569682110924892,
+    "earth_sun_au": 1.0162833937170885,
+    "below_horizon": false
+   }
+  },
+  {
+   "k": 4,
+   "t_s": 43200.0,
+   "t_utc": "2026-06-22T03:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 0.2539561488573384,
+    "azimuth_rad": 2.5722781129264254,
+    "earth_sun_au": 1.016291291684618,
+    "below_horizon": false
+   }
+  },
+  {
+   "k": 5,
+   "t_s": 54000.0,
+   "t_utc": "2026-06-22T06:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 0.5907358739669524,
+    "azimuth_rad": 4.510356381785369,
+    "earth_sun_au": 1.0162991167189308,
+    "below_horizon": false
+   }
+  },
+  {
+   "k": 6,
+   "t_s": 64800.0,
+   "t_utc": "2026-06-22T09:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 1.2193664777899162,
+    "azimuth_rad": 4.972958275444899,
+    "earth_sun_au": 1.0163068687875108,
+    "below_horizon": false
+   }
+  },
+  {
+   "k": 7,
+   "t_s": 75600.0,
+   "t_utc": "2026-06-22T12:00:00+00:00",
+   "pos_m": [
+    0.0,
+    -570.0,
+    570.0
+   ],
+   "R_cam2enu": [
+    [
+     1.0,
+     0.0,
+     0.0
+    ],
+    [
+     -0.0,
+     -0.7071067811865475,
+     0.7071067811865475
+    ],
+    [
+     0.0,
+     -0.7071067811865475,
+     -0.7071067811865475
+    ]
+   ],
+   "sun": {
+    "zenith_rad": 1.780022205837459,
+    "azimuth_rad": 5.4288687623468626,
+    "earth_sun_au": 1.016314547858147,
+    "below_horizon": true
+   }
+  }
+ ],
+ "projection": {
+  "aim_point_m": [
+   0.0,
+   0.0,
+   0.0
+  ],
+  "focal_m": 0.16,
+  "pitch_m": 1.2e-05,
+  "nx": 448,
+  "ny": 320,
+  "supersample": 4,
+  "margin_px": 4,
+  "up_ref": [
+   0.0,
+   0.0,
+   1.0
+  ]
+ },
+ "solar_enabled": true,
+ "sensor": {
+  "f_number": 1.2,
+  "tau": 0.9,
+  "cos4": true,
+  "optics_emission": true,
+  "t_optics_k": 293.0,
+  "focal_m": 0.16,
+  "aberration_sigma_m": 0.0,
+  "jitter_rad": 9.999999999999999e-06,
+  "weight_t_ref_k": 300.0,
+  "pitch_m": 1.2e-05,
+  "fill_factor": 0.8,
+  "nx": 448,
+  "ny": 320,
+  "kind": "bolometer",
+  "adc_bits": 14,
+  "fpn_gain": 0.02,
+  "dead_fraction": 0.001,
+  "netd_k": 0.05,
+  "netd_ref_k": 300.0,
+  "dn_per_k": 40.0,
+  "fpn_offset": 20.0,
+  "band": "LW",
+  "preset": "LW0",
+  "lambda_min_m": 8e-06,
+  "lambda_max_m": 1.2e-05,
+  "n_lambda": 201,
+  "ifov_rad": 7.500000000000001e-05,
+  "gsd_aim_m": [
+   0.06045762979144982,
+   0.08550000000000002
+  ],
+  "mtf": {
+   "f_number": 1.2,
+   "focal_m": 0.16,
+   "aberration_sigma_m": 0.0,
+   "jitter_rad": 9.999999999999999e-06,
+   "pitch_m": 1.2e-05,
+   "fill_factor": 0.8,
+   "aperture_m": 1.0733126291998991e-05
+  },
+  "shadow_texel_m": 0.007557203723931228,
+  "spectral_response": null,
+  "detector_response": {
+   "scalar": 0.9,
+   "table": null
+  },
+  "bolometer_ref": {
+   "p_ref_w": 1.834587173497734e-09,
+   "dpdt_w_per_k": 2.7307212244079324e-11,
+   "r_dn_per_w": 1464814483531.6426
+  }
+ },
+ "model_assumptions": [
+  {
+   "module": "irsim.runner.run_ir_scenario",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.validate_ir_config",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.load_ir_config_source",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.normalize_ir_config",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.check_ir_key_rules",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.build_spectral_grid",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.frame_times",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.platform_positions",
+   "assumptions": [
+    "A2"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.derive_view_quantities",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.select_up_reference",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.camera_pose",
+   "assumptions": [
+    "A9"
+   ],
+   "equation": "IR:REQ-005 R = [r d f]"
+  },
+  {
+   "module": "irsim.geometry.pixel_rays",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.config.compute_ir_config_hash",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.runner.select_ir_backend",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.build_frame_set",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.solar_position",
+   "assumptions": [
+    "A10"
+   ],
+   "equation": "IR:REQ-004 Michalsky + Saemundsson refraction"
+  },
+  {
+   "module": "irsim.scene.assemble_scene",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.load_material_records",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.build_emissivity_model",
+   "assumptions": [
+    "A4",
+    "A18"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.build_brdf_model",
+   "assumptions": [
+    "A4",
+    "A15"
+   ],
+   "equation": "IR:REQ-013 lambert / normalized lobe"
+  },
+  {
+   "module": "irsim.scene.build_thermal_material",
+   "assumptions": [
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.parse_obj",
+   "assumptions": [
+    "A3"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.transform_vertices",
+   "assumptions": [
+    "A3"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.face_geometry",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.face_attributes",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.subdivide_mesh",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.build_ground_model",
+   "assumptions": [
+    "A1"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.geometry.build_solar_spectrum",
+   "assumptions": [
+    "A11"
+   ],
+   "equation": "IR:REQ-004 E_sun = pi B(5772 K) (R_sun/AU)^2 / d^2"
+  },
+  {
+   "module": "irsim.radiometry.planck_radiance",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.atmosphere.build_atmosphere_model",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.sensor.build_system_mtf",
+   "assumptions": [
+    "A8",
+    "A9"
+   ],
+   "equation": "IR:REQ-009 MTF_sys"
+  },
+  {
+   "module": "irsim.runner.make_rng_streams",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.sensor.make_fpn_maps",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.sensor.bolometer_reference",
+   "assumptions": [
+    "A13"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.build_thermal_facets",
+   "assumptions": [
+    "A1",
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.build_layer_grid",
+   "assumptions": [
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.load_weather",
+   "assumptions": [
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.sky_view_factors",
+   "assumptions": [
+    "A12"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.run_thermal",
+   "assumptions": [
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.env_temperature",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.lit_fraction",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.surface_forcing",
+   "assumptions": [
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.thermal.thermal_step",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.products.init_partial_output",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.runner.run_frame",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.render_view",
+   "assumptions": [
+    "A1"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.sample_grid_rays",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.clip_near_plane",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.rasterize_gpu",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.ground_intersections",
+   "assumptions": [
+    "A1"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.resolve_visibility",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.truth_layers",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.atmosphere.homogeneous_state",
+   "assumptions": [
+    "A6"
+   ],
+   "equation": "IR:REQ-007 exponential extinction, isothermal"
+  },
+  {
+   "module": "irsim.radiometry.compute_radiometry",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.radiometry.resolve_material_temperature",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.radiometry.p1_sample_radiance",
+   "assumptions": [
+    "A4",
+    "A5",
+    "A12",
+    "A15",
+    "A18"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.radiometry.pixel_average_radiance",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.radiometry.brightness_temperature",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.sensor.run_sensor",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.sensor.focal_plane_irradiance",
+   "assumptions": [],
+   "equation": "IR:REQ-009 E = pi tau_o L / (1 + 4F^2) cos^4"
+  },
+  {
+   "module": "irsim.sensor.apply_mtf_and_sample",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.sensor.bolometer_detector",
+   "assumptions": [
+    "A13"
+   ],
+   "equation": "IR:REQ-010 bolometer"
+  },
+  {
+   "module": "irsim.products.write_frame",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.build_shadow_map",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.render.lit_by_shadow_map",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.runner.input_hash_and_version",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
+   "module": "irsim.products.build_metadata",
+   "assumptions": [],
+   "equation": ""
+  }
+ ],
+ "material_sources": {
+  "armor_paint": {
+   "source": "demo placeholder (representative, not measured)",
+   "status": "unvalidated",
+   "index": 0
+  },
+  "track": {
+   "source": "demo placeholder (representative, not measured)",
+   "status": "unvalidated",
+   "index": 1
+  },
+  "armor_lowe": {
+   "source": "demo placeholder (representative, not measured)",
+   "status": "unvalidated",
+   "index": 2
+  },
+  "armor_cover": {
+   "source": "demo placeholder (representative, not measured)",
+   "status": "unvalidated",
+   "index": 3
+  },
+  "asphalt": {
+   "source": "demo placeholder (representative, not measured)",
+   "status": "unvalidated",
+   "index": 4
+  },
+  "soil": {
+   "source": "demo placeholder (representative, not measured)",
+   "status": "unvalidated",
+   "index": 5
+  }
+ },
+ "atmosphere_source": {
+  "model": "homogeneous",
+  "extinction_per_m": 0.00015,
+  "t_air_k": 293.0,
+  "scale_height_m": 2000.0
+ },
+ "solar_spectrum_source": "blackbody 5772 K, R_sun/1AU",
+ "thermal": {
+  "converged": false,
+  "init_sensitivity_k": 0.7069476831046586,
+  "energy_residual_rel": 1.2493721109194812e-11,
+  "n_steps": 4140,
+  "dni_below_horizon_steps": 47,
+  "n_facets": 82556,
+  "n_object_facets": 64634,
+  "ground_grid": [
+   -20.0,
+   -14.0,
+   0.25,
+   160,
+   112
+  ],
+  "t_env_k": [
+   293.4626217834227,
+   290.4023235344539,
+   290.70176524739634,
+   302.8441914518023,
+   315.41140255714197,
+   317.7094658284204,
+   308.4991288908057,
+   298.4189580756972
+  ],
+  "v_sky_min": 0.0,
+  "v_sky_max": 1.0
+ },
+ "warnings": [
+  {
+   "code": "THERMAL_NOT_CONVERGED",
+   "detail": "17922 facets, max difference 0.707 K"
+  },
+  {
+   "code": "UNVALIDATED_MATERIAL",
+   "detail": "armor_cover, armor_lowe, armor_paint, asphalt, soil, track"
+  }
+ ],
+ "arrays": [
+  {
+   "name": "dn",
+   "file": "dn.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "uint16",
+   "unit": "DN",
+   "sha256": "b73e835b83d7a535e0706e0bb5fc2161eafbd2701e3f84047cbd0f36997b769b"
+  },
+  {
+   "name": "signal_ideal",
+   "file": "signal_ideal.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "DN",
+   "sha256": "623ae51720b582a509409e129538dabae0b076c5c1288eab01db4064196670cc"
+  },
+  {
+   "name": "saturated",
+   "file": "saturated.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "uint8",
+   "unit": "",
+   "sha256": "1aeca336dcee369565632a51bc7b517a6fcdbd1018863dcbf12b3091578cb25f"
+  },
+  {
+   "name": "radiance_ap",
+   "file": "radiance_ap.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "W/(m2 sr)",
+   "sha256": "63c49024cd16bed1f64a7c61a20b0274e7497564fc203398a99f210dd7aa8834"
+  },
+  {
+   "name": "brightness_temp_k",
+   "file": "brightness_temp_k.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "K",
+   "sha256": "624d661e9c36d5ce3ebaeb92e746bbd5bc91badbc2762cdb0f99eb372d00be12"
+  },
+  {
+   "name": "dead",
+   "file": "dead.npy",
+   "shape": [
+    320,
+    448
+   ],
+   "dtype": "uint8",
+   "unit": "",
+   "sha256": "85c528262f47ba316191645a6b11f90b59bfba30732a900b02c15c55bca75557"
+  },
+  {
+   "name": "truth_material_id",
+   "file": "truth_material_id.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "int16",
+   "unit": "",
+   "sha256": "6343a0838d148f1ea142474b5e20be57f3059f00c5c680f8c1f5216cabd2da75"
+  },
+  {
+   "name": "truth_object_id",
+   "file": "truth_object_id.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "int16",
+   "unit": "",
+   "sha256": "c283d900c855617814d4bc9232bf44567c649670c62075eb639fbbe956fca3cc"
+  },
+  {
+   "name": "truth_temperature_k",
+   "file": "truth_temperature_k.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "K",
+   "sha256": "607578ad85e1d3f10ed8a1035b9ed8bb36b2b914d3e72ca17085da54c6ba1772"
+  },
+  {
+   "name": "truth_range_m",
+   "file": "truth_range_m.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "m",
+   "sha256": "aa9292da3d540bb4ba351edae8583808c388dce57a572114dcbfa57e4a2951ca"
+  },
+  {
+   "name": "truth_sunlit",
+   "file": "truth_sunlit.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "uint8",
+   "unit": "",
+   "sha256": "47d9cfd8bea257cb0f79e00da31dd74a063aeecd3250cef32c5653a723dc1ade"
+  },
+  {
+   "name": "truth_view_zenith_deg",
+   "file": "truth_view_zenith_deg.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "deg",
+   "sha256": "472a8d661c440d65a4c60178d42479ba7d94c7bb790518e836d27bbefba23dd4"
+  },
+  {
+   "name": "truth_v_sky",
+   "file": "truth_v_sky.npy",
+   "shape": [
+    8,
+    320,
+    448
+   ],
+   "dtype": "float32",
+   "unit": "",
+   "sha256": "4ff84aedb99ddb259ed790813abc7ff4665ed65b53d57f77bb582c3b4e9708db"
+  }
+ ],
+ "diagnostics": {
+  "back_face_samples": {
+   "painted": [
+    0,
+    773928
+   ],
+   "engine_on": [
+    0,
+    773160
+   ],
+   "low_emissivity": [
+    16,
+    784256
+   ],
+   "covered": [
+    8,
+    783392
+   ]
+  },
+  "exact_hit_failures": 0,
+  "n_clipped_tris": 517072,
+  "shadow_texel_m": 0.037786018619656137,
+  "shadow_points_outside": 0
+ }
+}

@@ -44,6 +44,7 @@ from ..sensor.optics import build_system_mtf, weight_spectrum
 from ..types import FrameProducts, FrameSet, GroundModel, IrRunResult, SceneMesh, SpectralGrid, ValidatedIrConfig
 
 STAGES = ("render", "radiometry", "sensor", "write")
+BACK_FACE_FRACTION = 1e-3      # of an object's samples, above which FACES_SEEN_FROM_BEHIND is logged
 
 
 # ------------------------------------------------------------------ UF-11-01
@@ -102,6 +103,23 @@ def input_hash_and_version(config_hash: str, state_vectors: StateVectors | None)
     return ih, f"irsim {irsim.__version__}" + (f"+g{sha}" if sha else "")
 
 
+def _count_back_faces(sample, mesh, acc: dict) -> None:
+    """Add this frame's object samples whose face is seen from behind and has a solved temperature.
+
+    Rendering is two-sided but the thermal model heats the counter-clockwise side only, so such a
+    face shows the temperature of its other side (usually a reversed vertex order in the OBJ).
+    """
+    hit = sample.hit_kind == 0
+    face = sample.face_idx[hit]
+    behind = np.einsum("ij,ij->i", sample.normal_eff[hit], mesh.normal[face]) < 0.0
+    behind &= np.isnan(mesh.fixed_temperature_k[face])
+    for i in np.unique(mesh.object_idx[face]):
+        of = mesh.object_idx[face] == i
+        tot = acc.setdefault(mesh.object_ids[i], [0, 0])
+        tot[0] += int(np.count_nonzero(behind & of))
+        tot[1] += int(np.count_nonzero(of))
+
+
 # ------------------------------------------------------------------ UF-11-04
 @dataclass(frozen=True)
 class RunContext:
@@ -152,6 +170,8 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
         for name, dt in (("render", t1 - t0), ("radiometry", t2 - t1), ("sensor", t3 - t2)):
             timing[name] = timing.get(name, 0.0) + dt
     if diag is not None:
+        if ctx.thermal is not None:
+            _count_back_faces(rr.sample, ctx.mesh, diag.setdefault("back_face_samples", {}))
         if fr.clamped:
             diag["emissivity_angle_clamped"] = diag.get("emissivity_angle_clamped", 0) + fr.clamped
         for key, val in {**rr.diag, **det.diag}.items():
@@ -277,6 +297,11 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
         write_dead(partial, ctx.dead)
         if diag.get("emissivity_angle_clamped"):
             log.warn("EMISSIVITY_ANGLE_CLAMPED", f"{diag['emissivity_angle_clamped']} samples beyond θ_max")
+        for obj_id, (behind, seen) in diag.get("back_face_samples", {}).items():
+            # a few silhouette ties always occur; a reversed part covers more than one pixel
+            if behind > ctx.s ** 2 * ctx.frames.k and behind > BACK_FACE_FRACTION * seen:
+                log.warn("FACES_SEEN_FROM_BEHIND", f"object {obj_id!r}: {behind / seen:.2%} of its samples see the back "
+                         "of a solved face; the temperature there is that of the other side (check OBJ vertex order)")
         if sat:
             total = ctx.frames.k * ctx.sensor["ny"] * ctx.sensor["nx"]
             log.warn("PIXELS_SATURATED", f"{sat} pixel-frames ({sat / total:.3%})")
