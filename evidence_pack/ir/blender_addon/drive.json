@@ -1,0 +1,143 @@
+{
+ "catalog_count": 11,
+ "catalog_error": "",
+ "errors": {
+  "unknown_material": "Converting py args to operator properties: enum \"NONE\" not found in ('aluminum_bare', 'armor_carc383', 'armor_cover', 'armor_lowe', 'armor_olive', 'asphalt', 'blackbody', 'gray_0p7', 'paint_black_metal', 'soil_dry', 'track')",
+  "thickness_out_of_range": "Error: thickness_m must be in [0.0001, 10.0]"
+ },
+ "check_before": [
+  {
+   "object": "Hull",
+   "material": "M_Hull",
+   "id": "armor_olive",
+   "origin": "material",
+   "status": "ok"
+  },
+  {
+   "object": "Lid",
+   "material": "M_Lid",
+   "id": "track",
+   "origin": "object",
+   "status": "ok"
+  },
+  {
+   "object": "Spare",
+   "material": "M_Spare",
+   "id": "",
+   "origin": "none",
+   "status": "untagged"
+  }
+ ],
+ "preview_lw": {
+  "M_Hull": [
+   0.949999988079071,
+   0.949999988079071,
+   0.949999988079071,
+   1.0
+  ],
+  "M_Lid": [
+   0.800000011920929,
+   0.800000011920929,
+   0.800000011920929,
+   1.0
+  ],
+  "M_Spare": [
+   1.0,
+   0.0,
+   1.0,
+   1.0
+  ]
+ },
+ "preview_alpha": {
+  "M_Hull": [
+   0.8899999856948853,
+   0.8899999856948853,
+   0.8899999856948853,
+   1.0
+  ],
+  "M_Lid": [
+   0.8899999856948853,
+   0.8899999856948853,
+   0.8899999856948853,
+   1.0
+  ],
+  "M_Spare": [
+   1.0,
+   0.0,
+   1.0,
+   1.0
+  ]
+ },
+ "restored": {
+  "M_Hull": [
+   0.20000000298023224,
+   0.4000000059604645,
+   0.6000000238418579,
+   1.0
+  ],
+  "M_Lid": [
+   0.20000000298023224,
+   0.4000000059604645,
+   0.6000000238418579,
+   1.0
+  ],
+  "M_Spare": [
+   0.20000000298023224,
+   0.4000000059604645,
+   0.6000000238418579,
+   1.0
+  ]
+ },
+ "leftover_preview_props": [],
+ "cleared": {},
+ "check_after": [
+  {
+   "object": "Hull",
+   "material": "M_Hull",
+   "id": "armor_olive",
+   "origin": "material",
+   "status": "ok"
+  },
+  {
+   "object": "Lid",
+   "material": "M_Lid",
+   "id": "track",
+   "origin": "object",
+   "status": "ok"
+  },
+  {
+   "object": "Spare",
+   "material": "M_Spare",
+   "id": "old_paint",
+   "origin": "object",
+   "status": "unknown"
+  }
+ ],
+ "check_panel": {
+  "n": 3,
+  "bad": [
+   {
+    "object": "Spare",
+    "material": "M_Spare",
+    "id": "old_paint",
+    "origin": "object",
+    "status": "unknown"
+   }
+  ]
+ },
+ "tags": {
+  "Hull": {
+   "material": "armor_olive",
+   "thickness_m": 0.012
+  },
+  "Lid_material": {
+   "material": "armor_cover",
+   "back": "exposed"
+  },
+  "Lid_object": {
+   "material": "track",
+   "temperature_k": 320.0,
+   "back": "{\"type\": \"convective\", \"t_k\": 300.0, \"h_wm2k\": 5.0}"
+  }
+ }
+}

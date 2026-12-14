@@ -15,7 +15,7 @@ from radarsim.trace import traced
 
 from ..errors import ConfigError, SceneError
 from ..scene.mesh import ImportedMesh, RawMesh
-from .mapping import check_part_condition
+from .mapping import check_part_condition, collect_tag_props
 
 COMPONENT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 N_COMP = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT2": 4, "MAT3": 9, "MAT4": 16}
@@ -112,9 +112,10 @@ def _local(node) -> np.ndarray:
 
 
 def _tag(extras, where: str, base_dir=None):
-    if not isinstance(extras, dict) or "irsim" not in extras:
+    tag = collect_tag_props(extras, f"{where}.extras")
+    if tag is None:
         return None
-    return check_part_condition(extras["irsim"], f"{where}.extras.irsim", need_material=False, base_dir=base_dir)
+    return check_part_condition(tag, f"{where}.extras.irsim", need_material=False, base_dir=base_dir)
 
 
 @traced("irsim.interop.read_gltf_mesh")

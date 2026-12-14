@@ -1,0 +1,18 @@
+schema_version = "1.0.0"
+
+id = "irsim_tags"
+version = "0.1.0"
+name = "irsim IR tags"
+tagline = "Tag objects and materials with irsim infrared materials"
+maintainer = "RADAR irsim"
+type = "add-on"
+
+blender_version_min = "4.2.0"
+
+# Blender add-ons link against bpy and must be GPL-compatible; this folder alone is GPL-3.0-or-later.
+license = ["SPDX:GPL-3.0-or-later"]
+
+tags = ["Import-Export", "Material"]
+
+[permissions]
+files = "Read the irsim material catalog (JSON) and write GLB exports"

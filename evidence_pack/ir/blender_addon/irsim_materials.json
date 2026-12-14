@@ -1,0 +1,167 @@
+{
+ "irsim_catalog": 1,
+ "materials_db": [
+  "data\\materials"
+ ],
+ "db_sha256": {
+  "data\\materials\\irsim_reference.yaml": "a200fe5f62a816be5003b5cbe0ee6c5622a9a0d1405f91f1f99b33b09a1e23a2"
+ },
+ "back_types": [
+  "adiabatic",
+  "fixed_temp",
+  "convective",
+  "heat_flux",
+  "exposed"
+ ],
+ "flat_keys": [
+  "irsim_material",
+  "irsim_temperature_k",
+  "irsim_thickness_m",
+  "irsim_back"
+ ],
+ "materials": [
+  {
+   "id": "aluminum_bare",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] weathered bare aluminum (0384)",
+   "epsilon": {
+    "sw": 0.27,
+    "mw": 0.07,
+    "lw": 0.05
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "armor_carc383",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "SW estimated from the [CARC] limits (0.5-0.67); MW, LW as armor_olive",
+   "epsilon": {
+    "sw": 0.61,
+    "mw": 0.86,
+    "lw": 0.95
+   },
+   "alpha": 0.75,
+   "thermal": true
+  },
+  {
+   "id": "armor_cover",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "LW 0.7-0.9 (CA 2272126 claim, search excerpt; US 4529633 gives 0.4-0.95); MW, SW assumed",
+   "epsilon": {
+    "sw": 0.89,
+    "mw": 0.8,
+    "lw": 0.8
+   },
+   "alpha": 0.89,
+   "thermal": true
+  },
+  {
+   "id": "armor_lowe",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[DST] upper design value 0.5 in all three bands",
+   "epsilon": {
+    "sw": 0.5,
+    "mw": 0.5,
+    "lw": 0.5
+   },
+   "alpha": 0.71,
+   "thermal": true
+  },
+  {
+   "id": "armor_olive",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "LW [DST] 0.95 and [ECO] olive green paint 0.95; MW [ECO] olive green paint 0.86; SW assumed equal to solar_absorptivity",
+   "epsilon": {
+    "sw": 0.89,
+    "mw": 0.86,
+    "lw": 0.95
+   },
+   "alpha": 0.89,
+   "thermal": true
+  },
+  {
+   "id": "asphalt",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 3 paving asphalts (0095, 0096, 0674)",
+   "epsilon": {
+    "sw": 0.89,
+    "mw": 0.93,
+    "lw": 0.95
+   },
+   "alpha": 0.91,
+   "thermal": true
+  },
+  {
+   "id": "blackbody",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "ideal blackbody (definition)",
+   "epsilon": {
+    "sw": 1.0,
+    "mw": 1.0,
+    "lw": 1.0
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "gray_0p7",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "test gray body (rho_DHR = 0.3)",
+   "epsilon": {
+    "sw": 0.7,
+    "mw": 0.7,
+    "lw": 0.7
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "paint_black_metal",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] black gloss alkyd paint on aluminum (0402)",
+   "epsilon": {
+    "sw": 0.96,
+    "mw": 0.93,
+    "lw": 0.93
+   },
+   "alpha": 0.96,
+   "thermal": true
+  },
+  {
+   "id": "soil_dry",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 7 Inceptisol soils; LW range 0.94-0.98, MW 0.72-0.88, SW 0.54-0.71",
+   "epsilon": {
+    "sw": 0.66,
+    "mw": 0.84,
+    "lw": 0.96
+   },
+   "alpha": 0.8,
+   "thermal": true
+  },
+  {
+   "id": "track",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] weathered black rubber (0833) as a stand-in for a dirty track",
+   "epsilon": {
+    "sw": 0.94,
+    "mw": 0.94,
+    "lw": 0.91
+   },
+   "alpha": 0.94,
+   "thermal": true
+  }
+ ]
+}

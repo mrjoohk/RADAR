@@ -611,8 +611,16 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 │     Note: UCX_ 등 충돌 메시·LOD1+ 제거, 사용자 속성 irsim_* → extras.irsim
 │     Verification Owner: guard-rail + IF-chain
 │
-└── UF-12-15: export_engine_results        [depends on UF-12-08]
-      Input:  run_dir, engine, frame → Output: .fbx/.glb(정점 색, UV irsim_T), .irsim.json
+├── UF-12-15: export_engine_results        [depends on UF-12-08]
+│     Input:  run_dir, engine, frame → Output: .fbx/.glb(정점 색, UV irsim_T), .irsim.json
+│     Verification Owner: guard-rail + IF-chain
+│
+├── UF-12-16: export_material_catalog      [depends on UF-02-04, UF-12-11 대역 값]
+│     Input:  소재 DB → Output: irsim_materials.json
+│     Verification Owner: UF-local
+│
+└── UF-12-17: tag_in_blender (irsim_tags 확장)  [depends on UF-12-16 → UF-12-02/14가 읽음]
+      Input:  소재 목록, Blender 장면 → Output: 사용자 속성 irsim_*, 미리 보기 색, 점검 표, GLB
       Verification Owner: guard-rail + IF-chain
 
 (UF-02-01은 확장자별 로더 등록 구조로 UF-12-01·02를 부르고, UF-02-08은 PartTable을 받습니다.)
@@ -726,5 +734,7 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-13 | IF-12 | assign_texture_materials | SceneMesh, UV | SceneMesh |
 | UF-12-14 | IF-12 | import_engine_model | 엔진 원본 자산 | .glb, 보고 |
 | UF-12-15 | IF-12 | export_engine_results | run_dir, engine | .fbx/.glb, .irsim.json |
+| UF-12-16 | IF-12 | export_material_catalog | 소재 DB | .json |
+| UF-12-17 | IF-12 | tag_in_blender | 소재 목록, Blender 장면 | 사용자 속성, .glb |
 
-UF 후보 102개. 검증 책임: UF-local 83, guard-rail + IF-chain 17, IF-acceptance 2.
+UF 후보 104개. 검증 책임: UF-local 84, guard-rail + IF-chain 18, IF-acceptance 2.

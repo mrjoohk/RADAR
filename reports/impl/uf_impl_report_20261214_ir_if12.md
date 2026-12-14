@@ -23,6 +23,8 @@ GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
 | UF-12-13 | assign_texture_materials (+ TextureMaps.sample_material) | src/irsim/interop/texture.py | IMPLEMENTED | test_material_map.py::test_subdivided_faces_keep_uv, test_material_map_integration.py 3개 |
 | UF-12-14 | import_engine_model (+ find_blender, run_bridge) | src/irsim/interop/bridge.py, blender/irsim_bridge.py(Blender 안) | IMPLEMENTED | test_engine_bridge.py 3개, test_engine_bridge_integration.py 5개 |
 | UF-12-15 | export_engine_results (+ inspect_engine_file) | src/irsim/interop/bridge.py, blender/irsim_bridge.py | IMPLEMENTED | test_engine_bridge.py 2개, test_engine_bridge_integration.py 4개 |
+| UF-12-16 | export_material_catalog (명령 catalog) | src/irsim/interop/cli.py | IMPLEMENTED | test_tag_props.py::test_material_catalog |
+| UF-12-17 | irsim_tags Blender 확장 (+ mapping.collect_tag_props) | src/irsim/interop/blender/irsim_tags/, src/irsim/interop/mapping.py | IMPLEMENTED | test_tag_props.py 6개, test_tags_addon_integration.py 6개 |
 
 바뀐 기존 UF:
 
@@ -55,7 +57,7 @@ GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
 
 - [x] 명령줄 도구(`irsim-map init/check/preview`)와 소재 확인용 내보내기(ε·α 색칠)
 - [x] glTF 외부 .bin과 USD 하위 층의 해시 반영
-- [ ] Blender 애드온(소재 DB에서 골라 태그 붙이기). 2026-12-14: 사용자 속성 irsim_* → 태그 변환은 구현(UF-12-14), 고르기 화면은 아직
+- [x] Blender 애드온(소재 DB에서 골라 태그 붙이기, ε·α 미리 보기, 점검, 내보내기): irsim_tags 확장(REQ-025, UF-12-17). 화면은 GUI로 띄워 확인(점검 목록을 사이드바에 표시하도록 고침)
 - [x] 얇은 판 열 모델(`back: exposed`)과 텍스처 소재 맵(REQ-023)
 - [x] Unity·Unreal FBX 연동(Blender 경유, REQ-024). 엔진 안 확인은 엔진 설치 뒤
 - [ ] 면 순서와 무관한 열 표본 시드(면 위치 기반)로 형식 간 결과를 비트 동일하게 만들지 검토

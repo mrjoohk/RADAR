@@ -25,7 +25,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 radarsim = ["schemas/*.json"]
-irsim = ["schemas/*.json", "interop/blender/*.py"]
+irsim = ["schemas/*.json", "interop/blender/*.py", "interop/blender/irsim_tags/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

@@ -26,6 +26,43 @@ from ..scene.materials import _yaml_files
 CONDITION_KEYS = ("material", "temperature_k", "thickness_m", "back", "material_map")
 BACK_TYPES = ("adiabatic", "fixed_temp", "convective", "heat_flux", "exposed")
 ORIGINS = ("node_tag", "material_tag", "mapping", "config", "alias", "default")
+FLAT_TAG_KEYS = {"irsim_material": "material", "irsim_temperature_k": "temperature_k",
+                 "irsim_thickness_m": "thickness_m", "irsim_back": "back"}
+
+
+def collect_tag_props(props, where: str) -> dict | None:
+    """Custom properties (glTF extras, Blender/FBX user properties) → an unvalidated part condition or None.
+
+    ``irsim`` is an object or a JSON string; the flat keys irsim_material, irsim_temperature_k,
+    irsim_thickness_m and irsim_back (a type name or JSON) add to it. Blender writes flat string and number
+    properties as they are, so a model exported straight from Blender carries its tags (REQ-025).
+    """
+    if not isinstance(props, dict):
+        return None
+    tag = {}
+    if "irsim" in props:
+        raw = props["irsim"]
+        if isinstance(raw, str):
+            try:
+                raw = json.loads(raw)
+            except json.JSONDecodeError as exc:
+                raise ConfigError(f"{where}.irsim", "parse_error", str(exc), props["irsim"]) from exc
+        if not isinstance(raw, dict):
+            raise ConfigError(f"{where}.irsim", "type_mismatch", "expected an object", raw)
+        tag.update(raw)
+    for key, name in FLAT_TAG_KEYS.items():
+        if key not in props:
+            continue
+        v = props[key]
+        if name == "back" and isinstance(v, str):
+            try:
+                v = json.loads(v) if v.strip().startswith("{") else {"type": v.strip()}
+            except json.JSONDecodeError as exc:
+                raise ConfigError(f"{where}.{key}", "parse_error", str(exc), props[key]) from exc
+        if name in tag and tag[name] != v:
+            raise ConfigError(f"{where}.{key}", "conflicting_fields", f"irsim.{name} is {tag[name]!r}", v)
+        tag[name] = v
+    return tag or None
 
 
 def check_part_condition(cond, where: str, need_material: bool = True, base_dir=None) -> dict:

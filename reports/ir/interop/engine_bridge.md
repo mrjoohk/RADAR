@@ -71,7 +71,7 @@ python -m irsim.interop.cli check Tank.irsim.glb --mapping Tank.irsim.irmap.yaml
 | `irsim_back` | 뒷면 유형 이름 또는 JSON | `exposed` |
 | `irsim` | 위를 묶은 JSON 문자열 | `{"material": "track", "back": {"type": "exposed"}}` |
 
-Maya·3ds Max의 사용자 속성은 FBX 객체 속성으로 넘어옵니다(시험에서 확인). 소재 속성은 .blend에서만 확인했습니다. Unity·Unreal 자체는 FBX로 내보낼 때 사용자 속성을 싣지 않으므로, 엔진에서 가져온 모델은 매핑 파일을 씁니다.
+Blender에서는 irsim_tags 확장으로 목록에서 골라 붙일 수 있습니다(`blender_addon.md`). Maya·3ds Max의 사용자 속성은 FBX 객체 속성으로 넘어옵니다(시험에서 확인). Blender가 쓴 FBX는 소재 속성도 넘어옴을 확인했습니다(`blender_addon.md`). Unity·Unreal 자체는 FBX로 내보낼 때 사용자 속성을 싣지 않으므로, 엔진에서 가져온 모델은 매핑 파일을 씁니다.
 
 ### 4. 실행
 

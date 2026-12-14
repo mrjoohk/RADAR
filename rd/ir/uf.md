@@ -2281,7 +2281,7 @@
       - ImportedMesh(raw: RawMesh — vertices float64 [V,3] m z-up 오른손, faces int32 [F,3], src_poly int32 [F], usemtl = part_key tuple[str] 길이 F; node_path tuple[str] 길이 F; tags dict[str, dict](part_key 또는 node_path → 부품 조건); aliases dict[str, (base, coating)]; double_sided dict[str, bool])
 - Algorithm Summary:
     GLB면 12바이트 머리글과 JSON·BIN 청크를 나누고, .gltf면 JSON과 상대 경로 버퍼·base64 data URI를 읽음. accessor(componentType·type·byteStride·normalized)를 NumPy로 풂.
-    장면(scene 또는 0번)의 노드를 따라 matrix 또는 T·R(쿼터니언)·S를 누적하고, 행렬식 < 0이면 꼭짓점 순서를 뒤집음. Y-up → Z-up, 소재 이름이 part_key, materials[].extras.irsim·nodes[].extras.irsim이 태그.
+    장면(scene 또는 0번)의 노드를 따라 matrix 또는 T·R(쿼터니언)·S를 누적하고, 행렬식 < 0이면 꼭짓점 순서를 뒤집음. Y-up → Z-up, 소재 이름이 part_key, materials[].extras·nodes[].extras의 irsim(객체 또는 JSON 문자열)과 평면 키 irsim_*가 태그(collect_tag_props).
 - Edge Cases:
     - mode ≠ 4: SceneError(unsupported_primitive)
     - 외부 URI(http, 상위 폴더) 또는 Draco 등 필수 확장: SceneError(mesh_unreadable)
@@ -2607,4 +2607,52 @@
     Chain Verification:
       - tests/ir/integration/test_engine_bridge_integration.py::test_results_go_back_to_the_engine
       - tests/ir/integration/test_engine_bridge_integration.py::test_export_refuses_a_changed_model
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-16
+- Parent IF: IF-12
+- Goal: 소재 DB를 태그 도구가 읽는 소재 목록 JSON으로 쓴다
+- I/O Contract:
+    Input:
+      - out_path: Path(.json), materials_db: 경로 목록
+    Output:
+      - JSON {irsim_catalog: 1, materials_db, db_sha256 {파일: sha256}, back_types, flat_keys, materials: [{id, status, model, source, epsilon {sw, mw, lw}(소수 4자리), alpha | null, thermal: bool}]}(id 순)
+- Algorithm Summary:
+    load_material_records로 읽고, 대역 ε는 UF-12-11과 같은 SENSSET 프리셋 대역 격자의 수직 입사 대역 평균, α는 thermal.solar_absorptivity.
+- Edge Cases:
+    - DB 경로 없음·읽기 실패: UF-02-04의 ConfigError 그대로(명령줄 종료 코드 1)
+    - thermal 절 없는 소재: alpha null, thermal false
+    - 출력 폴더 없음: 만듦
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_tag_props.py::test_material_catalog
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-17
+- Parent IF: IF-12
+- Goal: Blender 안에서 객체·소재에 irsim 태그를 붙이고 미리 보기·점검·내보내기를 한다
+- I/O Contract:
+    Input:
+      - 소재 목록 JSON(UF-12-16), Blender 장면(메시 객체, 소재 칸), 사용자 선택(소재 id, 값, back 유형·매개변수, 대역)
+    Output:
+      - 사용자 속성 irsim_material·irsim_temperature_k·irsim_thickness_m·irsim_back, 뷰포트 색(미리 보기), 점검 행 [{object, material, id, origin, status}], GLB(extras 포함, m, +Y up)
+- Algorithm Summary:
+    Blender 확장(src/irsim/interop/blender/irsim_tags). 연산자가 평면 속성을 쓰고, 미리 보기는 소재의 diffuse_color를 목록 값으로 바꾸며 원래 색을 속성에 보관했다가 되돌림. 점검은 객체 태그 > 소재 태그 순으로 id를 정함. 내보내기는 glTF(export_extras) 호출.
+- Edge Cases:
+    - 목록 없음·형식 다름: 상태 줄에 오류, 미리 보기 거부
+    - 목록에 없는 id 선택: Blender 열거형이 거부. 손으로 넣은 id: 점검 unknown, 미리 보기 자홍
+    - 범위 밖 온도·두께: 연산자 오류(속성 안 바뀜)
+    - 활성 객체·소재 없음: 연산자 취소
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/ir/integration/test_tags_addon_integration.py::test_extension_package
+    Chain Verification:
+      - tests/ir/integration/test_tags_addon_integration.py::test_operators_write_tags_and_guard_input
+      - tests/ir/integration/test_tags_addon_integration.py::test_preview_and_check
+      - tests/ir/integration/test_tags_addon_integration.py::test_tags_reach_irsim
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

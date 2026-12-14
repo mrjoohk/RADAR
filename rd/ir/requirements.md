@@ -626,7 +626,7 @@
     scene.objects[].mapping_path: str(.yaml, 선택), parts(선택, 이름 → 부품 조건)
     부품 조건: {material: str, temperature_k: float(선택, 고정 온도), thickness_m: float(선택, 소재 첫 층 두께 덮어쓰기), back: {type, …}(선택, 소재 뒷면 조건 덮어쓰기)}
     USD 태그(Material prim 또는 Mesh prim): irsim:material(token), irsim:temperatureK, irsim:thicknessM(float), 별칭용 omni:simready:nonvisual:base·coating(token)
-    glTF 태그: materials[].extras.irsim, nodes[].extras.irsim = 부품 조건 dict
+    glTF 태그: materials[].extras.irsim, nodes[].extras.irsim = 부품 조건 dict(2026-12-14부터 평면 키 irsim_material 등도, REQ-025)
     매핑 파일: {irmap_version: 1, model: {sha256: str(선택)}, parts: [{match: {material | node: 이름 또는 * 패턴}, 부품 조건}], unmapped ∈ {error, warn_default}(기본 error), default_material}
 - Outputs:
     RawMesh(정점 m, z-up 오른손, 면 int32 [F,3], src_poly, part_key str[F], node_path str[F]) → 기존 SceneMesh. 부품 조건이 소재와 다르면 파생 소재 `<소재>@<부품>`을 만들어 쓰고 metadata material_sources에 base와 덮어쓴 값을 남깁니다.
@@ -776,6 +776,42 @@
 - Evidence:
     reports/ir/interop/engine_bridge.md
     evidence_pack/ir/engine_bridge/
+
+---
+
+### REQ-025 — Blender에서 IR 소재 태그 붙이기
+- ID: REQ-025
+- Title: Blender 안에서 객체·소재에 irsim 소재 id와 부품 조건을 목록에서 골라 붙이고, ε·α 색으로 미리 보며, 빠진 곳을 점검하고, irsim이 읽는 파일로 내보낸다
+- Context: 모델을 만드는 사람이 매핑 파일을 따로 쓰지 않고 모델링 도구 안에서 소재를 정하게 합니다(제안서 S3 Blender 애드온, 사용자 요청 "3D 모델링에 적용"). FBX를 거쳐 Unity·Unreal로 가도 태그가 남아야 합니다.
+- Inputs:
+    소재 목록 irsim_materials.json(irsim-map catalog: id, 상태, 모델, 출처, 대역 ε(sw, mw, lw), 태양 흡수율 α, 열 자료 여부, DB 파일 sha256, back 유형 목록)
+    Blender 확장 irsim_tags(4.2 이상 확장 형식, 설정에서 목록 경로 지정)
+- Outputs:
+    객체·소재 사용자 속성 irsim_material(str), irsim_temperature_k(float), irsim_thickness_m(float), irsim_back(유형 이름 또는 매개변수 JSON)
+    irsim glTF 읽기(UF-12-02)는 extras의 이 평면 키도 extras.irsim과 같은 태그로 읽음. FBX·.blend는 UF-12-14 변환이 같은 키를 옮김
+    미리 보기: 소재의 뷰포트 색 = 대역 ε 또는 α(회색 0 ~ 1), 태그 없음·목록에 없음·값 없음 = 자홍. 원래 색으로 되돌리기
+    점검: (메시 객체, 소재 칸)마다 id, 출처(object | material | none), 상태(ok | untagged | unknown)
+- Constraints:
+    객체 태그가 그 객체 소재의 태그보다 우선합니다(irsim의 node 태그 > material 태그와 같음).
+    목록에 없는 id는 고르는 창에서 고를 수 없고, 손으로 넣은 id는 점검에서 unknown입니다. 고정 온도는 150 ~ 2000 K, 두께는 1e-4 ~ 10 m만 받습니다.
+    평면 키와 irsim 묶음이 같은 항목을 다른 값으로 주면 ConfigError(conflicting_fields), JSON이 깨지면 ConfigError(parse_error)입니다.
+    확장은 bpy를 쓰므로 그 폴더만 GPL-3.0-or-later로 표시합니다.
+- Acceptance Criteria:
+    Given 소재 목록과 세 육면체(소재 태그, 객체 태그로 덮은 것, 태그 없음),
+    When  연산자로 태그를 붙이고 LWIR 미리 보기·점검을 하면,
+    Then  색이 목록의 ε(armor_olive 0.95, armor_cover 0.80)와 1e-6 안에서 같고 태그 없는 소재는 자홍이며, 되돌리면 원래 색이고, 점검은 태그 없음과 목록에 없는 id를 찾는다.
+    Given 같은 장면을 확장의 GLB 내보내기, Blender FBX, .blend로 저장,
+    When  irsim이 읽으면(FBX·.blend는 UF-12-14 변환 뒤),
+    Then  세 경우 모두 소재 태그 2개와 노드 태그 2개가 같은 값으로 나온다.
+    Given 평면 키가 깨진 JSON이거나 묶음과 충돌하는 extras,
+    When  glTF를 읽으면,
+    Then  ConfigError(parse_error / conflicting_fields / invalid_choice)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_tag_props.py
+    Integration: tests/ir/integration/test_tags_addon_integration.py (Blender 필요, 없으면 건너뜀 — 통과로 세지 않음)
+    E2E:         N/A
+- Evidence:
+    reports/ir/interop/blender_addon.md
 
 ---
 

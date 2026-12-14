@@ -5,6 +5,7 @@
     python -m irsim.interop.cli preview MODEL [--mapping MAP] --quantity {sw,mw,lw,alpha} -o OUT.glb
     python -m irsim.interop.cli convert MODEL.fbx [-o OUT.glb] [--keep-lods] [--keep-collision] [--scale S]
     python -m irsim.interop.cli export RUN_DIR -o OUT.fbx --engine {unity,unreal} [--frame K] [--object ID]
+    python -m irsim.interop.cli catalog [-o irsim_materials.json]      (material list for the Blender add-on)
 
 convert and export run Blender in the background (UF-12-14, UF-12-15); see bridge.py for how it is found.
 
@@ -143,6 +144,34 @@ def preview_materials(mesh_path, mapping_path, quantity: str, out_path, material
                                                       "model": str(Path(mesh_path).name)})
 
 
+CATALOG_VERSION = 1
+
+
+def export_material_catalog(out_path, materials_db=DEFAULT_DB) -> Path:
+    """JSON list of the material DB for tagging tools: id, status, model, source, band emissivity, solar
+    absorptivity, thermal yes/no (UF-12-16). Band values are the normal-incidence band means used by preview."""
+    from radarsim.products.metadata import sha256_file
+    from .mapping import BACK_TYPES
+    records = load_material_records(materials_db)
+    mats = []
+    for mid in sorted(records):
+        rec = records[mid]
+        ir = rec.get("infrared") or {}
+        mats.append({"id": mid, "status": rec.get("status", ""), "model": ir.get("model", ""),
+                     "source": str(ir.get("source", "")),
+                     "epsilon": {q: round(_band_value(rec, q), 4) for q in ("sw", "mw", "lw")},
+                     "alpha": _band_value(rec, "alpha"), "thermal": rec.get("thermal") is not None})
+    files = sorted({str(Path(r["path"])) for r in records.values()})
+    doc = {"irsim_catalog": CATALOG_VERSION, "materials_db": [str(Path(p)) for p in materials_db],
+           "db_sha256": {f: sha256_file(f) for f in files}, "back_types": list(BACK_TYPES),
+           "flat_keys": ["irsim_material", "irsim_temperature_k", "irsim_thickness_m", "irsim_back"],
+           "materials": mats}
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes((json.dumps(doc, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
+    return out
+
+
 def _bridge_cmd(a) -> int:
     from .bridge import export_engine_results, import_engine_model
     try:
@@ -196,7 +225,17 @@ def main(argv=None) -> int:
     p.add_argument("--frame", type=int, default=0)
     p.add_argument("--object")
     p.add_argument("--blender")
+    p = sub.add_parser("catalog", help="material DB → JSON list for the Blender tagging add-on")
+    p.add_argument("-o", "--out", default="irsim_materials.json")
+    p.add_argument("--materials-db", action="append")
     a = ap.parse_args(argv)
+    if a.cmd == "catalog":
+        try:
+            print(export_material_catalog(a.out, tuple(a.materials_db or DEFAULT_DB)))
+        except IrSimError as exc:
+            print(f"error: {exc}")
+            return 1
+        return 0
     if a.cmd in ("convert", "export"):
         return _bridge_cmd(a)
     db = tuple(a.materials_db or DEFAULT_DB)
