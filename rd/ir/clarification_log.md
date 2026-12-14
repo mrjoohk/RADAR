@@ -15,7 +15,8 @@
 | Q-07 | 광선추적·래스터 가속 패키지(Embree 계열, Open3D 등)를 설치하는가? | — [UNRESOLVED]. 내장 NumPy/CuPy 래스터라이저를 기준 엔진으로 설계하고, 엔진을 교체할 수 있게 둡니다(IF-04) | — | — |
 | Q-08 | 실제 대상 센서의 제원(대역, FPA, 광학, 잡음)은? | — [UNRESOLVED]. 대표 기준 센서 SENSSET(A7)을 제안값으로 둡니다. 실제 센서가 정해지면 SENSSET을 바꿉니다 | — | — |
 | Q-09 | P1 열 모델을 검증할 실측 자료(열영상과 같은 시각의 기상·접촉 온도)가 있는가? | — [UNRESOLVED]. P1 수락은 해석해 대조로 합니다. 실측 대조는 자료가 생기면 추가합니다 | — | — |
-| Q-10 | OBJ 말고 지원할 3D 모델 형식(glTF, STL, FBX)이 있는가? | — [UNRESOLVED]. P0는 Wavefront OBJ만 지원합니다(A3) | — | — |
+| Q-10 | OBJ 말고 지원할 3D 모델 형식(glTF, STL, FBX)이 있는가? | USD를 먼저, 다음에 glTF. 3D 파일에는 소재 이름표만 두고 수치는 소재 DB에 둠(REQ-021, REQ-022) | User | 2026-12-14 |
+| Q-11 | USD 읽기용 usd-core(PyPI, 라이선스 TOST-1.0, cp314 휠 13.7 MB) 설치를 허용하는가? | 허용. usd-core 26.11 설치. 없는 환경에서는 USD 경로가 ConfigError(unsupported_format)를 냄 | User | 2026-12-14 |
 
 ## Resolved Ambiguities
 - 목적(Q-01)이 "객체 영상 생성"이라, 진실 레이어를 기본 산출물에 넣습니다. 진실 레이어는 면별 온도, 소재 ID, 객체 ID, 경사거리, 일사 여부입니다(REQ-011).

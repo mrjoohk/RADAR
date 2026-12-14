@@ -85,6 +85,11 @@
 | IF-11 | 프레임 처리 | UF-11-04 | PASS |
 | IF-11 | 공개 API·전체 CPU 재실행·.partial 정리(REQ-016 영상열, REQ-018) | UF-11-05 | PASS |
 | IF-11 | 벤치마크 계측(REQ-019, 상한은 GATE-BLOCKED Q-06) | UF-11-06 | PASS(계측만) |
+| IF-12 | USD 적재(단위·축·변환·결합 소재·태그) | UF-12-01 | PASS |
+| IF-12 | glTF 적재(GLB·버퍼·노드 변환·TRIANGLES) | UF-12-02 | PASS |
+| IF-12 | 매핑 파일·우선순위·모호·미매핑·별칭(REQ-021) | UF-12-03, 12-04 | PASS |
+| IF-12 | 부품 두께·뒷면 덮어쓰기(파생 소재) | UF-12-05 | PASS |
+| IF-12 | 면 온도 산출물·내보내기(REQ-022) | UF-12-06, 12-07, 12-08 | PASS |
 
 ## 2. 경고 코드 → 발생 UF
 
@@ -129,6 +134,8 @@ if_list 공통 규약의 경고 코드 11개가 모두 발생 UF를 가집니다
   - UF-03-05 ↔ UF-10-05
 
 ## 5. 남은 사항 (Gate를 막지 않음)
+
+- 2026-12-14 IF-12(UF-12-01 ~ 08)를 더했습니다. UF 94개. 경고 코드 MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED는 UF-12-03·12-04·12-01/02에서 납니다.
 
 - REQ-019 상한값: Q-06 결정 대기(GATE-BLOCKED). UF-11-06은 판정 필드를 null로 둡니다.
 - 원문 대조 대기 출처. 구현 전에 확인해 `evidence_pack/ir/`에 기록합니다.

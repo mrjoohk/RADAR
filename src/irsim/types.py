@@ -118,6 +118,9 @@ class SceneMesh:
     fixed_temperature_k: np.ndarray  # float64 [F], NaN = solved by the thermal model (P1)
     object_ids: tuple[str, ...]
     part_names: tuple[tuple[str, ...], ...] = ()
+    src_face: np.ndarray | None = None   # int32 [F], face index in the object's loaded model (IF-12)
+    n_src: tuple[int, ...] = ()          # faces of each object's loaded model
+    models: tuple = ()                   # per object: {id, mesh_path, format, sha256, mapping…} (IF-12)
 
     @property
     def n_faces(self) -> int:

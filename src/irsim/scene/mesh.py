@@ -5,7 +5,7 @@ UF-02-01 parse_obj   UF-02-02 transform_vertices   UF-02-03 face_geometry
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -24,6 +24,23 @@ class RawMesh:
     src_poly: np.ndarray     # int32 [F] index of the source polygon
     usemtl: tuple[str, ...]  # length F
     n_poly: int
+
+
+@dataclass(frozen=True)
+class ImportedMesh:
+    """A loaded model (IF-12): RawMesh plus where each face came from and the IR tags found in the file.
+
+    For USD and glTF the vertices are already metres, z-up, right-handed; raw.usemtl holds the part key
+    (bound material path or name) and node_path the mesh prim path or glTF node path of each face.
+    """
+
+    raw: RawMesh
+    node_path: tuple[str, ...] = ()
+    material_tags: dict = field(default_factory=dict)      # part key → part condition
+    node_tags: dict = field(default_factory=dict)          # node path → part condition
+    aliases: dict = field(default_factory=dict)            # part key → (simready base, coating or None)
+    double_sided: dict = field(default_factory=dict)       # node path or part key → bool
+    native_metric: bool = False                            # True: metres, z-up (axes must not be given)
 
 
 def _obj_index(tok: str, n_vertices: int, path: Path, line_no: int) -> int:
@@ -45,7 +62,7 @@ def parse_obj(mesh_path: str | Path, key: str = "mesh_path") -> RawMesh:
     """
     path = Path(mesh_path)
     if path.suffix.lower() != ".obj":
-        raise ConfigError(key, "unsupported_format", f"{path.name}: only .obj is registered", str(path))
+        raise ConfigError(key, "unsupported_format", f"{path.name}: not one of {sorted(MODEL_SUFFIXES)}", str(path))
     try:
         text = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
@@ -85,6 +102,22 @@ def parse_obj(mesh_path: str | Path, key: str = "mesh_path") -> RawMesh:
     return RawMesh(vertices=np.asarray(verts, dtype=np.float64).reshape(-1, 3),
                    faces=np.asarray(faces, dtype=np.int32), src_poly=np.asarray(src, dtype=np.int32),
                    usemtl=tuple(names), n_poly=n_poly)
+
+
+MODEL_SUFFIXES = {".obj": "obj", ".usd": "usd", ".usda": "usd", ".usdc": "usd", ".gltf": "gltf", ".glb": "gltf"}
+
+
+def load_model(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMesh:
+    """Loader registry of UF-02-01: OBJ here, USD (UF-12-01) and glTF (UF-12-02) in irsim.interop."""
+    kind = MODEL_SUFFIXES.get(Path(mesh_path).suffix.lower())
+    if kind == "usd":
+        from ..interop.usd_io import read_usd_mesh
+        return read_usd_mesh(mesh_path, key)
+    if kind == "gltf":
+        from ..interop.gltf_io import read_gltf_mesh
+        return read_gltf_mesh(mesh_path, key)
+    raw = parse_obj(mesh_path, key)
+    return ImportedMesh(raw, ("",) * raw.faces.shape[0])
 
 
 def rotation_zyx(yaw: float, pitch: float, roll: float) -> np.ndarray:

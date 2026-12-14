@@ -91,6 +91,8 @@ def subdivide_mesh(mesh: SceneMesh, max_facet_m: float) -> SceneMesh:
         return mesh
     attrs = {"normal": mesh.normal, "material_idx": mesh.material_idx, "object_idx": mesh.object_idx,
              "part_idx": mesh.part_idx, "fixed_temperature_k": mesh.fixed_temperature_k}
+    if mesh.src_face is not None:
+        attrs["src_face"] = mesh.src_face
     src = np.arange(f.shape[0])
     verts = [v]
     n_v = v.shape[0]

@@ -4,19 +4,25 @@ UF-02-08 face_attributes   UF-02-09 build_ground_model   UF-02-11 assemble_scene
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 from pathlib import Path
 
 import numpy as np
 
+from radarsim.products.metadata import sha256_file
 from radarsim.trace import traced
 
 from ..errors import ConfigError, IrRunLog
 from ..types import GroundModel, GroundRegion, SceneMesh, ValidatedIrConfig, ro
 from .materials import (IrMaterialModel, MaterialRecord, build_brdf_model, build_emissivity_model,
                         load_material_records)
-from .mesh import RawMesh, face_geometry, parse_obj, transform_vertices
+from .mesh import MODEL_SUFFIXES, RawMesh, face_geometry, load_model, transform_vertices
+from ..interop.mapping import (check_part_condition, derive_part_materials, load_mapping_file,
+                               load_material_aliases, resolve_parts)
 from .thermal_scene import build_thermal_material, subdivide_mesh
+
+
 
 T_MIN_K, T_MAX_K = 150.0, 2000.0
 
@@ -152,7 +158,11 @@ def used_material_names(objects, regions, background_material: str) -> list[tupl
 @traced("irsim.scene.assemble_scene")
 def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
                    ) -> tuple[SceneMesh, GroundModel, tuple[MaterialRecord, ...]]:
-    """Objects, ground and the used materials (UF-02-11)."""
+    """Objects, ground and the used materials (UF-02-11).
+
+    OBJ objects without mapping_path keep the config-parts path unchanged. USD, glTF and mapped models go
+    through IF-12: part conditions by source precedence (UF-12-04) and derived materials (UF-12-05).
+    """
     log = log if log is not None else IrRunLog()
     g = validated.get
     objects = tuple(g("scene.objects", ()))
@@ -164,11 +174,49 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
     dup = sorted({x for x in ids if ids.count(x) > 1})
     if dup:
         raise ConfigError("scene.objects", "duplicate_object_id", f"{dup[0]!r} appears more than once", dup[0])
-    used = used_material_names(objects, regions, background["material"])
     records = load_material_records(g("scene.materials_db"))
+    aliases = None
+    loaded = []
+    used: dict[str, str] = {}
+    for i, obj in enumerate(objects):
+        where = f"scene.objects[{i}]"
+        imp = load_model(obj["mesh_path"], key=f"{where}.mesh_path")
+        fmt = MODEL_SUFFIXES[Path(obj["mesh_path"]).suffix.lower()]
+        v = transform_vertices(imp.raw.vertices, obj.get("axes", "z_up"), obj["scale"], obj["yaw_deg"],
+                               obj["pitch_deg"], obj["roll_deg"], obj["position_m"])
+        normal, area, keep = face_geometry(v, imp.raw.faces, obj["id"], log)
+        sha = sha256_file(obj["mesh_path"])
+        cfg_parts = {k: check_part_condition(c, f"{where}.parts.{k}") for k, c in (obj.get("parts") or {}).items()}
+        info = {"id": obj["id"], "mesh_path": str(obj["mesh_path"]), "format": fmt, "sha256": sha,
+                "n_faces": int(imp.raw.faces.shape[0])}
+        if fmt == "obj" and obj.get("mapping_path") is None:
+            conds = {k: {**c, "origin": "config"} for k, c in cfg_parts.items()}
+            face_keys = imp.raw.usemtl
+        else:
+            irmap = None
+            if obj.get("mapping_path") is not None:
+                irmap = load_mapping_file(obj["mapping_path"], sha, log)
+                info.update(mapping_path=str(obj["mapping_path"]), mapping_sha256=sha256_file(obj["mapping_path"]))
+            if aliases is None:
+                aliases = load_material_aliases(g("scene.materials_db"))
+            face_keys, conds, report = resolve_parts(imp, irmap, cfg_parts, aliases, area, log, where)
+            info["parts"] = report
+        if any("thickness_m" in c or "back" in c for c in conds.values()):
+            records, part_mat = derive_part_materials(conds, records, where)
+        else:
+            part_mat = {k: c["material"] for k, c in conds.items()}
+        parts_eff = {k: {"material": part_mat[k], **({"temperature_k": c["temperature_k"]}
+                                                     if "temperature_k" in c else {})} for k, c in conds.items()}
+        for k in parts_eff:
+            used.setdefault(parts_eff[k]["material"], f"{where}.parts.{k}.material")
+        loaded.append((obj, imp, dataclasses.replace(imp.raw, usemtl=tuple(face_keys)), v, normal, area, keep,
+                       parts_eff, info))
+    for i, reg in enumerate(regions):
+        used.setdefault(reg["material"], f"scene.ground.regions[{i}].material")
+    used.setdefault(background["material"], "scene.ground.background.material")
     band, grid = validated.derived.band, validated.derived.spectral
     materials = []
-    for idx, (name, where) in enumerate(used):
+    for idx, (name, where) in enumerate(used.items()):
         rec = records.get(name)
         if rec is None:
             raise ConfigError(where, "unknown_material", f"{name!r} is not in the material DB", name)
@@ -181,17 +229,20 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
                                         source=rec["infrared"]["source"], status=rec["status"],
                                         microwave=rec["microwave"], path=rec["path"]))
     material_index = {m.id: m.index for m in materials}
-    verts, faces, normals, areas, mats, objs, parts, temps, part_names = [], [], [], [], [], [], [], [], []
+    verts, faces, normals, areas, mats, objs, parts, temps, part_names, srcf = ([] for _ in range(10))
     v_off = 0
-    for i, obj in enumerate(objects):
-        raw = parse_obj(obj["mesh_path"], key=f"scene.objects[{i}].mesh_path")
-        v = transform_vertices(raw.vertices, obj["axes"], obj["scale"], obj["yaw_deg"], obj["pitch_deg"],
-                               obj["roll_deg"], obj["position_m"])
-        normal, area, keep = face_geometry(v, raw.faces, obj["id"], log)
+    for i, (obj, imp, raw, v, normal, area, keep, parts_eff, info) in enumerate(loaded):
         tmap = None
         if obj.get("temperature_map_path") is not None:
             tmap = _load_temperature_map(f"scene.objects[{i}].temperature_map_path", obj["temperature_map_path"])
-        m_idx, p_idx, t_k, pnames = face_attributes(i, obj, raw, keep, material_index, validated.phase, tmap)
+        spec = {"parts": parts_eff, **({"temperature_k": obj["temperature_k"]} if "temperature_k" in obj else {})}
+        m_idx, p_idx, t_k, pnames = face_attributes(i, spec, raw, keep, material_index, validated.phase, tmap)
+        if validated.phase == "P1" and imp.double_sided:
+            two = np.array([imp.double_sided.get(n, False) or imp.double_sided.get(k, False)
+                            for n, k in zip(imp.node_path, raw.usemtl)], dtype=bool)[keep]
+            if np.any(two & np.isnan(t_k)):
+                log.warn("DOUBLE_SIDED_SOLVED", f"object {obj['id']!r}: {int(np.sum(two & np.isnan(t_k)))} double-sided "
+                         "faces are solved on one side only")
         verts.append(v)
         faces.append(raw.faces[keep] + v_off)
         normals.append(normal[keep])
@@ -201,6 +252,7 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
         parts.append(p_idx)
         temps.append(t_k)
         part_names.append(pnames)
+        srcf.append(np.nonzero(keep)[0])
         v_off += v.shape[0]
     if not objects:
         log.warn("EMPTY_SCENE", "no objects; ground only")
@@ -212,7 +264,8 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
                      normal=cat(normals, (0, 3), np.float64), area_m2=cat(areas, (0,), np.float64),
                      material_idx=cat(mats, (0,), np.int16), object_idx=cat(objs, (0,), np.int16),
                      part_idx=cat(parts, (0,), np.int16), fixed_temperature_k=cat(temps, (0,), np.float64),
-                     object_ids=tuple(ids), part_names=tuple(part_names))
+                     object_ids=tuple(ids), part_names=tuple(part_names), src_face=cat(srcf, (0,), np.int32),
+                     n_src=tuple(x[-1]["n_faces"] for x in loaded), models=tuple(x[-1] for x in loaded))
     if validated.phase == "P1":
         mesh = subdivide_mesh(mesh, validated.get("thermal.max_facet_m", 1.0))
     ground = build_ground_model(regions, background, material_index, validated.phase)

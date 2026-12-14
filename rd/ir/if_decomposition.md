@@ -536,6 +536,55 @@ Output: IrRunResult
 
 ---
 
+## IF-12: 3D 모델 교환
+
+Input:  mesh_path, mapping_path, parts, 소재 DB 별칭 / (내보내기) run_dir, 원본 모델
+Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
+
+[UF-12-01 ‖ UF-12-02] → UF-12-03 → UF-12-04 → UF-12-05 → (IF-02 조립) … (P1 실행 뒤) UF-12-06 → [UF-12-07 ‖ UF-12-08]
+
+├── UF-12-01: read_usd_mesh
+│     Input:  .usd/.usda/.usdc → Output: ImportedMesh
+│     Note: metersPerUnit·upAxis 변환, 월드 변환, GeomSubset 결합 소재, irsim:*·simready 태그, doubleSided
+│     Verification Owner: UF-local
+│
+├── UF-12-02: read_gltf_mesh
+│     Input:  .gltf/.glb → Output: ImportedMesh
+│     Note: GLB 청크, 버퍼·뷰·접근자, 노드 TRS·행렬 누적, TRIANGLES만, extras.irsim, Y-up → Z-up
+│     Verification Owner: UF-local
+│
+├── UF-12-03: load_mapping_file
+│     Input:  mapping_path, 모델 sha256 → Output: IrMap(규칙 목록, unmapped 정책, default_material)
+│     Note: 스키마 검사, 모델 해시 비교 경고
+│     Verification Owner: UF-local
+│
+├── UF-12-04: resolve_parts                [depends on UF-12-01|02, UF-12-03]
+│     Input:  ImportedMesh, IrMap, config parts, 별칭 표 → Output: PartTable, 해석 보고
+│     Note: 우선순위 node 태그 > material 태그 > 매핑 > config > 별칭 > default, 모호성 검사
+│     Verification Owner: UF-local
+│
+├── UF-12-05: derive_part_materials        [depends on UF-12-04]
+│     Input:  PartTable, 소재 레코드 → Output: 파생 소재 레코드 `<소재>@<부품>`, 부품 → 소재 이름
+│     Note: thickness_m는 첫 층 두께, back은 뒷면 조건 덮어쓰기
+│     Verification Owner: UF-local
+│
+├── UF-12-06: aggregate_face_temperature
+│     Input:  ThermalResult, SceneMesh(src_face) → Output: float32 [K, F_src]
+│     Note: 세분 면의 면적 가중 평균, 퇴화 면 NaN
+│     Verification Owner: UF-local
+│
+├── UF-12-07: export_usd_results           [depends on UF-12-06]
+│     Input:  run_dir, 원본 USD → Output: USD 층(primvar irsim:temperatureK, displayColor 시간 표본)
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-12-08: export_gltf_results          [depends on UF-12-06]
+      Input:  run_dir, 원본 glTF, frame → Output: .glb(COLOR_0, 면별 정점 분리)
+      Verification Owner: guard-rail + IF-chain
+
+(UF-02-01은 확장자별 로더 등록 구조로 UF-12-01·02를 부르고, UF-02-08은 PartTable을 받습니다.)
+
+---
+
 ## UF Candidate Summary
 
 | UF-ID | Parent IF | Verb-Noun Name | Input Type | Output Type |
@@ -627,4 +676,13 @@ Output: IrRunResult
 | UF-11-05 | IF-11 | run_ir_scenario | API 인자 | IrRunResult |
 | UF-11-06 | IF-11 | run_ir_benchmark | config | benchmark.json |
 
-UF 후보 86개. 검증 책임: UF-local 71, guard-rail + IF-chain 13, IF-acceptance 2.
+| UF-12-01 | IF-12 | read_usd_mesh | Path | ImportedMesh |
+| UF-12-02 | IF-12 | read_gltf_mesh | Path | ImportedMesh |
+| UF-12-03 | IF-12 | load_mapping_file | Path | IrMap |
+| UF-12-04 | IF-12 | resolve_parts | ImportedMesh, IrMap | PartTable |
+| UF-12-05 | IF-12 | derive_part_materials | PartTable | 소재 레코드 |
+| UF-12-06 | IF-12 | aggregate_face_temperature | ThermalResult | float32 [K, F_src] |
+| UF-12-07 | IF-12 | export_usd_results | run_dir | USD |
+| UF-12-08 | IF-12 | export_gltf_results | run_dir | .glb |
+
+UF 후보 94개. 검증 책임: UF-local 77, guard-rail + IF-chain 15, IF-acceptance 2.

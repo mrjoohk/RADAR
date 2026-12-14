@@ -10,9 +10,9 @@
 | 절 | 키(기본값) |
 |---|---|
 | run | seed int ≥ 0 (0), backend ∈ {auto, cpu, gpu} (auto), gpu_fallback ∈ {allow, forbid} (allow) |
-| output | format ∈ {npy, hdf5} (npy), truth: list ⊆ {material_id, object_id, temperature_k, range_m, sunlit, view_zenith_deg, v_sky} (전체) |
+| output | format ∈ {npy, hdf5} (npy), truth: list ⊆ {material_id, object_id, temperature_k, range_m, sunlit, view_zenith_deg, v_sky} (전체), face_temperature: bool (false, P1만) |
 | scene | origin{lat_deg, lon_deg, h_m (0)} (필수), time_utc: str ISO 8601 `Z` 또는 `+00:00` (필수), materials_db: list[str] (["data/materials"]), objects: list (필수, 빈 목록 허용), ground{regions: list ([]), background{material, temperature_k}} (background 필수) |
-| scene.objects[] | id (필수, 유일), mesh_path (필수), axes ∈ {z_up, y_up} (필수), scale (1.0), position_m [3] ([0,0,0]), yaw_deg·pitch_deg·roll_deg (0), parts{usemtl: {material, temperature_k}} (필수), temperature_k (없음), temperature_map_path (없음) |
+| scene.objects[] | id (필수, 유일), mesh_path (필수, .obj/.usd/.usda/.usdc/.gltf/.glb), axes ∈ {z_up, y_up} (OBJ 필수, USD·glTF 금지), scale (1.0), position_m [3] ([0,0,0]), yaw_deg·pitch_deg·roll_deg (0), parts{부품 키: {material, temperature_k, thickness_m, back}} (OBJ 필수, 그 밖 선택), mapping_path (없음), temperature_k (없음), temperature_map_path (없음) |
 | platform | start_position_m [3], speed_mps, heading_deg — API state_vectors를 주면 이 절이 없어야 함 |
 | sensor | preset ∈ {SW0, MW0, LW0} (없음), aim_point_m [3] (필수), supersample s (4), frame{t0_s (0), frame_rate_hz, n_frames (1), times_utc: list[str] (없음), geometry ∈ {track, fixed} (track)}, spectral{band_um [2] \| response{lambda_um[], value[]}, n_lambda (201, 홀수)}, optics{focal_mm, f_number, tau, t_optics_k (293), aberration_sigma_um (0), jitter_urad (0), cos4 (true), optics_emission (true), weight_t_ref_k (300)}, fpa{nx, ny, pitch_um, fill_factor (1.0)}, detector{kind ∈ {photon, bolometer}, …} |
 | sensor.detector (photon) | qe (스칼라) 또는 qe_table{lambda_um[], value[]}, t_int_s, well_e, read_noise_e, dark_current_eps, adc_bits, fpn_gain_pct (0), fpn_offset_e (0), dead_fraction (0) |
@@ -226,7 +226,7 @@
 - Goal: OBJ 파일을 파싱해 꼭짓점과 부채꼴 삼각분할한 면, 원 다각형 색인, usemtl 이름을 얻는다
 - I/O Contract:
     Input:
-      - mesh_path: pathlib.Path, 확장자 .obj(로더 등록표의 키)
+      - mesh_path: pathlib.Path, 확장자 .obj(로더 등록표의 키. .usd·.usda·.usdc는 UF-12-01, .gltf·.glb는 UF-12-02가 같은 RawMesh 계약으로 처리)
     Output:
       - raw: RawMesh(vertices float64 [V,3] OBJ 단위, faces int32 [F,3] 0 기반, src_poly int32 [F], usemtl tuple[str] 길이 F, n_poly int)
 - Algorithm Summary:
@@ -2209,4 +2209,202 @@
       - N/A — ownership: IF-acceptance
     Chain Verification:
       - tests/ir/e2e/test_ir_benchmark_e2e.py::test_benchmark_json_fields_and_null_verdict
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+---
+## IF-12 — 3D 모델 교환 (2026-12-14 추가)
+
+- UF-ID: UF-12-01
+- Parent IF: IF-12
+- Goal: USD stage에서 메시를 읽어 m·z-up 삼각형과 부품 키·태그를 얻는다
+- I/O Contract:
+    Input:
+      - mesh_path: Path(.usd/.usda/.usdc)
+    Output:
+      - ImportedMesh(raw: RawMesh — vertices float64 [V,3] m z-up 오른손, faces int32 [F,3], src_poly int32 [F], usemtl = part_key tuple[str] 길이 F; node_path tuple[str] 길이 F; tags dict[str, dict](part_key 또는 node_path → 부품 조건); aliases dict[str, (base, coating)]; double_sided dict[str, bool])
+- Algorithm Summary:
+    Usd.Stage.Open → UsdGeom.GetStageMetersPerUnit·GetStageUpAxis. 활성·보이는 UsdGeom.Mesh마다 ComputeLocalToWorldTransform(기본 시각)으로 점을 옮기고 m 배율, Y-up이면 (x, y, z) → (x, −z, y).
+    faceVertexCounts·Indices를 부채꼴 삼각분할(orientation = leftHanded면 꼭짓점 순서를 뒤집음). 결합 소재는 UsdShade.MaterialBindingAPI.ComputeBoundMaterial(면 GeomSubset 포함)이고 그 경로가 part_key. irsim:* 와 omni:simready:nonvisual:* 속성을 Material·Mesh prim에서 읽음.
+- Edge Cases:
+    - usd-core 없음: ConfigError(key=mesh_path, unsupported_format, "usd-core not installed")
+    - 열기 실패: SceneError(mesh_unreadable)
+    - Mesh 0개 또는 면 0개: SceneError(mesh_empty)
+    - faceVertexCounts < 3 또는 색인 범위 밖: SceneError(mesh_bad_face / mesh_index_out_of_range)
+    - 비유한 점: SceneError(mesh_non_finite)
+    - 태그 값 형식 오류: ConfigError(key=<prim 경로>.irsim:…, type_mismatch)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_usd_loader.py::test_units_axes_and_transforms
+      - tests/ir/unit/test_usd_loader.py::test_bindings_subsets_and_tags
+      - tests/ir/unit/test_usd_loader.py::test_usd_errors
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-02
+- Parent IF: IF-12
+- Goal: glTF·GLB 파일에서 메시를 읽어 m·z-up 삼각형과 부품 키·태그를 얻는다
+- I/O Contract:
+    Input:
+      - mesh_path: Path(.gltf/.glb)
+    Output:
+      - ImportedMesh(raw: RawMesh — vertices float64 [V,3] m z-up 오른손, faces int32 [F,3], src_poly int32 [F], usemtl = part_key tuple[str] 길이 F; node_path tuple[str] 길이 F; tags dict[str, dict](part_key 또는 node_path → 부품 조건); aliases dict[str, (base, coating)]; double_sided dict[str, bool])
+- Algorithm Summary:
+    GLB면 12바이트 머리글과 JSON·BIN 청크를 나누고, .gltf면 JSON과 상대 경로 버퍼·base64 data URI를 읽음. accessor(componentType·type·byteStride·normalized)를 NumPy로 풂.
+    장면(scene 또는 0번)의 노드를 따라 matrix 또는 T·R(쿼터니언)·S를 누적하고, 행렬식 < 0이면 꼭짓점 순서를 뒤집음. Y-up → Z-up, 소재 이름이 part_key, materials[].extras.irsim·nodes[].extras.irsim이 태그.
+- Edge Cases:
+    - mode ≠ 4: SceneError(unsupported_primitive)
+    - 외부 URI(http, 상위 폴더) 또는 Draco 등 필수 확장: SceneError(mesh_unreadable)
+    - indices 없음: 연속 정점 3개씩
+    - accessor 범위 밖: SceneError(mesh_index_out_of_range)
+    - GLB 매직·버전 불일치: SceneError(mesh_unreadable)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_gltf_loader.py::test_glb_and_gltf_same_mesh
+      - tests/ir/unit/test_gltf_loader.py::test_node_transforms_and_winding
+      - tests/ir/unit/test_gltf_loader.py::test_gltf_errors
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-03
+- Parent IF: IF-12
+- Goal: 매핑 파일을 읽어 부품 규칙 목록과 미매핑 정책을 만든다
+- I/O Contract:
+    Input:
+      - mapping_path: Path(.yaml), model_sha256: str
+    Output:
+      - irmap: IrMap(rules: tuple[(kind ∈ {node, material}, pattern str, exact bool, 부품 조건 dict)], unmapped ∈ {error, warn_default}, default_material: str | None)
+- Algorithm Summary:
+    YAML 읽기(중복 키 거부), irmap_version = 1 검사, 규칙마다 match 키 하나와 material 필수. model.sha256이 있고 다르면 경고 MAPPING_MODEL_CHANGED.
+- Edge Cases:
+    - 알 수 없는 키: ConfigError(unknown_key)
+    - match 키 0개 또는 2개: ConfigError(shape_mismatch)
+    - warn_default인데 default_material 없음: ConfigError(missing_required)
+    - 파일 없음: ConfigError(source_unreadable)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_part_mapping.py::test_load_mapping_file
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-04
+- Parent IF: IF-12
+- Goal: 면마다 부품 조건을 출처 우선순위대로 정하고 해석 보고를 만든다
+- I/O Contract:
+    Input:
+      - imported: ImportedMesh, irmap: IrMap | None, config_parts: dict | None, aliases: list[{simready_base, simready_coating?, material}], area_m2: float64 [F]
+    Output:
+      - parts: dict[part_key, 부품 조건 + origin], face_part: str[F](부품 키, node 태그면 node_path), report: list[{part, origin, material, area_m2}]
+- Algorithm Summary:
+    (node_path, part_key) 쌍마다 node 태그 → material 태그 → 매핑 node 규칙 → 매핑 material 규칙(정확 > 패턴) → config parts[part_key] → 별칭 → default 순으로 첫 결과를 씀. 같은 단계에서 둘 이상 맞으면 모호.
+    node 태그로 정한 면은 node_path를 부품 키로 써서 같은 소재 다른 조건을 구분.
+- Edge Cases:
+    - 정해지지 않음 + unmapped = error: ConfigError(unmapped_part)
+    - 같은 순위 둘: ConfigError(ambiguous_mapping)
+    - 별칭으로 정함: 경고 MATERIAL_FROM_ALIAS
+    - default로 정함: 경고 UNMAPPED_PARTS_DEFAULTED(면적 비율)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_part_mapping.py::test_precedence_and_origin
+      - tests/ir/unit/test_part_mapping.py::test_ambiguous_and_unmapped
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-05
+- Parent IF: IF-12
+- Goal: 부품 조건이 소재 열 값을 바꾸면 파생 소재 레코드를 만든다
+- I/O Contract:
+    Input:
+      - parts: dict(UF-12-04), records: dict[id, raw record](UF-02-04)
+    Output:
+      - records: 원본 + 파생 `<소재>@<부품>`, part_material: dict[part_key, 소재 이름]
+- Algorithm Summary:
+    thickness_m는 thermal.layers[0].thickness_m, back은 thermal.back을 바꾼 깊은 복사본. 원본 id·바꾼 값을 source에 덧붙임. 조건이 같은 부품은 같은 파생 소재를 씀.
+- Edge Cases:
+    - thermal 절 없는 소재에 thickness_m·back: ConfigError(key=…parts.<p>, missing_required)
+    - thickness_m < 1e-4 m: ConfigError(out_of_range)
+    - 파생 id가 DB id와 겹침: ConfigError(duplicate_material)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_part_mapping.py::test_derived_materials
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-06
+- Parent IF: IF-12
+- Goal: 열 면 온도를 원본 모델의 면 단위로 모은다
+- I/O Contract:
+    Input:
+      - t_frames_k: float32 [K, N_f], mesh: SceneMesh(src_face int32 [F] = 로더 면 색인, object_idx), n_src: list[int](객체별 로더 면 수), area_m2
+    Output:
+      - face_t: float32 [K, Σ n_src], 퇴화로 뺀 면은 NaN
+- Algorithm Summary:
+    (객체, src_face)마다 세분 면 온도의 면적 가중 평균(np.add.at). 객체 순서대로 잇습니다. 열 면 0 ~ n_object − 1이 SceneMesh 면과 1:1(D-IR6).
+- Edge Cases:
+    - P0 실행: 호출하지 않음(output.face_temperature는 P1만, 아니면 ConfigError(conflicting_fields))
+    - 면 0개 객체: 길이 0 구간
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_face_temperature.py::test_area_weighted_mean_of_subfacets
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-07
+- Parent IF: IF-12
+- Goal: 실행 결과의 면 온도를 원본 USD에 시간 표본으로 덧입힌 층을 쓴다
+- I/O Contract:
+    Input:
+      - run_dir: Path, out_path: Path(.usda/.usdc)
+    Output:
+      - USD 층: 원본 stage를 sublayer로 두고 Mesh마다 primvar irsim:temperatureK(float[], uniform)·displayColor(color3f[], uniform)를 timeCode 0 … K−1에 기록, customLayerData에 프레임 UTC·색 눈금
+- Algorithm Summary:
+    metadata에서 모델 경로·sha256·객체별 면 위치를 읽고 원본을 UF-12-01과 같은 순서로 다시 읽어 삼각형 → 다각형(src_poly) 평균으로 되돌림.
+- Edge Cases:
+    - 모델 sha256 불일치: ProductError(model_changed)
+    - face_temperature_k 없음: ProductError(missing_product)
+    - usd-core 없음: ConfigError(unsupported_format)
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/ir/unit/test_face_temperature.py::test_export_guards
+    Chain Verification:
+      - tests/ir/integration/test_model_export_integration.py::test_usd_round_trip
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-08
+- Parent IF: IF-12
+- Goal: 실행 결과의 한 프레임 면 온도를 색으로 칠한 glTF를 쓴다
+- I/O Contract:
+    Input:
+      - run_dir: Path, frame: int, out_path: Path(.glb)
+    Output:
+      - .glb: 부품 키마다 원시 하나(월드 좌표, +Y up), 면별 정점 분리 + COLOR_0(float32 RGB), 소재 이름 = 부품 키, asset.extras.irsim에 프레임 UTC·색 눈금. 원본 노드 구조는 유지하지 않음
+- Algorithm Summary:
+    원본을 UF-12-02와 같은 순서로 읽고 면 값을 색 눈금(전 프레임 최소·최대, 검정 → 흰색)으로 바꿈.
+- Edge Cases:
+    - 모델 sha256 불일치: ProductError(model_changed)
+    - frame 범위 밖: ConfigError(out_of_range)
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/ir/unit/test_face_temperature.py::test_export_guards
+    Chain Verification:
+      - tests/ir/integration/test_model_export_integration.py::test_gltf_round_trip
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

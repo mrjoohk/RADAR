@@ -134,3 +134,122 @@ def p1_config(tmp_path, preset: str = "LW0", times=("2026-06-21T03:30:00Z",), n:
     th.update(thermal_over or {})
     cfg["thermal"] = th
     return cfg
+
+
+def write_cube_usda(path, half: float = 1.0, meters_per_unit: float = 1.0, up_axis: str = "Z",
+                    translate_m=(0.0, 0.0, 0.0), left_handed: bool = False, material_tags=None, mesh_tags=None,
+                    simready=None, double_sided: bool = False, subsets: bool = True):
+    """The OBJ test cube as a USD stage: /World (translate) / Cube, sides bound to Looks/paint and caps to
+    Looks/metal through GeomSubsets. Arguments are z-up metres; the stage stores them in its own units/axes."""
+    from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade, Vt
+
+    def to_stage(p):
+        x, y, z = (c / meters_per_unit for c in p)
+        return (x, z, -y) if up_axis == "Y" else (x, y, z)
+
+    stage = Usd.Stage.CreateNew(str(path))
+    UsdGeom.SetStageMetersPerUnit(stage, meters_per_unit)
+    UsdGeom.SetStageUpAxis(stage, UsdGeom.Tokens.y if up_axis == "Y" else UsdGeom.Tokens.z)
+    world = UsdGeom.Xform.Define(stage, "/World")
+    world.AddTranslateOp().Set(Gf.Vec3d(*to_stage(translate_m)))
+    mesh = UsdGeom.Mesh.Define(stage, "/World/Cube")
+    mesh.CreatePointsAttr(Vt.Vec3fArray([Gf.Vec3f(*to_stage((x * half, y * half, z * half))) for x, y, z in CUBE_VERTS]))
+    quads = CUBE_QUADS_SIDE + CUBE_QUADS_CAPS
+    if left_handed:
+        quads = [tuple(reversed(q)) for q in quads]
+        mesh.CreateOrientationAttr(UsdGeom.Tokens.leftHanded)
+    mesh.CreateFaceVertexCountsAttr(Vt.IntArray([4] * 6))
+    mesh.CreateFaceVertexIndicesAttr(Vt.IntArray([i - 1 for q in quads for i in q]))
+    mesh.CreateDoubleSidedAttr(double_sided)
+    mats = {}
+    for name in ("paint", "metal"):
+        m = UsdShade.Material.Define(stage, f"/World/Looks/{name}")
+        for k, v in ((material_tags or {}).get(name) or {}).items():
+            _usd_tag(m.GetPrim(), k, v)
+        for k, v in ((simready or {}).get(name) or {}).items():
+            m.GetPrim().CreateAttribute(f"omni:simready:nonvisual:{k}", Sdf.ValueTypeNames.Token).Set(v)
+        mats[name] = m
+    for k, v in (mesh_tags or {}).items():
+        _usd_tag(mesh.GetPrim(), k, v)
+    bind = UsdShade.MaterialBindingAPI.Apply(mesh.GetPrim())
+    if subsets:
+        for name, faces in (("paint", [0, 1, 2, 3]), ("metal", [4, 5])):
+            sub = bind.CreateMaterialBindSubset(name, Vt.IntArray(faces), UsdGeom.Tokens.face)
+            UsdShade.MaterialBindingAPI.Apply(sub.GetPrim()).Bind(mats[name])
+    else:
+        bind.Bind(mats["paint"])
+    stage.GetRootLayer().Save()
+    return path
+
+
+def _usd_tag(prim, key, value):
+    from pxr import Sdf
+
+    if key == "irsim:material":
+        prim.CreateAttribute(key, Sdf.ValueTypeNames.Token).Set(value)
+    else:
+        prim.CreateAttribute(key, Sdf.ValueTypeNames.Float).Set(float(value))
+
+
+def write_cube_gltf(path, half: float = 1.0, translate_m=(0.0, 0.0, 0.0), child_scale=(1.0, 1.0, 1.0),
+                    use_matrix: bool = False, material_extras=None, node_extras=None, double_sided: bool = False,
+                    external_bin: bool = False, mode: int = 4):
+    """The OBJ test cube as glTF (.gltf with a base64 or external buffer, or .glb): a root node with the
+    translation and a child node with the mesh; primitive 0 = sides ('paint'), primitive 1 = caps ('metal').
+    Arguments are z-up metres; the file is y-up as glTF requires."""
+    import base64
+    import json
+    import struct
+
+    import numpy as np
+
+    def yup(p):
+        x, y, z = p
+        return (x, z, -y)
+
+    blobs, views, accessors, prims = [], [], [], []
+    for mat_i, quads in enumerate((CUBE_QUADS_SIDE, CUBE_QUADS_CAPS)):
+        pos = np.array([yup((x * half, y * half, z * half)) for x, y, z in CUBE_VERTS], dtype=np.float32)
+        tri = np.array([(q[0], q[k], q[k + 1]) for q in quads for k in (1, 2)], dtype=np.uint16) - 1
+        for data, target in ((pos.tobytes(), 34962), (tri.tobytes(), 34963)):
+            off = sum(len(b) for b in blobs)
+            blobs.append(data + b"\0" * (-len(data) % 4))
+            views.append({"buffer": 0, "byteOffset": off, "byteLength": len(data), "target": target})
+        accessors.append({"bufferView": len(views) - 2, "componentType": 5126, "count": 8, "type": "VEC3",
+                          "min": pos.min(axis=0).tolist(), "max": pos.max(axis=0).tolist()})
+        accessors.append({"bufferView": len(views) - 1, "componentType": 5123, "count": int(tri.size), "type": "SCALAR"})
+        prims.append({"attributes": {"POSITION": len(accessors) - 2}, "indices": len(accessors) - 1,
+                      "material": mat_i, "mode": mode})
+    binary = b"".join(blobs)
+    mats = []
+    for name in ("paint", "metal"):
+        m = {"name": name, "doubleSided": double_sided}
+        if material_extras and name in material_extras:
+            m["extras"] = {"irsim": material_extras[name]}
+        mats.append(m)
+    child = {"name": "Cube", "mesh": 0, "scale": list(yup(child_scale))[:1] + [child_scale[2], child_scale[1]]}
+    if node_extras:
+        child["extras"] = {"irsim": node_extras}
+    t = list(yup(translate_m))
+    root = {"name": "World", "children": [1]}
+    if use_matrix:
+        root["matrix"] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, t[0], t[1], t[2], 1]
+    else:
+        root["translation"] = t
+    doc = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [root, child],
+           "meshes": [{"name": "cube", "primitives": prims}], "materials": mats,
+           "accessors": accessors, "bufferViews": views, "buffers": [{"byteLength": len(binary)}]}
+    path = Path(path)
+    if path.suffix == ".glb":
+        js = json.dumps(doc).encode()
+        js += b" " * (-len(js) % 4)
+        body = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(binary), 0x004E4942) + binary
+        path.write_bytes(struct.pack("<III", 0x46546C67, 2, 12 + len(body)) + body)
+    else:
+        if external_bin:
+            (path.parent / (path.stem + ".bin")).write_bytes(binary)
+            doc["buffers"][0]["uri"] = path.stem + ".bin"
+        else:
+            doc["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(binary).decode()
+        path.write_text(json.dumps(doc), encoding="utf-8")
+    return path

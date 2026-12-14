@@ -103,7 +103,7 @@
         "properties": {
           "name": {"enum": ["dn", "signal_ideal", "saturated", "dead", "radiance_ap", "brightness_temp_k",
                             "truth_material_id", "truth_object_id", "truth_temperature_k", "truth_range_m",
-                            "truth_sunlit", "truth_view_zenith_deg", "truth_v_sky"]},
+                            "truth_sunlit", "truth_view_zenith_deg", "truth_v_sky", "face_temperature_k"]},
           "file": {"type": "string"},
           "dataset": {"type": "string"},
           "shape": {"type": "array", "items": {"type": "integer", "minimum": 0}},
@@ -113,6 +113,23 @@
         }
       }
     },
-    "diagnostics": {"type": "object"}
+    "diagnostics": {"type": "object"},
+    "scene_models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "mesh_path", "format", "sha256", "n_faces"],
+        "properties": {
+          "id": {"type": "string"},
+          "mesh_path": {"type": "string"},
+          "format": {"type": "string", "enum": ["obj", "usd", "gltf"]},
+          "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "n_faces": {"type": "integer", "minimum": 0},
+          "mapping_path": {"type": "string"},
+          "mapping_sha256": {"type": "string"},
+          "parts": {"type": "array"}
+        }
+      }
+    }
   }
 }

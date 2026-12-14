@@ -34,7 +34,8 @@ from ..errors import BackendError, ConfigError, IrRunLog, IrSimError, RenderErro
 from ..geometry.frames import build_frame_set
 from ..geometry.solar import SolarSpectrum, build_solar_spectrum
 from ..products.writer import (UNITS, array_specs, build_metadata, finalize_products, init_partial_output,
-                               write_dead, write_frame)
+                               write_dead, write_face_temperature, write_frame)
+from ..interop.mapping import aggregate_face_temperature
 from ..radiometry.band import BrightnessInverter
 from ..radiometry.radiance import compute_radiometry
 from ..render.view import render_view
@@ -290,7 +291,9 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
     g = validated.get
     noise, _, _ = make_rng_streams(g("run.seed", 0), ctx.frames.k, g("thermal.sample_seed", 0))
     truth_sel = tuple(g("output.truth"))
-    specs = array_specs(ctx.frames.k, ctx.sensor["ny"], ctx.sensor["nx"], truth_sel, validated.phase)
+    face_out = bool(g("output.face_temperature", False)) and ctx.thermal is not None
+    specs = array_specs(ctx.frames.k, ctx.sensor["ny"], ctx.sensor["nx"], truth_sel, validated.phase,
+                        int(sum(ctx.mesh.n_src)) if face_out else None)
     partial = init_partial_output(output_dir, specs)
     diag: dict = {}
     sat = 0
@@ -306,6 +309,9 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
             write_frame(partial, k, fp, truth_sel)
             timing["write"] = timing.get("write", 0.0) + time.perf_counter() - tw
         write_dead(partial, ctx.dead)
+        if face_out:
+            write_face_temperature(partial, aggregate_face_temperature(ctx.thermal.t_frames_k, ctx.mesh,
+                                                                       ctx.mesh.n_src))
         if diag.get("emissivity_angle_clamped"):
             log.warn("EMISSIVITY_ANGLE_CLAMPED", f"{diag['emissivity_angle_clamped']} samples beyond θ_max")
         for obj_id, (behind, seen) in diag.get("back_face_samples", {}).items():
@@ -323,7 +329,8 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
                 "supersample": ctx.s, "margin_px": ctx.margin, "up_ref": ctx.frames.up_ref}
         run_info = {"code_version": ver, "config_hash": validated.config_hash, "input_hash": ih,
                     "backend_used": backend_used, "seed": g("run.seed", 0), "phase": validated.phase,
-                    "mode": ctx.mode, "timing": timing, "solar_enabled": g("solar.enabled", True), "diagnostics": diag}
+                    "mode": ctx.mode, "timing": timing, "solar_enabled": g("solar.enabled", True), "diagnostics": diag,
+                    "scene_models": ctx.mesh.models}
         thermal_report = None
         if ctx.thermal is not None:
             thermal_report = {**ctx.thermal.report, "n_facets": ctx.facets.n, "n_object_facets": ctx.facets.n_object,

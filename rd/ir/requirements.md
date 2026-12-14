@@ -608,6 +608,87 @@
 
 ---
 
+## Functional Requirements — 3D 도구 연동 (2026-12-14 추가)
+
+### REQ-021 — USD·glTF 모델 적재와 IR 계수 매핑
+- ID: REQ-021
+- Title: USD와 glTF 모델을 읽고, 파일 안 태그·매핑 파일·config·별칭에서 면마다 소재 id와 부품 조건(고정 온도, 첫 층 두께, 뒷면 조건)을 정한다
+- Context: 대상 모델은 여러 3D 도구에서 만들어집니다(Q-10, 2026-12-14 사용자: USD 먼저, 다음 glTF). 3D 파일에는 소재 이름표만 두고 수치는 소재 DB 한 곳에 둡니다(`reports/ir/design/3d_tool_mapping_proposal.md`).
+- Inputs:
+    scene.objects[].mesh_path: .obj | .usd | .usda | .usdc | .gltf | .glb
+    scene.objects[].mapping_path: str(.yaml, 선택), parts(선택, 이름 → 부품 조건)
+    부품 조건: {material: str, temperature_k: float(선택, 고정 온도), thickness_m: float(선택, 소재 첫 층 두께 덮어쓰기), back: {type, …}(선택, 소재 뒷면 조건 덮어쓰기)}
+    USD 태그(Material prim 또는 Mesh prim): irsim:material(token), irsim:temperatureK, irsim:thicknessM(float), 별칭용 omni:simready:nonvisual:base·coating(token)
+    glTF 태그: materials[].extras.irsim, nodes[].extras.irsim = 부품 조건 dict
+    매핑 파일: {irmap_version: 1, model: {sha256: str(선택)}, parts: [{match: {material | node: 이름 또는 * 패턴}, 부품 조건}], unmapped ∈ {error, warn_default}(기본 error), default_material}
+- Outputs:
+    RawMesh(정점 m, z-up 오른손, 면 int32 [F,3], src_poly, part_key str[F], node_path str[F]) → 기존 SceneMesh. 부품 조건이 소재와 다르면 파생 소재 `<소재>@<부품>`을 만들어 쓰고 metadata material_sources에 base와 덮어쓴 값을 남깁니다.
+    해석 보고(metadata.mapping): 객체마다 부품별 {출처 ∈ {node_tag, material_tag, mapping, config, alias, default}, 소재, 면적 m²}, 모델·매핑 파일 sha256
+- Constraints:
+    USD: 단위 metersPerUnit, 위쪽 upAxis를 파일에서 읽어 m·z-up으로 바꿉니다. UsdGeom.Mesh의 월드 변환(기본 시각)을 적용합니다. 부품 키는 결합된 Material prim 경로(GeomSubset 결합 포함)이고 없으면 Mesh prim 경로입니다.
+    glTF: 단위 m, 위쪽 +Y(규격 고정). mode 4(TRIANGLES) 원시만 읽고 다른 mode는 SceneError(unsupported_primitive)입니다. 노드 변환(matrix 또는 TRS)을 누적합니다. 부품 키는 소재 이름(없으면 `material[i]`, 소재 없음은 `default`)입니다. 외부 버퍼는 같은 폴더의 상대 경로만, data URI는 base64만 받습니다.
+    USD·glTF에서 config의 axes를 주면 ConfigError(conflicting_fields)입니다. scale·자세·위치는 그대로 적용합니다.
+    매핑 우선순위(앞이 이김): node 태그 > material 태그 > 매핑 파일(node > material, 정확 > 패턴) > config parts > 별칭 > default_material. 같은 순위에서 둘이 맞으면 ConfigError(ambiguous_mapping)입니다.
+    별칭 표는 소재 DB 옆 `aliases` 목록 {simready_base, simready_coating(선택), material}입니다. 별칭으로 정한 부품은 경고 `MATERIAL_FROM_ALIAS`를 남깁니다.
+    매핑 파일의 model.sha256이 모델 파일과 다르면 경고 `MAPPING_MODEL_CHANGED`입니다.
+    unmapped = error이면 정해지지 않은 부품이 ConfigError(unmapped_part), warn_default이면 default_material로 두고 경고 `UNMAPPED_PARTS_DEFAULTED`(면적 비율)입니다.
+    glTF doubleSided 소재나 USD doubleSided 메시가 열 모델로 풀리면(P1) 경고 `DOUBLE_SIDED_SOLVED`입니다(얇은 판은 한쪽만 풀림).
+    OBJ 경로와 기존 parts·axes 방식은 그대로이고, OBJ 실행 산출물은 이 REQ 전후로 비트 동일합니다.
+- Acceptance Criteria:
+    Given 같은 정육면체(한 변 2 m, 부품 2개)를 OBJ, USD(metersPerUnit 0.01, upAxis Y, 부모 Xform 이동 포함), glTF(노드 TRS 포함)로 저장한 세 모델,
+    When  장면을 구성하면,
+    Then  세 경우의 ENU 꼭짓점이 1e-9 m 안에서 같고, 면별 소재 id와 면적(상대 1e-12)이 같다.
+    Given 부품 6개가 각각 node 태그, material 태그, 매핑 파일 node, 매핑 파일 material 패턴, config parts, 별칭으로만 정해지는 모델,
+    When  해석하면,
+    Then  각 부품의 출처가 그 순위로 기록되고, 상위 출처를 더하면 그 값으로 바뀐다.
+    Given 같은 소재에 thickness_m 0.01과 0.04를 준 두 부품(P1),
+    When  열 모델을 풀면,
+    Then  파생 소재 둘이 생기고 각 면의 열용량이 두께에 비례한다(상대 1e-12).
+    Given 매핑 안 된 부품(unmapped error), 같은 순위 두 규칙, glTF mode 1 원시, USD에서 axes 지정,
+    When  장면을 구성하면,
+    Then  ConfigError(unmapped_part), ConfigError(ambiguous_mapping), SceneError(unsupported_primitive), ConfigError(conflicting_fields)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_usd_loader.py, tests/ir/unit/test_gltf_loader.py, tests/ir/unit/test_part_mapping.py
+    Integration: tests/ir/integration/test_model_formats_integration.py
+    E2E:         N/A — 영상은 통합 시험에서 비트 비교
+- Evidence:
+    reports/ir/interop/
+    evidence_pack/ir/interop/
+
+---
+
+### REQ-022 — 면 온도 산출물과 3D 도구로 내보내기
+- ID: REQ-022
+- Title: 열 모델이 푼 온도를 원본 모델의 면 단위로 모아 쓰고, USD(시간 표본)와 glTF(프레임별 정점 색)로 돌려준다
+- Context: 결과를 모델을 만든 3D 도구에서 겹쳐 보면 매핑 오류와 열 분포를 바로 확인할 수 있습니다.
+- Inputs:
+    output.face_temperature: bool(기본 false, P1만), 실행 산출물 폴더, 원본 모델 파일
+- Outputs:
+    face_temperature_k.npy float32 [K, F_src](원본 면 순서, 객체를 config 순서로 이음, 퇴화로 뺀 면은 NaN), metadata.face_temperature {객체별 면 수와 시작 위치, 모델 sha256}
+    export_usd(run_dir, out_path): 원본 stage를 참조하는 USD 층, 각 Mesh에 primvar irsim:temperatureK(uniform, 면별)와 displayColor를 프레임 시각의 시간 표본으로 기록(timeCode = 프레임 번호, metadata에 UTC)
+    export_gltf(run_dir, frame, out_path): 원본 삼각형을 부품(소재)별 원시로 다시 쓴 .glb(월드 좌표, 면마다 정점 분리, COLOR_0 = 면 색). 원본 노드 구조는 유지하지 않습니다.
+- Constraints:
+    원본 면 하나의 값은 세분된 열 면들의 면적 가중 평균입니다. 고정 온도 면은 그 값입니다.
+    이 배열은 [K, ny, nx] 규칙(REQ-011)의 예외이고, metadata 배열 목록에 sha256과 함께 남깁니다.
+    내보내기는 원본 모델 sha256이 metadata와 다르면 ProductError(model_changed)입니다.
+    색 눈금은 전 프레임의 최소·최대 온도이고, 눈금을 extras 또는 customData에 남깁니다.
+- Acceptance Criteria:
+    Given 판 하나(면 2개, max_facet_m로 각각 8개로 세분)의 P1 실행,
+    When  face_temperature_k를 쓰면,
+    Then  각 원본 면 값이 세분 면 온도의 면적 가중 평균과 상대 1e-6 안에서 같다.
+    Given USD·glTF 모델의 P1 실행과 내보내기,
+    When  내보낸 파일을 다시 읽으면,
+    Then  USD 시간 표본 K개와 glTF 면 색이 face_temperature_k와 일치하고(색은 8비트 양자화 안), 원본 모델이 바뀌었으면 ProductError(model_changed)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_face_temperature.py
+    Integration: tests/ir/integration/test_model_export_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/interop/
+    evidence_pack/ir/interop/
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

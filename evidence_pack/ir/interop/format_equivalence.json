@@ -1,0 +1,81 @@
+{
+ "faces": 150,
+ "times_utc": [
+  "2026-06-11T15:00:00Z",
+  "2026-06-12T03:00:00Z"
+ ],
+ "gltf_face_match_max_m": 1.9363385244944758e-07,
+ "face_temperature_max_abs_diff_k": {
+  "usd": 3.0517578125e-05,
+  "gltf": 0.977294921875,
+  "obj_seed1": 0.7261962890625
+ },
+ "brightness_max_abs_diff_k": {
+  "usd": 3.0517578125e-05,
+  "gltf": 2.506378173828125,
+  "obj_seed1": 3.1866455078125
+ },
+ "brightness_p99_abs_diff_k": {
+  "usd": 0.0,
+  "gltf": 0.011633605957031445,
+  "obj_seed1": 1.0161904907227526
+ },
+ "face_temperature_range_k": [
+  284.40411376953125,
+  332.4254455566406
+ ],
+ "origins": {
+  "usd": [
+   {
+    "part": "/Tank/Looks/body",
+    "origin": "material_tag",
+    "material": "armor_olive",
+    "area_m2": 87.13700073817093
+   },
+   {
+    "part": "/Tank/Looks/track",
+    "origin": "material_tag",
+    "material": "track",
+    "area_m2": 38.837689235785874
+   },
+   {
+    "part": "/Tank/Looks/deck",
+    "origin": "material_tag",
+    "material": "armor_olive",
+    "area_m2": 7.431999999999999
+   },
+   {
+    "part": "/Tank/Looks/exhaust",
+    "origin": "material_tag",
+    "material": "track",
+    "area_m2": 0.525
+   }
+  ],
+  "gltf": [
+   {
+    "part": "body",
+    "origin": "mapping",
+    "material": "armor_olive",
+    "area_m2": 87.1369978063967
+   },
+   {
+    "part": "track",
+    "origin": "mapping",
+    "material": "track",
+    "area_m2": 38.837688978823685
+   },
+   {
+    "part": "deck",
+    "origin": "mapping",
+    "material": "armor_olive",
+    "area_m2": 7.432000511169434
+   },
+   {
+    "part": "exhaust",
+    "origin": "mapping",
+    "material": "track",
+    "area_m2": 0.5249999761581421
+   }
+  ]
+ }
+}

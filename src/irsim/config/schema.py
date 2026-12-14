@@ -63,13 +63,15 @@ T_RANGE = dict(lo=150.0, hi=2000.0)
 _OBJECT = {
     "id": K("str", REQUIRED),
     "mesh_path": K("str", REQUIRED),
-    "axes": K("choice", REQUIRED, choices=("z_up", "y_up")),
+    "axes": K("choice", choices=("z_up", "y_up")),                 # OBJ only (checked in key rules)
     "scale": K("float", 1.0, lo=0.0, lo_open=True),
     "position_m": K("vec", (0.0, 0.0, 0.0), length=3),
     "yaw_deg": K("float", 0.0, lo=-360.0, hi=360.0),      # guard
     "pitch_deg": K("float", 0.0, lo=-360.0, hi=360.0),    # guard
     "roll_deg": K("float", 0.0, lo=-360.0, hi=360.0),     # guard
-    "parts": MapOf({"material": K("str", REQUIRED), "temperature_k": K("float", **T_RANGE)}),
+    "parts": MapOf({"material": K("str", REQUIRED), "temperature_k": K("float", **T_RANGE),
+                    "thickness_m": K("float", lo=1e-4), "back": K("mapping")}, default=OPTIONAL),
+    "mapping_path": K("str"),
     "temperature_k": K("float", **T_RANGE),
     "temperature_map_path": K("str"),
 }
@@ -93,6 +95,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
     "output": Section({
         "format": K("choice", "npy", choices=("npy", "hdf5")),
         "truth": K("subset", TRUTH_LAYERS, choices=TRUTH_LAYERS),
+        "face_temperature": K("bool"),                                 # P1 only, absent = false
     }),
     "scene": Section({
         "origin": Section({
@@ -224,4 +227,4 @@ SUFFIX_UNITS = {
 # Keys whose value is a file or directory path (content goes into the config hash).
 PATH_KEYS = ("scene.materials_db", "atmosphere.table.path", "solar.spectrum.table_path",
              "thermal.weather_path")
-OBJECT_PATH_FIELDS = ("mesh_path", "temperature_map_path")
+OBJECT_PATH_FIELDS = ("mesh_path", "temperature_map_path", "mapping_path")

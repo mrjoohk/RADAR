@@ -102,7 +102,6 @@ def test_normalize_rejects_each_violation():
     obj = {"id": "box", "mesh_path": "box.obj", "parts": {"m": {"material": "blackbody", "temperature_k": 300}}}
     cases = [
         (lambda c: c["sensor"].__setitem__("bogus", 1), ("sensor.bogus", "unknown_key")),
-        (lambda c: c["scene"].__setitem__("objects", [dict(obj)]), ("scene.objects[0].axes", "missing_required")),
         (lambda c: c["sensor"].__setitem__("optics", {"f_number": 0.5}), ("sensor.optics.f_number", "out_of_range")),
         (lambda c: c["sensor"].__setitem__("supersample", 20), ("sensor.supersample", "out_of_range")),
         (lambda c: c["scene"]["ground"]["background"].__setitem__("temperature_k", 100.0),
@@ -153,6 +152,15 @@ def test_key_combination_rules():
          ("sensor.detector.qe_table", "conflicting_fields")),
         (lambda c: c["sensor"].__setitem__("detector", {"t_int_s": 0.2}), False,
          ("sensor.detector.t_int_s", "out_of_range")),
+        (lambda c: c["scene"].__setitem__("objects", [{"id": "box", "mesh_path": "box.obj",
+                                                         "parts": {"m": {"material": "blackbody"}}}]), False,
+         ("scene.objects[0].axes", "missing_required")),
+        (lambda c: c["scene"].__setitem__("objects", [{"id": "box", "mesh_path": "box.obj", "axes": "z_up"}]), False,
+         ("scene.objects[0].parts", "missing_required")),
+        (lambda c: c["scene"].__setitem__("objects", [{"id": "t", "mesh_path": "t.usda", "axes": "z_up"}]), False,
+         ("scene.objects[0].axes", "conflicting_fields")),
+        (lambda c: c["output"].__setitem__("face_temperature", True) if "output" in c else
+         c.__setitem__("output", {"face_temperature": True}), False, ("output.face_temperature", "conflicting_fields")),
         (lambda c: c.__setitem__("atmosphere", {"model": "table"}), False, ("atmosphere.table.path", "missing_required")),
         (lambda c: c.__setitem__("atmosphere", {"model": "homogeneous"}), False,
          ("atmosphere.homogeneous.extinction_per_km", "missing_required")),

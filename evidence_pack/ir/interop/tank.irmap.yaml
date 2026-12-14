@@ -1,0 +1,14 @@
+irmap_version: 1
+parts:
+- match:
+    material: body
+  material: armor_olive
+- match:
+    material: track
+  material: track
+- match:
+    material: deck
+  material: armor_olive
+- match:
+    material: exhaust
+  material: track

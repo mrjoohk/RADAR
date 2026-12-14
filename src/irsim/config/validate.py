@@ -182,6 +182,10 @@ def _leaf(spec: K, key: str, name: str, v) -> Any:
         if bad:
             raise ConfigError(key, "invalid_choice", f"{bad[0]!r} not in {list(spec.choices)}", bad[0])
         return tuple(v)
+    if t == "mapping":
+        if not isinstance(v, Mapping):
+            raise ConfigError(key, "type_mismatch", "expected a mapping", v)
+        return copy.deepcopy(dict(v))
     if t == "polygon":
         if not isinstance(v, (list, tuple)) or not all(isinstance(p, (list, tuple)) and len(p) == 2 for p in v):
             raise ConfigError(key, "type_mismatch", "expected [[x, y], ...]", v)
@@ -202,7 +206,9 @@ def _item(fields: dict, obj, where: str) -> dict:
         key = f"{where}.{name}"
         if isinstance(spec, MapOf):
             if name not in obj:
-                raise ConfigError(key, "missing_required", "")
+                if spec.default is REQUIRED:
+                    raise ConfigError(key, "missing_required", "")
+                continue
             m = obj[name]
             if not isinstance(m, Mapping) or not m:
                 raise ConfigError(key, "type_mismatch", "expected a non-empty mapping")
@@ -388,6 +394,15 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
                 raise ConfigError("thermal.weather_path", "missing_required", "t_air_source = weather")
         elif t_key not in n:
             raise ConfigError(t_key, "missing_required", "model = homogeneous")
+    for i, obj in enumerate(n["scene.objects"].value):
+        where = f"scene.objects[{i}]"
+        if Path(obj["mesh_path"]).suffix.lower() == ".obj":
+            if "axes" not in obj:
+                raise ConfigError(f"{where}.axes", "missing_required", "OBJ models need axes")
+            if "parts" not in obj and "mapping_path" not in obj:
+                raise ConfigError(f"{where}.parts", "missing_required", "OBJ models need parts or mapping_path")
+        elif "axes" in obj:
+            raise ConfigError(f"{where}.axes", "conflicting_fields", "USD and glTF declare their own up axis")
     if n["solar.spectrum.model"].value == "table" and "solar.spectrum.table_path" not in n:
         raise ConfigError("solar.spectrum.table_path", "missing_required", "spectrum model = table")
     if kind == "photon":
@@ -403,6 +418,8 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
             raise ConfigError("sensor.detector.t_int_s", "out_of_range",
                               f"t_int {t_int} s > frame interval {interval} s", t_int)
     phase = "P1" if any(k.startswith("thermal.") for k in n) else "P0"
+    if phase == "P0" and n.get("output.face_temperature") is not None and n["output.face_temperature"].value:
+        raise ConfigError("output.face_temperature", "conflicting_fields", "face temperatures need a thermal section")
     if phase == "P1":
         m = n["thermal.sun_samples_per_facet"].value
         if math.isqrt(m) ** 2 != m:

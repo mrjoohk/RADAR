@@ -1,0 +1,50 @@
+# UF Implementation Report — irsim IF-12 (3D 모델 교환)
+
+Date: 2026-12-14
+GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
+설계: REQ-021, REQ-022, IF-12, UF-12-01 ~ 08 (2026-12-14 추가). 사용자 결정: Q-10(USD 먼저, 다음 glTF), Q-11(usd-core 설치 허용)
+
+## Implementation Status
+
+| UF-ID | 함수 | 위치 | Status | 시험 |
+|---|---|---|:---:|---|
+| UF-12-01 | read_usd_mesh | src/irsim/interop/usd_io.py | IMPLEMENTED | test_usd_loader.py 3개 |
+| UF-12-02 | read_gltf_mesh | src/irsim/interop/gltf_io.py | IMPLEMENTED | test_gltf_loader.py 3개 |
+| UF-12-03 | load_mapping_file | src/irsim/interop/mapping.py | IMPLEMENTED | test_part_mapping.py::test_load_mapping_file |
+| UF-12-04 | resolve_parts | src/irsim/interop/mapping.py | IMPLEMENTED | test_part_mapping.py 2개 |
+| UF-12-05 | derive_part_materials | src/irsim/interop/mapping.py | IMPLEMENTED | test_part_mapping.py::test_derived_materials, 통합 두께 비 |
+| UF-12-06 | aggregate_face_temperature | src/irsim/interop/mapping.py | IMPLEMENTED | test_face_temperature.py |
+| UF-12-07 | export_usd_results | src/irsim/interop/export.py | IMPLEMENTED | test_model_export_integration.py::test_usd_round_trip |
+| UF-12-08 | export_gltf_results | src/irsim/interop/export.py (+ gltf_io.write_glb_triangles) | IMPLEMENTED | test_model_export_integration.py::test_gltf_round_trip |
+
+바뀐 기존 UF:
+
+- UF-02-01: 확장자별 로더 등록(`scene.mesh.load_model`, `ImportedMesh`)
+- UF-02-11: 모델 로드 → 부품 해석 → 파생 소재 → 사용 소재 순으로 재구성. OBJ + config parts(매핑 파일 없음)는 이전 경로 그대로이고, 두께·뒷면이 없으면 파생 단계를 부르지 않아 추적 기록도 같음
+- UF-02-10: 세분할 때 `src_face`(원본 면 색인)를 물려줌
+- UF-01: `axes`(OBJ만 필수, USD·glTF 금지), `parts`(OBJ만 필수), `parts.*.thickness_m`·`back`, `mapping_path`, `output.face_temperature`(P1만). axes 누락 검사가 정규화에서 키 규칙 단계로 옮겨졌고 같은 key·rule로 납니다
+- UF-09: `face_temperature_k` 배열(REQ-011의 [K, ny, nx] 규칙 예외), metadata `scene_models`
+
+## I/O Chain Validation
+
+| 연결 | 출력 | 입력 | 일치 |
+|---|---|---|:---:|
+| UF-12-01/02 → UF-12-04 | ImportedMesh(RawMesh m·z-up, node_path, 태그) | ImportedMesh | ✅ |
+| UF-12-03 → UF-12-04 | IrMap | IrMap \| None | ✅ |
+| UF-12-04 → UF-12-05 | parts {key: 조건 + origin} | 같은 dict | ✅ |
+| UF-12-05 → UF-02-08 | 부품 → 소재 이름(파생 포함), RawMesh.usemtl = 부품 키 | parts{key: {material, temperature_k}} | ✅ |
+| UF-05 → UF-12-06 | t_frames_k [K, N_f], SceneMesh.src_face | 같음 | ✅ |
+| UF-12-06 → UF-12-07/08 | face_temperature_k.npy [K, ΣF_src] + metadata.scene_models | run_dir | ✅ |
+
+## 검증
+
+- IR 시험 210개 통과(새 19개), 커버리지 96 %(interop 모듈 90 ~ 92 %)
+- OBJ 회귀: 같은 OBJ 장면의 P0·P1 배열이 이전 커밋 04ea4da와 비트 동일
+- 전차 형식 동등성(`evidence_pack/ir/interop/format_equivalence.json`): USD는 OBJ와 0.00003 K 안, glTF는 열 표본 오차 범위(시드만 바꾼 OBJ와 같은 크기)
+
+## Action Items
+
+- [ ] 명령줄 도구(`irsim-map init/check/preview`)와 소재 확인용 내보내기(ε·α 색칠)
+- [ ] glTF 외부 .bin의 해시 반영
+- [ ] 얇은 판 열 모델(`thin_shell`)과 텍스처 소재 맵(제안서 S4)
+- [ ] 면 순서와 무관한 열 표본 시드(면 위치 기반)로 형식 간 결과를 비트 동일하게 만들지 검토

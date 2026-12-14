@@ -37,7 +37,7 @@ TRUTH_DTYPES = {"material_id": np.int16, "object_id": np.int16, "temperature_k":
                 "range_m": np.float32, "sunlit": np.uint8, "view_zenith_deg": np.float32, "v_sky": np.float32}
 UNITS = {"dn": "DN", "saturated": "", "dead": "", "radiance_ap": "W/(m2 sr)", "brightness_temp_k": "K",
          "truth_material_id": "", "truth_object_id": "", "truth_temperature_k": "K", "truth_range_m": "m",
-         "truth_sunlit": "", "truth_view_zenith_deg": "deg", "truth_v_sky": ""}
+         "truth_sunlit": "", "truth_view_zenith_deg": "deg", "truth_v_sky": "", "face_temperature_k": "K"}
 FRAME_DTYPES = {"dn": np.uint16, "signal_ideal": np.float32, "saturated": np.uint8, "radiance_ap": np.float32,
                 "brightness_temp_k": np.float32}
 # module → equation reference recorded in model_assumptions
@@ -56,12 +56,15 @@ EQUATIONS = {
 }
 
 
-def array_specs(n_frames: int, ny: int, nx: int, truth: Sequence[str], phase: str) -> list:
+def array_specs(n_frames: int, ny: int, nx: int, truth: Sequence[str], phase: str, n_src_faces: int | None = None
+                ) -> list:
     specs = [(name, (n_frames, ny, nx), dt) for name, dt in FRAME_DTYPES.items()]
     specs.append(("dead", (ny, nx), np.uint8))
     for layer in TRUTH_LAYERS:
         if layer in truth and (layer != "v_sky" or phase == "P1"):
             specs.append((f"truth_{layer}", (n_frames, ny, nx), TRUTH_DTYPES[layer]))
+    if n_src_faces is not None:                                   # IR:REQ-022, exception to the [K, ny, nx] rule
+        specs.append(("face_temperature_k", (n_frames, n_src_faces), np.float32))
     return specs
 
 
@@ -142,6 +145,10 @@ def write_dead(partial: PartialOutput, dead: np.ndarray) -> None:
     _put(partial, "dead", dead, None)
 
 
+def write_face_temperature(partial: PartialOutput, face_t: np.ndarray) -> None:
+    _put(partial, "face_temperature_k", face_t, None)
+
+
 # ------------------------------------------------------------------ UF-09-03
 def _jsonable(obj: Any, path: str, check: bool) -> Any:
     if isinstance(obj, (bool, np.bool_)):
@@ -212,6 +219,8 @@ def build_metadata(run_info: dict, frames: FrameSet, projection: dict, sensor_ef
         "arrays": [file_ref(e) for e in (files or [])],
         "diagnostics": run_info.get("diagnostics", {}),
     }
+    if run_info.get("scene_models"):
+        meta["scene_models"] = list(run_info["scene_models"])
     return _jsonable(meta, "$", True)
 
 
