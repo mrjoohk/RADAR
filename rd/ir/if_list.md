@@ -66,7 +66,7 @@
 | `CameraPose` | IF-03 | `origin_m: float64 [3]`; `R_cam2enu: float64 [3,3]`(열 r̂, d̂, f̂; 직교, det = +1); `focal_m`, `pitch_m: float64`; `nx`, `ny: int` |
 | `SampleField` | IF-04 | 격자 [Hs, Ws] = [(ny + 2M)s, (nx + 2M)s]. 필드는 `hit_kind: int8 {0 객체, 1 지면 영역, 2 배경 지면}`; `face_idx: int32`(−1 지면); `region_idx: int16`(−1 = 배경 또는 객체); `point_m: float64 [Hs,Ws,3]`; `range_m: float64`; `normal_eff: float64 [Hs,Ws,3]`; `cos_view: float64 ∈ (0, 1]`; `view_zenith_rad: float64`; `sunlit: uint8`; `offaxis_cos: float64`(화소 시선과 광축 사이 cos)입니다. 화소 (r, c)의 중심 표본은 [(r + M)s + ⌊s/2⌋, (c + M)s + ⌊s/2⌋]입니다. 표본 (i, j)의 초점면 좌표는 화소 격자 좌표 ((j − ⌊s/2⌋)/s − M, (i − ⌊s/2⌋)/s − M)에서 정합니다(D-IR1) |
 | `TruthLayers` | IF-04(기하), IF-07(온도) | `material_id`, `object_id: int16 [ny,nx]`; `temperature_k`, `range_m`, `view_zenith_deg: float32 [ny,nx]`; `sunlit: uint8 [ny,nx]`; `v_sky: float32 [ny,nx] \| None`(P1) |
-| `AtmosphereModel` / `AtmosphereState` | IF-06 | Model: `kind ∈ {none, homogeneous, table}`; `source: dict`; `frame_state(sun: SunState, h_sensor_m) → AtmosphereState`. State: `tau_v(theta_v: float64 [N]) → float64 [N, L]`; `l_path(theta_v) → float64 [N, L]` W/(m²·sr·m); `tau_s: float64 [L]`; `e_sky: float64 [L]` W/(m²·m) |
+| `AtmosphereModel` / `AtmosphereState` | IF-06 | Model: `kind ∈ {none, homogeneous, table}`; `source: dict`; `frame_state(sun: SunState, h_sensor_m, frame = 0) → AtmosphereState`. State: `tau_v(theta_v: float64 [N]) → float64 [N, L]`; `l_path(theta_v) → float64 [N, L]` W/(m²·sr·m); `tau_s: float64 [L]`; `e_sky: float64 [L]` W/(m²·m) |
 | `SolarSpectrum` | IF-03 | 분광 격자를 생성 때 묶음. `e_sun(earth_sun_au) → float64 [L]` W/(m²·m), 대기 상단 법선; `source: str` |
 | `SampleRadiance` | IF-07 | `l_band: float64 [Hs,Ws]` W/(m²·sr)(응답 가중); `l_det: float64 [Hs,Ws]` — photon이면 photons/(s·m²·sr)(R·η·λ/(hc) 가중), bolometer면 W/(m²·sr)(R·α 가중); `temperature_k: float64 [Hs,Ws]` |
 | `FocalPlaneImage` | IF-08 | `irr_px: float64 [ny,nx]`(능동 면적 평균 초점면 조도, l_det 단위 × sr); `mtf: SystemMtf`(`eval(nu_x, nu_y) → float64`, 성분별 파라미터) |
@@ -217,7 +217,7 @@
 - Input Contract:
     atmosphere: {model ∈ {none, homogeneous, table}, ...}(REQ-007), spectral: SpectralGrid, h_sensor_m(프레임 평균 고도), view_zenith_range_rad
 - Output Contract:
-    model: AtmosphereModel, frame_state(sun, h_sensor_m) → AtmosphereState
+    model: AtmosphereModel, frame_state(sun, h_sensor_m, frame = 0) → AtmosphereState. t_air_source = weather이면 frame이 기상 자료의 기온을 고름
 - Constraints:
     표는 적재할 때 분광 격자로 한 번 보간해 둡니다(λ 선형). 시선 천정각은 질의 때 선형 보간하고, 태양 천정각은 frame_state에서 한 번 보간합니다.
     표 단위 W/(m²·sr·μm)는 적재 때 ×1e6으로 W/(m²·sr·m)로 바꿉니다.

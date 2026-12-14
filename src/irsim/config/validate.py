@@ -378,6 +378,16 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
         raise ConfigError("atmosphere.table.path", "missing_required", "model = table")
     if (model != "homogeneous" and has_h) or (model != "table" and has_t):
         raise ConfigError("atmosphere", "conflicting_fields", f"model = {model} with another model's section")
+    if model == "homogeneous":
+        t_key = "atmosphere.homogeneous.t_air_k"
+        src = n.get("atmosphere.homogeneous.t_air_source")
+        if src is not None and src.value == "weather":
+            if t_key in n:
+                raise ConfigError(t_key, "conflicting_fields", "t_air_source = weather")
+            if "thermal.weather_path" not in n:
+                raise ConfigError("thermal.weather_path", "missing_required", "t_air_source = weather")
+        elif t_key not in n:
+            raise ConfigError(t_key, "missing_required", "model = homogeneous")
     if n["solar.spectrum.model"].value == "table" and "solar.spectrum.table_path" not in n:
         raise ConfigError("solar.spectrum.table_path", "missing_required", "spectrum model = table")
     if kind == "photon":

@@ -164,7 +164,7 @@ def test_assemble_scene_concatenates_objects(tmp_path):
     assert mesh.fixed_temperature_k[:12].tolist() == [310.0] * 8 + [320.0] * 4
     assert mesh.area_m2[12:].sum() == pytest.approx(24.0)
     assert np.allclose(mesh.vertices[8:], np.array(CUBE_VERTS) + [50.0, 0.0, 1.0])
-    assert mats[0].ir.emis.band_value == 0.94 and mats[0].status == "unvalidated"
+    assert mats[0].ir.emis.band_value == 0.93 and mats[0].status == "unvalidated"
     assert log.entries == []
     log2 = IrRunLog()
     mesh0, _, mats0 = assemble_scene(_validated([]), log2)

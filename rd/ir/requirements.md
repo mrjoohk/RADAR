@@ -235,7 +235,7 @@
 - Context: MWIR·LWIR는 대기 흡수와 경로 방출이 영상 대비를 크게 바꿉니다. 대기 RT 도구는 미정이라(Q-05), 외부 도구 산출 표를 받는 계약으로 설계합니다.
 - Inputs:
     atmosphere.model ∈ {none, homogeneous, table}
-    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], scale_height_m > 0(기본 2000)}
+    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000)}
     table: {path: .npz} — 배열 lambda_um [L], view_zenith_deg [V], sun_zenith_deg [Z], tau_view [V,L], path_radiance [Z,V,L] W/(m²·sr·μm), tau_sun [Z,L], sky_irradiance [Z,L] W/(m²·μm); 속성 sensor_alt_m, ground_alt_m, source(도구·버전·대기 모델)
 - Outputs:
     AtmosphereState(frame): tau_v(θ_v) [·,L], L_path(θ_v) [·,L], tau_s [L], E_sky [L] — 분광 격자 λ_j에서
@@ -246,6 +246,7 @@
       - τ_v = exp(−β·H_s·(1 − e^{−h_sensor/H_s}) / cos θ_v), L_path = (1 − τ_v)·B_λ(λ, T_air)입니다. 센서 고도가 H_s보다 높아도 시선 광학 두께가 전층(β·H_s)을 넘지 않습니다.
       - τ_s = exp(−β·H_s / cos θ_s)입니다(전층). 태양이 수평선 아래면 0입니다.
       - E_sky = π·(1 − exp(−1.66·β·H_s))·B_λ(λ, T_air)입니다(확산 인자 1.66).
+      - t_air_source = weather이면 T_air는 프레임 시각의 기상 자료(thermal.weather_path) 기온입니다. 열 모델과 영상의 하늘·경로 복사가 같은 기온을 씁니다. 이때 t_air_k를 주면 ConfigError(conflicting_fields), thermal 절이 없으면 ConfigError(missing_required)입니다. source에는 프레임별 기온 목록을 적습니다.
     table은 θ_v·θ_s에 대해 선형 보간하고, λ는 분광 격자에 대해 선형 보간합니다. 범위를 벗어나면 ConfigError(table_coverage)이고 외삽하지 않습니다. 표의 sensor_alt_m과 플랫폼 평균 고도가 5 %보다 다르면 경고 `ATMOSPHERE_ALTITUDE_MISMATCH`를 남깁니다.
     source 속성은 metadata에 기록합니다(REQ-020).
 - Acceptance Criteria:
@@ -255,6 +256,9 @@
     Given 표의 격자점과 같은 (θ_v, θ_s, λ),
     When  보간하면,
     Then  표 값과 비트 동일하고, 격자 사이 점은 독립 구현한 이중 선형 보간과 상대 ≤ 1e-12로 같다.
+    Given t_air_source = weather인 두 시각 실행과, 같은 시각의 기온을 t_air_k로 고정한 실행,
+    When  radiance_ap를 비교하면,
+    Then  해당 프레임이 비트 동일하고 다른 프레임은 다르다.
     Given λ 범위가 센서 대역을 덮지 않는 표, 시야 θ_v 범위를 덮지 않는 표, sensor_alt_m = 5000 m인 표(플랫폼 3000 m),
     When  검증·실행하면,
     Then  앞의 둘은 ConfigError(violated_rule="table_coverage")가 나고, 셋째는 경고 `ATMOSPHERE_ALTITUDE_MISMATCH`가 metadata.warnings에 남는다.

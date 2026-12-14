@@ -1,0 +1,395 @@
+{
+ "olive_green_paint": {
+  "mean": {
+   "sw": 0.301,
+   "mw": 0.864,
+   "lw": 0.948,
+   "eps_total": 0.946,
+   "alpha_solar": 0.643
+  },
+  "min": {
+   "sw": 0.2812,
+   "mw": 0.8597,
+   "lw": 0.947,
+   "eps_total": 0.9458,
+   "alpha_solar": 0.6324
+  },
+  "max": {
+   "sw": 0.3214,
+   "mw": 0.8689,
+   "lw": 0.9483,
+   "eps_total": 0.9471,
+   "alpha_solar": 0.6534
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.paint.solid.all.0407uuupnt.jhu.becknic",
+    "name": "Olive green paint",
+    "sample": "0407UUUPNT",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.2812,
+    "mw": 0.8597,
+    "lw": 0.947,
+    "eps_total": 0.9458,
+    "alpha_solar": 0.6324
+   },
+   {
+    "spectrum": "manmade.generalconstructionmaterial.paint.solid.all.0408uuupnt.jhu.becknic",
+    "name": "Olive green paint",
+    "sample": "0408UUUPNT",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.3214,
+    "mw": 0.8689,
+    "lw": 0.9483,
+    "eps_total": 0.9471,
+    "alpha_solar": 0.6534
+   }
+  ]
+ },
+ "black_paint_on_aluminum": {
+  "mean": {
+   "sw": 0.96,
+   "mw": 0.925,
+   "lw": 0.93,
+   "eps_total": 0.931,
+   "alpha_solar": 0.962
+  },
+  "min": {
+   "sw": 0.96,
+   "mw": 0.9255,
+   "lw": 0.9303,
+   "eps_total": 0.9312,
+   "alpha_solar": 0.9624
+  },
+  "max": {
+   "sw": 0.96,
+   "mw": 0.9255,
+   "lw": 0.9303,
+   "eps_total": 0.9312,
+   "alpha_solar": 0.9624
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.paint.solid.all.0402uuupnt.jhu.becknic",
+    "name": "Black gloss paint",
+    "sample": "0402UUUPNT",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.96,
+    "mw": 0.9255,
+    "lw": 0.9303,
+    "eps_total": 0.9312,
+    "alpha_solar": 0.9624
+   }
+  ]
+ },
+ "silver_paint": {
+  "mean": {
+   "mw": 0.395,
+   "lw": 0.414,
+   "eps_total": 0.41
+  },
+  "min": {
+   "mw": 0.3952,
+   "lw": 0.4145,
+   "eps_total": 0.4096
+  },
+  "max": {
+   "mw": 0.3952,
+   "lw": 0.4145,
+   "eps_total": 0.4096
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.paint.solid.tir.1246.jpl.nicolet",
+    "name": "Metallic Silver Paint",
+    "sample": "1246",
+    "range_um": [
+     2.0003,
+     14.0131
+    ],
+    "sw": null,
+    "mw": 0.3952,
+    "lw": 0.4145,
+    "eps_total": 0.4096,
+    "alpha_solar": null
+   }
+  ]
+ },
+ "paving_asphalt": {
+  "mean": {
+   "sw": 0.888,
+   "mw": 0.929,
+   "lw": 0.954,
+   "eps_total": 0.958,
+   "alpha_solar": 0.912
+  },
+  "min": {
+   "sw": 0.8682,
+   "mw": 0.9098,
+   "lw": 0.944,
+   "eps_total": 0.95,
+   "alpha_solar": 0.905
+  },
+  "max": {
+   "sw": 0.9159,
+   "mw": 0.9423,
+   "lw": 0.9605,
+   "eps_total": 0.9618,
+   "alpha_solar": 0.9221
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.road.pavingasphalt.solid.all.0095uuuasp.jhu.becknic",
+    "name": "Construction Asphalt",
+    "sample": "0095UUUASP",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.8682,
+    "mw": 0.9098,
+    "lw": 0.9574,
+    "eps_total": 0.9617,
+    "alpha_solar": 0.905
+   },
+   {
+    "spectrum": "manmade.road.pavingasphalt.solid.all.0096uuuasp.jhu.becknic",
+    "name": "Construction Asphalt",
+    "sample": "0096UUUASP",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.8797,
+    "mw": 0.9341,
+    "lw": 0.9605,
+    "eps_total": 0.9618,
+    "alpha_solar": 0.9085
+   },
+   {
+    "spectrum": "manmade.road.pavingasphalt.solid.all.0674uuuasp.jhu.becknic",
+    "name": "Construction Asphalt",
+    "sample": "0674UUUASP",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.9159,
+    "mw": 0.9423,
+    "lw": 0.944,
+    "eps_total": 0.95,
+    "alpha_solar": 0.9221
+   }
+  ]
+ },
+ "black_rubber": {
+  "mean": {
+   "sw": 0.936,
+   "mw": 0.938,
+   "lw": 0.907,
+   "eps_total": 0.92,
+   "alpha_solar": 0.938
+  },
+  "min": {
+   "sw": 0.9356,
+   "mw": 0.9375,
+   "lw": 0.9072,
+   "eps_total": 0.9199,
+   "alpha_solar": 0.9379
+  },
+  "max": {
+   "sw": 0.9356,
+   "mw": 0.9375,
+   "lw": 0.9072,
+   "eps_total": 0.9199,
+   "alpha_solar": 0.9379
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.rubber.solid.all.0833uuurbr.jhu.becknic",
+    "name": "Black unspecified rubber",
+    "sample": "0833UUURBR",
+    "range_um": [
+     0.3,
+     14.0
+    ],
+    "sw": 0.9356,
+    "mw": 0.9375,
+    "lw": 0.9072,
+    "eps_total": 0.9199,
+    "alpha_solar": 0.9379
+   }
+  ]
+ },
+ "bare_aluminum": {
+  "mean": {
+   "sw": 0.271,
+   "mw": 0.074,
+   "lw": 0.05,
+   "eps_total": 0.054,
+   "alpha_solar": 0.428
+  },
+  "min": {
+   "sw": 0.2708,
+   "mw": 0.074,
+   "lw": 0.0501,
+   "eps_total": 0.0542,
+   "alpha_solar": 0.4282
+  },
+  "max": {
+   "sw": 0.2708,
+   "mw": 0.074,
+   "lw": 0.0501,
+   "eps_total": 0.0542,
+   "alpha_solar": 0.4282
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0384uuualm.jhu.becknic",
+    "name": "Aluminum Metal",
+    "sample": "0384UUUALM",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.2708,
+    "mw": 0.074,
+    "lw": 0.0501,
+    "eps_total": 0.0542,
+    "alpha_solar": 0.4282
+   }
+  ]
+ },
+ "soil_inceptisol": {
+  "mean": {
+   "sw": 0.657,
+   "mw": 0.838,
+   "lw": 0.958,
+   "eps_total": 0.963,
+   "alpha_solar": 0.799
+  },
+  "min": {
+   "sw": 0.5368,
+   "mw": 0.7216,
+   "lw": 0.9445,
+   "eps_total": 0.9536,
+   "alpha_solar": 0.7223
+  },
+  "max": {
+   "sw": 0.7103,
+   "mw": 0.8779,
+   "lw": 0.975,
+   "eps_total": 0.9741,
+   "alpha_solar": 0.8497
+  },
+  "samples": [
+   {
+    "spectrum": "soil.inceptisol.dystrochrept.none.all.88p2535.jhu.becknic",
+    "name": "Dark yellowish brown micaceous loam",
+    "sample": "88P2535",
+    "range_um": [
+     0.4,
+     14.0112
+    ],
+    "sw": 0.5688,
+    "mw": 0.8131,
+    "lw": 0.953,
+    "eps_total": 0.9589,
+    "alpha_solar": 0.7305
+   },
+   {
+    "spectrum": "soil.inceptisol.haplumbrept.none.all.88p4699.jhu.becknic",
+    "name": "Brown sandy loam",
+    "sample": "88P4699",
+    "range_um": [
+     0.4,
+     14.0112
+    ],
+    "sw": 0.7003,
+    "mw": 0.8578,
+    "lw": 0.9445,
+    "eps_total": 0.957,
+    "alpha_solar": 0.8177
+   },
+   {
+    "spectrum": "soil.inceptisol.plaggept.none.all.85p3707.jhu.becknic",
+    "name": "Very dark grayish brown silty loam",
+    "sample": "85P3707",
+    "range_um": [
+     0.4,
+     14.0112
+    ],
+    "sw": 0.5368,
+    "mw": 0.7216,
+    "lw": 0.9495,
+    "eps_total": 0.9536,
+    "alpha_solar": 0.7223
+   },
+   {
+    "spectrum": "soil.inceptisol.ustocrept.none.all.82p2671.jhu.becknic",
+    "name": "Pale brown dry silty clay loam",
+    "sample": "82P2671",
+    "range_um": [
+     0.4,
+     14.77
+    ],
+    "sw": 0.6683,
+    "mw": 0.8492,
+    "lw": 0.9652,
+    "eps_total": 0.9641,
+    "alpha_solar": 0.8153
+   },
+   {
+    "spectrum": "soil.inceptisol.xerumbrept.none.all.87p325.jhu.becknic",
+    "name": "Brown to dark brown gravelly fine sandy loam",
+    "sample": "87P325",
+    "range_um": [
+     0.4,
+     14.0112
+    ],
+    "sw": 0.7103,
+    "mw": 0.8711,
+    "lw": 0.975,
+    "eps_total": 0.9741,
+    "alpha_solar": 0.8246
+   },
+   {
+    "spectrum": "soil.inceptisol.haplumbrept.none.all.86p4561.jhu.becknic",
+    "name": "Dark brown fine sandy loam",
+    "sample": "86P4561",
+    "range_um": [
+     0.4,
+     14.0112
+    ],
+    "sw": 0.7084,
+    "mw": 0.8741,
+    "lw": 0.9628,
+    "eps_total": 0.9682,
+    "alpha_solar": 0.8345
+   },
+   {
+    "spectrum": "soil.inceptisol.cryumbrept.none.all.87p3855.jhu.becknic",
+    "name": "Gray/dark brown extremely stoney coarse sandy",
+    "sample": "87P3855",
+    "range_um": [
+     0.4,
+     14.0112
+    ],
+    "sw": 0.7026,
+    "mw": 0.8779,
+    "lw": 0.956,
+    "eps_total": 0.9631,
+    "alpha_solar": 0.8497
+   }
+  ]
+ }
+}

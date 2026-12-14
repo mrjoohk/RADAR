@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from ir_support import flat_sample_field, write_atm_table  # noqa: E402
+from ir_support import flat_sample_field, p1_config, write_atm_table  # noqa: E402
 
 from irsim.atmosphere.models import build_atmosphere_model
 from irsim.config.validate import validate_ir_config
@@ -75,3 +75,27 @@ def test_table_coverage_and_altitude_warning(tmp_path):
     log = IrRunLog()
     _chain(cfg_with(high), log)
     assert log.codes() == ["ATMOSPHERE_ALTITUDE_MISMATCH"]
+
+
+def test_air_temperature_follows_weather(tmp_path):
+    """A weather-driven frame equals the same frame run with that moment's air temperature fixed."""
+    import json
+
+    from irsim.runner.run import run_ir_scenario
+
+    times = ("2026-06-20T18:00:00Z", "2026-06-21T06:00:00Z")           # 03 h and 15 h local
+
+    def run(name, **air):
+        cfg = p1_config(tmp_path, times=times, background={"material": "gray_0p7", "temperature_k": 300.0})
+        cfg["atmosphere"] = {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.3, **air}}
+        out = run_ir_scenario(cfg, tmp_path / name, backend="cpu").bundle.output_dir
+        return np.load(out / "radiance_ap.npy"), json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+
+    rad, meta = run("w", t_air_source="weather")
+    t_air = meta["atmosphere_source"]["t_air_k"]
+    assert meta["atmosphere_source"]["t_air_source"] == "weather" and len(t_air) == 2
+    assert t_air[1] - t_air[0] > 10.0                                  # ±6 K synthetic day, coolest near 03 h
+    for k in range(2):
+        fixed, m = run(f"f{k}", t_air_k=t_air[k])
+        assert np.array_equal(fixed[k], rad[k])
+        assert not np.array_equal(fixed[1 - k], rad[1 - k]) and m["atmosphere_source"]["t_air_k"] == t_air[k]

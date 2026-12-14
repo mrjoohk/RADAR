@@ -222,17 +222,19 @@ def table_state(table_g: AtmTable, sun: SunState) -> AtmosphereState:
 class AtmosphereModel:
     kind: str
     source: dict
-    frame_state: Callable[[SunState, float], AtmosphereState]
+    frame_state: Callable[..., AtmosphereState]          # (sun, h_sensor_m, frame = 0)
     table: AtmTable | None = None
 
 
 @traced("irsim.atmosphere.build_atmosphere_model")
 def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                            theta_v_range: tuple[float, float], suns: Sequence[SunState],
-                           log: IrRunLog | None = None) -> AtmosphereModel:
+                           log: IrRunLog | None = None,
+                           t_air_frames: Sequence[float] | None = None) -> AtmosphereModel:
     """Dispatch on atmosphere.model, check coverage/altitude, record the source (UF-06-05).
 
-    values: normalized config mapping (IrConfigValue values).
+    values: normalized config mapping (IrConfigValue values). t_air_frames: air temperature (K) of
+    each frame, needed when atmosphere.homogeneous.t_air_source = weather.
     """
     log = log if log is not None else IrRunLog()
 
@@ -243,7 +245,7 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
     kind = g("atmosphere.model")
     if kind == "none":
         st = none_state(grid)
-        return AtmosphereModel("none", {"model": "none"}, lambda sun, h: st)
+        return AtmosphereModel("none", {"model": "none"}, lambda sun, h, frame=0: st)
     if kind == "homogeneous":
         ext = g("atmosphere.homogeneous.extinction_per_km")
         if isinstance(ext, dict):
@@ -256,11 +258,19 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
         else:
             beta = np.full(grid.n, float(ext))
             ext_src = float(ext)
-        t_air = g("atmosphere.homogeneous.t_air_k")
+        if g("atmosphere.homogeneous.t_air_source") == "weather":
+            if t_air_frames is None:
+                raise ConfigError("thermal.weather_path", "missing_required", "t_air_source = weather")
+            t_air: Any = [float(t) for t in t_air_frames]
+            extra = {"t_air_source": "weather"}
+        else:
+            t_air, extra = g("atmosphere.homogeneous.t_air_k"), {}
         hs = g("atmosphere.homogeneous.scale_height_m", 2000.0)
-        src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs}
+        src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs,
+               **extra}
         return AtmosphereModel("homogeneous", src,
-                               lambda sun, h: homogeneous_state(beta, t_air, hs, h, sun, grid))
+                               lambda sun, h, frame=0: homogeneous_state(
+                                   beta, t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid))
     if kind == "table":
         path = Path(g("atmosphere.table.path"))
         tab = resample_atm_table(load_atm_table(path), grid)
@@ -278,5 +288,5 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                      f"table sensor_alt_m {tab.sensor_alt_m:g} m vs platform mean {h_sensor_m:g} m")
         src = {"model": "table", "path": path.as_posix(), "sha256": sha256_file(path), "source": tab.source,
                "sensor_alt_m": tab.sensor_alt_m, "ground_alt_m": tab.ground_alt_m}
-        return AtmosphereModel("table", src, lambda sun, h: table_state(tab, sun), table=tab)
+        return AtmosphereModel("table", src, lambda sun, h, frame=0: table_state(tab, sun), table=tab)
     raise ConfigError("atmosphere.model", "invalid_choice", str(kind), kind)

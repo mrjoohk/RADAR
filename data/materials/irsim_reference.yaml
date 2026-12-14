@@ -1,5 +1,17 @@
-# irsim reference material DB (P0 band_gray). Values are representative placeholders for
-# tests and the GEOM-IR0 scene; they are NOT measured data (status: unvalidated).
+# irsim reference material DB (band_gray). Every number is tied to a source below;
+# "assumed" or "estimated" marks the ones no source gives. Sources and ranges:
+# reports/ir/p1_chain/material_sources.md. All records stay status: unvalidated (no own measurement).
+#   [ECO]  ECOSTRESS Spectral Library v1.0, NASA JPL (Meerdink 2019; Baldridge 2009), band averages in
+#          evidence_pack/ir/material_sources/ecostress_bands.json
+#   [OKE]  Oke, Boundary Layer Climates, Table 2.1 (p. 44), dry sandy soil, 40 % pore space
+#   [FHWA] FHWA-ICT-16-018 (2016), Table 9, asphalt: 1.00, 0.25, 0.85 (units not printed; read as the
+#          Pavement ME units BTU/hr-ft-F and BTU/lb-F -> 1.73 W/mK, 1047 J/kgK)
+#   [FOI]  Akerlind et al., Proc. SPIE 9653 (2015), Table 4 (RadThermIR database), green olive army vehicle
+#   [DST]  Kelly, CoatingsTech (Apr 2020): conventional military coatings about 0.95, low-emissivity
+#          camouflage topcoats designed for <= 0.5 in 1-3, 3-5, 8-14 um (search excerpt only, full text not read)
+#   [CARC] MIL-DTL-53039E Table III, Green 383 limits: <= 10.5 % up to 670 nm, >= 42 % at 780-900 nm
+#   [STEEL] AISI 4340 as a stand-in for armor: cp 475 J/kgK and k 44.5 W/mK (vendor data sheets, search
+#          excerpts only, 470-477 and 42-44.5); density 7850 (EN 1993-1-1 value)
 materials:
   - id: blackbody
     infrared:
@@ -18,50 +30,122 @@ materials:
   - id: soil_dry
     infrared:
       model: band_gray
-      sw: 0.70
-      mw: 0.85
-      lw: 0.93
-      source: "placeholder representative value, to be replaced by a cited measurement"
+      sw: 0.66
+      mw: 0.84
+      lw: 0.96
+      source: "[ECO] mean of 7 Inceptisol soils; LW range 0.94-0.98, MW 0.72-0.88, SW 0.54-0.71"
     thermal:
-      solar_absorptivity: 0.75
-      emissivity_lw: 0.93
+      solar_absorptivity: 0.8
+      emissivity_lw: 0.96
       layers:
-        - {thickness_m: 1.0, k_wmk: 0.6, rho_kgm3: 1500.0, cp_jkgk: 1000.0}
+        - {thickness_m: 1.0, k_wmk: 0.3, rho_kgm3: 1600.0, cp_jkgk: 800.0}
       back: {type: adiabatic}
-      source: "placeholder representative dry-soil values, to be replaced by a cited measurement"
+      source: "[ECO] solar 0.3-2.5 um 0.80 and 3-14 um 0.96; [OKE] dry sandy soil"
   - id: asphalt
     infrared:
       model: band_gray
-      sw: 0.90
+      sw: 0.89
       mw: 0.93
       lw: 0.95
-      source: "placeholder representative value, to be replaced by a cited measurement"
+      source: "[ECO] mean of 3 paving asphalts (0095, 0096, 0674)"
     thermal:
-      solar_absorptivity: 0.9
-      emissivity_lw: 0.95
+      solar_absorptivity: 0.91
+      emissivity_lw: 0.96
       layers:
-        - {thickness_m: 0.1, k_wmk: 0.75, rho_kgm3: 2300.0, cp_jkgk: 920.0}
-        - {thickness_m: 0.9, k_wmk: 0.6, rho_kgm3: 1500.0, cp_jkgk: 1000.0}
+        - {thickness_m: 0.1, k_wmk: 1.73, rho_kgm3: 2300.0, cp_jkgk: 1047.0}
+        - {thickness_m: 0.9, k_wmk: 0.3, rho_kgm3: 1600.0, cp_jkgk: 800.0}
       back: {type: adiabatic}
-      source: "placeholder representative asphalt-on-soil values, to be replaced by a cited measurement"
+      source: "[ECO] solar and 3-14 um; [FHWA] k and cp; density 2300 assumed; [OKE] dry sandy soil below"
   - id: paint_black_metal
     infrared:
       model: band_gray
-      sw: 0.95
-      mw: 0.92
-      lw: 0.94
-      source: "placeholder representative value, to be replaced by a cited measurement"
+      sw: 0.96
+      mw: 0.93
+      lw: 0.93
+      source: "[ECO] black gloss alkyd paint on aluminum (0402)"
     thermal:
-      solar_absorptivity: 0.95
-      emissivity_lw: 0.94
+      solar_absorptivity: 0.96
+      emissivity_lw: 0.93
       layers:
-        - {thickness_m: 0.005, k_wmk: 50.0, rho_kgm3: 7850.0, cp_jkgk: 470.0}
+        - {thickness_m: 0.005, k_wmk: 44.5, rho_kgm3: 7850.0, cp_jkgk: 475.0}
       back: {type: adiabatic}
-      source: "placeholder representative painted steel plate values, to be replaced by a cited measurement"
+      source: "[ECO] same sample; [STEEL] 5 mm plate, thickness assumed"
   - id: aluminum_bare
     infrared:
       model: band_gray
-      sw: 0.10
-      mw: 0.06
+      sw: 0.27
+      mw: 0.07
       lw: 0.05
-      source: "placeholder representative value, to be replaced by a cited measurement"
+      source: "[ECO] weathered bare aluminum (0384)"
+  - id: armor_olive
+    infrared:
+      model: band_gray
+      sw: 0.89
+      mw: 0.86
+      lw: 0.95
+      source: "LW [DST] 0.95 and [ECO] olive green paint 0.95; MW [ECO] olive green paint 0.86; SW assumed equal to solar_absorptivity"
+    thermal:
+      solar_absorptivity: 0.89
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.02, k_wmk: 44.5, rho_kgm3: 7850.0, cp_jkgk: 475.0}
+      back: {type: adiabatic}
+      source: "[FOI] solar 0.89 (its emissivity 0.90 not used); [DST], [ECO] emissivity; [STEEL] 20 mm plate, thickness assumed"
+  - id: armor_carc383
+    infrared:
+      model: band_gray
+      sw: 0.61
+      mw: 0.86
+      lw: 0.95
+      source: "SW estimated from the [CARC] limits (0.5-0.67); MW, LW as armor_olive"
+    thermal:
+      solar_absorptivity: 0.75
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.02, k_wmk: 44.5, rho_kgm3: 7850.0, cp_jkgk: 475.0}
+      back: {type: adiabatic}
+      source: "solar 0.75 estimated from the [CARC] limits (0.70-0.78); otherwise as armor_olive"
+  - id: armor_lowe
+    infrared:
+      model: band_gray
+      sw: 0.5
+      mw: 0.5
+      lw: 0.5
+      source: "[DST] upper design value 0.5 in all three bands"
+    thermal:
+      solar_absorptivity: 0.71
+      emissivity_lw: 0.5
+      layers:
+        - {thickness_m: 0.02, k_wmk: 44.5, rho_kgm3: 7850.0, cp_jkgk: 475.0}
+      back: {type: adiabatic}
+      source: "[DST] emissivity; solar 0.71 estimated (dark to 0.68 um, 0.5 beyond); [STEEL] 20 mm plate"
+  - id: armor_cover
+    infrared:
+      model: band_gray
+      sw: 0.89
+      mw: 0.8
+      lw: 0.8
+      source: "LW 0.7-0.9 (CA 2272126 claim, search excerpt; US 4529633 gives 0.4-0.95); MW, SW assumed"
+    thermal:
+      solar_absorptivity: 0.89
+      emissivity_lw: 0.8
+      layers:
+        - {thickness_m: 0.0002, k_wmk: 0.2, rho_kgm3: 800.0, cp_jkgk: 1500.0}
+        - {thickness_m: 0.02, k_wmk: 0.04, rho_kgm3: 25.0, cp_jkgk: 1030.0}
+        - {thickness_m: 0.02, k_wmk: 44.5, rho_kgm3: 7850.0, cp_jkgk: 475.0}
+      back: {type: adiabatic}
+      source: "fabric 160 g/m2 (US 4529633), its k and cp assumed; insulation 25 kg/m3, 0.037-0.044 W/mK (SEAI table after ISO 10456, search excerpt), cp and 20 mm assumed; solar assumed as armor_olive"
+  - id: track
+    infrared:
+      model: band_gray
+      sw: 0.94
+      mw: 0.94
+      lw: 0.91
+      source: "[ECO] weathered black rubber (0833) as a stand-in for a dirty track"
+    thermal:
+      solar_absorptivity: 0.94
+      emissivity_lw: 0.92
+      layers:
+        - {thickness_m: 0.05, k_wmk: 44.5, rho_kgm3: 7850.0, cp_jkgk: 475.0}
+      back: {type: adiabatic}
+      source: "[ECO] same sample; [STEEL] 50 mm, thickness assumed"

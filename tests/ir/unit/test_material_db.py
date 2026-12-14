@@ -1,12 +1,16 @@
 """UF-02-04 load_material_records, UF-02-05 band_gray (IR:REQ-003)."""
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 import yaml
 
 from irsim.config.validate import build_spectral_grid
 from irsim.errors import ConfigError
 from irsim.scene.materials import build_emissivity_model, load_material_records
+from irsim.scene.thermal_scene import build_thermal_material
 
 GRIDS = {
     "SW": build_spectral_grid({"band_um": (0.9e-6, 1.7e-6), "n_lambda": 17}, {"kind": "photon", "qe": 0.8})[0],
@@ -126,3 +130,34 @@ def test_thermal_material_parsing_and_errors():
         with pytest.raises(ConfigError) as ei:
             build_thermal_material("m", th)
         assert ei.value.violated_rule == rule, rule
+
+
+# ------------------------------------------------------------------ shipped reference DB
+REPO = Path(__file__).resolve().parents[3]
+
+
+def test_reference_db_is_cited():
+    """Every shipped material loads, names a source, and none is still a placeholder."""
+    recs = load_material_records([REPO / "data" / "materials"])
+    assert {"soil_dry", "asphalt", "armor_olive", "armor_carc383", "armor_lowe", "armor_cover", "track"} <= set(recs)
+    for mid, rec in recs.items():
+        assert rec["status"] == "unvalidated"                            # no own measurement behind any of them
+        for part in (rec["infrared"], rec["thermal"]):
+            if part is not None:
+                assert "placeholder" not in part["source"].lower(), mid
+        if rec["thermal"] is not None:
+            build_thermal_material(mid, rec["thermal"])
+
+
+@pytest.mark.parametrize("mid, group", [("soil_dry", "soil_inceptisol"), ("asphalt", "paving_asphalt"),
+                                        ("paint_black_metal", "black_paint_on_aluminum"), ("track", "black_rubber"),
+                                        ("aluminum_bare", "bare_aluminum")])
+def test_reference_db_matches_spectral_library(mid, group):
+    """DB values equal the ECOSTRESS band averages they cite, to the two decimals written."""
+    doc = json.loads((REPO / "evidence_pack/ir/material_sources/ecostress_bands.json").read_text(encoding="utf-8"))
+    mean, rec = doc[group]["mean"], load_material_records([REPO / "data" / "materials"])[mid]
+    for key in ("sw", "mw", "lw"):
+        assert rec["infrared"][key] == pytest.approx(mean[key], abs=0.0051)
+    if rec["thermal"] is not None:
+        assert rec["thermal"]["solar_absorptivity"] == pytest.approx(mean["alpha_solar"], abs=0.0051)
+        assert rec["thermal"]["emissivity_lw"] == pytest.approx(mean["eps_total"], abs=0.0051)

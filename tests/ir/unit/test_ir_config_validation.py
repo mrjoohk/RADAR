@@ -301,3 +301,28 @@ def test_validate_ir_config_returns_frozen_result():
     with pytest.raises(ConfigError) as ei:
         validate_ir_config(cfg)
     assert _rule(ei) == ("platform.speed_mps", "out_of_range")
+
+
+def test_air_temperature_source_rules():
+    def hom(**kw):
+        return {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.2, **kw}}
+
+    def run(atm, thermal=True):
+        def mutate(c):
+            c["atmosphere"] = atm
+            if thermal:
+                c["thermal"] = {"weather_path": "w.csv"}
+        return _rules(mutate)
+
+    assert run(hom(t_air_k=288.0), thermal=False) == "P0" and run(hom(t_air_source="weather")) == "P1"
+    assert run(hom(t_air_k=288.0, t_air_source="config")) == "P1"
+    key = "atmosphere.homogeneous."
+    for atm, thermal, expected in (
+            (hom(), True, (key + "t_air_k", "missing_required")),
+            (hom(t_air_source="config"), True, (key + "t_air_k", "missing_required")),
+            (hom(t_air_source="weather"), False, ("thermal.weather_path", "missing_required")),
+            (hom(t_air_source="weather", t_air_k=288.0), True, (key + "t_air_k", "conflicting_fields")),
+            (hom(t_air_source="radiosonde"), True, (key + "t_air_source", "invalid_choice"))):
+        with pytest.raises(ConfigError) as ei:
+            run(atm, thermal)
+        assert _rule(ei) == expected, expected

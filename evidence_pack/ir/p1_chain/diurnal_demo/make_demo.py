@@ -1,7 +1,8 @@
 """Diurnal IR demo: one target model × material/temperature variants × 8 local times × 3 bands.
 
 Usage: python make_demo.py <work_dir> [SW0 MW0 LW0]
-Inputs (OBJ, weather, material DB, config) and raw products go to <work_dir>; no values are validated.
+Materials: data/materials/irsim_reference.yaml. Weather (NASA POWER, a clear day at 36N 127E) and extinction:
+evidence_pack/ir/atmosphere_sources/. The OBJ and raw products go to <work_dir>.
 """
 from __future__ import annotations
 
@@ -11,16 +12,14 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import yaml
-
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO / "src"))
 
-TIMES = [(datetime(2026, 6, 21, 15, tzinfo=timezone.utc) + timedelta(hours=3 * k)).strftime("%Y-%m-%dT%H:%M:%SZ")
-         for k in range(8)]                                     # 00, 03, … 21 h KST on 2026-06-22
+TIMES = [(datetime(2026, 6, 11, 15, tzinfo=timezone.utc) + timedelta(hours=3 * k)).strftime("%Y-%m-%dT%H:%M:%SZ")
+         for k in range(8)]                                     # 00, 03, … 21 h KST on 2026-06-12
 VEHICLES = {                                                    # id → (material, engine on, x, y)
-    "painted": ("armor_paint", False, -6.5, 1.0),
-    "engine_on": ("armor_paint", True, 5.0, 1.0),
+    "painted": ("armor_olive", False, -6.5, 1.0),
+    "engine_on": ("armor_olive", True, 5.0, 1.0),
     "low_emissivity": ("armor_lowe", False, -6.5, -6.0),
     "covered": ("armor_cover", False, 5.0, -6.0),
 }
@@ -29,34 +28,11 @@ SENSOR = {                                                      # ≈ 0.06 m GSD
     "MW0": {},
     "LW0": {"optics": {"focal_mm": 160.0, "f_number": 1.2}},
 }
-EXTINCTION = {"SW0": 0.08, "MW0": 0.15, "LW0": 0.15}            # per km, representative only
-
-STEEL = {"k_wmk": 45.0, "rho_kgm3": 7850.0, "cp_jkgk": 470.0}
-SRC = "demo placeholder (representative, not measured)"
-
-
-def material(mid, ir, alpha, eps, layers):
-    return {"id": mid, "infrared": {"model": "band_gray", **ir, "source": SRC},
-            "thermal": {"solar_absorptivity": alpha, "emissivity_lw": eps, "layers": layers,
-                        "back": {"type": "adiabatic"}, "source": SRC}}
-
-
-MATERIALS = [
-    material("armor_paint", {"sw": 0.60, "mw": 0.90, "lw": 0.94}, 0.80, 0.94, [{"thickness_m": 0.02, **STEEL}]),
-    # same plate and solar absorptivity; only the emissivity differs
-    material("armor_lowe", {"sw": 0.60, "mw": 0.40, "lw": 0.40}, 0.80, 0.40, [{"thickness_m": 0.02, **STEEL}]),
-    # thin fabric over insulation over the same plate
-    material("armor_cover", {"sw": 0.60, "mw": 0.90, "lw": 0.94}, 0.80, 0.94,
-             [{"thickness_m": 0.002, "k_wmk": 0.2, "rho_kgm3": 1000.0, "cp_jkgk": 1500.0},
-              {"thickness_m": 0.02, "k_wmk": 0.04, "rho_kgm3": 40.0, "cp_jkgk": 1400.0},
-              {"thickness_m": 0.02, **STEEL}]),
-    material("track", {"sw": 0.85, "mw": 0.90, "lw": 0.92}, 0.85, 0.92, [{"thickness_m": 0.05, **STEEL}]),
-    material("soil", {"sw": 0.70, "mw": 0.85, "lw": 0.93}, 0.75, 0.93,
-             [{"thickness_m": 0.6, "k_wmk": 0.6, "rho_kgm3": 1500.0, "cp_jkgk": 1000.0}]),
-    material("asphalt", {"sw": 0.90, "mw": 0.93, "lw": 0.95}, 0.90, 0.95,
-             [{"thickness_m": 0.1, "k_wmk": 0.75, "rho_kgm3": 2300.0, "cp_jkgk": 920.0},
-              {"thickness_m": 0.5, "k_wmk": 0.6, "rho_kgm3": 1500.0, "cp_jkgk": 1000.0}]),
-]
+ATMOSPHERE = REPO / "evidence_pack" / "ir" / "atmosphere_sources"
+WEATHER_CSV = ATMOSPHERE / "weather_20260604_20260614.csv"
+EXTINCTION = json.loads((ATMOSPHERE / "extinction_20260612.json").read_text(encoding="utf-8"))["extinction_per_km"]
+SPINUP_H = 168.0                                                 # dry soil: start value still moves it 0.28 K
+MATERIALS_DB = REPO / "data" / "materials" / "irsim_reference.yaml"
 
 
 class Obj:
@@ -114,22 +90,6 @@ def tank(path):
     o.write(path)
 
 
-def weather(path):
-    """Synthetic clear summer day, the same every day (solar elevation at 36°N 127°E)."""
-    from irsim.geometry.solar import solar_position
-    t0 = datetime(2026, 6, 19, 0, tzinfo=timezone.utc)
-    rows = ["time_utc,t_air_k,wind_mps,dni_wm2,dhi_wm2,dlw_wm2"]
-    for i in range(6 * 24 * 4 + 1):
-        t = t0 + timedelta(minutes=10 * i)
-        h = (t.hour + t.minute / 60 + 8.47) % 24                                    # local solar hour
-        ta = 296.0 + 6.0 * math.cos(2 * math.pi * (h - 15.0) / 24)
-        el = max(0.0, 90.0 - math.degrees(solar_position(t, math.radians(36), math.radians(127)).zenith_rad))
-        s = math.sin(math.radians(el))
-        rows.append(f"{t:%Y-%m-%dT%H:%M:%SZ},{ta:.4f},2.0,{850 * s ** 0.3 if el > 0 else 0:.4f},{100 * s:.4f},"
-                    f"{0.80 * 5.670374419e-8 * ta ** 4:.4f}")
-    path.write_text("\n".join(rows) + "\n", encoding="utf-8")
-
-
 def config(band, work):
     objects = []
     for vid, (mat, engine, x, y) in VEHICLES.items():
@@ -141,15 +101,15 @@ def config(band, work):
     return {
         "run": {"seed": 0, "backend": "auto"},
         "scene": {"origin": {"lat_deg": 36.0, "lon_deg": 127.0, "h_m": 0.0}, "time_utc": TIMES[0],
-                  "materials_db": [str(work / "materials.yaml")], "objects": objects,
+                  "materials_db": [str(MATERIALS_DB)], "objects": objects,
                   "ground": {"regions": [{"polygon_m": [[-40, 5.5], [40, 5.5], [40, 10.5], [-40, 10.5]],
-                                          "material": "asphalt"}], "background": {"material": "soil"}}},
+                                          "material": "asphalt"}], "background": {"material": "soil_dry"}}},
         "platform": {"start_position_m": [0.0, -570.0, 570.0], "speed_mps": 100.0, "heading_deg": 90.0},
         "sensor": {"preset": band, "aim_point_m": [0.0, 0.0, 0.0], "fpa": {"nx": 448, "ny": 320},
                    "frame": {"times_utc": TIMES, "geometry": "fixed"}, **SENSOR[band]},
         "atmosphere": {"model": "homogeneous",
-                       "homogeneous": {"extinction_per_km": EXTINCTION[band], "t_air_k": 293.0}},
-        "thermal": {"weather_path": str(work / "weather.csv"), "dt_s": 60.0, "spinup_h": 48.0, "ground_cell_m": 0.25,
+                       "homogeneous": {"extinction_per_km": EXTINCTION[band], "t_air_source": "weather"}},
+        "thermal": {"weather_path": str(WEATHER_CSV), "dt_s": 60.0, "spinup_h": SPINUP_H, "ground_cell_m": 0.25,
                     "ground_extent_m": [-20.0, 20.0, -14.0, 14.0], "max_facet_m": 0.3},
     }
 
@@ -159,8 +119,6 @@ def main():
     work = Path(sys.argv[1]).resolve()
     work.mkdir(parents=True, exist_ok=True)
     tank(work / "tank.obj")
-    weather(work / "weather.csv")
-    (work / "materials.yaml").write_text(yaml.safe_dump({"materials": MATERIALS}, sort_keys=False), encoding="utf-8")
     for band in sys.argv[2:] or list(SENSOR):
         cfg = config(band, work)
         r = run_ir_scenario(cfg, work / band)

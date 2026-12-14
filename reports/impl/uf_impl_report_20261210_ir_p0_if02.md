@@ -34,4 +34,4 @@ Test run: `python -m pytest tests/ir -q --cov=irsim` → 52 passed(느린 시험
 
 - [ ] REQ-002 수락 기준의 mesh_unreadable 문구 정리
 - [ ] IF-06 대기, IF-07 복사, IF-04 렌더링, IF-08 센서, IF-09 산출물, IF-11 실행, IF-10 평가
-- [ ] 시험용 소재 값(`data/materials/irsim_reference.yaml`)의 출처 확보
+- [x] 시험용 소재 값(`data/materials/irsim_reference.yaml`)의 출처 확보

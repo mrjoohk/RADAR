@@ -15,16 +15,22 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import numpy as np
+import yaml
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "src"))
-from make_demo import EXTINCTION, TIMES, VEHICLES  # noqa: E402
+from make_demo import EXTINCTION, MATERIALS_DB, TIMES, VEHICLES, WEATHER_CSV  # noqa: E402
 
 H, C, KB, SIGMA = 6.62607015e-34, 299792458.0, 1.380649e-23, 5.670374419e-8
 T_SUN, R_SUN, AU = 5772.0, 6.957e8, 1.495978707e11
-PROPS = {"armor_paint": (0.80, 0.94, {"LW0": 0.94, "MW0": 0.90}), "armor_lowe": (0.80, 0.40, {"LW0": 0.40, "MW0": 0.40})}
-CAP = 0.02 * 7850.0 * 470.0                         # J/(m²·K)
+DB = {m["id"]: m for m in yaml.safe_load(MATERIALS_DB.read_text(encoding="utf-8"))["materials"]}
+PROPS, CAP = {}, {}                                 # single-layer plates only; CAP in J/(m²·K)
+for _mid in ("armor_olive", "armor_lowe"):
+    _th, _ir = DB[_mid]["thermal"], DB[_mid]["infrared"]
+    (_lay,) = _th["layers"]
+    PROPS[_mid] = (_th["solar_absorptivity"], _th["emissivity_lw"], {"LW0": _ir["lw"], "MW0": _ir["mw"]})
+    CAP[_mid] = _lay["thickness_m"] * _lay["rho_kgm3"] * _lay["cp_jkgk"]
 BAND = {"LW0": (8e-6, 12e-6), "MW0": (3.7e-6, 4.8e-6)}
 
 
@@ -48,7 +54,7 @@ def sun_zenith(t):
     return math.acos(cz), 1.00014 - 0.01671 * math.cos(g)
 
 
-def lumped_roof(rows, alpha, eps):
+def lumped_roof(rows, alpha, eps, cap):
     """Explicit 5 s heat balance of a horizontal open plate from 48 h before the first frame."""
     t0, tw = utc(TIMES[0]) - timedelta(hours=48), np.array([(utc(r["time_utc"])).timestamp() for r in rows])
     col = {k: np.array([float(r[k]) for r in rows]) for k in rows[0] if k != "time_utc"}
@@ -64,7 +70,7 @@ def lumped_roof(rows, alpha, eps):
         cz = math.cos(sun_zenith(datetime.fromtimestamp(ts, timezone.utc))[0])
         q = alpha * (w["dni_wm2"] * max(0.0, cz) + w["dhi_wm2"]) + eps * (w["dlw_wm2"] - SIGMA * temp ** 4)
         q += (5.7 + 3.8 * w["wind_mps"]) * (w["t_air_k"] - temp)
-        temp += dt * q / CAP
+        temp += dt * q / cap
     return [out[s] for s in TIMES]
 
 
@@ -72,16 +78,17 @@ def planck(lam, t):
     return 2 * H * C ** 2 / lam ** 5 / np.expm1(H * C / (lam * KB * t))
 
 
-def brightness(band, eps, t, when):
+def brightness(band, eps, t, when, t_air):
     lam = np.linspace(*BAND[band], 801)
     f = lambda y: float(np.sum((y[1:] + y[:-1]) / 2 * np.diff(lam)))   # noqa: E731
-    beta, hs, air = EXTINCTION[band] * 1e-3, 2000.0, planck(lam, 293.0)
-    tau = math.exp(-beta * hs * (1 - math.exp(-568.0 / hs)) / math.cos(math.radians(45.0)))
+    beta = np.interp(lam * 1e6, EXTINCTION[band]["lambda_um"], EXTINCTION[band]["value"]) * 1e-3
+    hs, air = 2000.0, planck(lam, t_air)
+    tau = np.exp(-beta * hs * (1 - math.exp(-568.0 / hs)) / math.cos(math.radians(45.0)))
     zen, au = sun_zenith(utc(when))
     sun = 0.0
     if zen < math.pi / 2:
-        sun = planck(lam, T_SUN) * math.pi * (R_SUN / (au * AU)) ** 2 * math.exp(-beta * hs / math.cos(zen)) * math.cos(zen)
-    sky = math.pi * (1 - math.exp(-1.66 * beta * hs)) * air
+        sun = planck(lam, T_SUN) * math.pi * (R_SUN / (au * AU)) ** 2 * np.exp(-beta * hs / math.cos(zen)) * math.cos(zen)
+    sky = math.pi * (1 - np.exp(-1.66 * beta * hs)) * air
     target = f(tau * (eps * planck(lam, t) + (1 - eps) / math.pi * (sun + sky)) + (1 - tau) * air)
     lo, hi = 200.0, 500.0
     for _ in range(60):
@@ -106,7 +113,9 @@ def roof_mask(work, band, vid):
 
 def main():
     work, out = Path(sys.argv[1]).resolve(), Path(sys.argv[2])
-    rows = list(csv.DictReader((work / "weather.csv").open(encoding="utf-8")))
+    rows = list(csv.DictReader(WEATHER_CSV.open(encoding="utf-8")))
+    t_air = np.interp([utc(s).timestamp() for s in TIMES], [utc(r["time_utc"]).timestamp() for r in rows],
+                      [float(r["t_air_k"]) for r in rows])
     doc, worst = {"times_utc": TIMES, "roof": {}}, {"temperature_k": 0.0, "brightness_k": 0.0}
     for vid, (mat, *_rest) in VEHICLES.items():
         rec = doc["roof"][vid] = {}
@@ -117,11 +126,11 @@ def main():
             rec[band] = {"n_pixels": int(m.sum()), "truth_mean_k": truth.mean(1).tolist(),
                          "truth_spread_k": np.ptp(truth, axis=1).tolist(), "brightness_mean_k": bt.mean(1).tolist()}
             if mat in PROPS:
-                pred = [brightness(band, PROPS[mat][2][band], t, w) for t, w in zip(truth.mean(1), TIMES)]
+                pred = [brightness(band, PROPS[mat][2][band], t, w, ta) for t, w, ta in zip(truth.mean(1), TIMES, t_air)]
                 rec[band]["brightness_predicted_k"] = pred
                 worst["brightness_k"] = max(worst["brightness_k"], float(np.max(np.abs(np.array(pred) - bt.mean(1)))))
         if mat in PROPS:
-            pred = lumped_roof(rows, *PROPS[mat][:2])
+            pred = lumped_roof(rows, *PROPS[mat][:2], CAP[mat])
             rec["lumped_prediction_k"] = pred
             worst["temperature_k"] = max(worst["temperature_k"],
                                          float(np.max(np.abs(np.array(pred) - rec["LW0"]["truth_mean_k"]))))

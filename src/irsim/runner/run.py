@@ -157,7 +157,7 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     xp = np
     if backend_kind == "gpu":                                   # pragma: no cover - device dependent
         import cupy as xp
-    state = ctx.atm.frame_state(sun, float(pose.origin_m[2]))
+    state = ctx.atm.frame_state(sun, float(pose.origin_m[2]), k)
     e_sun = ctx.solar.e_sun(sun.earth_sun_au)
     fr = compute_radiometry(rr.sample, ctx.mesh, ctx.ground, ctx.materials, sun, e_sun, state, ctx.grid,
                             ctx.sensor["kind"], ctx.s, ctx.margin, ctx.sensor["ny"], ctx.sensor["nx"], ctx.mode,
@@ -223,6 +223,16 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     return facets, result
 
 
+def _frame_air_temperature(validated: ValidatedIrConfig, frames: FrameSet):
+    """Weather air temperature at each frame when the atmosphere follows the weather, else None."""
+    if validated.get("atmosphere.homogeneous.t_air_source") != "weather":
+        return None
+    from ..thermal.model import load_weather
+
+    weather = load_weather(validated.get("thermal.weather_path"), frames.t_utc[0], frames.t_utc[-1])
+    return tuple(weather.at((t - weather.t0).total_seconds())["t_air_k"] for t in frames.t_utc)
+
+
 def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend_kind: str = "cpu") -> RunContext:
     g = validated.get
     frames = build_frame_set(validated, state_vectors)
@@ -232,7 +242,8 @@ def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend
     grid = validated.derived.spectral
     solar = build_solar_spectrum(g("solar.spectrum.model", "blackbody"), g("solar.spectrum.table_path"), grid)
     atm = build_atmosphere_model(validated.values, grid, float(frames.pos_m[:, 2].mean()),
-                                 validated.derived.view_zenith_range_rad, frames.suns, log)
+                                 validated.derived.view_zenith_range_rad, frames.suns, log,
+                                 _frame_air_temperature(validated, frames))
     sp = sensor_params(validated.values)
     w = weight_spectrum(grid, validated.derived.band, sp["kind"], sp["weight_t_ref_k"])
     mtf = build_system_mtf(sp["f_number"], sp["focal_m"], sp["aberration_sigma_m"], sp["jitter_rad"], sp["pitch_m"],

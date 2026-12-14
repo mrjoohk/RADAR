@@ -66,6 +66,12 @@ Test run: `python -m pytest tests/ir -q --cov=irsim` → 164 passed(GPU 시험 �
 4. **속도 개선:** (a) 가림 질의 GPU 커널(FMA 축약 끔, CPU와 같은 식·순서), (b) CPU 질의에서 어두운 점과 후보 조기 제거, (c) 열전도 상태를 소재 묶음 배열로 유지해 단계별 복사 제거. 면 온도는 개선 전과 비트 동일합니다(면 38,485개 장면, CPU·GPU 모두).
 5. **뒤집힌 면 경고:** 시연 영상에서 찾은 문제입니다. 온도를 푸는 면이 뒤에서 보이면 경고 `FACES_SEEN_FROM_BEHIND`를 남깁니다. 자세한 내용은 `reports/ir/p1_chain/diurnal_demo.md`에 있습니다.
 
+6. **소재 값 교체:** `data/materials/irsim_reference.yaml`의 임시 값을 문헌·공개 측정 값으로 바꾸고 차량 소재 5종을 더했습니다. 출처와 범위는 `reports/ir/p1_chain/material_sources.md`에 있습니다. 시험 6개를 더했고, 옛 값을 적어 둔 시험 1개(`test_scene_assembly`)를 새 값에 맞췄습니다. 소스 코드는 바꾸지 않았습니다.
+
+7. **날씨·대기와 기온 연결:** 새 설정 `atmosphere.homogeneous.t_air_source: weather`로 영상의 경로·하늘 복사가 프레임 시각의 기상 기온을 씁니다(UF-06-05, REQ-007 수정). 시연은 NASA POWER 실측 날씨와 문헌 흡수 자료로 만든 대기 감쇠를 씁니다(`reports/ir/p1_chain/atmosphere_sources.md`). 시험 3개를 더했습니다.
+
+시험(7번까지): IR 191개 통과(커버리지 97 %). radarsim 코드는 바꾸지 않아 RADAR 시험은 다시 돌리지 않았습니다.
+
 시험(4번까지): IR 177개 통과(커버리지 97 %), RADAR 443개 통과(slow 34개 제외, 1번 최종 수정 전에 실행. 1번은 radarsim을 건드리지 않음).
 
 ## 성능
@@ -88,5 +94,5 @@ LW0 640 × 512, 3프레임(정오·오후·자정), 열 면 17,081개, 예열 48
 
 ## Action Items
 
-- [ ] 시험용 열 물성(`data/materials/irsim_reference.yaml`)의 출처 확보(임시 값). 기상도 합성 자료라 절대 온도는 검증되지 않음
+- [x] 시험용 열 물성(`data/materials/irsim_reference.yaml`)의 출처 확보. 직접 잰 값은 아니고 기상도 합성 자료라 절대 온도는 검증되지 않음
 - [ ] 남은 병목: GPU는 열전도 풀이(CPU에서 돎), CPU는 복사 계산과 가림 질의

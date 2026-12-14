@@ -1,25 +1,25 @@
 {
  "schema_version": "1.0",
- "code_version": "irsim 0.1.0+gfb9e43b",
- "config_hash": "62a31847029ead6eee348875b8f87c562a0b9fae36c9ffda3d5d6adfbbdbdc63",
- "input_hash": "62a31847029ead6eee348875b8f87c562a0b9fae36c9ffda3d5d6adfbbdbdc63",
+ "code_version": "irsim 0.1.0+g4e14ae9",
+ "config_hash": "e492d3c78258a482e6f55fe740639b5bc9fd31ce18911c7043e5f3e447356bb6",
+ "input_hash": "e492d3c78258a482e6f55fe740639b5bc9fd31ce18911c7043e5f3e447356bb6",
  "backend_used": "gpu",
  "seed": 0,
  "phase": "P1",
  "radiometry_mode": "p1",
  "timing_s": {
-  "prepare": 198.397954199987,
-  "render": 13.394683999940753,
-  "radiometry": 17.192530200001784,
-  "sensor": 0.5018886000616476,
-  "write": 0.016588600003160536,
-  "total": 229.87401490000775
+  "prepare": 349.83976140001323,
+  "render": 4.45752250001533,
+  "radiometry": 4.031311799946707,
+  "sensor": 0.4259557001059875,
+  "write": 0.013113100023474544,
+  "total": 359.0260966999922
  },
  "frames": [
   {
    "k": 0,
    "t_s": 0.0,
-   "t_utc": "2026-06-21T15:00:00+00:00",
+   "t_utc": "2026-06-11T15:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -43,16 +43,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 2.094896445140896,
-    "azimuth_rad": 6.126573800849997,
-    "earth_sun_au": 1.0162592625449298,
+    "zenith_rad": 2.101662533058114,
+    "azimuth_rad": 6.135545623805381,
+    "earth_sun_au": 1.0153774731367686,
     "below_horizon": true
    }
   },
   {
    "k": 1,
    "t_s": 10800.0,
-   "t_utc": "2026-06-21T18:00:00+00:00",
+   "t_utc": "2026-06-11T18:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -76,16 +76,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 1.9419573224895104,
-    "azimuth_rad": 0.6261736826870293,
-    "earth_sun_au": 1.0162673791139663,
+    "zenith_rad": 1.9422050757705076,
+    "azimuth_rad": 0.637130431187095,
+    "earth_sun_au": 1.0153912812851131,
     "below_horizon": true
    }
   },
   {
    "k": 2,
    "t_s": 21600.0,
-   "t_utc": "2026-06-21T21:00:00+00:00",
+   "t_utc": "2026-06-11T21:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -109,16 +109,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 1.4440502459535451,
-    "azimuth_rad": 1.1544957032163465,
-    "earth_sun_au": 1.0162754228491626,
+    "zenith_rad": 1.4403328792673413,
+    "azimuth_rad": 1.163982845509855,
+    "earth_sun_au": 1.0154050202526368,
     "below_horizon": false
    }
   },
   {
    "k": 3,
    "t_s": 32400.0,
-   "t_utc": "2026-06-22T00:00:00+00:00",
+   "t_utc": "2026-06-12T00:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -142,16 +142,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 0.8288976908687952,
-    "azimuth_rad": 1.569682110924892,
-    "earth_sun_au": 1.0162833937170885,
+    "zenith_rad": 0.8237963329790325,
+    "azimuth_rad": 1.5814725028078027,
+    "earth_sun_au": 1.0154186899818716,
     "below_horizon": false
    }
   },
   {
    "k": 4,
    "t_s": 43200.0,
-   "t_utc": "2026-06-22T03:00:00+00:00",
+   "t_utc": "2026-06-12T03:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -175,16 +175,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 0.2539561488573384,
-    "azimuth_rad": 2.5722781129264254,
-    "earth_sun_au": 1.016291291684618,
+    "zenith_rad": 0.25449959107164666,
+    "azimuth_rad": 2.611941031945315,
+    "earth_sun_au": 1.0154322904156445,
     "below_horizon": false
    }
   },
   {
    "k": 5,
    "t_s": 54000.0,
-   "t_utc": "2026-06-22T06:00:00+00:00",
+   "t_utc": "2026-06-12T06:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -208,16 +208,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 0.5907358739669524,
-    "azimuth_rad": 4.510356381785369,
-    "earth_sun_au": 1.0162991167189308,
+    "zenith_rad": 0.6006526691645918,
+    "azimuth_rad": 4.510545434864334,
+    "earth_sun_au": 1.0154458214970785,
     "below_horizon": false
    }
   },
   {
    "k": 6,
    "t_s": 64800.0,
-   "t_utc": "2026-06-22T09:00:00+00:00",
+   "t_utc": "2026-06-12T09:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -241,16 +241,16 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 1.2193664777899162,
-    "azimuth_rad": 4.972958275444899,
-    "earth_sun_au": 1.0163068687875108,
+    "zenith_rad": 1.2291842887499909,
+    "azimuth_rad": 4.973452187507167,
+    "earth_sun_au": 1.0154592831695919,
     "below_horizon": false
    }
   },
   {
    "k": 7,
    "t_s": 75600.0,
-   "t_utc": "2026-06-22T12:00:00+00:00",
+   "t_utc": "2026-06-12T12:00:00+00:00",
    "pos_m": [
     0.0,
     -570.0,
@@ -274,9 +274,9 @@
     ]
    ],
    "sun": {
-    "zenith_rad": 1.780022205837459,
-    "azimuth_rad": 5.4288687623468626,
-    "earth_sun_au": 1.016314547858147,
+    "zenith_rad": 1.789201817306142,
+    "azimuth_rad": 5.432335979804015,
+    "earth_sun_au": 1.015472675376899,
     "below_horizon": true
    }
   }
@@ -518,6 +518,13 @@
    "equation": ""
   },
   {
+   "module": "irsim.thermal.load_weather",
+   "assumptions": [
+    "A14"
+   ],
+   "equation": ""
+  },
+  {
    "module": "irsim.atmosphere.build_atmosphere_model",
    "assumptions": [],
    "equation": ""
@@ -550,13 +557,6 @@
   },
   {
    "module": "irsim.thermal.build_layer_grid",
-   "assumptions": [
-    "A14"
-   ],
-   "equation": ""
-  },
-  {
-   "module": "irsim.thermal.load_weather",
    "assumptions": [
     "A14"
    ],
@@ -734,50 +734,143 @@
   }
  ],
  "material_sources": {
-  "armor_paint": {
-   "source": "demo placeholder (representative, not measured)",
+  "armor_olive": {
+   "source": "LW [DST] 0.95 and [ECO] olive green paint 0.95; MW [ECO] olive green paint 0.86; SW assumed equal to solar_absorptivity",
    "status": "unvalidated",
    "index": 0
   },
   "track": {
-   "source": "demo placeholder (representative, not measured)",
+   "source": "[ECO] weathered black rubber (0833) as a stand-in for a dirty track",
    "status": "unvalidated",
    "index": 1
   },
   "armor_lowe": {
-   "source": "demo placeholder (representative, not measured)",
+   "source": "[DST] upper design value 0.5 in all three bands",
    "status": "unvalidated",
    "index": 2
   },
   "armor_cover": {
-   "source": "demo placeholder (representative, not measured)",
+   "source": "LW 0.7-0.9 (CA 2272126 claim, search excerpt; US 4529633 gives 0.4-0.95); MW, SW assumed",
    "status": "unvalidated",
    "index": 3
   },
   "asphalt": {
-   "source": "demo placeholder (representative, not measured)",
+   "source": "[ECO] mean of 3 paving asphalts (0095, 0096, 0674)",
    "status": "unvalidated",
    "index": 4
   },
-  "soil": {
-   "source": "demo placeholder (representative, not measured)",
+  "soil_dry": {
+   "source": "[ECO] mean of 7 Inceptisol soils; LW range 0.94-0.98, MW 0.72-0.88, SW 0.54-0.71",
    "status": "unvalidated",
    "index": 5
   }
  },
  "atmosphere_source": {
   "model": "homogeneous",
-  "extinction_per_m": 8e-05,
-  "t_air_k": 293.0,
-  "scale_height_m": 2000.0
+  "extinction_per_m": {
+   "lambda_m": [
+    8.799999999999999e-07,
+    9.05e-07,
+    9.15e-07,
+    9.25e-07,
+    9.3e-07,
+    9.37e-07,
+    9.479999999999999e-07,
+    9.649999999999999e-07,
+    9.8e-07,
+    9.935e-07,
+    1.04e-06,
+    1.07e-06,
+    1.1e-06,
+    1.12e-06,
+    1.1299999999999998e-06,
+    1.145e-06,
+    1.161e-06,
+    1.1699999999999998e-06,
+    1.2e-06,
+    1.24e-06,
+    1.27e-06,
+    1.29e-06,
+    1.32e-06,
+    1.35e-06,
+    1.395e-06,
+    1.4424999999999997e-06,
+    1.4624999999999998e-06,
+    1.477e-06,
+    1.497e-06,
+    1.5199999999999998e-06,
+    1.5389999999999998e-06,
+    1.558e-06,
+    1.578e-06,
+    1.592e-06,
+    1.61e-06,
+    1.6299999999999999e-06,
+    1.6459999999999998e-06,
+    1.6779999999999999e-06,
+    1.7399999999999999e-06
+   ],
+   "value_per_m": [
+    9.3e-05,
+    0.00023730000000000002,
+    0.0002109,
+    0.0002097,
+    0.00039789999999999997,
+    0.0005465,
+    0.000497,
+    0.0001908,
+    0.00014299999999999998,
+    9.2e-05,
+    7.43e-05,
+    7.190000000000001e-05,
+    0.0001653,
+    0.0007599,
+    0.0005936,
+    0.0006129,
+    0.0002449,
+    0.00018690000000000002,
+    0.0001359,
+    7.439999999999999e-05,
+    9.97e-05,
+    7.75e-05,
+    0.0001636,
+    0.0009918,
+    0.002326,
+    0.0009627,
+    0.0006201,
+    0.0006171,
+    0.00024629999999999997,
+    6.3e-05,
+    4.8e-05,
+    7.000000000000001e-05,
+    5.6e-05,
+    5.92e-05,
+    6.81e-05,
+    4.24e-05,
+    4.43e-05,
+    4.66e-05,
+    9.130000000000001e-05
+   ]
+  },
+  "t_air_k": [
+   288.685,
+   288.05999999999995,
+   289.31500000000005,
+   295.53,
+   298.70500000000004,
+   299.42,
+   297.12,
+   291.42
+  ],
+  "scale_height_m": 2000.0,
+  "t_air_source": "weather"
  },
  "solar_spectrum_source": "blackbody 5772 K, R_sun/1AU",
  "thermal": {
   "converged": false,
-  "init_sensitivity_k": 0.7069476831046586,
-  "energy_residual_rel": 1.2493721109194812e-11,
-  "n_steps": 4140,
-  "dni_below_horizon_steps": 47,
+  "init_sensitivity_k": 0.2775279646443778,
+  "energy_residual_rel": 1.963167906697912e-11,
+  "n_steps": 11340,
+  "dni_below_horizon_steps": 627,
   "n_facets": 82556,
   "n_object_facets": 64634,
   "ground_grid": [
@@ -788,14 +881,14 @@
    112
   ],
   "t_env_k": [
-   293.4626217834227,
-   290.4023235344539,
-   290.70176524739634,
-   302.8441914518023,
-   315.41140255714197,
-   317.7094658284204,
-   308.4991288908057,
-   298.4189580756972
+   288.42533641780363,
+   287.0341876209091,
+   287.67496126611655,
+   304.2020945526988,
+   317.2432331661856,
+   315.3110603510707,
+   304.805556235251,
+   293.64813802929024
   ],
   "v_sky_min": 0.0,
   "v_sky_max": 1.0
@@ -803,7 +896,7 @@
  "warnings": [
   {
    "code": "THERMAL_NOT_CONVERGED",
-   "detail": "17922 facets, max difference 0.707 K"
+   "detail": "17922 facets, max difference 0.278 K"
   },
   {
    "code": "SUPERSAMPLING_LOW",
@@ -811,7 +904,7 @@
   },
   {
    "code": "UNVALIDATED_MATERIAL",
-   "detail": "armor_cover, armor_lowe, armor_paint, asphalt, soil, track"
+   "detail": "armor_cover, armor_lowe, armor_olive, asphalt, soil_dry, track"
   }
  ],
  "arrays": [
@@ -825,7 +918,7 @@
    ],
    "dtype": "uint16",
    "unit": "DN",
-   "sha256": "047396d2a387b85958ff97bd72714512d65f0e8778f78a372d7d5a23bdce8661"
+   "sha256": "5fb814c0103b04761a8bcacb468aaa027f33feb662e9cd31ac73c2369b04d3f1"
   },
   {
    "name": "signal_ideal",
@@ -837,7 +930,7 @@
    ],
    "dtype": "float32",
    "unit": "e-",
-   "sha256": "f65fd61f61fa00cf7ad60b5b8b02f1d55d3949a14ebc6e88c827e6723ba51e90"
+   "sha256": "75b0a2220ee8e8c9a67c5bf4501bd0899aab43904746e38a279cf0aeba838678"
   },
   {
    "name": "saturated",
@@ -861,7 +954,7 @@
    ],
    "dtype": "float32",
    "unit": "W/(m2 sr)",
-   "sha256": "6a49a4f54d3ff14700d788b2a87665f7f647676cbaa52740a2832ad11c18c722"
+   "sha256": "433d6126ddaabef0d061f339ccb0e752001b56b5477b62c8dc267f96ad7532d0"
   },
   {
    "name": "brightness_temp_k",
@@ -873,7 +966,7 @@
    ],
    "dtype": "float32",
    "unit": "K",
-   "sha256": "ad30f85b943a3d03fe67749e640c73d0d74c88ce3a686319a0673794e156a71e"
+   "sha256": "fdc519356cf1ed7638b3f89ce8f69546734e0cda241ae887b404f3dfec018c1a"
   },
   {
    "name": "dead",
@@ -920,7 +1013,7 @@
    ],
    "dtype": "float32",
    "unit": "K",
-   "sha256": "607578ad85e1d3f10ed8a1035b9ed8bb36b2b914d3e72ca17085da54c6ba1772"
+   "sha256": "13b14a71b752bbca96f0acfd3b94fbae7be2af9ff966497212409bbef05bef3b"
   },
   {
    "name": "truth_range_m",
@@ -944,7 +1037,7 @@
    ],
    "dtype": "uint8",
    "unit": "",
-   "sha256": "47d9cfd8bea257cb0f79e00da31dd74a063aeecd3250cef32c5653a723dc1ade"
+   "sha256": "d48da067233756a73edbd3b0da5bc1c8d5bf7fb4fc25550e97df39d0c9b5d4aa"
   },
   {
    "name": "truth_view_zenith_deg",

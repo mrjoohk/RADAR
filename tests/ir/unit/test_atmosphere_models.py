@@ -200,3 +200,19 @@ def test_build_model_dispatch_and_warnings(tmp_path):
                                                             sun_deg=(60.0, 95.0)))}),
         MW, 3000.0, th, [_sun(120, below=True)])
     assert np.all(all_night.frame_state(_sun(120, below=True), 3000.0).tau_s == 0)
+
+
+def test_homogeneous_air_temperature_per_frame():
+    """t_air_source = weather: each frame uses its own air temperature for path and sky radiance."""
+    th = (math.radians(40), math.radians(50))
+    vals = _vals({"atmosphere.model": "homogeneous", "atmosphere.homogeneous.extinction_per_km": 2e-4,
+                  "atmosphere.homogeneous.t_air_source": "weather", "atmosphere.homogeneous.scale_height_m": 2000.0})
+    atm = build_atmosphere_model(vals, MW, 3000.0, th, [_sun(30), _sun(60)], t_air_frames=(285.0, 301.5))
+    q = np.array([0.3, 0.8])
+    for k, (t, zen) in enumerate(((285.0, 30), (301.5, 60))):
+        st, ref = atm.frame_state(_sun(zen), 3000.0, k), homogeneous_state(2e-4, t, 2000.0, 3000.0, _sun(zen), MW)
+        assert np.array_equal(st.e_sky, ref.e_sky) and np.array_equal(st.l_path(q), ref.l_path(q))
+        assert np.array_equal(st.tau_s, ref.tau_s)
+    assert atm.source["t_air_source"] == "weather" and atm.source["t_air_k"] == [285.0, 301.5]
+    with pytest.raises(ConfigError):                                     # weather source without the frame values
+        build_atmosphere_model(vals, MW, 3000.0, th, [_sun(30)])
