@@ -1,0 +1,20 @@
+........................................................................ [ 11%]
+........................................................................ [ 23%]
+........................................................................ [ 34%]
+........................................................................ [ 46%]
+........................................................................ [ 57%]
+........................................................................ [ 69%]
+........................................................................ [ 80%]
+........................................................................ [ 92%]
+...............................................                          [100%]
+============================== warnings summary ===============================
+tests/e2e/test_urban_scene_e2e.py: 924 warnings
+tests/integration/test_block_vs_pulse_integration.py: 46728 warnings
+tests/integration/test_double_bounce_integration.py: 432 warnings
+tests/integration/test_mesh_canonical_rcs_integration.py: 672 warnings
+tests/unit/test_raw_synthesizer_impulse_fft.py: 36 warnings
+  C:\Users\user\AppData\Roaming\Python\Python314\site-packages\cupyx\_scatter.py:54: DeprecationWarning: `ndarray.scatter_add` is deprecated. Please use `cupy.add.at` instead.
+    a.scatter_add(slices, value)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+623 passed, 48792 warnings in 2420.86s (0:40:20)

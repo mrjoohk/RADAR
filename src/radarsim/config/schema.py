@@ -106,6 +106,16 @@ _SPECS = [
        consumers=("IF-03", "IF-09"), doc="scene stream seed; default run.seed (REQ-017)"),
     _k("scene.epoch", "dict", "m", None, nullable=True, omit_when_absent=True, consumers=("IF-03", "IF-09"),
        doc="{sigma_m: [3] m >= 0, seed: int >= 0, targets: list[str] | None}: inter-pass displacement (REQ-018)"),
+    # P1-1 (2026-12-10, optional, omitted when absent; defaults filled only when a raytracing key is given)
+    _k("raytracing.max_order", "int", "1", None, nullable=True, omit_when_absent=True, consumers=("IF-01", "IF-10"),
+       doc="interactions per path, 1 to 3; required with building or mesh targets (REQ-031)"),
+    _k("raytracing.shadow", "bool", "1", None, nullable=True, omit_when_absent=True, consumers=("IF-10",)),
+    _k("raytracing.update", "enum", "1", None, choices=("block", "pulse"), nullable=True, omit_when_absent=True,
+       consumers=("IF-01", "IF-10")),
+    # unit "degree" (not "deg"): kept in degrees, compared with the candidate sizes of REQ-035 and recorded as given
+    _k("raytracing.block_deg", "float", "degree", None, nullable=True, omit_when_absent=True, consumers=("IF-01",)),
+    _k("raytracing.ray_spacing_lambda", "float", "1", None, lo=0.0, hi=2.0, lo_open=True, nullable=True,
+       omit_when_absent=True, consumers=("IF-10",)),
     # grid
     _k("grid.origin_m", "vec2", "m", consumers=("IF-05",)),
     _k("grid.spacing_m", "vec2", "m", consumers=("IF-05",)),
@@ -171,6 +181,8 @@ TARGET_FIELDS = {
                 "texture": ("dict", "m", False), "microstructure": ("dict", "m", False),
                 # P1-2: exactly one of sigma0_db and scattering (UF-01-04 key-combination rules)
                 "scattering": ("dict", "m", False), "material": ("dict", "1", False)},
+    # P1-1 (REQ-031): field rules in config/mesh.py (normalize_mesh_target)
+    "building": {}, "mesh": {},
 }
 # P1-3 sub-fields (2026-12-05): field -> (type, unit, required)
 TEXTURE_FIELDS = {"model": ("str", "1", False), "nu": ("float", "1", True), "patch_m": ("float", "m", True)}

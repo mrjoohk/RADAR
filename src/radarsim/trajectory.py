@@ -105,7 +105,7 @@ def hermite_interpolate(sv: StateVectors, t_s: np.ndarray):
 
 # ------------------------------------------------------------------ UF-02-05
 def recheck_geometry(pos_m: np.ndarray, vel_mps: np.ndarray, validated_config: ValidatedConfig) -> bool:
-    from .config.validate import range_extent_per_pulse, scene_regions
+    from .config.validate import multibounce_range_margin, range_extent_per_pulse, scene_regions
     vc = validated_config
     d = vc.derived
     prf = vc["radar.prf_hz"]
@@ -114,10 +114,11 @@ def recheck_geometry(pos_m: np.ndarray, vel_mps: np.ndarray, validated_config: V
     b_d = 2.0 * vmax * d.theta_az_3db_rad / d.wavelength_m
     if prf < 1.2 * b_d * (1 - 1e-12):
         raise ConfigError("radar.prf_hz", "prf_below_doppler_bandwidth", f"PRF={prf} < 1.2 B_D={1.2 * b_d}", prf)
-    pts, regions = scene_regions(vc.values)
+    pts, regions = scene_regions(vc.values, vc.derived.meshes)
     cell = C0 / (2.0 * vc["radar.bandwidth_hz"])
     t_end = d.t_win_s + d.n_fast / vc["radar.f_s_hz"]
     rmin, rmax = range_extent_per_pulse(np.asarray(pos_m, dtype=np.float64), pts, regions)
+    rmax = rmax + multibounce_range_margin(vc.values, pts, regions)          # P1-1, P11-D11
     pri_bad = 2.0 * (rmax + 16 * cell) / C0 + tp > 1.0 / prf * (1 + 1e-12)
     if np.any(pri_bad):
         raise ConfigError("radar.prf_hz", "echo_exceeds_pri", f"pulse {int(np.argmax(pri_bad))}", prf)
@@ -148,6 +149,17 @@ def _recheck_face_incidence(pos_m: np.ndarray, vc: ValidatedConfig) -> None:
             raise ConfigError(f"scene.targets[{i}].scattering", "model_out_of_validity",
                               f"face {t['id']}: theta_loc [{math.degrees(rng[0]):.3f}, {math.degrees(rng[1]):.3f}] "
                               f"deg outside [{lo}, {hi}] on the actual trajectory", rng)
+    if vc.derived.meshes or vc.derived.mesh_face_incidence_rad:      # P1-1: mesh faces, lower limit only
+        from .config.mesh import mesh_face_incidence, mesh_surfaces, is_mesh
+        ranges = mesh_face_incidence(vc["scene.targets"], vc.derived.meshes, pos_m)
+        for i, t in enumerate(vc["scene.targets"]):
+            for suffix, fid, s in mesh_surfaces(t) if is_mesh(t) else ():
+                rng = ranges.get(fid)
+                if rng is not None and "scattering" in s \
+                        and rng[0] < math.radians(INCIDENCE_DEG[s["scattering"]["model"]][0]) * (1 - 1e-12):
+                    raise ConfigError(f"scene.targets[{i}]{suffix}.scattering", "model_out_of_validity",
+                                      f"face {fid}: theta_loc min {math.degrees(rng[0]):.3f} deg on the actual "
+                                      f"trajectory", rng)
 
 
 # ------------------------------------------------------------------ UF-02-06

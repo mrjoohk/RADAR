@@ -113,6 +113,7 @@ class ImpulseFftSynthesizer(RawSynthesizer):
         "when its phase can exceed 1e-4 rad",
     )
     supported_backends = frozenset({"cpu", "gpu"})
+    capabilities = frozenset({"illumination"})
 
     def synthesize(self, request, out):
         K = request.platform_state.n_pulses

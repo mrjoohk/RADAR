@@ -1,0 +1,241 @@
+{
+ "block_vs_reference": {
+  "block_deg": 0.8,
+  "diff_energy_db": -34.502459444227284,
+  "reference_block_deg": 0.2,
+  "reference_stage_s": {
+   "bp": 0.8062274999974761,
+   "paths": 90.38614469996537,
+   "raw": 185.03262650000397,
+   "scene": 0.6443261000094935,
+   "total": 287.2179764000466,
+   "visibility": 7.605687699979171
+  }
+ },
+ "metrics": {
+  "double_bounce": [
+   {
+    "energy_dbsm": 64.49325105079022,
+    "families": {
+     "b20:wall:0\u2192ground": {
+      "predicted_sum_abs2_m2": 185.01446601578712,
+      "sum_abs2_m2": 63.79266080490217
+     },
+     "ground\u2192b20:wall:0": {
+      "predicted_sum_abs2_m2": 188.38652238207308,
+      "sum_abs2_m2": 64.77179162505757
+     }
+    },
+    "length_m": 20.598194130925023,
+    "measured_line_m": -30.005220123088247,
+    "noise_enabled": false,
+    "predicted_energy_dbsm": {
+     "coherent": 60.834255808735385,
+     "incoherent": 18.732054588623875,
+     "single": 0.3368006544016943,
+     "total": 60.83452732128553
+    },
+    "predicted_line_m": -30.0,
+    "target": "b20"
+   },
+   {
+    "energy_dbsm": 64.53479880099871,
+    "families": {
+     "b11:wall:0\u2192ground": {
+      "predicted_sum_abs2_m2": 188.5625451218953,
+      "sum_abs2_m2": 0.0
+     },
+     "ground\u2192b11:wall:0": {
+      "predicted_sum_abs2_m2": 185.54834776997683,
+      "sum_abs2_m2": 64.53354704737437
+     }
+    },
+    "length_m": 20.31602708803564,
+    "measured_line_m": 10.000280291720419,
+    "noise_enabled": false,
+    "predicted_energy_dbsm": {
+     "coherent": 60.751826294644204,
+     "incoherent": 18.74030349288435,
+     "single": 0.4494592958249946,
+     "total": 60.752103631869296
+    },
+    "predicted_line_m": 10.0,
+    "target": "b11"
+   },
+   {
+    "energy_dbsm": 62.138355972541284,
+    "families": {
+     "b02:wall:0\u2192ground": {
+      "predicted_sum_abs2_m2": 187.60223531854115,
+      "sum_abs2_m2": 0.0
+     },
+     "ground\u2192b02:wall:0": {
+      "predicted_sum_abs2_m2": 182.7063879627704,
+      "sum_abs2_m2": 182.7063879627705
+     }
+    },
+    "length_m": 20.880361173814407,
+    "measured_line_m": 49.99172096189287,
+    "noise_enabled": false,
+    "predicted_energy_dbsm": {
+     "coherent": 60.668974667610875,
+     "incoherent": 18.69593821134661,
+     "single": 0.4498816685382986,
+     "total": 60.66925451575065
+    },
+    "predicted_line_m": 50.0,
+    "target": "b02"
+   },
+   {
+    "energy_dbsm": 64.46315917387477,
+    "families": {
+     "b12:wall:0\u2192ground": {
+      "predicted_sum_abs2_m2": 63.59397154113927,
+      "sum_abs2_m2": 378.03135030588396
+     },
+     "ground\u2192b12:wall:0": {
+      "predicted_sum_abs2_m2": 60.973036760522476,
+      "sum_abs2_m2": 60.973036760522504
+     }
+    },
+    "length_m": 20.31602708803564,
+    "measured_line_m": 49.99712047512113,
+    "noise_enabled": false,
+    "predicted_energy_dbsm": {
+     "coherent": 63.156865908390756,
+     "incoherent": 13.964330298829829,
+     "single": -0.3031923853382349,
+     "total": 63.15692016939743
+    },
+    "predicted_line_m": 50.0,
+    "target": "b12"
+   },
+   {
+    "energy_dbsm": 60.44767445288287,
+    "families": {
+     "b22:wall:0\u2192ground": {
+      "predicted_sum_abs2_m2": 126.83514344620332,
+      "sum_abs2_m2": 0.0
+     },
+     "ground\u2192b22:wall:0": {
+      "predicted_sum_abs2_m2": 121.88125971099413,
+      "sum_abs2_m2": 121.88125971099416
+     }
+    },
+    "length_m": 20.880361173814407,
+    "measured_line_m": 49.99622338846026,
+    "noise_enabled": false,
+    "predicted_energy_dbsm": {
+     "coherent": 59.08816376692827,
+     "incoherent": 16.96734424141556,
+     "single": 0.7965393749470628,
+     "total": 59.0884366975959
+    },
+    "predicted_line_m": 50.0,
+    "target": "b22"
+   }
+  ],
+  "shadow": [
+   {
+    "depth_db": 2.886097028122939,
+    "measured_dark_m": [
+     -60.61052318094794,
+     null
+    ],
+    "near_edge": "overlaps another building",
+    "outside_delta_db": null,
+    "predicted_dark_m": [
+     -60.06032074262269,
+     -30.0
+    ],
+    "target": "b00"
+   },
+   {
+    "depth_db": 4.311715665912597,
+    "measured_dark_m": [
+     -70.71951589388642,
+     null
+    ],
+    "near_edge": "overlaps another building",
+    "outside_delta_db": null,
+    "predicted_dark_m": [
+     -70.12000001104485,
+     -30.0
+    ],
+    "target": "b10"
+   },
+   {
+    "depth_db": -18.554403941386376,
+    "measured_dark_m": [
+     null,
+     -25.337262400622276
+    ],
+    "outside_delta_db": null,
+    "predicted_dark_m": [
+     -80.1809463237984,
+     -30.0
+    ],
+    "target": "b20"
+   }
+  ],
+  "skipped": [
+   {
+    "metric": "shadow",
+    "reason": "far edge overlaps the shadow or layover of another building",
+    "target": "b01"
+   },
+   {
+    "metric": "shadow",
+    "reason": "far edge overlaps the shadow or layover of another building",
+    "target": "b11"
+   },
+   {
+    "metric": "shadow",
+    "reason": "far edge overlaps the shadow or layover of another building",
+    "target": "b21"
+   },
+   {
+    "metric": "shadow",
+    "reason": "far edge overlaps the shadow or layover of another building",
+    "target": "b02"
+   },
+   {
+    "metric": "shadow",
+    "reason": "far edge overlaps the shadow or layover of another building",
+    "target": "b12"
+   },
+   {
+    "metric": "shadow",
+    "reason": "far edge overlaps the shadow or layover of another building",
+    "target": "b22"
+   },
+   {
+    "metric": "double_bounce",
+    "reason": "line overlaps the shadow or layover of another building",
+    "target": "b00"
+   },
+   {
+    "metric": "double_bounce",
+    "reason": "line overlaps the shadow or layover of another building",
+    "target": "b10"
+   },
+   {
+    "metric": "double_bounce",
+    "reason": "line overlaps the shadow or layover of another building",
+    "target": "b01"
+   },
+   {
+    "metric": "double_bounce",
+    "reason": "line overlaps the shadow or layover of another building",
+    "target": "b21"
+   }
+  ],
+  "targets": {}
+ },
+ "n_equivalents": [
+  5475077,
+  5475077
+ ],
+ "slc_relative_error": 3.0412438548998744e-09,
+ "visibility_difference": 0.0
+}

@@ -28,7 +28,7 @@ from ..constants import C0
 from ..errors import SignalError
 from ..kernels import _table
 from ..scene import HalfspacePattern, IsotropicPattern
-from .geometry import antenna_frame
+from .geometry import antenna_frame, row_segments
 
 N_FRAC = 1024
 PAIRS_PER_CHUNK = 1 << 21   # device pairs per (pulse block x scatterer chunk)
@@ -178,13 +178,20 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
             mom_cache[bb] = [cp.asarray(m) for m in wf.moment_spectra(f[band] - bb * bin_w, 2)]
         return mom_cache[bb]
 
-    pos_x = cp.asarray(sc.pos_m[:, 0].astype(np.float64))
-    pos_y = cp.asarray(sc.pos_m[:, 1].astype(np.float64))
-    pos_z = cp.asarray(sc.pos_m[:, 2].astype(np.float64))
-    sig_all = cp.asarray(np.asarray(sc.sigma_m2, dtype=np.float64))
-    ph_all = cp.asarray(np.asarray(sc.phase0_rad, dtype=np.float64))
-    pid_all = cp.asarray(np.asarray(sc.pattern_id))
-    pol_all = cp.asarray(np.asarray(sc.pol_phase_rad, dtype=np.float64)) if sc.pol_phase_rad is not None else None
+    def upload(a: int, b: int):
+        """Device copies of the scatterer rows [a, b): x, y, z, sigma, phase0, pattern id, pol phases."""
+        x = np.asarray(sc.pos_m[a:b], dtype=np.float64)
+        return (cp.asarray(x[:, 0]), cp.asarray(x[:, 1]), cp.asarray(x[:, 2]),
+                cp.asarray(np.asarray(sc.sigma_m2[a:b], dtype=np.float64)),
+                cp.asarray(np.asarray(sc.phase0_rad[a:b], dtype=np.float64)), cp.asarray(np.asarray(sc.pattern_id[a:b])),
+                cp.asarray(np.asarray(sc.pol_phase_rad[a:b], dtype=np.float64)) if sc.pol_phase_rad is not None else None)
+
+    # without IF-10 illumination this is the single segment [0, N): the same arrays and chunks as before (P1-1)
+    base_rows = (0, N) if sc.illumination is None else (0, int(sc.n_base))
+    base_dev = upload(*base_rows)
+    ill = sc.illumination
+    vis_bits = None if ill is None else cp.asarray(ill.visibility.bits)
+    eq_rows, eq_dev = None, None
     n_out_total = 0
     n_gated_total = 0
     peak = np.zeros(K, np.float32)
@@ -206,8 +213,18 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
         present = {}                             # bin -> [P] bool, pulse has selected pairs in the bin
         envmax = {}                              # bin -> [P] max |tau_rate| over the bin's pairs
         C = max(1, PAIRS_PER_CHUNK // P)
-        for lo_n in range(0, N, C):
-            hi_n = min(N, lo_n + C)
+        chunks = []
+        for seg_i, seg in enumerate(row_segments(sc, k0, k1)):
+            if seg_i == 0:                       # the IF-03 rows (maybe none)
+                dev = base_dev
+            else:                                # equivalent scatterers of the blocks of these pulses
+                if eq_rows != seg:
+                    eq_rows, eq_dev = seg, upload(*seg)
+                dev = eq_dev
+            chunks += [(dev, seg_i == 0, seg[0], a, min(seg[1], a + C)) for a in range(seg[0], seg[1], C)]
+        for dev, is_base, off, row_a, row_b in chunks:
+            pos_x, pos_y, pos_z, sig_all, ph_all, pid_all, pol_all = dev
+            lo_n, hi_n = row_a - off, row_b - off
             dx = p[:, 0:1] - pos_x[None, lo_n:hi_n]
             dy = p[:, 1:2] - pos_y[None, lo_n:hi_n]
             dz = p[:, 2:3] - pos_z[None, lo_n:hi_n]
@@ -233,6 +250,16 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
                 n_gated_total += int(cp.count_nonzero(~keep))
             sig, pair_ph = _aspect_sigma(cp, sig_all[lo_n:hi_n], pid_all[lo_n:hi_n], sc.patterns, lx, ly, lz,
                                          ph_all[lo_n:hi_n], None if pol_all is None else pol_all[lo_n:hi_n])
+            if ill is not None:                  # P1-1: visibility bits / block gating (same factor as the CPU path)
+                blk = ill.block_of_pulse[k0:k1]
+                if is_base:
+                    bb_d = cp.asarray(blk.astype(np.int64))
+                    bit = (vis_bits[lo_n:hi_n][:, bb_d >> 3] >> (bb_d & 7).astype(cp.uint8)[None, :]) & 1
+                    sig = sig * bit.T.astype(cp.float64)
+                else:
+                    rb = cp.asarray(ill.row_blocks[row_a:row_b])
+                    bb_d = cp.asarray(blk)[:, None]
+                    sig = sig * ((bb_d >= rb[None, :, 0]) & (bb_d < rb[None, :, 1])).astype(cp.float64)
             amp = G * (lam / (4.0 * math.pi * R)) * cp.sqrt(rp.Pt_w * sig / (4.0 * math.pi * Lnum)) / R
             if not bool(cp.all(cp.isfinite(amp))):
                 raise SignalError("non-finite amplitude")

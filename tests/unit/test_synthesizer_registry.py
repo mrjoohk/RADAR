@@ -95,3 +95,11 @@ def test_finufft_engine_unavailable_rejected(monkeypatch):
     assert ei.value.violated_rule == "engine_unavailable"
     monkeypatch.delitem(sys.modules, "finufft")
     assert (importlib.util.find_spec("finufft") is not None) == installed  # nothing was installed as a side effect
+
+
+def test_capabilities_default_empty_and_builtin_declared():
+    """P1-1 (UF-04-02): a method declares no capability by default; the built-in methods honour the illumination."""
+    from radarsim.signal.registry import RawSynthesizer, lookup_synthesizer
+    assert RawSynthesizer.capabilities == frozenset()
+    for m in ("direct", "impulse_fft"):
+        assert "illumination" in lookup_synthesizer(m).capabilities

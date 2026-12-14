@@ -137,10 +137,11 @@ def _ear_clip(poly: np.ndarray) -> list[tuple[int, int, int]]:
     return tris
 
 
-def _sample_polygon_points(poly: np.ndarray, n: int, rng: np.random.Generator) -> tuple:
+def _sample_polygon_points(poly: np.ndarray, n: int, rng: np.random.Generator, with_triangle: bool = False) -> tuple:
     """n uniform points in a CCW simple 2D polygon and their phases.
 
-    RNG order: triangle selection (N) -> barycentric (2N) -> phase (N) (shared by UF-03-03 and UF-03-08)."""
+    RNG order: triangle selection (N) -> barycentric (2N) -> phase (N) (shared by UF-03-03 and UF-03-08).
+    with_triangle adds the selected ear-clip triangle of each point (int32 [N], P1-1 UF-03-08)."""
     tris = np.array(_ear_clip(poly))
     a, b, c = poly[tris[:, 0]], poly[tris[:, 1]], poly[tris[:, 2]]
     tri_area = 0.5 * np.abs((b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (b[:, 1] - a[:, 1]) * (c[:, 0] - a[:, 0]))
@@ -156,7 +157,7 @@ def _sample_polygon_points(poly: np.ndarray, n: int, rng: np.random.Generator) -
     xy = a[sel] + r1[:, None] * (b[sel] - a[sel]) + r2[:, None] * (c[sel] - a[sel])
     phase = 2.0 * math.pi * rng.random(n)
     phase = np.where(phase >= 2.0 * math.pi, 0.0, phase)
-    return xy, phase
+    return (xy, phase, sel.astype(np.int32)) if with_triangle else (xy, phase)
 
 
 def sample_surface(polygon_m, z_m: float, sigma0_db: float, density: int, cell_area_m2: float,
@@ -291,7 +292,130 @@ def _pol_rng(vc: ValidatedConfig) -> np.random.Generator:
 def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None,
                 rng_epoch: np.random.Generator | None = None,
                 rng_pol: np.random.Generator | None = None) -> Scatterers:
-    """IF-03 wrapper: config targets -> partials (targets list order) -> assembled Scatterers.
+    """IF-03: the scatterers of build_scene_and_mesh."""
+    return build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol)[0]
+
+
+def _face_targets(t: dict) -> list:
+    """P1-1: the rough faces of a building as P1-3 3D surface targets (same sampling path, REQ-031)."""
+    from .mesh import building_polygons
+    out = []
+    for p in building_polygons(t, t["id"]):
+        if p.surface["surface"] == "rough":
+            s = {k: v for k, v in p.surface.items() if k != "surface"}
+            out.append({"id": p.face_id, "kind": "surface", "polygon_m": p.vertices_m.tolist(), **s})
+    return out
+
+
+def _mesh_partials(t: dict, src, cell: float, rng, pol, k_rad: float, materials, patterns: tuple, tri_map: dict):
+    """P1-1 (UF-03-21): rough groups of an inline/file mesh -> (partials, patterns, tri ids). One partial and one
+    record per group, triangles in file order inside a group; triangles with equal normals share a pattern."""
+    from . import scene_structure as ss
+    from .mesh import SAME_NORMAL_TOL, flat_normal, sample_triangle, scattering_spec, triangle_point_count  # noqa: F401
+    from .scattering import ChannelPattern
+    parts, tri_ids = [], []
+    for gi, g in enumerate(src.group_names):
+        s = t["groups"][g]
+        if s["surface"] != "rough":
+            continue
+        fid = f"{t['id']}:{g}"
+        sc = scattering_spec(s["scattering"]) if "scattering" in s else None
+        mat = materials(s["material"], fid) if sc is not None else None
+        pos, sig, ph, pid, tid = [], [], [], [], []
+        known: list = []
+        area_sum = 0.0
+        texture = None
+        tris = src.vertices_m[src.triangles[src.tri_group == gi]]
+        flat = "texture" in s and flat_normal(tris) is not None      # one patch grid over a flat group (UF-03-21)
+        for local, xyz in enumerate(tris):
+            p, sg, f = sample_triangle(xyz, s.get("sigma0_db"), s["density"], cell, rng, fid)
+            frame = ss.face_frame(xyz, fid)
+            if "texture" in s and not flat:
+                sg, texture = ss.apply_texture(sg, p, frame, s["texture"], rng)
+            area_sum += frame.area_m2
+            idx = next((i for n0, i in known if np.all(np.abs(n0 - frame.normal) <= SAME_NORMAL_TOL)), None)
+            if idx is None:
+                idx = len(patterns)
+                name = f"face:{fid}#{len(known)}"
+                nrm = tuple(frame.normal.tolist())
+                patterns = patterns + ((ChannelPattern(name, pol, sc, mat, k_rad, nrm) if sc is not None
+                                        else HalfspacePattern(name, nrm)),)
+                known.append((frame.normal, idx))
+            pos.append(p)
+            sig.append(sg)
+            ph.append(f)
+            pid.append(np.full(len(p), idx, np.int32))
+            tid.append(np.full(len(p), tri_map[fid][local], np.int32))
+        pos, sig = np.concatenate(pos), np.concatenate(sig)
+        if flat:
+            frame = ss.face_frame(tris[0], fid)
+            corners = frame.to_uv(tris.reshape(-1, 3))
+            sig, texture = ss.apply_texture(sig, pos, dataclasses.replace(frame, uv_m=corners), s["texture"], rng)
+        if pol in ("HV", "VH") and sc is None:
+            sig = sig * 0.0
+        rec = TargetRecord(fid, "surface", slice(0, len(pos)), pos.mean(axis=0), sigma0_db=s.get("sigma0_db"),
+                           normal=known[0][0].copy() if len(known) == 1 else None, area_true_m2=area_sum,
+                           density_rule="slant_cell", n_points=len(pos), texture=texture, material=mat, scattering=sc,
+                           channel=pol)
+        parts.append(Scatterers(pos, sig, np.concatenate(ph), np.concatenate(pid), (), (rec,)))
+        tri_ids.append(np.concatenate(tid))
+    return parts, patterns, tri_ids
+
+
+def _planned_mesh_points(t: dict, derived) -> int:
+    from .mesh import triangle_point_count
+    src = derived.meshes[t["id"]]
+    total = 0
+    for gi, g in enumerate(src.group_names):
+        s = t["groups"][g]
+        if s["surface"] == "rough":
+            v = src.vertices_m[src.triangles[src.tri_group == gi]]
+            area = 0.5 * np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1)
+            total += sum(triangle_point_count(a, s["density"], derived.density_cell_slant_m2) for a in area)
+    return total
+
+
+def _mesh_center(t: dict, meshes: dict) -> np.ndarray:
+    """Nominal position of a mesh target without sub-scatterers (all faces smooth)."""
+    if t["kind"] == "mesh":
+        return meshes[t["id"]].vertices_m.mean(axis=0)
+    fp = np.asarray(t["footprint_m"], np.float64).mean(axis=0)
+    return np.array([fp[0], fp[1], t["base_z_m"] + t["height_m"] / 2.0])
+
+
+def _collapse_mesh_records(sc: Scatterers, targets: list, meshes: dict, tri_map: dict) -> Scatterers:
+    """P1-1: one TargetRecord per mesh target (kind building | mesh); its per-face records go to `faces`."""
+    from .config.mesh import is_mesh, mesh_surfaces
+    by_id = {r.id: r for r in sc.targets}
+    recs, stop = [], 0
+    for t in targets:
+        if not is_mesh(t):
+            r = by_id[t["id"]]
+            recs.append(r)
+            stop = r.index.stop
+            continue
+        ids = [fid for _, fid, _ in mesh_surfaces(t) if fid in tri_map]
+        if t["kind"] == "mesh":
+            ids = [f"{t['id']}:{g}" for g in meshes[t["id"]].group_names]
+        fr = tuple(by_id[f] for f in ids if f in by_id)
+        start = fr[0].index.start if fr else stop
+        stop = fr[-1].index.stop if fr else stop
+        pos = np.asarray(sc.pos_m[start:stop])
+        recs.append(TargetRecord(t["id"], t["kind"], slice(start, stop),
+                                 pos.mean(axis=0) if len(pos) else _mesh_center(t, meshes), n_points=stop - start,
+                                 channel=fr[0].channel if fr else None,
+                                 n_triangles=int(sum(len(tri_map[f]) for f in ids)), faces=fr,
+                                 source="building" if t["kind"] == "building" else meshes[t["id"]].source_record()))
+    return dataclasses.replace(sc, targets=tuple(recs))
+
+
+def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None,
+                         rng_epoch: np.random.Generator | None = None,
+                         rng_pol: np.random.Generator | None = None) -> tuple:
+    """IF-03 wrapper: config targets -> partials (targets list order) -> (assembled Scatterers, SceneMesh | None).
+
+    P1-1: the rough faces of a building run through the P1-3/P1-2 face path as separate 3D faces; inline and file
+    meshes are sampled per triangle; with any mesh target the SceneMesh and tri_id are built.
 
     P1-3: per target face frame (3D) -> density rule -> sample -> texture -> microstructure (scene stream);
     after assembly the scene.epoch displacement (epoch stream). A config without P1 keys takes the P0 path.
@@ -308,18 +432,43 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
     for name in name_to_id:
         if isinstance(name, str) and name.startswith("face:"):
             raise SceneError("reserved pattern name", name)
-    targets = vc["scene.targets"]
+    from .config.mesh import is_mesh
+    all_targets = vc["scene.targets"]
+    has_mesh = any(is_mesh(t) for t in all_targets)
+    targets = []
+    for t in all_targets:
+        targets.extend(_face_targets(t) if t["kind"] == "building" else [t])
+
+    def material(spec, tid):
+        key = repr(sorted(spec.items()))
+        if key not in materials:
+            materials[key] = material_record(spec, vc["radar.f_c_hz"], tid)
+        return materials[key]
+
+    mesh = tri_map = None
+    if has_mesh:
+        from .mesh import build_scene_mesh
+        mesh, tri_map = build_scene_mesh(all_targets, vc.derived.meshes, material)
+    tri_parts: list = []
     seed_given = vc.get("scene.seed") is not None
     epoch = vc.get("scene.epoch")
-    p1 = seed_given or epoch is not None or any(ss.target_uses_p1(t) for t in targets)
+    p1 = has_mesh or seed_given or epoch is not None or any(ss.target_uses_p1(t) for t in targets)
     d = vc.derived
     if p1:
-        total = sum(ss.planned_points(t, seed_given, d) for t in targets)
+        total = sum(ss.planned_points(t, seed_given, d) for t in targets if t["kind"] != "mesh")
+        total += sum(_planned_mesh_points(t, vc.derived) for t in targets if t["kind"] == "mesh")
         if total > MAX_SUB_SCATTERERS:
             raise SceneError(f"too many sub-scatterers: {total} in the scene (limit {MAX_SUB_SCATTERERS})")
     partials = []
     f_c = vc["radar.f_c_hz"]
+    flat_ids = {t["id"] for t in all_targets}          # flat surface targets keep tri_id -1 (P11-D5)
     for t in targets:
+        if t["kind"] == "mesh":
+            parts, patterns, tids = _mesh_partials(t, vc.derived.meshes[t["id"]], d.density_cell_slant_m2, rng_scene,
+                                                   pol, k_rad, material, patterns, tri_map)
+            partials.extend(parts)
+            tri_parts.extend(tids)
+            continue
         if t["kind"] in ("point", "canonical"):
             part = point_targets_to_scatterers([t], f_c)
             if "microstructure" in t:
@@ -330,6 +479,7 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
                 smat, gain, shift = canonical_scattering(t, pol)
                 part = _with_record(_apply_channel_gain(part, gain, shift), scattering_matrix=smat, channel=pol)
             partials.append(part)
+            tri_parts.append(np.full(part.n, -1, np.int32))
             continue
         cell, rule = ss.select_density_rule(t, seed_given, d) if p1 else (d.resolution_cell_area_m2, None)
         poly = np.asarray(t["polygon_m"], dtype=np.float64)
@@ -340,15 +490,13 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
                 raise SceneError("a scattering face carries its own channel pattern", t["id"])
             face = ss.face_frame(poly, t["id"], z_m=t["z_m"] if poly.shape[1] == 2 else None)
             part = ss.sample_face(face, None, t["density"], cell, rng_scene, t["id"])
-            key = repr(sorted(t["material"].items()))
-            if key not in materials:
-                materials[key] = material_record(t["material"], vc["radar.f_c_hz"], t["id"])
+            mat = material(t["material"], t["id"])
             spec = ScatteringSpec(sc_spec["model"], sc_spec["rms_height_m"], sc_spec.get("corr_length_m"),
                                   sc_spec.get("correlation"), sc_spec.get("rho_hhvv"))
             name = f"face:{t['id']}"
             name_to_id[name] = len(patterns)
-            patterns = patterns + (ChannelPattern(name, pol, spec, materials[key], k_rad, tuple(face.normal.tolist())),)
-            part = _with_record(part, material=materials[key], scattering=spec, channel=pol)
+            patterns = patterns + (ChannelPattern(name, pol, spec, mat, k_rad, tuple(face.normal.tolist())),)
+            part = _with_record(part, material=mat, scattering=spec, channel=pol)
             if poly.shape[1] == 2:            # P0-format polygon: keep the 2D outline (z in nominal_pos_m)
                 part = _with_record(part, polygon_m=poly.copy())
         elif poly.shape[1] == 3:
@@ -379,6 +527,9 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
                 part = dataclasses.replace(part, sigma_m2=np.asarray(part.sigma_m2, dtype=np.float64) * 0.0)
             part = _with_record(part, channel=pol)
         partials.append(part)
+        if has_mesh:
+            local = part.tri_id if t["id"] in tri_map and t["id"] not in flat_ids else None
+            tri_parts.append(np.full(part.n, -1, np.int32) if local is None else tri_map[t["id"]][local])
     ids = [r.id for p in partials for r in p.targets]
     if len(ids) != len(set(ids)):
         raise SceneError("duplicate target id")
@@ -408,8 +559,11 @@ def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog
         if epoch is not None:
             set_flag("epoch", {"sigma_m": list(epoch["sigma_m"]), "seed": int(epoch["seed"]),
                                "targets": epoch["targets"]})
+    if has_mesh:
+        tri = np.concatenate(tri_parts).astype(np.int32) if tri_parts else np.zeros(0, np.int32)
+        sc = dataclasses.replace(_collapse_mesh_records(sc, all_targets, vc.derived.meshes, tri_map), tri_id=_ro(tri))
     if epoch is not None:
         if rng_epoch is None:
             rng_epoch = np.random.Generator(np.random.PCG64(np.random.SeedSequence(int(epoch["seed"])).spawn(3)[2]))
         sc = ss.apply_epoch_displacement(sc, epoch, rng_epoch)
-    return sc
+    return sc, mesh

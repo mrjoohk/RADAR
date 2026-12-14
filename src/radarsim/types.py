@@ -84,6 +84,11 @@ class DerivedQuantities:
     # P1-2 (2026-12-07): run channel and theta_loc range (rad) of each scattering face (None = back-facing)
     polarization: str | None = None
     face_incidence_rad: dict = field(default_factory=dict)
+    # P1-1 (2026-12-10): inline/file meshes, block size actually used (deg, None = pulse update or no mesh) and the
+    # theta_loc range of each rough scattering face of a mesh target
+    meshes: dict = field(default_factory=dict)
+    raytracing_block_deg: float | None = None
+    mesh_face_incidence_rad: dict = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -174,6 +179,10 @@ class TargetRecord:
     scattering: "ScatteringSpec | None" = None
     scattering_matrix: np.ndarray | None = None
     channel: str | None = None
+    # P1-1 optional fields (2026-12-10): mesh targets (kind building | mesh)
+    n_triangles: int | None = None
+    faces: tuple | None = None            # per-face TargetRecord (id = face_id) of a mesh target
+    source: Any = None                    # "building" | "inline" | {file, sha256, units_m, transform}
 
     def summary(self) -> dict:
         d = {"id": self.id, "kind": self.kind, "index": [self.index.start, self.index.stop],
@@ -209,6 +218,12 @@ class TargetRecord:
             d["scattering_matrix"] = [[[float(m[i, j].real), float(m[i, j].imag)] for j in range(2)] for i in range(2)]
         if self.channel is not None:
             d["channel"] = self.channel
+        if self.n_triangles is not None:
+            d["n_triangles"] = int(self.n_triangles)
+        if self.faces is not None:
+            d["faces"] = [f.id for f in self.faces]
+        if self.source is not None:
+            d["source"] = _plain(self.source)
         return d
 
 
@@ -304,6 +319,11 @@ class Scatterers:
     pattern_refs: tuple = ()          # per-target pattern name (pre-assembly)
     # P1-2 (2026-12-07): (phi', phi'') [N, 2] rad of scattering-face points, other rows 0; None without polarization
     pol_phase_rad: np.ndarray | None = None
+    # P1-1 (2026-12-10): SceneMesh triangle of each mesh point (-1 elsewhere; None without mesh targets); the IF-10
+    # visibility / block gating; number of IF-03 rows (rows >= n_base are equivalent scatterers)
+    tri_id: np.ndarray | None = None
+    illumination: "Illumination | None" = None
+    n_base: int | None = None
 
     @property
     def n(self) -> int:
@@ -312,6 +332,187 @@ class Scatterers:
     @staticmethod
     def empty() -> "Scatterers":
         return Scatterers(np.zeros((0, 3)), np.zeros(0), np.zeros(0), np.zeros(0, np.int32))
+
+
+# --------------------------------------------------------------------- P1-1 mesh and ray tracing (2026-12-10)
+@dataclass(frozen=True)
+class MeshSource:
+    """IF-01 (UF-01-09): inline or file mesh in ENU metres."""
+    kind: str                             # inline | obj | stl
+    vertices_m: np.ndarray
+    triangles: np.ndarray
+    tri_group: np.ndarray
+    group_names: tuple
+    sha256: str | None = None
+    file: str | None = None
+    units_m: float | None = None
+    transform: dict | None = None
+    n_skipped_statements: int = 0
+    normal_mismatch_fraction: float | None = None
+
+    def source_record(self):
+        if self.file is None:
+            return "inline"
+        return {"file": self.file, "sha256": self.sha256, "units_m": self.units_m, "transform": self.transform}
+
+
+@dataclass(frozen=True)
+class MeshFace:
+    """IF-03: one face of the scene mesh (building polygon, mesh group or flat surface target)."""
+    face_id: str
+    target_id: str
+    surface: str                          # rough | smooth
+    sigma0_db: float | None = None
+    scattering: ScatteringSpec | None = None
+    material: MaterialRecord | None = None
+    normal: np.ndarray | None = None      # planar faces only
+
+    @property
+    def reflector(self) -> bool:          # Q-35: only faces with a material reflect
+        return self.material is not None
+
+    @property
+    def rms_height_m(self) -> float:
+        return float(self.scattering.rms_height_m) if self.scattering is not None else 0.0
+
+
+@dataclass(frozen=True)
+class SceneMesh:
+    """IF-03 (UF-03-20): triangles of mesh targets and flat surface targets; independent of the trajectory."""
+    vertices_m: np.ndarray                # float64 [V, 3]
+    triangles: np.ndarray                 # int32 [T, 3], counter-clockwise from outside
+    tri_normal: np.ndarray                # float64 [T, 3]
+    tri_area_m2: np.ndarray               # float64 [T]
+    tri_face: np.ndarray                  # int32 [T]
+    faces: tuple                          # MeshFace
+
+    @property
+    def n_triangles(self) -> int:
+        return int(self.triangles.shape[0])
+
+    def bbox(self) -> tuple[np.ndarray, np.ndarray]:
+        return self.vertices_m.min(axis=0), self.vertices_m.max(axis=0)
+
+
+@dataclass(frozen=True)
+class BlockPlan:
+    """IF-10 (UF-10-01)."""
+    update: str                           # block | pulse
+    block_deg: float | None
+    block_of_pulse: np.ndarray            # int32 [K]
+    center_pulse: np.ndarray              # int32 [B]
+    radar_pos_m: np.ndarray               # float64 [B, 3]
+    ref_point_m: np.ndarray               # float64 [3]
+    angle_rad: np.ndarray                 # float64 [K], accumulated squint angle
+
+    @property
+    def n_blocks(self) -> int:
+        return int(self.center_pulse.shape[0])
+
+
+@dataclass(frozen=True)
+class VisibilityMask:
+    """IF-10: packed visibility bits [N, ceil(B/8)], little bit order, 1 = visible."""
+    bits: np.ndarray
+    n_blocks: int
+
+    @staticmethod
+    def pack(v: np.ndarray) -> "VisibilityMask":
+        v = np.asarray(v, dtype=bool)
+        return VisibilityMask(np.packbits(v, axis=1, bitorder="little"), int(v.shape[1]))
+
+    def unpack(self, rows: slice | None = None, blocks=None) -> np.ndarray:
+        """uint8 [n, b] of the given rows (slice) and block indices (array or slice; default all)."""
+        b = self.bits if rows is None else self.bits[rows]
+        if blocks is None:
+            blocks = np.arange(self.n_blocks)
+        elif isinstance(blocks, slice):
+            blocks = np.arange(self.n_blocks)[blocks]
+        blocks = np.asarray(blocks, dtype=np.int64)
+        return (b[:, blocks >> 3] >> (blocks & 7).astype(np.uint8)) & 1
+
+
+@dataclass(frozen=True)
+class Illumination:
+    """IF-10: per-pulse factor f(n, k). Rows < n_base follow the visibility bits, later rows are on for block_of_pulse
+    in [row_blocks[n, 0], row_blocks[n, 1])."""
+    block_of_pulse: np.ndarray            # int32 [K]
+    visibility: VisibilityMask
+    row_blocks: np.ndarray                # int32 [N, 2], (-1, -1) for rows < n_base
+
+
+@dataclass(frozen=True)
+class EquivalentScatterers:
+    """IF-10: multi-bounce returns as point scatterers of the run channel."""
+    pos_m: np.ndarray                     # float64 [M, 3]
+    amp_m: np.ndarray                     # complex128 [M], |amp|^2 = RCS m^2
+    order: np.ndarray                     # int8 [M]
+    kind: np.ndarray                      # int8 [M], 0 = coherent chain, 1 = mixed path
+    block_range: np.ndarray               # int32 [M, 2]
+    path_tri: np.ndarray                  # int32 [M, 3]
+    scat_index: np.ndarray                # int64 [M]
+
+    @property
+    def n(self) -> int:
+        return int(self.pos_m.shape[0])
+
+    @staticmethod
+    def empty() -> "EquivalentScatterers":
+        return EquivalentScatterers(np.zeros((0, 3)), np.zeros(0, np.complex128), np.zeros(0, np.int8),
+                                    np.zeros(0, np.int8), np.zeros((0, 2), np.int32), np.zeros((0, 3), np.int32),
+                                    np.zeros(0, np.int64))
+
+    @staticmethod
+    def concat(parts) -> "EquivalentScatterers":
+        parts = [p for p in parts if p.n]
+        if not parts:
+            return EquivalentScatterers.empty()
+        return EquivalentScatterers(*(np.concatenate([getattr(p, f) for p in parts]) for f in (
+            "pos_m", "amp_m", "order", "kind", "block_range", "path_tri", "scat_index")))
+
+    def take(self, idx) -> "EquivalentScatterers":
+        return EquivalentScatterers(*(getattr(self, f)[idx] for f in (
+            "pos_m", "amp_m", "order", "kind", "block_range", "path_tri", "scat_index")))
+
+
+@dataclass(frozen=True)
+class RaytracingSummary:
+    shadow: bool
+    max_order: int
+    update: str
+    block_deg: float | None
+    ray_spacing_lambda: float
+    cell_m: float
+    n_blocks: int
+    block_center_pulses: tuple
+    rays_by_order: dict
+    equivalents_by_order: dict
+    families: dict
+    grazing: dict
+    n_occluded_pairs: int
+    bvh: dict
+    stage_s: dict
+
+    def as_dict(self) -> dict:
+        return {"shadow": bool(self.shadow), "max_order": int(self.max_order), "update": self.update,
+                "block_deg": None if self.block_deg is None else float(self.block_deg),
+                "ray_spacing_lambda": float(self.ray_spacing_lambda), "cell_m": float(self.cell_m),
+                "n_blocks": int(self.n_blocks), "block_center_pulses": [int(x) for x in self.block_center_pulses],
+                "rays_by_order": {str(k): int(v) for k, v in sorted(self.rays_by_order.items())},
+                "equivalents_by_order": {str(k): int(v) for k, v in sorted(self.equivalents_by_order.items())},
+                "families": {k: {"order": int(v["order"]), "n_paths": int(v["n_paths"]),
+                                 "sum_abs2_m2": float(v["sum_abs2_m2"])} for k, v in sorted(self.families.items())},
+                "grazing": {k: float(v) for k, v in sorted(self.grazing.items())},
+                "n_occluded_pairs": int(self.n_occluded_pairs), "bvh": {k: int(v) for k, v in self.bvh.items()},
+                "stage_s": {k: float(v) for k, v in self.stage_s.items()}}
+
+
+@dataclass(frozen=True)
+class TracedScene:
+    scatterers: Scatterers
+    blocks: BlockPlan
+    equivalents: EquivalentScatterers
+    summary: RaytracingSummary
 
 
 # --------------------------------------------------------------------- IF-04

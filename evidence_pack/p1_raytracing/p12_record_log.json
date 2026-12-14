@@ -1,0 +1,32 @@
+{
+ "REQ027_oh_look30_HV": {
+  "backend_used": "cpu",
+  "config_hash": "a81b942ff85fa0990a38fedf467ee607e0eae44bef1d5892e140cb1bed47b33a",
+  "seconds": 89.8
+ },
+ "REQ027_spm_look45_VV": {
+  "backend_used": "cpu",
+  "config_hash": "355858d3a9369a13ddf6e3e2763567b91f9eeb6e851644ed3b967c87e68fdb50",
+  "seconds": 57.7
+ },
+ "REQ028_oh_noise_HV": {
+  "backend_used": "cpu",
+  "config_hash": "6633b992039893547d7cfe30e1265f4ce40fc12da6b1c774b989cb8ee21a5e7d",
+  "seconds": 37.0
+ },
+ "REQ029_canonical_HV": {
+  "backend_used": "cpu",
+  "config_hash": "b3ea8b6e660104a103835a7ae7dd20558b8ad2e91f9b5e38fa7910337f9512c4",
+  "seconds": 13.2
+ },
+ "REQ029_quad_pol_VV": {
+  "backend_used": "cpu",
+  "config_hash": "e3d2c168cb91b59ce56cfd84ed770e134f1e5a9fca5d7cec5f5703f4fe2b0298",
+  "seconds": 65.8
+ },
+ "REQ030_slopes_HV": {
+  "backend_used": "cpu",
+  "config_hash": "d81051ac41e3f55987c6f6e3c413bb96b171bdc3c91e976b0f5b743e9ba970a6",
+  "seconds": 64.4
+ }
+}

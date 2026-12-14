@@ -1,0 +1,23 @@
+{
+ "dihedral": {
+  "pattern_loss_db": -0.08102873154759832,
+  "predicted_dbsm": 44.075502073630474,
+  "rcs_dbsm": -1.907202004428247,
+  "shape": "dihedral",
+  "target": "dihedral"
+ },
+ "plate": {
+  "pattern_loss_db": -0.08102873154759832,
+  "predicted_dbsm": 41.06520211699066,
+  "rcs_dbsm": 41.23184998589355,
+  "shape": "plate",
+  "target": "plate"
+ },
+ "trihedral": {
+  "pattern_loss_db": 0.0,
+  "predicted_dbsm": 36.37501830134164,
+  "rcs_dbsm": -4.526271062209318,
+  "shape": "trihedral",
+  "target": "trihedral"
+ }
+}

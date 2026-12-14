@@ -11,9 +11,11 @@ ORACLES = [PKG / "evaluation" / "_physics.py", PKG / "evaluation" / "oracles.py"
            PKG / "evaluation" / "face_projection.py",
            # P1-2 (2026-12-07): reference permittivity, surface models and polarimetry (P12-D8)
            PKG / "evaluation" / "dielectric_ref.py", PKG / "evaluation" / "surface_ref.py",
-           PKG / "evaluation" / "polarimetry.py", PKG / "evaluation" / "pol_eval.py"]
+           PKG / "evaluation" / "polarimetry.py", PKG / "evaluation" / "pol_eval.py",
+           # P1-1 (2026-12-10): ray tracing predictions and measurements
+           PKG / "evaluation" / "raytracing_pred.py", PKG / "evaluation" / "raytracing_eval.py"]
 BANNED = ("radarsim.signal", "radarsim.imaging", "radarsim.calibration", "radarsim.windows",
-          "radarsim.scattering", "radarsim.config.incidence")
+          "radarsim.scattering", "radarsim.config.incidence", "radarsim.raytracing", "radarsim.mesh")
 
 
 def _imports(path: Path) -> set:
@@ -39,7 +41,7 @@ def test_oracles_do_not_import_chain():
     code = ("import sys; sys.path.insert(0, %r); import radarsim.evaluation.oracles, radarsim.evaluation._physics, "
             "radarsim.evaluation.speckle, radarsim.evaluation.coherence_pred, radarsim.evaluation.face_projection, "
             "radarsim.evaluation.dielectric_ref, radarsim.evaluation.surface_ref, radarsim.evaluation.polarimetry, "
-            "radarsim.evaluation.pol_eval; "
+            "radarsim.evaluation.pol_eval, radarsim.evaluation.raytracing_pred, radarsim.evaluation.raytracing_eval; "
             "print(sorted(m for m in sys.modules if m.startswith(%r)))" % (str(PKG.parent), BANNED))
     loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert loaded == "[]", loaded

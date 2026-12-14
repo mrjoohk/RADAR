@@ -1,0 +1,7 @@
+REQ027_oh_look30_HV equal
+REQ027_spm_look45_VV equal
+REQ028_oh_noise_HV equal
+REQ029_canonical_HV equal
+REQ029_quad_pol_VV equal
+REQ030_slopes_HV equal
+6/6 scenes equal to the CPU record taken before P1-1

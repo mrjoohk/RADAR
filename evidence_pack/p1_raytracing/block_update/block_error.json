@@ -1,0 +1,66 @@
+{
+ "candidates": [
+  {
+   "block_deg": 0.8,
+   "diff_energy_db": -47.95946364623595,
+   "max_order_1_diff_energy_db": -37.22766524551964,
+   "shadow_edge_shift_cells": 0.0006797265605201432,
+   "line_shift_cells": 6.7372621121564805e-06,
+   "n_blocks": 4,
+   "scene_stage_s": 2.2031855000532232
+  },
+  {
+   "block_deg": 0.4,
+   "diff_energy_db": -54.69725330554005,
+   "max_order_1_diff_energy_db": -39.65647123728235,
+   "shadow_edge_shift_cells": 0.0006938457620505261,
+   "line_shift_cells": 2.3064578150657124e-07,
+   "n_blocks": 8,
+   "scene_stage_s": 4.263671999971848
+  },
+  {
+   "block_deg": 0.2,
+   "diff_energy_db": -59.6809678726007,
+   "max_order_1_diff_energy_db": -43.07717985999805,
+   "shadow_edge_shift_cells": 0.0011062628484354376,
+   "line_shift_cells": 9.661195507217559e-06,
+   "n_blocks": 15,
+   "scene_stage_s": 8.511747499927878
+  },
+  {
+   "block_deg": 0.1,
+   "diff_energy_db": -65.58930569526181,
+   "max_order_1_diff_energy_db": -46.05575430674154,
+   "shadow_edge_shift_cells": 0.0003868376055762189,
+   "line_shift_cells": 3.3214011641620586e-06,
+   "n_blocks": 29,
+   "scene_stage_s": 16.094456199964043
+  },
+  {
+   "block_deg": 0.05,
+   "diff_energy_db": -68.76710826287459,
+   "max_order_1_diff_energy_db": -49.5428771300405,
+   "shadow_edge_shift_cells": 0.0007428297932834551,
+   "line_shift_cells": 5.593187599760923e-06,
+   "n_blocks": 58,
+   "scene_stage_s": 32.52997829997912
+  },
+  {
+   "block_deg": 0.025,
+   "diff_energy_db": -72.21560348011113,
+   "max_order_1_diff_energy_db": -54.14214355349422,
+   "shadow_edge_shift_cells": 0.0013671912926340255,
+   "line_shift_cells": 1.7103311695193263e-06,
+   "n_blocks": 116,
+   "scene_stage_s": 67.17583249992458
+  }
+ ],
+ "pulse_scene_stage_s": 585.6006011999561,
+ "default_block_deg": 0.8,
+ "default_passes": true,
+ "next_larger_violates": null,
+ "limits": {
+  "diff_energy_db": -30.0,
+  "shift_cells": 0.1
+ }
+}

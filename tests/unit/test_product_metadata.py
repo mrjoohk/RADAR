@@ -307,3 +307,47 @@ def test_schema_accepts_polarization_and_rejects_bad_channel(pol_run):
     md["polarization"]["basis"] = "FSA"
     with pytest.raises(ProductError):
         validate_metadata(md)
+
+
+# ---------------------------------------------------------------- P1-1 (2026-12-10)
+def _p11_run(tmp_path, order=1, **rt):
+    import json
+    from radarsim.runner import run_scenario
+    from radarsim.scenarios import box_building, mesh_config, rough_sigma0
+    s = rough_sigma0(-10.0)
+    cfg = mesh_config([box_building("b", (0.0, 0.0), (4.0, 3.0), 3.0, s, s, s)], {"max_order": order, **rt},
+                      polarization="HH" if order > 1 else None, products=("slc",))
+    r = run_scenario(cfg, output_dir=tmp_path / "run", options={"backend": "cpu"})
+    return json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))
+
+
+def test_raytracing_metadata_recorded(tmp_path):
+    """metadata.raytracing and the mesh fields of scene_truth; block_deg is null for a pulse update."""
+    md = _p11_run(tmp_path, update="pulse")
+    rt = md["raytracing"]
+    assert rt["update"] == "pulse" and rt["block_deg"] is None and rt["n_blocks"] == md["platform"]["n_pulses"]
+    t = md["scene_truth"][0]
+    assert t["kind"] == "building" and t["n_triangles"] == 10 and t["source"] == "building" and len(t["faces"]) == 5
+
+
+def test_raytracing_assumptions_from_flags(tmp_path):
+    """Shadow sentences always, multi-bounce sentences only for runs with a channel."""
+    from radarsim.products.metadata import _p1_assumptions
+    base = {"shadow": True, "max_order": 1, "update": "block", "block_deg": 0.4, "ray_spacing_lambda": 0.5, "cell_m": 0.1}
+    a = _p1_assumptions({"raytracing": {**base, "polarized": False}})
+    b = _p1_assumptions({"raytracing": {**base, "polarized": True, "max_order": 2}})
+    assert "raytracing_shadow" in a and "raytracing_chains" not in a and "0.4 deg" in a["raytracing_update"]
+    assert "raytracing_mixed_paths" in b and _p1_assumptions({}) == {}
+    assert "raytracing_shadow" in _p11_run(tmp_path)["model_assumptions"]
+
+
+def test_schema_accepts_optional_raytracing(tmp_path):
+    """The schema accepts metadata with and without the raytracing object and rejects a malformed one."""
+    import pytest
+    from radarsim.errors import ProductError
+    from radarsim.products.metadata import validate_metadata
+    md = _p11_run(tmp_path)
+    assert validate_metadata(md)
+    assert validate_metadata({k: v for k, v in md.items() if k != "raytracing"})
+    with pytest.raises(ProductError):
+        validate_metadata({**md, "raytracing": {**md["raytracing"], "max_order": 7}})

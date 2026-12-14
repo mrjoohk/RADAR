@@ -145,7 +145,7 @@ def _theory_matrix(t: dict) -> np.ndarray:
 
 def _peak_values(slcs: dict, x, y, pos_m, units) -> dict:
     """Complex value of every channel at the strongest channel's interpolated peak (UF-08-05 chip, factor 8)."""
-    from .metrics import Skipped, extract_point_chip, subpixel_peak
+    from .metrics import Skipped, extract_point_chip, fft_interpolate_2d, subpixel_peak
     chips = {}
     for ch, s in slcs.items():
         try:
@@ -157,7 +157,16 @@ def _peak_values(slcs: dict, x, y, pos_m, units) -> dict:
         raise EvaluationError("polarimetric", "chip shape differs between channels")
     best = max(chips, key=lambda c: float(np.max(np.abs(chips[c][0]))))
     _pr, _pc, r, c = subpixel_peak(chips[best][0])
-    return {ch: complex(chips[ch][0][r, c]) for ch in chips}
+    # every channel is read in the window of the strongest one: chips are cut around each channel's own peak pixel, and a
+    # target midway between two pixels can be cut one pixel apart (found with P1-1 mesh targets)
+    r0, c0 = chips[best][3]
+    h, w = chips[best][2].shape
+    out = {}
+    for ch, s in slcs.items():
+        chip = chips[ch][0] if chips[ch][3] == (r0, c0) else fft_interpolate_2d(
+            np.asarray(s[r0:r0 + h, c0:c0 + w], dtype=np.complex128), 8)
+        out[ch] = complex(chip[r, c])
+    return out
 
 
 def evaluate_polarimetric_set(pol_set, pol_spec: dict, output_dir) -> Path:
@@ -291,8 +300,11 @@ def evaluate_polarimetric_set(pol_set, pol_spec: dict, output_dir) -> Path:
             reg["pauli"] = {"odd": float(np.mean(odd)), "even": float(np.mean(even)), "cross": float(np.mean(cross))}
 
     units = (d.ground_res_unit_m, d.az_res_unit_m)
-    for tid in pol_spec.get("targets", ()):
-        t = target_spec(vc, tid)
+    # P1-1: smooth mesh targets given as {target, shape, position_m}; read like canonical targets (P1-A15 matrices)
+    mesh_targets = {t["target"]: {"kind": "canonical", "shape": t["shape"], "position_m": t["position_m"]}
+                    for t in pol_spec.get("mesh_targets", ())}
+    for tid in list(pol_spec.get("targets", ())) + list(mesh_targets):
+        t = mesh_targets[tid] if tid in mesh_targets else target_spec(vc, tid)
         try:
             vals = _peak_values(slc, x, y, t["position_m"], units)
         except EvaluationError as e:
@@ -324,6 +336,11 @@ def evaluate_polarimetric_set(pol_set, pol_spec: dict, output_dir) -> Path:
                                              math.degrees(np.angle(vals[c] * np.conj(vals[ref_ch])))) for c in vals}
         result["targets"][tid] = ent
 
+    if "double_bounce" in want:                                  # P1-1 (REQ-034)
+        from .raytracing_eval import polarimetric_double_bounce
+        result["double_bounce"], sk = polarimetric_double_bounce(loaded, vcs, pol_set.scatterers, pos,
+                                                                 np.asarray(ps.vel_mps), (x, y, z))
+        skipped.extend(sk)
     nr = pol_spec.get("noise_region")
     if nr is not None and need("noise_region", "HV", "VH"):
         (x0, x1), (y0, y1) = nr

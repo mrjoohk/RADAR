@@ -125,7 +125,7 @@ def sample_face(face: FaceFrame, sigma0_db: float | None, density: int, cell_are
     n = int(math.ceil(density * area / cell_area_m2))
     if n > MAX_POINTS:
         raise SceneError(f"too many sub-scatterers: {n} (~{n * 64 / 1e9:.2f} GB)", target_id)
-    uv, phase = _sample_polygon_points(face.uv_m, n, rng)
+    uv, phase, tri = _sample_polygon_points(face.uv_m, n, rng, with_triangle=True)
     pos = face.to_xyz(uv)
     sigma_each = (1.0 if sigma0_db is None else 10.0 ** (sigma0_db / 10.0)) * area / n
     centroid = pos.mean(axis=0) if n else face.origin_m.copy()
@@ -134,7 +134,8 @@ def sample_face(face: FaceFrame, sigma0_db: float | None, density: int, cell_are
                        sigma0_db=None if sigma0_db is None else float(sigma0_db),
                        polygon_m=face.to_xyz(face.uv_m), pattern=name, normal=face.normal.copy(), area_true_m2=area,
                        n_points=n)
-    return Scatterers(pos, np.full(n, sigma_each), phase, np.full(n, -1, np.int32), (), (rec,), (name,))
+    # tri_id: local ear-clip triangle of each point (P1-1); assemble_scatterers drops it, build_scene_and_mesh maps it
+    return Scatterers(pos, np.full(n, sigma_each), phase, np.full(n, -1, np.int32), (), (rec,), (name,), tri_id=tri)
 
 
 # ------------------------------------------------------------------ UF-03-09

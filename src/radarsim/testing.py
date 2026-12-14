@@ -133,7 +133,7 @@ def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog |
 
     backend "gpu" runs raw synthesis, backprojection and calibration on the device (host arrays out)."""
     from .trajectory import build_platform_state
-    from .scene import build_scene
+    from .scene import build_scene_and_mesh
     from .signal import synthesize_echo
     from .imaging import form_slc
     from .calibration import calibrate_slc
@@ -146,8 +146,8 @@ def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog |
     ps = build_platform_state(vc, state_vectors)
     rp = None if channel is None else make_pol_rng(
         vc.get("scene.seed") if vc.get("scene.seed") is not None else vc["run.seed"])
-    sc = build_scene(vc, rs, log, make_epoch_rng(epoch["seed"] if epoch is not None else None), rp)
-    out = {"vc": vc, "ps": ps, "sc": sc, "log": log}
+    sc, mesh = build_scene_and_mesh(vc, rs, log, make_epoch_rng(epoch["seed"] if epoch is not None else None), rp)
+    out = {"vc": vc, "ps": ps, "sc": sc, "log": log, "mesh": mesh}
     if upto == "scene":
         return out
     if backend == "gpu":      # same rule as the runner: fast mode and CPU-only synthesizers stay on the CPU
@@ -157,7 +157,13 @@ def run_chain(config: dict, upto: str = "cal", state_vectors=None, log: RunLog |
             backend = "cpu"
     be = backend_handle(backend)
     out["backend"] = backend
-    out["echo"] = synthesize_echo(vc, ps, sc, rn, be, None, log)
+    lit = sc
+    if mesh is not None:                                       # P1-1: IF-10
+        from .raytracing import trace_scene
+        out["traced"], warnings = trace_scene(vc, ps, sc, mesh, be)
+        log.extend(warnings)
+        lit = out["traced"].scatterers
+    out["echo"] = synthesize_echo(vc, ps, lit, rn, be, None, log)
     if upto == "echo":
         return out
     out["slc"] = form_slc(out["echo"], ps, vc, be, None, log)

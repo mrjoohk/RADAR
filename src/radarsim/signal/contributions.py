@@ -14,8 +14,8 @@ from ..constants import C0
 from ..errors import SignalError
 from ..types import PlatformState, PulseContributions, RadarParams, Scatterers, TimeAxis
 from .geometry import (_exact_delay_from_offsets, _geometry_from_offsets, _pair_offsets, antenna_frame,
-                       antenna_gain, aspect_sigma, aspect_sigma_phase, has_channel_pattern, illumination_gate,
-                       radar_equation_amplitude)
+                       antenna_gain, aspect_sigma, aspect_sigma_phase, has_channel_pattern, illumination_factor,
+                       illumination_gate, radar_equation_amplitude, row_segments)
 
 MAX_PAIRS_PER_BLOCK = 1 << 23
 TASK_PULSES = 8  # pulses per parallel task (fixed: task boundaries never depend on the worker count)
@@ -92,6 +92,8 @@ class PulseContributionSource:
                                             sc.phase0_rad[lo:hi], pp)
         else:
             sig, phase = aspect_sigma(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los), None
+        if sc.illumination is not None:                      # P1-1: visibility bits and block gating (IF-10)
+            sig = sig * illumination_factor(sc, ks, lo, hi)
         amp = radar_equation_amplitude(rp.Pt_w, rp.loss_db, lam, G, sig, R)
         ta = self.t_axis
         t_end = ta.t_win_s + ta.n_fast / ta.f_s_hz
@@ -107,16 +109,19 @@ class PulseContributionSource:
         """Contributions of pulses [k0, k1): (PulseContributions, n_outside_window, n_gated_pairs)."""
         ks = slice(k0, k1)
         nk = k1 - k0
-        N = self.scatterers.n
         eff = max(1, min(ch, MAX_PAIRS_PER_BLOCK // max(nk, 1) // 8))
         parts = []
         n_out_total = n_gated_total = 0
-        for lo in range(0, N, eff):
-            hi = min(N, lo + eff)
-            arrs, n_out, n_g = self._chunk_pairs(ks, lo, hi)
-            n_out_total += n_out
-            n_gated_total += n_g
-            parts.append((arrs[0] + k0, arrs[1] + lo) + tuple(arrs[2:]))
+        for seg_lo, seg_hi in row_segments(self.scatterers, k0, k1):
+            for lo in range(seg_lo, seg_hi, eff):
+                hi = min(seg_hi, lo + eff)
+                arrs, n_out, n_g = self._chunk_pairs(ks, lo, hi)
+                n_out_total += n_out
+                n_gated_total += n_g
+                phase_col = arrs[5:]
+                if self._channel and not phase_col:          # a chunk without ChannelPattern rows: scatterer phase0
+                    phase_col = (np.asarray(self.scatterers.phase0_rad, np.float64)[arrs[1] + lo],)
+                parts.append((arrs[0] + k0, arrs[1] + lo) + tuple(arrs[2:5]) + tuple(phase_col))
         if parts:
             merged = _merge_by_pulse(parts, k0, nk)
             pk, sn, a, t0, rt = merged[:5]
@@ -202,6 +207,15 @@ def make_pulse_contributions(platform_state: PlatformState, scatterers: Scattere
                              pulse_block: int = 64, chunk: int = 4096, workers: int = 1) -> PulseContributionSource:
     return PulseContributionSource(platform_state, scatterers, radar, t_axis, pulse_width_s, gate_db,
                                    pulse_block, chunk, workers=workers)
+
+
+def active_rows(scatterers: Scatterers) -> int:
+    """Largest number of rows one contribution task evaluates (all rows without IF-10 illumination)."""
+    if scatterers.illumination is None:
+        return scatterers.n
+    K = scatterers.illumination.block_of_pulse.shape[0]
+    return max(sum(b - a for a, b in row_segments(scatterers, k0, min(K, k0 + TASK_PULSES)))
+               for k0 in range(0, K, TASK_PULSES))
 
 
 def worker_memory_bytes(n_scatterers: int, polarimetric: bool = False) -> int:

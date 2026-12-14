@@ -70,8 +70,8 @@
       - tests/unit/test_config_validation.py::test_p1_keys_absent_keep_p0_normalized_keys
       - tests/unit/test_config_validation.py::test_p12_keys_normalized_with_complex_pairs
       - tests/unit/test_config_validation.py::test_p12_keys_absent_keep_p13_normalized_keys
-      - tests/unit/test_config_validation.py::test_p11_keys_normalized_with_defaults  (PLANNED P1-1)
-      - tests/unit/test_config_validation.py::test_p11_keys_absent_keep_p12_normalized_keys  (PLANNED P1-1)
+      - tests/unit/test_config_validation.py::test_p11_keys_normalized_with_defaults
+      - tests/unit/test_config_validation.py::test_p11_keys_absent_keep_p12_normalized_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -109,8 +109,8 @@
       - tests/unit/test_config_validation.py::test_derived_includes_slant_cell_and_subapertures
       - tests/unit/test_config_validation.py::test_receive_window_covers_3d_polygon_vertices
       - tests/unit/test_config_validation.py::test_derived_face_incidence_range_on_nominal_track
-      - tests/unit/test_config_validation.py::test_default_block_deg_not_above_processed_aperture  (PLANNED P1-1)
-      - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce  (PLANNED P1-1)
+      - tests/unit/test_config_validation.py::test_default_block_deg_not_above_processed_aperture
+      - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -156,7 +156,7 @@
       - tests/unit/test_config_validation.py::test_point_microcluster_1m_accepted_surface_limit_enforced
       - tests/unit/test_config_validation.py::test_p12_rule_violations_each_raise_matching_rule
       - tests/unit/test_config_validation.py::test_p12_validity_boundaries_and_warnings
-      - tests/unit/test_config_validation.py::test_flat_face_upper_incidence_limit_unchanged  (PLANNED P1-1)
+      - tests/unit/test_config_validation.py::test_flat_face_upper_incidence_limit_unchanged
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -273,7 +273,7 @@
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_flat_face_matches_look_angles
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_matches_dense_grid_bruteforce
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_backfacing_returns_none
-      - tests/unit/test_surface_scattering_models.py::test_mesh_group_incidence_range_is_union_of_triangles  (PLANNED P1-1)
+      - tests/unit/test_surface_scattering_models.py::test_mesh_group_incidence_range_is_union_of_triangles
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -307,14 +307,15 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_mesh_input.py::test_box0_from_five_sources_has_same_geometry  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_obj_face_forms_and_negative_indices  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_obj_usemtl_groups_and_polygon_fan  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_obj_skipped_statements_warn_with_count  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_stl_binary_starting_with_solid_is_read_as_binary  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_stl_normal_mismatch_warns  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_units_yaw_translate_order  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_missing_file_and_unknown_extension_raise  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_mesh_file_syntax_errors_name_the_line
+      - tests/unit/test_mesh_input.py::test_box0_from_five_sources_has_same_geometry
+      - tests/unit/test_mesh_input.py::test_obj_face_forms_and_negative_indices
+      - tests/unit/test_mesh_input.py::test_obj_usemtl_groups_and_polygon_fan
+      - tests/unit/test_mesh_input.py::test_obj_skipped_statements_warn_with_count
+      - tests/unit/test_mesh_input.py::test_stl_binary_starting_with_solid_is_read_as_binary
+      - tests/unit/test_mesh_input.py::test_stl_normal_mismatch_warns
+      - tests/unit/test_mesh_input.py::test_units_yaw_translate_order
+      - tests/unit/test_mesh_input.py::test_missing_file_and_unknown_extension_raise
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -345,12 +346,14 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_mesh_input.py::test_req031_nine_invalid_configs_raise_expected_rules  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_grazing_side_wall_config_is_accepted  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_oh_face_below_ten_degrees_is_rejected  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_footprint_winding_and_self_intersection  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_block_deg_boundary_at_processed_aperture  (PLANNED P1-1)
-      - tests/unit/test_mesh_input.py::test_config_without_mesh_skips_mesh_rules  (PLANNED P1-1)
+      - tests/unit/test_mesh_input.py::test_invalid_mesh_target_raises_its_rule
+      - tests/unit/test_mesh_input.py::test_face_id_clash_and_triangle_limit_are_refused
+      - tests/unit/test_mesh_input.py::test_req031_nine_invalid_configs_raise_expected_rules
+      - tests/unit/test_mesh_input.py::test_grazing_side_wall_config_is_accepted
+      - tests/unit/test_mesh_input.py::test_oh_face_below_ten_degrees_is_rejected
+      - tests/unit/test_mesh_input.py::test_footprint_winding_and_self_intersection
+      - tests/unit/test_mesh_input.py::test_block_deg_boundary_at_processed_aperture
+      - tests/unit/test_mesh_input.py::test_config_without_mesh_skips_mesh_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -495,7 +498,7 @@
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_detects_window_exit
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_detects_prf_violation
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_face_incidence_validity_on_real_track
-      - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window  (PLANNED P1-1)
+      - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -645,7 +648,7 @@
       - tests/unit/test_scatterer_contract.py::test_pattern_spec_rejects_bad_normal
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_evaluate_complex_matches_uf_03_17
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_plain_evaluate_raises
-      - tests/unit/test_mesh_scatterers.py::test_mesh_patterns_shared_by_equal_normals  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_mesh_patterns_shared_by_equal_normals
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -690,8 +693,8 @@
       - tests/unit/test_polarimetric_amplitudes.py::test_assemble_channel_runs_share_positions_and_phases
       - tests/unit/test_polarimetric_amplitudes.py::test_assemble_sigma0db_face_zero_in_cross_pol
       - tests/unit/test_scattering_matrix.py::test_assemble_applies_gain_and_phase_after_microstructure
-      - tests/unit/test_mesh_scatterers.py::test_building_scatterers_equal_p13_faces  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_building_scatterers_equal_p13_faces
+      - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle
     Chain Verification:
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
@@ -795,7 +798,7 @@
       - tests/unit/test_tilted_surface.py::test_face_points_on_plane_and_inside_polygon
       - tests/unit/test_tilted_surface.py::test_face_sampling_deterministic_for_seed
       - tests/unit/test_tilted_surface.py::test_scattering_face_unit_sigma0_sum_equals_true_area
-      - tests/unit/test_mesh_scatterers.py::test_face_sampling_unchanged_with_triangle_index  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_face_sampling_unchanged_with_triangle_index
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1150,9 +1153,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_mesh_scatterers.py::test_box0_polygons_order_and_outward_normals  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_concave_footprint_walls_and_roof  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_wall_surface_list_maps_to_edges  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_box0_polygons_order_and_outward_normals
+      - tests/unit/test_mesh_scatterers.py::test_concave_footprint_walls_and_roof
+      - tests/unit/test_mesh_scatterers.py::test_wall_surface_list_maps_to_edges
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1181,10 +1184,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_mesh_scatterers.py::test_box0_mesh_has_ten_triangles_with_outward_normals  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_poly_tri_map_matches_ear_clip_sampling  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_flat_ground_is_included_as_reflector_when_material_given  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_sigma0_face_is_not_reflector  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_box0_mesh_has_ten_triangles_with_outward_normals
+      - tests/unit/test_mesh_scatterers.py::test_poly_tri_map_matches_ear_clip_sampling
+      - tests/unit/test_mesh_scatterers.py::test_flat_ground_is_included_as_reflector_when_material_given
+      - tests/unit/test_mesh_scatterers.py::test_sigma0_face_is_not_reflector
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1214,9 +1217,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_mesh_scatterers.py::test_triangle_samples_inside_and_on_plane  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_triangle_sigma_sum_equals_sigma0_area  (PLANNED P1-1)
-      - tests/unit/test_mesh_scatterers.py::test_triangle_count_follows_slant_cell_rule  (PLANNED P1-1)
+      - tests/unit/test_mesh_scatterers.py::test_triangle_samples_inside_and_on_plane
+      - tests/unit/test_mesh_scatterers.py::test_triangle_sigma_sum_equals_sigma0_area
+      - tests/unit/test_mesh_scatterers.py::test_triangle_count_follows_slant_cell_rule
+      - tests/unit/test_mesh_scatterers.py::test_texture_of_a_flat_group_spans_its_triangles
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1246,10 +1250,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_sbr_tracing.py::test_pec_reflection_cancels_tangential_field  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_rough_reflection_attenuation_factor  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_normal_incidence_independent_of_basis_choice  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_fresnel_magnitudes_match_p12  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_pec_reflection_cancels_tangential_field
+      - tests/unit/test_sbr_tracing.py::test_rough_reflection_attenuation_factor
+      - tests/unit/test_sbr_tracing.py::test_normal_incidence_independent_of_basis_choice
+      - tests/unit/test_sbr_tracing.py::test_fresnel_magnitudes_match_p12
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1271,7 +1275,7 @@
     기준은 h_i = n̂ × k_in/|·|, v_i = h_i × k_in, h_s = n̂ × k_out/|·|, v_s = h_s × k_out(FSA)이고 φ = 접선 성분 사이의 각입니다. α_pq는 evidence_pack/p1_raytracing/source_check/README.md의 닫힌 식(맥스웰 경계조건에서 유도해 확인)이고, 완전 도체는 ε → ∞ 극한 α_hh = cos φ, α_vh = sin φ/cos θ_s, α_hv = sin φ/cos θ_i, α_vv = (sin θ_i sin θ_s − cos φ)/(cos θ_i cos θ_s)입니다.
     f = −g·α, g = √(16π k⁴ cos²θ_i cos²θ_s·S(q)), q = k·|접선(k_out − k_in)|, S는 ∫S d²q = s²인 2차원 스펙트럼으로 gaussian S = s²l²/(4π)·e^{−q²l²/4}, exponential S = s²l²/(2π)·(1 + q²l²)^{−3/2}입니다. 부호 −는 단상 극한이 P1-2 채널 진폭(UF-03-17)과 부호까지 같게 하는 규약입니다.
 - Edge Cases:
-    - 단상 극한(k_out = −k_in): 레이더 기준으로 옮긴 네 채널 복소값이 UF-03-17과 같음(√σ⁰_hh 대비 차 ≤ 1e-9)
+    - 단상 극한(k_out = −k_in): 레이더 기준으로 옮긴 네 채널 복소값이 UF-03-17과 같음(√σ⁰_hh 대비 차 ≤ 1e-7. 구현에서 1e-9에서 고침: P1-2 회전 코드가 √(1 − cos²)로 약 1.5e-8의 반올림을 가짐)
     - 수직 입사·산란(접선 성분 < 1e-9): h = n̂ × East 고정 규칙, φ = 0
     - k_out·n̂ ≤ 0 또는 k_in·n̂ ≥ 0: f = 0(가려진 쪽)
     - Oh·sigma0_db 면: 호출하지 않음(UF-10-09의 단상 근사)
@@ -1280,11 +1284,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_bistatic_spm.py::test_backscatter_limit_matches_p12_channel_response  (PLANNED P1-1)
-      - tests/unit/test_bistatic_spm.py::test_reciprocity_of_bistatic_amplitudes  (PLANNED P1-1)
-      - tests/unit/test_bistatic_spm.py::test_matches_maxwell_perturbation_solution  (PLANNED P1-1)
-      - tests/unit/test_bistatic_spm.py::test_pec_limit_matches_large_epsilon  (PLANNED P1-1)
-      - tests/unit/test_bistatic_spm.py::test_spectrum_integral_equals_height_variance  (PLANNED P1-1)
+      - tests/unit/test_bistatic_spm.py::test_backscatter_limit_matches_p12_channel_response
+      - tests/unit/test_bistatic_spm.py::test_reciprocity_of_bistatic_amplitudes
+      - tests/unit/test_bistatic_spm.py::test_matches_maxwell_perturbation_solution
+      - tests/unit/test_bistatic_spm.py::test_pec_limit_matches_large_epsilon
+      - tests/unit/test_bistatic_spm.py::test_spectrum_integral_equals_height_variance
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1357,7 +1361,7 @@
       - tests/unit/test_synthesizer_registry.py::test_duplicate_registration_rejected
       - tests/unit/test_synthesizer_registry.py::test_builtin_params_schema_units_and_ranges
       - tests/unit/test_synthesizer_registry.py::test_finufft_engine_unavailable_rejected
-      - tests/unit/test_synthesizer_registry.py::test_capabilities_default_empty_and_builtin_declared  (PLANNED P1-1)
+      - tests/unit/test_synthesizer_registry.py::test_capabilities_default_empty_and_builtin_declared
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1510,8 +1514,8 @@
       - tests/unit/test_scatterer_contract.py::test_aspect_sigma_rejects_negative_pattern_output
       - tests/unit/test_polarimetric_amplitudes.py::test_aspect_sigma_channel_pattern_returns_pair_phase
       - tests/unit/test_scatterer_contract.py::test_aspect_sigma_without_channel_pattern_unchanged
-      - tests/unit/test_shadow_visibility.py::test_illumination_factor_zeroes_hidden_pairs  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_all_visible_is_bit_identical  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_illumination_factor_zeroes_hidden_pairs
+      - tests/unit/test_shadow_visibility.py::test_all_visible_is_bit_identical
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1659,7 +1663,7 @@
     Unit Verification:
       - tests/unit/test_raw_echo_radar_equation.py::test_synthesize_echo_rejects_contract_violation
       - tests/unit/test_raw_echo_radar_equation.py::test_synthesize_echo_all_outside_policy
-      - tests/unit/test_shadow_visibility.py::test_synthesizer_without_illumination_is_rejected  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_synthesizer_without_illumination_is_rejected
     Chain Verification:
       - tests/integration/test_raw_to_range_compression_integration.py::test_point_target_raw_compresses_to_predicted_peak
       - tests/e2e/test_fast_mode_e2e.py::test_fast_mode_produces_rc_slc_without_raw
@@ -1726,7 +1730,7 @@
       - tests/unit/test_raw_echo_radar_equation.py::test_scatterer_chunk_default_follows_worker_count
       - tests/unit/test_raw_echo_radar_equation.py::test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budget
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_carry_pair_phase_from_channel_pattern
-      - tests/unit/test_shadow_visibility.py::test_inactive_equivalent_rows_are_skipped  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_inactive_equivalent_rows_are_skipped
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
       - tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
@@ -1765,7 +1769,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_raw_bit_identical_over_five_runs
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_channel_pattern_matches_cpu_per_channel
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_hv_vh_raw_bit_identical
-      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu  (PLANNED P1-1)
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2289,7 +2293,7 @@
       - tests/unit/test_product_metadata.py::test_assumptions_exclude_unexecuted_modules
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p1_flags
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p12_flags
-      - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags  (PLANNED P1-1)
+      - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2325,7 +2329,7 @@
       - tests/unit/test_product_metadata.py::test_metadata_records_p1_scene_fields
       - tests/unit/test_product_metadata.py::test_metadata_records_polarization_and_material
       - tests/unit/test_product_metadata.py::test_metadata_config_values_complex_as_re_im
-      - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded  (PLANNED P1-1)
+      - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
@@ -2357,7 +2361,7 @@
       - tests/unit/test_product_metadata.py::test_schema_reports_first_error_path
       - tests/unit/test_product_metadata.py::test_schema_reports_type_range_and_pattern_violations
       - tests/unit/test_product_metadata.py::test_schema_accepts_polarization_and_rejects_bad_channel
-      - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing  (PLANNED P1-1)
+      - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2729,7 +2733,7 @@
 - Algorithm Summary:
     산출물을 memmap으로 열고, 표적 종류별로 해당 UF를 호출합니다. 성립 조건(잡음, 격자 간격, 칩 범위)이 안 되는 지표는 skipped에 기록합니다. fast 모드 실행이면 fast/truth 비교 보고(reports/fast_mode/)를 함께 씁니다.
     P1-3 개정(2026-12-05): eval_spec.metrics의 face_radiometry(3D 면마다 UF-08-20 마스크 + UF-08-09, 예측 β⁰ = σ⁰/|n̂·n̂_sp|), speckle(UF-08-13 ~ 17: 부개구 쌍 |γ|·다중 look ENL·자기공분산), texture(패치 중심 강도 → UF-08-21), target_aspect(UF-08-23 → UF-08-13, 예측 UF-08-19)를 처리해 metrics.json 선택 키 faces·speckle·texture·target_aspect로 기록합니다. 기존 키는 바뀌지 않습니다. 점표적 칩은 psf·position·point_rcs를 요청했을 때만 추출합니다(구현 반영 2026-12-05).
-    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다.
+    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32, 비교 장면은 eval_spec.reference_beta0_db), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08, 표적 형상은 eval_spec.mesh_targets [{target, shape, dims_m, position_m, material}]로 받음)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다.
 - Edge Cases:
     - 요청 지표의 필수 산출물 없음(reference_bp인데 raw 없음): 해당 지표 skipped(reason)
     - 표적 0개 장면: psf·position·point_rcs는 skipped, distributed·nesz만 평가
@@ -2746,6 +2750,10 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_without_raytracing_metadata
+      - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_products_are_missing
+      - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_the_prediction_premise_fails
+      - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_another_building_overlaps
       - tests/e2e/test_psf_bandset_e2e.py::test_psf_all_bands_within_tolerance
       - tests/e2e/test_nesz_bandset_e2e.py::test_nesz_matches_prediction_within_0p5db
       - tests/integration/test_metrics_on_chain_integration.py::test_metrics_json_on_chain_products
@@ -2761,9 +2769,9 @@
       - tests/integration/test_incidence_dependent_sigma0_integration.py::test_spm_sigma0_follows_incidence_prediction
       - tests/integration/test_incidence_dependent_sigma0_integration.py::test_oh_sigma0_and_ratios_follow_prediction
       - tests/integration/test_orientation_angle_integration.py::test_tilted_face_vv_beta0_vs_rotated_prediction
-      - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth  (PLANNED P1-1)
-      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction  (PLANNED P1-1)
-      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions  (PLANNED P1-1)
+      - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth
+      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction
+      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -3275,7 +3283,7 @@
       - pol_metrics_path: pathlib.Path, pol_metrics.json(if_list.md IF-08 Output Contract 2026-12-07 스키마: channels, regions, targets, noise_region, skipped)
 - Algorithm Summary:
     먼저 채널별 validated_config에서 radar.polarization을 뺀 config_hash, BPGrid, platform_state가 모두 같은지 확인합니다. 영역은 UF-08-20(기울어진 면) 또는 분포면 마스크 안 독립 셀에서 채널 σ⁰·비, UF-08-13 HH-VV·HH-HV 상관, UF-08-28 방위각, UF-08-29 Pauli 평균을 구하고, 예측은 UF-08-25(재질에서 정한 model) → 26 → 27이고, 방위각 예측은 추정량과 같이 π/2 주기로 (−π/4, π/4]에 접어 비교합니다.
-    표적은 UF-08-05 칩 보간 복소 피크로 채널 비·위상차·Pauli를 구하고, noise_region은 HV·VH SLC의 UF-08-13 상관입니다. 필요한 채널·산출물이 없는 지표는 skipped에 사유를 남기고 계속합니다.
+    표적은 UF-08-05 칩 보간 복소 피크(P1-1 구현에서 고침: 모든 채널을 가장 강한 채널의 피크 창에서 읽음. 전에는 채널마다 자기 피크 창을 잘라 한 화소 어긋날 수 있었음)로 채널 비·위상차·Pauli를 구하고, noise_region은 HV·VH SLC의 UF-08-13 상관입니다. 필요한 채널·산출물이 없는 지표는 skipped에 사유를 남기고 계속합니다.
     P1-1 개정(2026-12-10): HH·VV 묶음이면 이중 반사 선 영역(UF-08-35 line_pixels, HH 기준)의 에너지 비와 에너지 가중 arg⟨s_hh·s_vv*⟩, 메시 정준 표적 피크의 채널 비·위상을 예측(UF-08-34, BSA 행렬)과 함께 pol_metrics.json의 double_bounce·targets에 적습니다.
 - Edge Cases:
     - 묶음의 config(polarization 외)·격자·궤적이 다름: EvaluationError(metric="polarimetric", detail="set mismatch")
@@ -3290,6 +3298,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/unit/test_raytracing_metrics.py::test_polarimetric_double_bounce_needs_both_channels
       - tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
       - tests/integration/test_polarimetric_coherence_integration.py::test_oh_hh_hv_decorrelated_and_rho_half
       - tests/integration/test_polarimetric_coherence_integration.py::test_hv_vh_bit_identical_without_noise_decorrelated_with_noise
@@ -3300,8 +3309,8 @@
       - tests/integration/test_orientation_angle_integration.py::test_tilted_face_vv_beta0_vs_rotated_prediction
       - tests/integration/test_orientation_angle_integration.py::test_flat_face_no_cross_pol_and_zero_orientation
       - tests/integration/test_eval_skipped_reasons_integration.py::test_polarimetric_set_mismatch_and_missing_channel_skips
-      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction  (PLANNED P1-1)
-      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions  (PLANNED P1-1)
+      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction
+      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-1 추가 (2026-12-10)
@@ -3325,8 +3334,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_predictions.py::test_shadow_interval_for_box0  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_shadow_interval_scales_with_incidence  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_shadow_interval_for_box0
+      - tests/unit/test_raytracing_predictions.py::test_shadow_interval_scales_with_incidence
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3347,18 +3356,19 @@
       - depth_db: float64, dB, 바깥 지면 평균 − 어두운 구간 평균
       - outside_delta_db: float64, dB | None, 바깥 지면의 건물 없는 장면 대비 차
 - Algorithm Summary:
-    방위 가운데 60 %의 β⁰(선형)를 평균해 거리 단면을 만듭니다. 바깥 지면은 어두운·layover 구간에서 4셀 넘게 떨어진 곳, 어두운 구간 평균은 예측 구간의 양 끝 2셀을 뺀 곳입니다. 두 평균의 dB 중간을 지나는 위치를 예측 끝 ±5 m 안에서 선형 보간으로 찾습니다.
+    방위 가운데 60 %의 β⁰(선형)를 평균해 거리 단면을 만듭니다. 바깥 지면은 어두운·layover 구간에서 4셀 넘게 떨어진 곳, 어두운 구간 평균은 예측 구간의 양 끝 2셀을 뺀 곳입니다. 끝은 밝은 쪽 평균보다 6 dB 낮은 위치(먼 끝은 바깥 지면 평균, 가까운 끝은 layover 구간 평균 기준, 그림자 한가운데에서 바깥으로 훑어 처음 만나는 곳)이고, 예측 끝 ±5 m 안에서 선형 보간으로 찾습니다(Q-37에서 dB 중간값을 대신함).
 - Edge Cases:
-    - 중간값을 지나는 곳이 없음: EvaluationError가 아니라 skipped(reason="no shadow edge")
+    - 그 값을 지나는 곳이 없음: EvaluationError가 아니라 skipped(reason="no shadow edge")
     - 어두운 구간이 4셀 이하: skipped(reason="shadow too short")
     - 바깥 지면 화소 없음: skipped(reason="no ground outside")
     - reference_beta0_db = None: outside_delta_db = None
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_metrics.py::test_shadow_edges_on_synthetic_profile  (PLANNED P1-1)
-      - tests/unit/test_raytracing_metrics.py::test_shadow_depth_and_outside_delta  (PLANNED P1-1)
-      - tests/unit/test_raytracing_metrics.py::test_shadow_skipped_when_edge_missing  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_shadow_edges_on_synthetic_profile
+      - tests/unit/test_raytracing_metrics.py::test_shadow_edge_is_6_db_below_the_bright_side
+      - tests/unit/test_raytracing_metrics.py::test_shadow_depth_and_outside_delta
+      - tests/unit/test_raytracing_metrics.py::test_shadow_skipped_when_edge_missing
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3384,9 +3394,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_backscatter_limit  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_matches_chain_formula  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_imports_no_chain_module  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_backscatter_limit
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_matches_chain_formula
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_imports_no_chain_module
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3407,24 +3417,26 @@
       - families: dict[str, float64], (경로, 블록) 쌍의 Σ|a|², m²
       - hh_vv_db: float64, dB; phase_hhvv_deg: float64, deg, coherent 성분
 - Algorithm Summary:
-    ① coherent = 16π·sin²θ_i·L²h²|Γ_g·Γ_w|²/λ² × F(h) × ⟨sinc²(kL sin φ_k)⟩입니다(45°에서 8π). ⟨·⟩는 처리 개구 펄스의 방위 창 제곱 가중 평균, F(h) = |∫₀¹exp(j c t²)dt|², c = k h² sin²θ_i/R입니다(1,000구간 사다리꼴). Γ는 UF-08-26의 프레넬 × exp(−2(ks cos θ)²)이고, 지면은 θ_i, 벽은 π/2 − θ_i에서 구합니다. HH−VV 위상은 arg(Γ_gh Γ_wh·conj(Γ_gv Γ_wv)) + 180°입니다.
+    ① coherent = 16π·sin²θ_i·L²h²|Γ_g·Γ_w|²/λ² × F(h) × ⟨sinc²(kL sin φ_k)⟩입니다(45°에서 8π). ⟨·⟩는 처리 개구 펄스의 방위 창·양방향 안테나 이득의 제곱 가중 평균(안테나 이득은 구현에서 더함: 긴 벽은 이득이 가장 큰 방향에서만 되돌아와 URBAN0에서 1.3 dB 차이가 났음), F(h) = |∫₀¹exp(j c t²)dt|², c = k h² sin²θ_i/R입니다(1,000구간 사다리꼴). Γ는 UF-08-26의 프레넬 × exp(−2(ks cos θ)²)이고, 지면은 θ_i, 벽은 π/2 − θ_i에서 구합니다. HH−VV 위상은 arg(Γ_gh Γ_wh·conj(Γ_gv Γ_wv)) + 180°입니다.
     ② families는 부산란체마다 블록 중심 기하로 구합니다. 지면 반사 → 벽: 벽 점의 거울상 광선이 지면 다각형 안에 닿으면, 벽 반사 → 지면: 지면 점의 거울상 광선이 벽의 높이·길이 안에 닿으면 경로가 있습니다. 진폭은 UF-08-33과 Γ로 UF-10-09와 같은 정의(상호 쌍 합)를 따로 구현합니다. incoherent = families 합 ÷ 블록 수입니다(같은 점이 모든 블록에서 같은 위상으로 더해지므로).
-    ③ single은 선 영역(앞벽 밑선 ±2 지거리 셀)에 결상되는(y + z·cot θ_i) 지면·벽 부산란체의 σ_i·σ⁰ 합입니다. max_order = 1이면 ①·②는 0입니다.
+    ③ single은 선 영역(앞벽 밑선 ±2 지거리 셀)에 결상되는(y + z·cot θ_i) 지면·벽 부산란체의 σ_i·σ⁰ 합입니다. 같은 건물의 다른 면(옆벽·지붕)도 보이는 개구 비율로 가중해 더합니다(구현에서 더함). max_order = 1이면 ①·②는 0입니다.
 - Edge Cases:
     - 지면이 sigma0_db: ① = 0, 지면 반사 가족 = 0
     - 지면·벽이 모두 sigma0_db: ①·② = 0
     - update = pulse: families = None(블록 단위 정의라 비교하지 않음)
     - HV·VH 채널: coherent = 0(수평 지면·수직 벽), hh_vv_db = None
-    - 경사 지면·요 각 > 1°인 벽·상자가 아닌 건물: EvaluationError가 아니라 skipped(reason="prediction premise")
+    - 경사 지면·요 각 > 1°인 벽·상자가 아닌 건물, Oh 지면·벽(쌍정 예측식 없음): EvaluationError가 아니라 skipped(reason="prediction premise")
     - 사슬 모듈 import 금지(import 그래프 검사 대상)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_predictions.py::test_coherent_energy_matches_direct_path_sum  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_near_field_loss_for_tall_wall  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_family_prediction_zero_without_reflector  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_copol_phase_is_180_for_pec  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_prediction_imports_no_chain_module  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_coherent_energy_matches_direct_path_sum
+      - tests/unit/test_raytracing_predictions.py::test_near_field_loss_for_tall_wall
+      - tests/unit/test_raytracing_predictions.py::test_family_prediction_zero_without_reflector
+      - tests/unit/test_raytracing_predictions.py::test_copol_phase_is_180_for_pec
+      - tests/unit/test_raytracing_predictions.py::test_bistatic_prediction_imports_no_chain_module
+      - tests/unit/test_raytracing_metrics.py::test_cross_pol_run_has_no_copol_prediction
+      - tests/unit/test_raytracing_metrics.py::test_double_bounce_with_oh_wall_is_skipped_not_raised
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3454,9 +3466,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_metrics.py::test_line_position_and_length_on_synthetic_line  (PLANNED P1-1)
-      - tests/unit/test_raytracing_metrics.py::test_line_energy_matches_point_rcs_normalisation  (PLANNED P1-1)
-      - tests/unit/test_raytracing_metrics.py::test_line_skipped_when_outside_grid  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_line_position_and_length_on_synthetic_line
+      - tests/unit/test_raytracing_metrics.py::test_line_energy_matches_point_rcs_normalisation
+      - tests/unit/test_raytracing_metrics.py::test_line_skipped_when_outside_grid
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3468,13 +3480,13 @@
 - I/O Contract:
     Input:
       - shape: str, ∈ {plate, dihedral, trihedral}; dims_m: tuple[float64, ...], m; wavelength_m: float64, m
-      - platform_state: PlatformState, 처리 개구 펄스; target_pos_m: ndarray float64, m, [3]; az_window: WindowSpec
+      - psi_rad: float64, rad, 처리 개구; az_window: dict(방위 창과 안테나 길이/λ)(구현에서 펄스 표본 대신 해석 개구를 씀); 삼면각 축 판정은 호출자(_mesh_rcs)가 메시와 궤적으로 함
       - eps: complex128 | "pec", 평판 재질
     Output:
       - rcs_m2: float64, m²
       - pattern_loss_db: float64, dB, ≤ 0
 - Algorithm Summary:
-    평판 4πa²b²/λ², 이면각 8πa²b²/λ², 삼면각 4πa⁴/(3λ²)에 개구 손실 ⟨sinc²(k a sin φ_k)⟩을 곱합니다(a = 방위 변, 삼면각은 손실 없음). φ_k는 펄스 시선과 개구 중심 시선의 방위각, ⟨·⟩는 방위 창 제곱 가중 평균입니다. 유전체 평판은 |R(0)|²을 더 곱합니다. UF-03-01을 import하지 않습니다.
+    평판 4πa²b²/λ², 이면각 8πa²b²/λ², 삼면각 4πa⁴/(3λ²)에 개구 손실 ⟨sinc²(k a sin φ_k)⟩을 곱합니다(a = 방위 변, 삼면각은 손실 없음). φ_k는 펄스 시선과 개구 중심 시선의 방위각, ⟨·⟩는 방위 창·양방향 안테나 이득의 제곱 가중 평균입니다. 유전체 평판은 |R(0)|²을 더 곱합니다. UF-03-01을 import하지 않습니다.
 - Edge Cases:
     - X 대역 1 m 평판, aperture_fraction 0.25: pattern_loss_db ∈ (−0.71, 0)
     - 미지원 shape: EvaluationError(metric="mesh_rcs")
@@ -3482,9 +3494,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_predictions.py::test_plate_prediction_with_aperture_loss  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_dihedral_and_trihedral_predictions  (PLANNED P1-1)
-      - tests/unit/test_raytracing_predictions.py::test_dielectric_plate_prediction  (PLANNED P1-1)
+      - tests/unit/test_raytracing_predictions.py::test_plate_prediction_with_aperture_loss
+      - tests/unit/test_raytracing_predictions.py::test_dihedral_and_trihedral_predictions
+      - tests/unit/test_raytracing_predictions.py::test_dielectric_plate_prediction
+      - tests/unit/test_raytracing_metrics.py::test_trihedral_turned_away_from_the_radar_is_skipped
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3497,14 +3510,14 @@
     Input:
       - pulse_bundle: ProductBundle(update = pulse); block_bundles: dict[float64 deg, ProductBundle]
       - validated_configs: 각 실행의 ValidatedConfig
-      - block_spec: dict, {targets: list[str], stage_s: dict[float64, float64] s, pulse_stage_s: float64 s, default_block_deg: float64 deg}
+      - block_spec: dict, {stage_s: dict[float64, float64] s, pulse_stage_s: float64 s, default_block_deg: float64 deg}
     Output:
       - block_error.json: {candidates: [{block_deg, diff_energy_db, shadow_edge_shift_cells, line_shift_cells, scene_stage_s}], pulse_scene_stage_s, default_block_deg, default_passes bool, next_larger_violates bool | null}
 - Algorithm Summary:
-    차 에너지는 Σ|SLC_b − SLC_p|²/Σ|SLC_p|²(dB), 경계·선 위치는 UF-08-32·35로 각각 재서 뺀 값(셀)입니다. 통과 기준은 −30 dB 이하와 0.1셀 이하입니다(REQ-035).
+    차 에너지는 Σ|SLC_b − SLC_p|²/Σ|SLC_p|²(dB), 경계·선 위치는 UF-08-32·35로 각각 재서 뺀 값(셀)입니다. 그림자 경계는 block_spec.shadow_bundles(같은 장면의 max_order 1 실행)가 있으면 거기서 잽니다(Q-37: 이중 반사 선의 사이드로브가 그림자를 덮음). 그 실행들의 차 에너지도 참고로 적습니다. 통과 기준은 −30 dB 이하와 0.1셀 이하입니다(REQ-035).
     next_larger_violates는 후보 목록에서 기본값 바로 위 크기의 판정이고, 그런 후보가 없으면(기본값이 최대이거나 처리 개구를 넘음) null입니다.
 - Edge Cases:
-    - 격자·장면이 다름: EvaluationError(metric="block_update")
+    - 격자나 scene.targets가 다름: EvaluationError(metric="block_update", detail="grid mismatch" | "scene mismatch")
     - pulse 실행의 SLC가 모두 0: EvaluationError(metric="block_update", detail="empty reference")
     - 그림자·선 지표가 skipped인 표적: 그 칸은 null이고 차 에너지로만 판정
     - 두 SLC가 비트 동일: diff_energy_db = −inf 대신 −400으로 기록
@@ -3513,7 +3526,8 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/integration/test_block_vs_pulse_integration.py::test_default_block_within_tolerance_of_pulse_update  (PLANNED P1-1)
+      - tests/unit/test_raytracing_metrics.py::test_block_update_refuses_bad_references
+      - tests/integration/test_block_vs_pulse_integration.py::test_default_block_within_tolerance_of_pulse_update
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 
@@ -3636,7 +3650,7 @@
     Unit Verification:
       - tests/unit/test_profiling.py::test_stage_record_fields_filled
       - tests/unit/test_profiling.py::test_stage_record_on_exception
-      - tests/unit/test_profiling.py::test_raytracing_stage_recorded_only_with_mesh  (PLANNED P1-1)
+      - tests/unit/test_profiling.py::test_raytracing_stage_recorded_only_with_mesh
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3681,8 +3695,8 @@
       - tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
       - tests/integration/test_polarimetric_coherence_integration.py::test_p0_and_p13_configs_match_recorded_hashes
       - tests/integration/test_polarimetric_coherence_integration.py::test_hv_vh_bit_identical_without_noise_decorrelated_with_noise
-      - tests/integration/test_mesh_face_equivalence_integration.py::test_building_run_equals_p13_faces_run  (PLANNED P1-1)
-      - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics  (PLANNED P1-1)
+      - tests/integration/test_mesh_face_equivalence_integration.py::test_building_run_equals_p13_faces_run
+      - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -3749,12 +3763,12 @@
 - I/O Contract:
     Input:
       - config: dict, scenarios.urban0_config 출력
-      - output_dir: Path; backends: tuple[str, ...] ⊆ (cpu, gpu); pulse_reference: bool, 기본 true
+      - output_dir: Path; backends: tuple[str, ...] ⊆ (cpu, gpu); reference_block_deg: float64 deg | None; work_dir: Path | None; options: dict | None(run_scenario 옵션)
     Output:
-      - p1_raytracing_urban0.json: {backend별 {hardware, bvh_build_s, rays_by_order, n_equivalents, stage_s{scene, visibility, paths, raw, bp}, peak_host_mem_b, peak_device_mem_b | null, warnings}, block_vs_pulse_diff_db | null}
+      - p1_raytracing_urban0.json: {backends: {cpu | gpu: {hardware, bvh_build_s, rays_by_order, n_equivalents, stage_s{scene, visibility, paths, raw, bp, total}, peak_host_mem_b, peak_device_mem_b | null, warnings, slc_sha256}}, block_vs_reference: {block_deg, reference_block_deg, diff_energy_db} | null}
 - Algorithm Summary:
     백엔드마다 run_scenario(gpu_fallback = forbid)를 warmup 없이 한 번 실행하고, 단계 시간은 StageRecord와 RaytracingSummary.stage_s에서, 최대 호스트 메모리는 프로세스 최대 작업 집합에서 읽습니다. 백엔드마다 새 프로세스로 돌려 최대 메모리가 섞이지 않게 합니다.
-    pulse_reference면 GPU로 update = pulse 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다.
+    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다.
 - Edge Cases:
     - GPU 없음: gpu 항목을 사유와 함께 생략(CPU로 대신하지 않음)
     - 실행 실패: 예외를 그대로 올리고 파일을 쓰지 않음
@@ -3765,7 +3779,11 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics  (PLANNED P1-1)
+      - tests/integration/test_raytracing_benchmark_integration.py::test_record_merges_backends_and_survives_a_failed_run
+      - tests/integration/test_raytracing_benchmark_integration.py::test_reference_block_difference_is_recorded_on_the_gpu
+      - tests/integration/test_raytracing_benchmark_integration.py::test_slc_difference_in_db
+      - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics
+      - tests/e2e/test_urban_scene_e2e.py::test_back_row_shadow_without_multibounce
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-10 — 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
@@ -3794,10 +3812,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_raytracing_blocks.py::test_block_boundaries_follow_azimuth_angle  (PLANNED P1-1)
-      - tests/unit/test_raytracing_blocks.py::test_center_pulse_is_middle_index  (PLANNED P1-1)
-      - tests/unit/test_raytracing_blocks.py::test_pulse_update_is_one_block_per_pulse  (PLANNED P1-1)
-      - tests/unit/test_raytracing_blocks.py::test_non_monotonic_squint_keeps_block_index_monotonic  (PLANNED P1-1)
+      - tests/unit/test_raytracing_blocks.py::test_block_boundaries_follow_azimuth_angle
+      - tests/unit/test_raytracing_blocks.py::test_center_pulse_is_middle_index
+      - tests/unit/test_raytracing_blocks.py::test_pulse_update_is_one_block_per_pulse
+      - tests/unit/test_raytracing_blocks.py::test_non_monotonic_squint_keeps_block_index_monotonic
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3823,10 +3841,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_bvh.py::test_every_triangle_appears_once  (PLANNED P1-1)
-      - tests/unit/test_bvh.py::test_child_boxes_contain_triangles  (PLANNED P1-1)
-      - tests/unit/test_bvh.py::test_build_is_deterministic  (PLANNED P1-1)
-      - tests/unit/test_bvh.py::test_coincident_centroids_terminate  (PLANNED P1-1)
+      - tests/unit/test_bvh.py::test_empty_mesh_is_refused
+      - tests/unit/test_bvh.py::test_every_triangle_appears_once
+      - tests/unit/test_bvh.py::test_child_boxes_contain_triangles
+      - tests/unit/test_bvh.py::test_build_is_deterministic
+      - tests/unit/test_bvh.py::test_coincident_centroids_terminate
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3848,7 +3867,7 @@
 - Algorithm Summary:
     BVH를 깊이 우선 스택으로 돌며 상자 판정(슬랩, 출구 거리에 (1 + 4·2⁻⁵²) 여유)을 통과한 잎의 삼각형을 검사합니다. 왼쪽 자식을 먼저 봅니다.
     삼각형은 광선 주축 정렬 전단 변환 뒤 변 함수 U·V·W의 부호가 모두 ≥ 0이거나 모두 ≤ 0이고 합이 0이 아니면 만난 것이고(양면), t ∈ (t_min, t_max)와 제외 조건을 봅니다. 꼭짓점마다 같은 연산을 쓰므로 공유 모서리 양쪽에서 부호가 맞아 틈으로 빠지지 않습니다.
-    any는 하나 찾으면 멈추고, closest는 t가 가장 작은 것(같으면 작은 번호)입니다. CPU는 광선 배열 단위 NumPy, GPU는 같은 식의 float64 CUDA 커널이고 광선마다 스레드 하나입니다.
+    any는 하나 찾으면 멈추고, closest는 t가 가장 작은 것(같으면 작은 번호)입니다. CPU는 광선 배열을 트리 층마다 한꺼번에 내리는 너비 우선 NumPy(잎에서 남은 삼각형을 모두 검사하므로 결과는 깊이 우선과 같음), GPU는 같은 식의 float64 CUDA 커널이고 광선마다 스레드 하나입니다.
 - Edge Cases:
     - 방향 성분이 0: 슬랩 역수 ±inf 허용, 0·inf(NaN)는 판정 통과로 봄(놓치지 않는 쪽)
     - 광선이 공유 모서리·꼭짓점을 정확히 지남: 적어도 한 삼각형이 보고함(둘 다 보고할 수 있음)
@@ -3859,12 +3878,12 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_ray_triangle.py::test_hit_distance_and_index_on_known_triangles  (PLANNED P1-1)
-      - tests/unit/test_ray_triangle.py::test_no_gap_on_shared_edges_random_rays  (PLANNED P1-1)
-      - tests/unit/test_ray_triangle.py::test_exclude_triangle_and_face  (PLANNED P1-1)
-      - tests/unit/test_ray_triangle.py::test_parallel_and_degenerate_rays_miss  (PLANNED P1-1)
-      - tests/unit/test_bvh.py::test_bvh_matches_bruteforce_any_and_closest  (PLANNED P1-1)
-      - tests/unit/test_bvh.py::test_gpu_matches_cpu_hits  (PLANNED P1-1)
+      - tests/unit/test_ray_triangle.py::test_hit_distance_and_index_on_known_triangles
+      - tests/unit/test_ray_triangle.py::test_no_gap_on_shared_edges_random_rays
+      - tests/unit/test_ray_triangle.py::test_exclude_triangle_and_face
+      - tests/unit/test_ray_triangle.py::test_parallel_and_degenerate_rays_miss
+      - tests/unit/test_bvh.py::test_bvh_matches_bruteforce_any_and_closest
+      - tests/unit/test_bvh.py::test_gpu_matches_cpu_hits
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3897,13 +3916,13 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_shadow_visibility.py::test_point_targets_inside_and_outside_box_shadow  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_shadow_length_matches_height_times_tan  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_own_planar_face_never_occludes_displaced_points  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_shadow_false_keeps_all_but_grazing  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_grazing_side_wall_is_zero_and_reported  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_packed_bits_roundtrip  (PLANNED P1-1)
-      - tests/unit/test_shadow_visibility.py::test_result_independent_of_batch_size_and_workers  (PLANNED P1-1)
+      - tests/unit/test_shadow_visibility.py::test_point_targets_inside_and_outside_box_shadow
+      - tests/unit/test_shadow_visibility.py::test_shadow_length_matches_height_times_tan
+      - tests/unit/test_shadow_visibility.py::test_own_planar_face_never_occludes_displaced_points
+      - tests/unit/test_shadow_visibility.py::test_shadow_false_keeps_all_but_grazing
+      - tests/unit/test_shadow_visibility.py::test_grazing_side_wall_is_zero_and_reported
+      - tests/unit/test_shadow_visibility.py::test_packed_bits_roundtrip
+      - tests/unit/test_shadow_visibility.py::test_result_independent_of_batch_size_and_workers
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3929,9 +3948,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_po_facet.py::test_equivalent_position_matches_total_path  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_single_bounce_position_is_hit_point  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_phase_error_small_at_block_edge_for_mirror_chains  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_equivalent_position_matches_total_path
+      - tests/unit/test_po_facet.py::test_single_bounce_position_is_hit_point
+      - tests/unit/test_po_facet.py::test_phase_error_small_at_block_edge_for_mirror_chains
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3961,10 +3980,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_sbr_tracing.py::test_tube_grid_covers_smooth_plate  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_launch_region_reduction_keeps_second_bounce_hits  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_no_tubes_without_reflectors  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_tube_ids_are_deterministic  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_tube_grid_covers_smooth_plate
+      - tests/unit/test_sbr_tracing.py::test_launch_region_reduction_keeps_second_bounce_hits
+      - tests/unit/test_sbr_tracing.py::test_no_tubes_without_reflectors
+      - tests/unit/test_sbr_tracing.py::test_tube_ids_are_deterministic
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3995,13 +4014,14 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_sbr_tracing.py::test_dihedral_two_bounces_return_to_radar  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_trihedral_three_bounces_return_to_radar  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_sigma0_face_stops_the_chain  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_back_face_hit_stops_the_chain  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_blocked_return_leg_is_not_recorded  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_rough_first_bounce_not_recorded_but_continued  (PLANNED P1-1)
-      - tests/unit/test_sbr_tracing.py::test_max_order_limits_interactions  (PLANNED P1-1)
+      - tests/unit/test_sbr_tracing.py::test_dihedral_two_bounces_return_to_radar
+      - tests/unit/test_sbr_tracing.py::test_trihedral_three_bounces_return_to_radar
+      - tests/unit/test_sbr_tracing.py::test_sigma0_face_stops_the_chain
+      - tests/unit/test_sbr_tracing.py::test_back_face_hit_stops_the_chain
+      - tests/unit/test_sbr_tracing.py::test_blocked_return_leg_is_not_recorded
+      - tests/unit/test_sbr_tracing.py::test_rough_first_bounce_not_recorded_but_continued
+      - tests/unit/test_sbr_tracing.py::test_max_order_limits_interactions
+      - tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4031,11 +4051,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_po_facet.py::test_plate_tube_sum_matches_analytic_rcs  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_dihedral_rcs_and_copol_phase  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_trihedral_rcs_and_copol_phase  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_dielectric_plate_scales_with_fresnel  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_off_specular_roof_has_no_grating_lobe  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_plate_tube_sum_matches_analytic_rcs
+      - tests/unit/test_po_facet.py::test_dihedral_rcs_and_copol_phase
+      - tests/unit/test_po_facet.py::test_trihedral_rcs_and_copol_phase
+      - tests/unit/test_po_facet.py::test_dielectric_plate_scales_with_fresnel
+      - tests/unit/test_po_facet.py::test_off_specular_roof_has_no_grating_lobe
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4053,8 +4073,8 @@
       - parts: EquivalentScatterers(kind 1), pos_m float64 [m, 3], amp_m complex128 [m] m, order ∈ {2, 3}, block_range int32 [m, 2], scat_index int64 [m], path_tri int32 [m, 3]
       - families: dict["<반사 면>→<산란 면>", {order, n_paths int, sum_abs2_m2 float64}], (경로, 블록) 쌍마다 |amp|²을 더한 값
 - Algorithm Summary:
-    reflector 면을 평면(법선 차 ≤ 1e-9, 거리 차 ≤ 1e-6 m)으로 묶고, 부산란체 s와 레이더가 모두 앞쪽인 평면마다 레이더의 거울상 R′으로 광선을 쏩니다. UF-10-03 closest로 처음 닿은 면이 그 평면의 reflector면 반사점 p_r이고, p_r → 레이더를 any로 검사합니다.
-    레이더 → p_r 방향 k₁, 반사 뒤 k₂(UF-03-22), û = unit(R_c − s)로, 2차는 X_pq = e_p·F(k₂ → û)·Γ·e_q, 진폭 a = √σ_i·e^{jφ}·(X + Xᵀ)_pq입니다(상호 경로 쌍, P1-A23. 동일 편파면 2X). 3차는 Y_pq = e_p·Γ·F(k₂ → −k₂)·Γ·e_q, a = √σ_i·e^{jφ}·Y_pq입니다. F는 SPM이면 UF-03-23의 f를 벡터로 편 것이고, Oh·sigma0_db면 들어오는 다리의 θ에서 구한 단상 값 f = [[s_hh, s_hv], [−s_hv, −s_vv]]입니다(UF-03-17의 국부 성분, sigma0_db는 s_hh = s_vv = √σ⁰의 몫이 σ_i에 이미 있어 1, P1-A22).
+    reflector 면을 평면(법선 차 ≤ 1e-9, 거리 차 ≤ 1e-6 m)으로 묶고, 부산란체 s와 레이더가 모두 앞쪽인 평면마다 레이더의 거울상 R′으로 광선을 쏩니다. UF-10-03 closest로 처음 닿은 면이 그 평면의 reflector면 반사점 p_r이고(한 평면에 여러 면이 있으면 실제로 닿은 면의 재질과 이름을 씀, 2026-12-11 검증에서 고침), p_r → 레이더를 any로 검사합니다. 2차 경로는 s → 레이더 다리도 막히지 않아야 합니다(UF-10-04의 판정을 씀, 구현에서 더함).
+    레이더 → p_r 방향 k₁, 반사 뒤 k₂(UF-03-22), û = unit(R_c − s)로, 2차는 X_pq = e_p·F(k₂ → û)·Γ·e_q, 진폭 a = √σ_i·e^{jφ}·(X + Xᵀ)_pq입니다(상호 경로 쌍, P1-A23. 동일 편파면 2X). 3차는 Y_pq = e_p·Γ·F(k₂ → −k₂)·Γ·e_q, a = √σ_i·e^{jφ}·Y_pq입니다. F는 SPM이면 UF-03-23의 f를 벡터로 편 것이고, Oh·sigma0_db면 들어오는 다리의 θ에서 구한 단상 값 f = [[−s_hh, −s_hv], [s_hv, s_vv]]입니다(UF-03-17의 국부 성분, 부호는 UF-03-23 SPM의 단상 극한과 같게 맞춘 것(구현에서 바로잡음), sigma0_db는 s_hh = s_vv = √σ⁰의 몫이 σ_i에 이미 있어 1, P1-A22).
     p_eq는 UF-10-05(2차: p_r·s·|s − p_r|, 3차: p_r·p_r·2|s − p_r|)입니다. update = pulse면 경로 성립은 펄스마다 보고, 진폭과 p_eq는 0.1° 묶음의 중심 펄스 값을 이어지는 성립 구간마다 한 행으로 냅니다(block_range). block이면 블록마다 한 행입니다.
 - Edge Cases:
     - 점·정준 표적: 부산란체가 아니라 제외
@@ -4068,14 +4088,16 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_mixed_paths.py::test_ground_wall_double_bounce_position_is_wall_base  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_second_order_amplitude_is_twice_one_way  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_third_order_path_geometry  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_reflector_eligibility  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_blocked_leg_removes_path  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_family_sums  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_pulse_update_merges_amplitude_groups  (PLANNED P1-1)
-      - tests/unit/test_mixed_paths.py::test_cross_pol_symmetrised  (PLANNED P1-1)
+      - tests/unit/test_mixed_paths.py::test_too_many_mixed_paths_is_refused
+      - tests/unit/test_mixed_paths.py::test_ground_wall_double_bounce_position_is_wall_base
+      - tests/unit/test_mixed_paths.py::test_second_order_amplitude_is_twice_one_way
+      - tests/unit/test_mixed_paths.py::test_third_order_path_geometry
+      - tests/unit/test_mixed_paths.py::test_reflector_eligibility
+      - tests/unit/test_mixed_paths.py::test_blocked_leg_removes_path
+      - tests/unit/test_mixed_paths.py::test_family_sums
+      - tests/unit/test_mixed_paths.py::test_pulse_update_merges_amplitude_groups
+      - tests/unit/test_mixed_paths.py::test_cross_pol_symmetrised
+      - tests/unit/test_mixed_paths.py::test_coplanar_reflectors_keep_their_own_material_and_name
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4104,14 +4126,15 @@
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_raytracing_assembly.py::test_base_rows_unchanged_and_rows_sorted  (PLANNED P1-1)
-      - tests/unit/test_raytracing_assembly.py::test_no_polarization_gives_shadow_only  (PLANNED P1-1)
-      - tests/unit/test_raytracing_assembly.py::test_missing_mesh_raises  (PLANNED P1-1)
+      - tests/unit/test_raytracing_assembly.py::test_base_rows_unchanged_and_rows_sorted
+      - tests/unit/test_raytracing_assembly.py::test_no_polarization_gives_shadow_only
+      - tests/unit/test_raytracing_assembly.py::test_missing_mesh_raises
+      - tests/unit/test_raytracing_assembly.py::test_error_inside_a_block_names_the_block
     Chain Verification:
-      - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth  (PLANNED P1-1)
-      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions  (PLANNED P1-1)
-      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction  (PLANNED P1-1)
-      - tests/integration/test_block_vs_pulse_integration.py::test_default_block_within_tolerance_of_pulse_update  (PLANNED P1-1)
+      - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth
+      - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions
+      - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction
+      - tests/integration/test_block_vs_pulse_integration.py::test_default_block_within_tolerance_of_pulse_update
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-10-11
@@ -4134,14 +4157,14 @@
     - 합한 |amp| = 0(상쇄): 행을 내지 않음
     - 가중치 합이 0(모든 amp = 0): 들어오지 않음(UF-10-08이 거름)
     - 고정소수점 한도(|합| ≥ 2²⁰ m) 초과: RaytracingError(detail="amplitude overflow")
-    - path_tri는 칸에서 |amp|이 가장 큰 관의 값(같으면 작은 tube_id)
+    - path_tri는 칸에 처음 들어온 관의 값(기록용, 구현에서 바꿈. 진폭 비교는 부동소수 순서에 민감해 백엔드마다 달라질 수 있음)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_po_facet.py::test_merge_preserves_coherent_sum_at_block_center  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_merge_error_below_tolerance_at_block_edge  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_merge_is_independent_of_input_order  (PLANNED P1-1)
-      - tests/unit/test_po_facet.py::test_points_on_cell_boundary_stay_in_one_cell  (PLANNED P1-1)
+      - tests/unit/test_po_facet.py::test_merge_preserves_coherent_sum_at_block_center
+      - tests/unit/test_po_facet.py::test_merge_error_below_tolerance_at_block_edge
+      - tests/unit/test_po_facet.py::test_merge_is_independent_of_input_order
+      - tests/unit/test_po_facet.py::test_points_on_cell_boundary_stay_in_one_cell
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local

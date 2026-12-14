@@ -70,6 +70,9 @@
                           "additionalProperties": {"type": "string"}},
     "scene_truth": {"type": "array", "items": {"type": "object", "required": ["id", "kind", "index"],
                     "properties": {
+                      "n_triangles": {"type": "integer", "minimum": 0},
+                      "faces": {"type": "array", "items": {"type": "string"}},
+                      "source": {"type": ["string", "object"]},
                       "channel": {"type": "string", "enum": ["HH", "HV", "VH", "VV"]},
                       "material": {"type": "object", "required": ["name", "model", "extrapolated", "pec"],
                                    "properties": {"name": {"type": "string",
@@ -103,6 +106,21 @@
                                               "width_rad": {"type": "number", "exclusiveMinimum": 0}}}},
     "polarization": {"type": "object", "required": ["channel", "basis"],
                      "properties": {"channel": {"type": "string", "enum": ["HH", "HV", "VH", "VV"]},
-                                    "basis": {"type": "string", "enum": ["BSA"]}}}
+                                    "basis": {"type": "string", "enum": ["BSA"]}}},
+    "raytracing": {"type": "object",
+                   "required": ["shadow", "max_order", "update", "block_deg", "ray_spacing_lambda", "n_blocks",
+                                "block_center_pulses", "rays_by_order", "equivalents_by_order", "families"],
+                   "properties": {"shadow": {"type": "boolean"},
+                                  "max_order": {"type": "integer", "minimum": 1, "maximum": 3},
+                                  "update": {"type": "string", "enum": ["block", "pulse"]},
+                                  "block_deg": {"type": ["number", "null"]},
+                                  "ray_spacing_lambda": {"type": "number", "minimum": 0},
+                                  "cell_m": {"type": "number", "minimum": 0},
+                                  "n_blocks": {"type": "integer", "minimum": 1},
+                                  "block_center_pulses": {"type": "array", "items": {"type": "integer"}},
+                                  "rays_by_order": {"type": "object"}, "equivalents_by_order": {"type": "object"},
+                                  "families": {"type": "object"}, "grazing": {"type": "object"},
+                                  "n_occluded_pairs": {"type": "integer", "minimum": 0},
+                                  "bvh": {"type": "object"}, "stage_s": {"type": "object"}}}
   }
 }

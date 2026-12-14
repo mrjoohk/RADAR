@@ -182,12 +182,16 @@ def code_version() -> str:
     return v
 
 
-def input_hash(config_hash: str, state_vectors: StateVectors | None) -> str:
-    if state_vectors is None:
+def input_hash(config_hash: str, state_vectors: StateVectors | None, mesh_sha256: tuple = ()) -> str:
+    """SHA-256(config_hash || state vectors || mesh file hashes); the config_hash itself without external inputs."""
+    if state_vectors is None and not mesh_sha256:
         return config_hash
     h = hashlib.sha256()
     h.update(config_hash.encode("ascii"))
-    h.update(state_vectors.to_bytes())
+    if state_vectors is not None:
+        h.update(state_vectors.to_bytes())
+    for s in mesh_sha256:                                      # P1-1 (P11-D4): file meshes in target order
+        h.update(s.encode("ascii"))
     return h.hexdigest()
 
 
@@ -234,7 +238,7 @@ def _shape_only(obj, *fields):
 def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, records: list) -> RunResult:
     from ..config import run_log_from, validate_config, range_window_spec
     from ..trajectory import build_platform_state
-    from ..scene import build_scene
+    from ..scene import build_scene_and_mesh
     from ..signal import synthesize_echo
     from ..signal.registry import lookup_synthesizer
     from ..imaging import form_slc
@@ -259,10 +263,18 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         vc.get("scene.seed") if vc.get("scene.seed") is not None else vc["run.seed"])
     set_flag("mode", vc["run.mode"])
     ps, _ = profile_stage("trajectory", lambda: build_platform_state(vc, state_vectors), cpu, prof, records)
-    sc, _ = profile_stage("scene", lambda: build_scene(vc, rng_scene, log, rng_epoch, rng_pol), cpu, prof, records)
+    (sc, mesh), _ = profile_stage("scene", lambda: build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol), cpu,
+                                  prof, records)
+    lit, rt_summary = sc, None
+    if mesh is not None:                                       # P1-1: IF-10 between the scene and the synthesis
+        from ..raytracing import trace_scene
+        (traced_sc, rt_warn), _ = profile_stage("raytracing", lambda: trace_scene(vc, ps, sc, mesh, backend), backend,
+                                                prof, records)
+        log.extend(rt_warn)
+        lit, rt_summary = traced_sc.scatterers, traced_sc.summary
     store = ArrayStore(out)
     try:
-        echo, _ = profile_stage("raw", lambda: synthesize_echo(vc, ps, sc, rng_noise, backend, store, log),
+        echo, _ = profile_stage("raw", lambda: synthesize_echo(vc, ps, lit, rng_noise, backend, store, log),
                                 backend, prof, records)
         products = set(vc["output.products"])
         slc = cal = None
@@ -276,9 +288,12 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
             tr.flags.setdefault("processing_delay_model", "not imaged")
             tr.flags.setdefault("range_window", range_window_spec(vc.values).as_dict())
             tr.flags.setdefault("range_compression", "matched_filter")
-        ih = input_hash(vc.config_hash, state_vectors)
+        ih = input_hash(vc.config_hash, state_vectors,
+                        tuple(m.sha256 for m in vc.derived.meshes.values() if m.sha256 is not None))
         run_info = {"config_hash": vc.config_hash, "input_hash": ih, "seed": vc["run.seed"], "backend_used": used,
                     "code_version": code_version(), "warnings": list(log.entries)}
+        if rt_summary is not None:
+            run_info["raytracing"] = rt_summary.as_dict()
         # release memmap views so ArrayStore.finalize can rename (Windows); metadata needs shapes only
         prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc", "slc_subaperture"),
                  "calibrated": _shape_only(cal, "beta0_db", "sigma0_db")}

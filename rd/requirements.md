@@ -861,8 +861,8 @@
     When  실행하면,
     Then  config가 거부되지 않고, 경고 MESH_FACE_GRAZING이 옆벽 id와 함께 metadata.warnings에 기록되며, 그 펄스에서 옆벽 기여가 0이다.
 - Tests:
-    Unit:        tests/unit/test_mesh_input.py, tests/unit/test_mesh_scatterers.py  (PLANNED P1-1)
-    Integration: tests/integration/test_mesh_face_equivalence_integration.py  (PLANNED P1-1)
+    Unit:        tests/unit/test_mesh_input.py, tests/unit/test_mesh_scatterers.py
+    Integration: tests/integration/test_mesh_face_equivalence_integration.py
     E2E:         N/A — 메시가 영상에 미치는 영향은 REQ-032 ~ REQ-034 통합 시험이 확인함
 - Evidence:
     reports/p1_raytracing/mesh_input/
@@ -884,9 +884,9 @@
     출발점은 메시 위 산란체(tri_id ≥ 0)면 p + 1e-6 m·n̂, 법선이 없는 산란체(tri_id = −1: 점·정준 표적과 메시가 아닌 면의 부산란체)면 p + 1e-6 m·û입니다. 출발점에서 레이더 위치 R까지의 선분이 자기 삼각형이 아닌 삼각형과 1e-6 m < t < |R − p|에서 만나면 v = 0입니다(P1-A18). 교차는 watertight 판정으로 해서 공유 모서리 틈으로 빠지지 않게 합니다. 가려진 블록의 진폭은 0이고, 등지는 면(n̂·û ≤ 0)의 기존 규칙(P1-3)은 그대로입니다.
     그림자 예측(IF-08, 영상 좌표): 수평 지면 위 상자 건물(앞벽 y_f, 뒷벽 y_b, 높이 h)에서 영상의 어두운 구간은 [y_b − h·tan θ_i, y_f]입니다. 먼 끝은 지붕 뒷모서리가 지면에 드리운 그림자 끝이고, 가까운 끝은 앞벽 밑선입니다(건물 바닥 아래 지면은 앞벽·지붕에 가려짐). 앞벽·지붕의 layover 구간은 [y_f, y_f + h·cot θ_i]입니다.
 - Acceptance Criteria:
-    Given 벽·지붕 rough(sigma0_db −10 dB, density 10)인 BOX0, 그 앞에 둔 80 m × 80 m 수평 지면(sigma0_db −15 dB, density 10), aperture_fraction 0.5, Taylor 창, raytracing {max_order 1, shadow true},
+    Given 앞벽·지붕 rough(sigma0_db −10 dB, density 10)이고 옆벽·뒷벽 rough concrete SPM(BOX1 앞벽과 같은 값)인 BOX0, 그 앞에 둔 80 m × 80 m 수평 지면(sigma0_db −15 dB, density 10), aperture_fraction 0.5, Taylor 창, HH, raytracing {max_order 1, shadow true}(Q-37),
     When  실행하고 건물 방위 길이의 가운데 60 % 구간에서 β⁰를 방위 평균한 거리 단면을 보면,
-    Then  어두운 구간의 양 끝(β⁰가 바깥 지면 평균과 어두운 구간 평균의 dB 중간을 지나는 위치)이 예측 [y_b − h·tan θ_i, y_f] = [−15 m, +5 m] 대비 각각 ±1 지거리 셀 안에 있고, 어두운 구간 평균 β⁰(양 끝 2셀 제외)가 바깥 지면 평균보다 20 dB 이상 낮으며, 어두운 구간과 layover 구간 [+5 m, +15 m]에서 4셀 넘게 떨어진 지면의 β⁰가 건물 없는 같은 장면 대비 ±0.5 dB이다.
+    Then  어두운 구간의 양 끝(밝은 쪽 평균보다 6 dB 낮은 위치(먼 끝은 바깥 지면 평균, 가까운 끝은 layover 구간 평균 기준, 그림자 한가운데에서 바깥으로 훑어 처음 만나는 곳))이 예측 [y_b − h·tan θ_i, y_f] = [−15 m, +5 m] 대비 각각 ±1 지거리 셀 안에 있고, 어두운 구간 평균 β⁰(양 끝 2셀 제외)가 바깥 지면 평균보다 20 dB 이상 낮으며, 어두운 구간과 layover 구간 [+5 m, +15 m]에서 4셀 넘게 떨어진 지면의 β⁰가 건물 없는 같은 장면 대비 ±0.5 dB이다.
     Given 같은 장면에서 그림자 한가운데(y = −10 m)와 그림자 밖 지면(y = −25 m)에 지면 위 0.5 m 높이로 둔 점표적(σ 10 m²),
     When  장면을 만들고 가시성을 계산하면,
     Then  그림자 안 점표적은 모든 블록에서 v = 0, 그림자 밖 점표적은 모든 블록에서 v = 1이다.
@@ -894,8 +894,8 @@
     When  실행하면,
     Then  건물 뒤 구간 [−15 m, −5 m](양 끝 2셀 제외)의 β⁰가 건물 없는 장면 대비 ±0.5 dB이다(그림자 경로만 끄는지 확인).
 - Tests:
-    Unit:        tests/unit/test_ray_triangle.py, tests/unit/test_bvh.py, tests/unit/test_shadow_visibility.py  (PLANNED P1-1)
-    Integration: tests/integration/test_building_shadow_integration.py  (PLANNED P1-1)
+    Unit:        tests/unit/test_ray_triangle.py, tests/unit/test_bvh.py, tests/unit/test_shadow_visibility.py
+    Integration: tests/integration/test_building_shadow_integration.py
     E2E:         N/A — 도심 장면 전 사슬은 REQ-036 E2E가 확인함
 - Evidence:
     reports/p1_raytracing/shadow/
@@ -928,8 +928,8 @@
     When  실행하면,
     Then  평판 RCS가 metal 평판 RCS × |R(0)|²(수직 입사 프레넬) 대비 ±0.5 dB이다.
 - Tests:
-    Unit:        tests/unit/test_sbr_tracing.py, tests/unit/test_po_facet.py  (PLANNED P1-1)
-    Integration: tests/integration/test_mesh_canonical_rcs_integration.py  (PLANNED P1-1)
+    Unit:        tests/unit/test_sbr_tracing.py, tests/unit/test_po_facet.py
+    Integration: tests/integration/test_mesh_canonical_rcs_integration.py
     E2E:         N/A — 도심 장면 전 사슬은 REQ-036 E2E가 확인함
 - Evidence:
     reports/p1_raytracing/sbr/
@@ -965,8 +965,8 @@
     When  실행하면,
     Then  첫째는 "지면 반사 → 벽" 가족과 2차 결맞음 경로가 0개이고 "벽 반사 → 지면" 가족만 남으며, 둘째는 혼합 경로와 2차 이상 결맞음 경로가 모두 0개이다(반사면 자격).
 - Tests:
-    Unit:        tests/unit/test_mixed_paths.py, tests/unit/test_bistatic_spm.py  (PLANNED P1-1)
-    Integration: tests/integration/test_double_bounce_integration.py  (PLANNED P1-1)
+    Unit:        tests/unit/test_mixed_paths.py, tests/unit/test_bistatic_spm.py
+    Integration: tests/integration/test_double_bounce_integration.py
     E2E:         N/A — 도심 장면 전 사슬은 REQ-036 E2E가 확인함
 - Evidence:
     reports/p1_raytracing/double_bounce/
@@ -990,13 +990,13 @@
 - Acceptance Criteria:
     Given REQ-034 장면(GROUND0, BOX1, max_order 2, shadow true), aperture_fraction 1.0, HH, 처리 개구 각도 이하인 후보 block_deg 전부와 update = pulse,
     When  각 실행의 SLC를 pulse 실행과 비교하면,
-    Then  기본 block_deg에서 차 에너지 Σ|SLC_block − SLC_pulse|² / Σ|SLC_pulse|² ≤ −30 dB이고, 그림자 경계와 이중 반사 선의 위치 차가 0.1 셀 이하이며, 기본값보다 한 단계 큰 후보(후보 목록에 있고 처리 개구 이하일 때)는 이 기준 중 하나를 위반하고, 모든 후보의 결과가 block_error.json에 기록된다.
+    Then  기본 block_deg에서 차 에너지 Σ|SLC_block − SLC_pulse|² / Σ|SLC_pulse|² ≤ −30 dB이고, 그림자 경계(max_order만 1로 바꾼 같은 실행들에서 잼, Q-37)와 이중 반사 선의 위치 차가 0.1 셀 이하이며, 기본값보다 한 단계 큰 후보(후보 목록에 있고 처리 개구 이하일 때)는 이 기준 중 하나를 위반하고, 모든 후보의 결과가 block_error.json에 기록된다.
     Given 같은 config를 update = block과 update = pulse로 실행,
     When  metadata를 보면,
     Then  metadata.raytracing에 update와 실제 block_deg(pulse는 null)가 기록된다.
 - Tests:
-    Unit:        tests/unit/test_raytracing_blocks.py  (PLANNED P1-1)
-    Integration: tests/integration/test_block_vs_pulse_integration.py  (PLANNED P1-1)
+    Unit:        tests/unit/test_raytracing_blocks.py
+    Integration: tests/integration/test_block_vs_pulse_integration.py
     E2E:         N/A — 통합 시험이 장면 → raw → SLC 전 사슬을 실행함
 - Evidence:
     reports/p1_raytracing/block_update/
@@ -1209,13 +1209,13 @@
     Given URBAN0의 CPU·GPU 실행과 GPU 반복 실행,
     When  SLC와 장면 중간 결과를 비교하면,
     Then  slc 상대오차 ‖SLC_gpu − SLC_cpu‖ / ‖SLC_cpu‖ ≤ 1e-4이고(REQ-023과 같은 지표), GPU 두 실행의 SLC sha256이 같으며, 두 백엔드의 가시성이 다른 (산란체, 블록) 쌍의 비율과 등가 산란체 수의 상대 차가 각각 1e-4 이하이다(경계 근처 부동소수 판정 차이 허용).
-    Given URBAN0 실행 결과,
+    Given URBAN0 실행 결과와, raytracing.max_order만 1로 바꾼 URBAN0의 GPU 실행 결과(Q-37),
     When  shadow·double_bounce 지표를 평가하면,
-    Then  9동 모두 측정되거나 사유가 있는 skipped로 기록되고, 뒤가 비어 있는 뒷줄(j = −1) 3동은 그림자 먼 끝이 예측 y_b − h·tan θ_i 대비 ±1 지거리 셀로 측정되며, 앞이 비어 있는 앞줄(j = 1) 3동은 이중 반사 선이 앞벽 밑선 예측 대비 ±0.5 지거리 셀로 측정된다(가운데 줄은 다른 건물의 그림자와 겹칠 수 있어 판정하지 않음).
+    Then  URBAN0 실행에서 9동 모두 측정되거나 사유가 있는 skipped로 기록되고, max_order 1 실행에서 뒤가 비어 있는 뒷줄(j = −1) 3동은 그림자 먼 끝이 예측 y_b − h·tan θ_i 대비 ±1 지거리 셀로 측정되며, URBAN0 실행에서 앞이 비어 있는 앞줄(j = 1) 3동은 이중 반사 선이 앞벽 밑선 예측 대비 ±0.5 지거리 셀로 측정된다(가운데 줄은 다른 건물의 그림자와 겹칠 수 있어 판정하지 않음).
 - Tests:
     Unit:        N/A — 성능·등가는 장면 전체에서만 의미가 있음
     Integration: N/A — E2E가 장면 → raw → SLC → 평가 전 사슬을 실행함
-    E2E:         tests/e2e/test_urban_scene_e2e.py  (PLANNED P1-1)
+    E2E:         tests/e2e/test_urban_scene_e2e.py
 - Evidence:
     reports/performance/
     evidence_pack/p1_raytracing/urban0/

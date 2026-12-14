@@ -134,6 +134,102 @@ def polarimetric_channel_configs(config: dict, channels=("HH", "HV", "VH", "VV")
     return out
 
 
+# ------------------------------------------------------------------ P1-1 reference scenes (REQ-031 ~ REQ-036)
+SOIL0 = {"name": "soil", "soil": {"mv": 0.20, "sand_pct": 40.0, "clay_pct": 20.0}}
+ROUGH_SPM = {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 10e-3, "correlation": "gaussian"}
+
+
+def rough_sigma0(sigma0_db: float, density: int = 10) -> dict:
+    return {"surface": "rough", "sigma0_db": float(sigma0_db), "density": int(density)}
+
+
+def rough_spm(material: dict, density: int = 10) -> dict:
+    return {"surface": "rough", "scattering": copy.deepcopy(ROUGH_SPM), "material": copy.deepcopy(material),
+            "density": int(density)}
+
+
+def box_building(tid: str, center: tuple, size: tuple, height: float, front: dict, other: dict, roof: dict,
+                 base_z: float = 0.0) -> dict:
+    """Box building of size (x, y) m. The footprint starts at the front edge, so wall 0 is the front (+y) wall that
+    faces the GEOM0 radar; walls 1 to 3 (and their surface `other`) follow counter-clockwise."""
+    (cx, cy), (sx, sy) = center, size
+    x0, x1, y0, y1 = cx - sx / 2, cx + sx / 2, cy - sy / 2, cy + sy / 2
+    return {"id": tid, "kind": "building", "footprint_m": [[x1, y1], [x0, y1], [x0, y0], [x1, y0]], "base_z_m": base_z,
+            "height_m": float(height), "walls": [copy.deepcopy(front)] + [copy.deepcopy(other) for _ in range(3)],
+            "roof": copy.deepcopy(roof)}
+
+
+def box0_building(tid: str = "box0", sigma0_db: float = -10.0) -> dict:
+    """BOX0 (REQ-031, REQ-032): 20 m x 10 m x 10 m at the origin, every face rough sigma0."""
+    s = rough_sigma0(sigma0_db)
+    return box_building(tid, (0.0, 0.0), (20.0, 10.0), 10.0, s, s, s)
+
+
+def box0_shadow_building(tid: str = "box0") -> dict:
+    """BOX0 of the REQ-032 shadow test (Q-37): the side and back walls are rough concrete, which the grazing rule turns
+    off above 70 deg, so that they do not leak into the shadow. Needs radar.polarization."""
+    s = rough_sigma0(-10.0)
+    return box_building(tid, (0.0, 0.0), (20.0, 10.0), 10.0, s, rough_spm({"name": "concrete"}), s)
+
+
+def box1_building(tid: str = "box1", front: dict | None = None) -> dict:
+    """BOX1 (REQ-034): 60 m x 10 m x 15 m, front wall rough concrete SPM, other walls -15 dB, roof -20 dB."""
+    return box_building(tid, (0.0, 0.0), (60.0, 10.0), 15.0, rough_spm({"name": "concrete"}) if front is None else front,
+                        rough_sigma0(-15.0), rough_sigma0(-20.0))
+
+
+def ground0(size: tuple, tid: str = "ground", sigma0_db: float | None = None) -> dict:
+    """GROUND0: horizontal SOIL0 SPM rectangle (or a sigma0 face) of size (x, y) m centred on the origin, z = 0."""
+    hx, hy = size[0] / 2, size[1] / 2
+    t = {"id": tid, "kind": "surface", "polygon_m": [[-hx, -hy], [hx, -hy], [hx, hy], [-hx, hy]], "density": 10}
+    if sigma0_db is not None:
+        return {**t, "sigma0_db": float(sigma0_db)}
+    return {**t, "scattering": copy.deepcopy(ROUGH_SPM), "material": copy.deepcopy(SOIL0)}
+
+
+def mesh_config(targets: list, raytracing: dict, *, polarization: str | None = None, **kw) -> dict:
+    """geom0_config with mesh targets: adds the raytracing keys and the channel."""
+    extra = kw.pop("extra", {}) or {}
+    cfg = geom0_config("X", targets=targets, **kw)
+    _deep_update(cfg, extra)
+    cfg["raytracing"] = dict(raytracing)
+    if polarization is not None:
+        cfg.setdefault("radar", {})["polarization"] = polarization
+    return cfg
+
+
+def grid_cells_for(half_range_m: float, half_azimuth_m: float, aperture_fraction: float, margin: int = 16) -> tuple:
+    """(ground range, azimuth) resolution units that cover +-half sizes plus a margin (geom0_config grid_cells)."""
+    _s, gr, az = resolution_units("X", aperture_fraction)
+    return 2 * half_range_m / gr + margin, 2 * half_azimuth_m / az + margin
+
+
+def box1_config(max_order: int = 2, polarization: str = "HH", aperture_fraction: float = 0.5, ground_sigma0_db=None,
+                front: dict | None = None, raytracing: dict | None = None, **kw) -> dict:
+    """REQ-034 / REQ-035 scene: GROUND0 160 m x 80 m (listed first) and BOX1, Taylor windows."""
+    rt = {"max_order": max_order, "shadow": True, **(raytracing or {})}
+    kw.setdefault("range_window", "taylor")
+    kw.setdefault("az_window", "taylor")
+    kw.setdefault("products", ("slc", "beta0_db", "sigma0_db"))
+    return mesh_config([ground0((160.0, 80.0), sigma0_db=ground_sigma0_db), box1_building(front=front)], rt,
+                       polarization=polarization, aperture_fraction=aperture_fraction,
+                       grid_cells=grid_cells_for(40.0, 45.0, aperture_fraction), **kw)
+
+
+def urban0_config(polarization: str = "HH", raytracing: dict | None = None, **kw) -> dict:
+    """URBAN0 (REQ-036): nine 20 m x 20 m buildings on a 40 m pitch, 10 to 30 m high, on GROUND0 200 m x 200 m."""
+    targets = [ground0((200.0, 200.0))]
+    for j in (-1, 0, 1):
+        for i in (-1, 0, 1):
+            roof = {"surface": "smooth", "material": {"name": "metal"}} if i == j == 0 else rough_sigma0(-20.0)
+            targets.append(box_building(f"b{i + 1}{j + 1}", (40.0 * i, 40.0 * j), (20.0, 20.0),
+                                        10.0 + 10.0 * ((i + j + 2) % 3), rough_spm({"name": "concrete"}),
+                                        rough_sigma0(-15.0), roof))
+    kw.setdefault("products", ("slc", "beta0_db", "sigma0_db"))
+    return mesh_config(targets, {"max_order": 3, **(raytracing or {})}, polarization=polarization, aperture_fraction=1.0,
+                       grid_cells=grid_cells_for(100.0, 100.0, 1.0), **kw)
+
+
 def _deep_update(d: dict, u: dict) -> None:
     for k, v in u.items():
         if isinstance(v, dict) and isinstance(d.get(k), dict):

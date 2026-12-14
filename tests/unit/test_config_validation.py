@@ -681,3 +681,58 @@ def test_config_hash_unchanged_without_p12_keys():
     r1 = validate_config(_pol_cfg([_pol_surf(sc={**_OH, "rho_hhvv": [0.5, 0.0]})])).config_hash
     r2 = validate_config(_pol_cfg([_pol_surf(sc={**_OH, "rho_hhvv": [0.5, 0.1]})])).config_hash
     assert len({hh, vv, r1, r2}) == 4
+
+
+# ---------------------------------------------------------------- P1-1 (2026-12-10): mesh targets and raytracing keys
+def _p11(raytracing=None, **kw):
+    from radarsim.scenarios import box0_building, mesh_config
+    return mesh_config([box0_building("b")], raytracing or {"max_order": 1}, **kw)
+
+
+def test_p11_keys_normalized_with_defaults():
+    """raytracing defaults are filled and flagged; block_deg stays in degrees; mesh surfaces carry their defaults."""
+    vc = validate_config(_p11({"max_order": 1, "block_deg": 0.1}, aperture_fraction=0.5))
+    for k, v in (("shadow", True), ("update", "block"), ("ray_spacing_lambda", 0.5)):
+        cv = vc.values[f"raytracing.{k}"]
+        assert cv.value == v and cv.defaulted
+    assert vc["raytracing.block_deg"] == 0.1 and not vc.values["raytracing.block_deg"].defaulted
+    t = vc["scene.targets"][0]
+    assert len(t["walls"]) == 4 and t["roof"]["density"] == 10
+    assert _rule({**_p11(), "raytracing": {"max_order": 1, "update": "never"}})[1] == "invalid_choice"
+    assert _rule({**_p11(), "raytracing": {"max_order": 4}})[1] == "invalid_choice"
+    bad = _p11()
+    bad["scene"]["targets"][0]["roof"]["colour"] = 1
+    assert _rule(bad)[1] == "unknown_key"
+
+
+def test_p11_keys_absent_keep_p12_normalized_keys():
+    """Without P1-1 keys no raytracing key enters the normalized config."""
+    n = normalize_config(geom0_config("X"))
+    assert not any(k.startswith("raytracing") for k in n)
+
+
+def test_default_block_deg_not_above_processed_aperture():
+    """The default block is the largest candidate not above the processed aperture (P11-D7)."""
+    for frac, want in ((1.0, 0.8), (0.5, 0.4), (0.25, 0.2), (0.1, 0.1)):
+        assert validate_config(_p11(aperture_fraction=frac)).derived.raytracing_block_deg == want, frac
+    d = validate_config(_p11(aperture_fraction=0.01)).derived
+    assert abs(d.raytracing_block_deg - math.degrees(d.processed_aperture_rad)) < 1e-12
+    assert validate_config(_p11({"max_order": 1, "update": "pulse"})).derived.raytracing_block_deg is None
+
+
+def test_receive_window_extended_for_multibounce():
+    """max_order 2 extends the far range by half the scene diagonal, max_order 3 by the whole (P11-D11)."""
+    a, b, c = (validate_config(_p11({"max_order": m}, **({"polarization": "HH"} if m > 1 else {}))).derived for m in (1, 2, 3))
+    diag = math.sqrt(20.0 ** 2 + 10.0 ** 2 + 10.0 ** 2)
+    assert abs(b.r_max_m - a.r_max_m - diag / 2) < 1e-6 and abs(c.r_max_m - a.r_max_m - diag) < 1e-6
+    assert a.r_min_m == b.r_min_m
+
+
+def test_flat_face_upper_incidence_limit_unchanged():
+    """A flat P1-2 face above 70 deg is still rejected; the same wall in a building is not."""
+    spm = {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 1e-2, "correlation": "gaussian"}
+    face = {"id": "w", "kind": "surface", "polygon_m": [[0, -5, 0], [0, 5, 0], [0, 5, 10], [0, -5, 10]], "density": 10,
+            "scattering": spm, "material": {"name": "concrete"}}
+    cfg = geom0_config("X", targets=[face])
+    cfg["radar"]["polarization"] = "HH"
+    assert _rule(cfg)[1] == "model_out_of_validity"

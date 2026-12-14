@@ -189,6 +189,34 @@ def aspect_sigma_phase(sigma_m2: np.ndarray, pattern_id: np.ndarray, patterns: t
     return out, phase
 
 
+# ------------------------------------------------------------------ UF-04-07 (P1-1): IF-10 illumination
+def row_segments(sc, k0: int, k1: int) -> list:
+    """Row ranges to evaluate for pulses [k0, k1): every IF-03 row, then the equivalent scatterers of the blocks those
+    pulses belong to (IF-10 sorts them by start block). Without illumination: all rows."""
+    il = sc.illumination
+    if il is None:
+        return [(0, sc.n)]
+    base = int(sc.n_base)
+    if sc.n == base:
+        return [(0, base)]
+    b0, b1 = int(il.block_of_pulse[k0]), int(il.block_of_pulse[k1 - 1])
+    rb = il.row_blocks[base:]
+    longest = int((rb[:, 1] - rb[:, 0]).max())
+    lo = base + int(np.searchsorted(rb[:, 0], b0 - longest, side="right"))
+    hi = base + int(np.searchsorted(rb[:, 0], b1, side="right"))
+    return [(0, base)] + ([(lo, hi)] if hi > lo else [])
+
+
+def illumination_factor(sc, ks: slice, lo: int, hi: int) -> np.ndarray:
+    """f(n, k) in {0, 1} as float64 [k, hi - lo] (rows lo:hi do not straddle n_base)."""
+    il = sc.illumination
+    blocks = il.block_of_pulse[ks]
+    if hi <= sc.n_base:
+        return il.visibility.unpack(slice(lo, hi), blocks).T.astype(np.float64)
+    rb = il.row_blocks[lo:hi]
+    return ((blocks[:, None] >= rb[None, :, 0]) & (blocks[:, None] < rb[None, :, 1])).astype(np.float64)
+
+
 # ------------------------------------------------------------------ UF-04-08
 def radar_equation_amplitude(Pt_w: float, loss_db: float, wavelength_m: float, G: np.ndarray,
                              sigma_eff_m2: np.ndarray, R_m: np.ndarray) -> np.ndarray:

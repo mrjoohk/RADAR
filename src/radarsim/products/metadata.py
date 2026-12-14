@@ -106,6 +106,9 @@ def _p1_assumptions(fl: dict) -> dict:
     if fl.get("polarization"):
         out["polarization_basis"] = (f"channel {fl['polarization']}; polarization basis: BSA, reciprocal (S_hv = S_vh); "
                                      "one channel per run, channels share the scene and pol streams")
+    rt = fl.get("raytracing")
+    if rt:
+        out.update(_raytracing_assumptions(rt))
     sm = fl.get("surface_models")
     if sm:
         out["surface_scattering"] = "surface scattering: " + "; ".join(
@@ -115,6 +118,29 @@ def _p1_assumptions(fl: dict) -> dict:
         out["dielectric"] = "dielectric: " + ", ".join(dm)
     if fl.get("sigma0_db_polarization_rule"):
         out["sigma0_db_polarization"] = "sigma0_db surfaces: HH = VV = sigma0, cross-pol zero (P1-A16)"
+    return out
+
+
+def _raytracing_assumptions(rt: dict) -> dict:
+    """P1-1 (2026-12-10): sentences from the raytracing flag; multi-bounce ones only for runs with a channel."""
+    how = "every pulse" if rt["update"] == "pulse" else f"blocks of {rt['block_deg']:g} deg of aperture angle"
+    out = {"raytracing_shadow": ("geometric-optics binary occlusion by the scene mesh, no penumbra or diffraction "
+                                 "(P1-A18)" if rt["shadow"] else "occlusion of single scattering switched off"),
+           "raytracing_update": f"visibility and paths evaluated for {how} at the centre pulse (P1-A27)",
+           "raytracing_grazing": "rough mesh faces contribute 0 where theta_loc exceeds 70 deg (P1-A29)",
+           "raytracing_winding": "mesh triangles are counter-clockwise from outside; stored normals are not used (P1-A26)"}
+    if rt["polarized"] and rt["max_order"] >= 1:
+        out.update({
+            "raytracing_chains": (f"specular ray tubes up to {rt['max_order']} interactions, physical-optics return at each "
+                                  f"interaction, no edge diffraction (P1-A19)"),
+            "raytracing_equivalent_point": "a path is one point at the exact two-way length of the block centre (P1-A20)",
+            "raytracing_reflection": "coherent reflection = Fresnel x exp(-2 (ks cos theta)^2); metal is a perfect "
+                                     "conductor; no transmission into faces (P1-A21, P1-A24)",
+            "raytracing_first_bounce": "the first interaction on a rough face is left to its sub-scatterers (P1-A28)"})
+    if rt["polarized"] and rt["max_order"] >= 2:
+        out["raytracing_mixed_paths"] = ("reflector + rough sub-scatterer paths with reciprocal pairs (P1-A23); SPM faces "
+                                         "scatter bistatically, Oh and sigma0 faces use the backscatter value at the "
+                                         "incoming angle (P1-A22)")
     return out
 
 
@@ -205,6 +231,8 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
         md["subapertures"] = [s.as_dict() for s in d.subapertures]
     if vc.get("radar.polarization") is not None:          # P1-2: omitted for polarization-free runs
         md["polarization"] = {"channel": vc.get("radar.polarization"), "basis": "BSA"}
+    if run_info.get("raytracing") is not None:                # P1-1: RaytracingSummary of a scene with mesh targets
+        md["raytracing"] = run_info["raytracing"]
     if echo.synthesis is not None:
         md["synthesis"] = echo.synthesis.as_dict()
     rg = slc_image.range_gain if slc_image is not None else echo.rc_gain

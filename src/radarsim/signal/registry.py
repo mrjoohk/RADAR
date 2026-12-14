@@ -33,6 +33,9 @@ class RawSynthesizer:
     params_schema: dict = {}
     declared_assumptions: tuple = ()
     supported_backends: frozenset = frozenset({"cpu"})
+    # optional features the method honours: "illumination" = Scatterers.illumination (IF-10, P1-1). A method that does
+    # not declare it is refused for a scene that needs it instead of ignoring the shadow (UF-04-12).
+    capabilities: frozenset = frozenset()
 
     def synthesize(self, request, out):  # pragma: no cover - interface
         raise NotImplementedError

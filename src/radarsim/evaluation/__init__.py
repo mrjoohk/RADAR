@@ -9,5 +9,6 @@ from .metrics import (Skipped, compare_to_reference, distributed_stats, extract_
 from .evaluate import evaluate_products, fast_vs_truth_report, load_bundle
 from .pair import evaluate_pair
 from .pol_eval import evaluate_polarimetric_set
+from .raytracing_eval import evaluate_block_update
 
 __all__ = [n for n in dir() if not n.startswith("_")]

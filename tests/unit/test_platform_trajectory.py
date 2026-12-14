@@ -218,3 +218,19 @@ def test_geometry_recheck_face_incidence_validity_on_real_track():
     # no scattering face: no extra check
     vc0 = validate_config(geom0_config("X"))
     _recheck_face_incidence(low, vc0)
+
+
+def test_mesh_vertices_checked_against_receive_window():
+    """P1-1 (UF-02-05): an external track that moves the mesh out of the receive window is refused."""
+    import numpy as np
+    import pytest
+    from radarsim.config import validate_config
+    from radarsim.errors import ConfigError
+    from radarsim.scenarios import box0_building, mesh_config
+    from radarsim.trajectory import build_platform_state, recheck_geometry
+    vc = validate_config(mesh_config([box0_building("b")], {"max_order": 1}))
+    ps = build_platform_state(vc, None)
+    assert recheck_geometry(ps.pos_m, ps.vel_mps, vc)
+    with pytest.raises(ConfigError) as ei:
+        recheck_geometry(np.asarray(ps.pos_m) + [0.0, 50.0, 0.0], ps.vel_mps, vc)
+    assert ei.value.violated_rule == "scene_outside_window"

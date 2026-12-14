@@ -1,0 +1,33 @@
+........................................................................ [ 11%]
+........................................................................ [ 22%]
+........................................................................ [ 34%]
+........................................................................ [ 45%]
+........................................................................ [ 57%]
+........................................................................ [ 68%]
+........................................................................ [ 80%]
+........................................................................ [ 91%]
+......................................................                   [100%]
+============================== warnings summary ===============================
+tests/e2e/test_urban_scene_e2e.py: 924 warnings
+tests/integration/test_block_vs_pulse_integration.py: 46728 warnings
+tests/integration/test_double_bounce_integration.py: 432 warnings
+tests/integration/test_mesh_canonical_rcs_integration.py: 672 warnings
+tests/unit/test_raw_synthesizer_impulse_fft.py: 36 warnings
+  C:\Users\user\AppData\Roaming\Python\Python314\site-packages\cupyx\_scatter.py:54: DeprecationWarning: `ndarray.scatter_add` is deprecated. Please use `cupy.add.at` instead.
+    a.scatter_add(slices, value)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:38: RuntimeWarning: invalid value encountered in sqrt
+    w = xp.sqrt(e - xp.sin(th) ** 2 + 0j)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:39: RuntimeWarning: invalid value encountered in divide
+    rh = (c - w) / (c + w)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:40: RuntimeWarning: invalid value encountered in divide
+    rv = (e * c - w) / (e * c + w)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+630 passed, 48795 warnings in 3671.06s (1:01:11)
+exit 0

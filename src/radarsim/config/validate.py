@@ -21,6 +21,7 @@ from ..errors import ConfigError, RunLog
 from ..trace import traced
 from ..types import ConfigValue, DerivedQuantities, SubapertureSpec, ValidatedConfig, WindowSpec
 from .. import windows as win
+from . import mesh
 from .schema import (CORRELATIONS, DEFAULT_SCHEMA, EPOCH_FIELDS, MATERIAL_FIELDS, MATERIAL_NAMES,
                      MICROSTRUCTURE_FIELDS, PATTERN_FIELDS, PRODUCT_NAMES, SCATTERING_FIELDS, SCATTERING_MODELS,
                      SOIL_FIELDS, SUBAPERTURE_FIELDS, TARGET_FIELDS, TEXTURE_FIELDS, WATER_FIELDS, ConfigSchema,
@@ -201,6 +202,9 @@ def _normalize_targets(targets: list) -> list:
         kind = t.get("kind")
         if kind not in TARGET_FIELDS:
             raise ConfigError(f"{where}.kind", "invalid_choice", f"{kind!r}", kind)
+        if kind in mesh.MESH_KINDS:
+            out.append(mesh.normalize_mesh_target(t, where))
+            continue
         _check_fields(t, TARGET_FIELDS[kind], where)
         tt = copy.deepcopy(t)
         if "position_m" in tt:
@@ -411,6 +415,11 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
             out[name] = ConfigValue(None if v is None else math.radians(v), "rad", defaulted)
         else:
             out[key] = ConfigValue(v, spec.unit, defaulted)
+    if any(k.startswith("raytracing.") for k in out):        # P1-1 defaults (P11-D7)
+        for key, v in (("raytracing.shadow", True), ("raytracing.update", "block"),
+                       ("raytracing.ray_spacing_lambda", mesh.DEFAULT_RAY_SPACING_LAMBDA)):
+            if key not in out or out[key].value is None:
+                out[key] = ConfigValue(v, "1", True)
     # synthesis method / params (dynamic schema)
     from ..signal.registry import check_synthesis_params, lookup_synthesizer
     method = out["synthesis.method"].value
@@ -445,7 +454,7 @@ def _point_in_polygon(x: np.ndarray, y: np.ndarray, poly: np.ndarray) -> np.ndar
     return inside
 
 
-def scene_regions(values: Mapping[str, ConfigValue]) -> tuple[list, list]:
+def scene_regions(values: Mapping[str, ConfigValue], meshes: dict | None = None) -> tuple[list, list]:
     """Return (points [P,3] list, regions) from scene targets and grid. A region is (poly [n,2], z) for a
     horizontal polygon (P0 format, grid) or (verts [n,3], None) for a 3D planar polygon (P1-3)."""
     pts = []
@@ -453,6 +462,13 @@ def scene_regions(values: Mapping[str, ConfigValue]) -> tuple[list, list]:
     for t in values["scene.targets"].value:
         if t["kind"] in ("point", "canonical"):
             pts.append(np.asarray(t["position_m"], float))
+        elif t["kind"] == "building":                     # P1-1: the same 3D polygons as P1-3 faces (REQ-031)
+            from ..mesh import building_polygons
+            regions.extend((p.vertices_m, None) for p in building_polygons(t, t["id"]))
+        elif t["kind"] == "mesh":                         # P1-1: bounding-box corners
+            v = meshes[t["id"]].vertices_m
+            lo, hi = v.min(axis=0), v.max(axis=0)
+            pts.extend(np.array([x, y, z]) for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2]))
         else:
             poly = np.asarray(t["polygon_m"], float)
             if poly.shape[1] == 3:
@@ -467,6 +483,18 @@ def scene_regions(values: Mapping[str, ConfigValue]) -> tuple[list, list]:
     gpoly = np.array([[ox, oy], [gx1, oy], [gx1, gy1], [ox, gy1]], float)
     regions.append((gpoly, float(values["grid.z_m"].value)))
     return pts, regions
+
+
+def multibounce_range_margin(values: Mapping[str, ConfigValue], pts: list, regions: list) -> float:
+    """P11-D11: extra far range (m) for equivalent points of multi-bounce paths, (max_order - 1) D / 2 with D the
+    diagonal of the box around the scene targets; 0 without mesh targets or with max_order 1."""
+    order = values.get("raytracing.max_order")
+    if order is None or order.value is None or order.value < 2:
+        return 0.0
+    v = [np.column_stack([p, np.full(len(p), z)]) if z is not None else np.asarray(p, float) for p, z in regions[:-1]]
+    v += [np.asarray(q, float)[None] for q in pts]
+    v = np.concatenate(v)
+    return float((order.value - 1) * np.linalg.norm(v.max(axis=0) - v.min(axis=0)) / 2.0)
 
 
 def nominal_positions(values: Mapping[str, ConfigValue], n_pulses: int) -> tuple[np.ndarray, np.ndarray, float]:
@@ -543,7 +571,7 @@ def az_window_spec(values) -> WindowSpec:
                                   values["processing.az_window.sll_db"].value)
 
 
-def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> DerivedQuantities:
+def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: dict | None = None) -> DerivedQuantities:
     """UF-01-03: analytic radar/geometry/receive-window quantities."""
     V = normalized
     f_c = V["radar.f_c_hz"].value
@@ -563,7 +591,9 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
     psi = V["processing.processed_aperture_rad"].value
     if psi is None:
         psi = th_az
-    pts, regions = scene_regions(V)
+    if meshes is None:
+        meshes = mesh.load_mesh_sources(V["scene.targets"].value)[0]
+    pts, regions = scene_regions(V, meshes)
     h = V["platform.heading_rad"].value
     u = np.array([math.cos(h), math.sin(h), 0.0])
     side = np.cross(u, [0.0, 0.0, 1.0])
@@ -584,6 +614,7 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
         n_pulses = max(2, int(math.ceil((az_len + r_center * psi) / v * prf)) + 1)
     positions, t, t0 = nominal_positions(V, n_pulses)
     R_min, R_max = range_extent(positions, pts, regions)
+    R_max += multibounce_range_margin(V, pts, regions)
     cell = C0 / (2.0 * B)
     r_min = R_min - PSF_MARGIN_CELLS * cell
     r_max = R_max + PSF_MARGIN_CELLS * cell
@@ -612,6 +643,11 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
         if sa is not None else ()
     pol_cv = V.get("radar.polarization")
     face_inc = _face_incidence(V, positions)
+    has_mesh = any(mesh.is_mesh(t) for t in V["scene.targets"].value)
+    block_deg = None
+    if has_mesh and V["raytracing.update"].value == "block":
+        user = V.get("raytracing.block_deg")
+        block_deg = user.value if user is not None and user.value is not None else mesh.default_block_deg(psi)
     return DerivedQuantities(
         wavelength_m=lam, theta_az_3db_rad=th_az, theta_el_3db_rad=th_el, doppler_bw_hz=b_d,
         slant_res_m=cell * win.broadening(rw), ground_res_range_m=ground_unit * win.broadening(rw),
@@ -621,7 +657,10 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue]) -> Derived
         slant_res_unit_m=cell, ground_res_unit_m=ground_unit, az_res_unit_m=az_unit,
         incidence_center_rad=inc, t0_pulse_s=float(t0), speed_mps=v,
         density_cell_slant_m2=cell * az_unit, subapertures=subs,
-        polarization=pol_cv.value if pol_cv is not None else None, face_incidence_rad=face_inc)
+        polarization=pol_cv.value if pol_cv is not None else None, face_incidence_rad=face_inc,
+        meshes=meshes, raytracing_block_deg=block_deg,
+        mesh_face_incidence_rad=mesh.mesh_face_incidence(V["scene.targets"].value, meshes, positions) if has_mesh
+        else {})
 
 
 def _face_incidence(V, positions: np.ndarray) -> dict:
@@ -838,16 +877,18 @@ def _num_rule(out: list, key: str, v: float, ok: bool, what: str) -> None:
         out.append(ConfigError(key, "out_of_range", what, v))
 
 
-def _p12_rule_violations(V, derived: DerivedQuantities) -> list:
+def _p12_rule_violations(V, derived: DerivedQuantities, items: list | None = None) -> list:
     """P1-2 rules (2026-12-07) in fixed order after the P1-3 rules: out_of_range / non_finite,
-    conflicting_fields, missing_required, unknown_key, non_reciprocal, degenerate_parameter, model_out_of_validity."""
-    targets = V["scene.targets"].value
+    conflicting_fields, missing_required, unknown_key, non_reciprocal, degenerate_parameter, model_out_of_validity.
+
+    items: [(where, target-like dict)] to check instead of scene.targets (P1-1 mesh faces, UF-01-10)."""
+    if items is None:
+        items = [(f"scene.targets[{i}]", t) for i, t in enumerate(V["scene.targets"].value)]
     pol_cv = V.get("radar.polarization")
     pol = pol_cv.value if pol_cv is not None else None
     k = 2.0 * math.pi * V["radar.f_c_hz"].value / C0
     rng_, conf, miss, unk, nonrec, degen, valid = [], [], [], [], [], [], []
-    for i, t in enumerate(targets):
-        w = f"scene.targets[{i}]"
+    for w, t in items:
         sc, mt = t.get("scattering"), t.get("material")
         if sc is not None:
             _num_rule(rng_, f"{w}.scattering.rms_height_m", sc["rms_height_m"], sc["rms_height_m"] > 0.0, "must be > 0")
@@ -955,7 +996,11 @@ def _p12_warnings(V, derived: DerivedQuantities) -> list:
     f_c = V["radar.f_c_hz"].value
     k = 2.0 * math.pi * f_c / C0
     out = []
-    for t in V["scene.targets"].value:
+    items = list(V["scene.targets"].value)
+    for t in V["scene.targets"].value:                       # P1-1: the faces of mesh targets
+        if mesh.is_mesh(t):
+            items += [{**s, "id": fid} for _, fid, s in mesh.mesh_surfaces(t)]
+    for t in items:
         sc, mt = t.get("scattering"), t.get("material")
         if sc is None or mt is None:
             continue
@@ -976,7 +1021,7 @@ def _p12_warnings(V, derived: DerivedQuantities) -> list:
             out.append(("OH_KL_OUTSIDE_DATA", f"target {t['id']}: kl = {k * l:.4g} outside [2.6, 19.7]"))
         if name == "soil" and not OH_MV_DATA[0] <= mt["soil"]["mv"] <= OH_MV_DATA[1]:
             out.append(("OH_MV_OUTSIDE_DATA", f"target {t['id']}: m_v = {mt['soil']['mv']} outside [0.09, 0.31]"))
-        rng_t = derived.face_incidence_rad.get(t["id"])
+        rng_t = derived.face_incidence_rad.get(t["id"]) or derived.mesh_face_incidence_rad.get(t["id"])
         if rng_t is not None and rng_t[0] < math.radians(OH_LOW_INCIDENCE_DEG) * (1 - 1e-12):
             out.append(("OH_LOW_INCIDENCE", f"target {t['id']}: theta_loc min = {math.degrees(rng_t[0]):.3f} deg "
                                             f"< 20 deg"))
@@ -1022,8 +1067,13 @@ def validate_config(config: dict | Path | str, schema: ConfigSchema = DEFAULT_SC
         raise ConfigError(None, "invalid_schema", f"type {type(schema).__name__}")
     raw = load_config_source(config)
     normalized = normalize_config(raw, schema)
-    derived = compute_derived_quantities(normalized)
+    base_dir = Path(config).parent if isinstance(config, (str, Path)) else None
+    meshes, mesh_warnings = mesh.load_mesh_sources(normalized["scene.targets"].value, base_dir)     # P1-1, UF-01-09
+    mesh.check_mesh_structure(normalized, meshes)                                                   # UF-01-10
+    derived = compute_derived_quantities(normalized, meshes)
     warnings = check_config_rules(normalized, derived, backend)
+    mesh.check_mesh_rules(normalized, derived)
+    warnings = list(warnings) + mesh_warnings
     return ValidatedConfig(values=normalized, derived=derived, config_hash=compute_config_hash(normalized),
                            warnings=tuple(warnings))
 

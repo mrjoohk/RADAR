@@ -766,7 +766,7 @@ P1-1 추가 (2026-12-10) — 독립 기준식(UF-08-31, UF-08-33, UF-08-34, UF-0
 │
 ├── UF-08-32: measure_shadow_profile          [depends on UF-08-31]
 │     Input:  beta0_db float32 [Ny,Nx], BPGrid, 건물 방위 구간 float64 [2] m, 예측 dark_m·layover_m, 지거리 해상도 float64 m, 건물 없는 장면의 beta0_db | None → Output: measured_dark_m float64 [2], depth_db float64, outside_delta_db float64 | None
-│     Note: 방위 가운데 60 %를 선형 평균한 거리 단면에서 바깥 지면 평균(어두운·layover 구간에서 4셀 넘게 떨어진 곳)과 어두운 구간 평균(양 끝 2셀 제외)의 dB 중간을 지나는 위치를 선형 보간으로 찾음.
+│     Note: 방위 가운데 60 %를 선형 평균한 거리 단면에서 바깥 지면 평균(어두운·layover 구간에서 4셀 넘게 떨어진 곳), layover 구간 평균을 각각 먼 끝·가까운 끝의 밝은 쪽으로 두고, 그보다 6 dB 낮은 위치를 그림자 한가운데에서 바깥으로 훑어 선형 보간으로 찾음(Q-37). 어두운 구간 평균(양 끝 2셀 제외)은 깊이에 씀.
 │     Verification Owner: UF-local
 │
 ├── UF-08-33: predict_bistatic_spm
@@ -792,7 +792,7 @@ P1-1 추가 (2026-12-10) — 독립 기준식(UF-08-31, UF-08-33, UF-08-34, UF-0
 └── UF-08-37: evaluate_block_update           [depends on UF-08-11, UF-08-32, UF-08-35]
       Input:  pulse 실행 bundle, block 실행 bundle 목록(block_deg별), 각 실행의 validated_config, block_spec {targets, stage_s} → Output: block_error.json
       Note: 후보마다 차 에너지 Σ|SLC_b − SLC_p|²/Σ|SLC_p|²(dB), 그림자 경계·이중 반사 선 위치 차(셀), 장면 단계 시간을 기록하고 기본값 판정(기본값 통과, 한 단계 큰 후보 위반)을 적음. 격자·장면이 다르면 EvaluationError(metric="block_update").
-      Verification Owner: IF-acceptance — 블록 근사의 오차는 같은 config의 pulse·block 실행 전 사슬 비교에서만 판정(tests/integration/test_block_vs_pulse_integration.py)  (PLANNED P1-1)
+      Verification Owner: IF-acceptance — 블록 근사의 오차는 같은 config의 pulse·block 실행 전 사슬 비교에서만 판정(tests/integration/test_block_vs_pulse_integration.py)
 
 P1-1 개정 (2026-12-10)
 
@@ -859,7 +859,7 @@ P1-1 추가·개정 (2026-12-10)
 └── UF-09-08: run_raytracing_benchmark       [depends on UF-09-05]
       Input:  config (URBAN0, scenarios.urban0_config), output_dir Path, backends ⊆ {cpu, gpu} → Output: reports/performance/p1_raytracing_urban0.json
       Note: 백엔드마다 run_scenario(profile=true, gpu_fallback=forbid)를 실행해 측정 환경, BVH 구축 시간, 차수별 광선 수, 등가 산란체 수, 단계별 시간(장면·가시성·경로·합성·결상), 최대 호스트·GPU 메모리, 경고 목록을 기록하고, update = pulse 실행과의 차 에너지(UF-08-37)를 덧붙임.
-      Verification Owner: IF-acceptance — 성능과 CPU/GPU 등가는 실제 장면의 전 사슬에서만 의미가 있음(tests/e2e/test_urban_scene_e2e.py, REQ-036)  (PLANNED P1-1)
+      Verification Owner: IF-acceptance — 성능과 CPU/GPU 등가는 실제 장면의 전 사슬에서만 의미가 있음(tests/e2e/test_urban_scene_e2e.py, REQ-036)
 
 - UF-09-05 run_scenario: 메시 표적이 있으면 IF-03 다음에 IF-10(UF-10-10)을 부르고 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03의 Scatterers를 넘깁니다. 메시 표적이 없으면 IF-10을 부르지 않습니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트 ‖ 메시 파일 sha256(표적 순서))이고, 메시 파일이 없으면 기존과 같습니다. profile 단계에 bvh·visibility·chains·mixed를 더합니다.
 - UF-09-04 profile_stage: GPU 단계는 동기화 뒤 시간을 재고, 최대 GPU 메모리(CuPy 메모리 풀 최대 사용량)를 함께 기록합니다.
@@ -927,7 +927,7 @@ Output: traced (TracedScene), warnings
 └── UF-10-10: assemble_traced_scene          [depends on UF-10-01 ~ UF-10-09, UF-10-11]
       Input:  validated_config, platform_state, scatterers, scene_mesh, backend → Output: traced (TracedScene), warnings list[(code, detail)]
       Note: 블록 계획·BVH·블록별 가시성·사슬·혼합 경로를 조립하고, 등가 산란체를 Scatterers 뒤에 덧붙임(pattern_id −1, σ = |amp|², phase0 = arg amp, tri_id −1, pol_phase 0). Illumination과 RaytracingSummary(families Σ|a|², 차수별 수, 단계 시간)를 채우고 MESH_FACE_GRAZING 경고를 냄. 방어 시험: 앞 N행이 입력과 바이트 동일, 비유한 값 없음, row_blocks 범위.
-      Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-032 ~ REQ-035 통합 시험(tests/integration/test_building_shadow_integration.py, tests/integration/test_mesh_canonical_rcs_integration.py, tests/integration/test_double_bounce_integration.py, tests/integration/test_block_vs_pulse_integration.py)  (PLANNED P1-1)
+      Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-032 ~ REQ-035 통합 시험(tests/integration/test_building_shadow_integration.py, tests/integration/test_mesh_canonical_rcs_integration.py, tests/integration/test_double_bounce_integration.py, tests/integration/test_block_vs_pulse_integration.py)
 
 ---
 

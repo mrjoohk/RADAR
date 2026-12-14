@@ -1,0 +1,10 @@
+{
+ "bary_max": 0.995545235665756,
+ "bary_min": 4.0410744299751444e-05,
+ "n_scatterers": 14189,
+ "plane_max_m": 0.0,
+ "slc_sha256": [
+  "1ee78918c6b8c4ad8211cb3559aa731bda31ec88bbe411ddd0f25d35897ec3f9",
+  "1ee78918c6b8c4ad8211cb3559aa731bda31ec88bbe411ddd0f25d35897ec3f9"
+ ]
+}

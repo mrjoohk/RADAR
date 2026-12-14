@@ -1,0 +1,116 @@
+{
+ "backends": {
+  "gpu": {
+   "backend_used": "gpu",
+   "hardware": {
+    "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "cpu_cores": 16,
+    "ram_bytes": 66095271936,
+    "gpu_model": "NVIDIA GeForce RTX 5080",
+    "gpu_vram_mib": 16303,
+    "gpu_driver": "591.86",
+    "python": "3.14.3",
+    "numpy": "2.4.3",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "scipy": "1.17.1",
+    "evidence_complete": true
+   },
+   "code_version": "0.1.0+g03bfe0e",
+   "n_pulses": 1218,
+   "n_blocks": 5,
+   "block_deg": 0.8,
+   "bvh_build_s": 0.0030946999904699624,
+   "rays_by_order": {
+    "1": 108818432,
+    "2": 82729462,
+    "3": 65186078
+   },
+   "n_equivalents": {
+    "1": 202005,
+    "2": 2358011,
+    "3": 2915061
+   },
+   "n_occluded_pairs": 2597928,
+   "stage_s": {
+    "scene": 0.6163226999924518,
+    "visibility": 1.7647961000038777,
+    "paths": 20.20067829999607,
+    "raw": 131.27232879999792,
+    "bp": 0.8210757000197191,
+    "total": 166.31792300002417
+   },
+   "peak_host_mem_b": 3255779328,
+   "peak_device_mem_b": 3021665280,
+   "warnings": [
+    [
+     "WORKERS_CAPPED",
+     "workers 8 -> 1: memory_budget_gb 8.0 with 9560608 scatterers"
+    ]
+   ],
+   "slc_sha256": "bc21b9698b503212caa54a2b2af6a036848b77b3a14d54c5255133544055371d"
+  },
+  "cpu": {
+   "backend_used": "cpu",
+   "hardware": {
+    "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "cpu_cores": 16,
+    "ram_bytes": 66095271936,
+    "gpu_model": "NVIDIA GeForce RTX 5080",
+    "gpu_vram_mib": 16303,
+    "gpu_driver": "591.86",
+    "python": "3.14.3",
+    "numpy": "2.4.3",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "scipy": "1.17.1",
+    "evidence_complete": true
+   },
+   "code_version": "0.1.0+g03bfe0e",
+   "n_pulses": 1218,
+   "n_blocks": 5,
+   "block_deg": 0.8,
+   "bvh_build_s": 0.002036299993051216,
+   "rays_by_order": {
+    "1": 108818432,
+    "2": 82729462,
+    "3": 65186078
+   },
+   "n_equivalents": {
+    "1": 202005,
+    "2": 2358011,
+    "3": 2915061
+   },
+   "n_occluded_pairs": 2597928,
+   "stage_s": {
+    "scene": 0.6328631000069436,
+    "visibility": 77.01562700001523,
+    "paths": 1087.3377065999957,
+    "raw": 4933.751923000003,
+    "bp": 249.50298399999156,
+    "total": 6369.537244799896
+   },
+   "peak_host_mem_b": 5013512192,
+   "peak_device_mem_b": null,
+   "warnings": [
+    [
+     "WORKERS_CAPPED",
+     "workers 8 -> 1: memory_budget_gb 8.0 with 9560608 scatterers"
+    ]
+   ],
+   "slc_sha256": "03f8a8d71d71daa282132736796dabbccf98d47a970d9db07ea551762ece2df8"
+  }
+ },
+ "block_vs_reference": {
+  "block_deg": 0.8,
+  "reference_block_deg": 0.2,
+  "diff_energy_db": -34.502459444227284,
+  "reference_stage_s": {
+   "scene": 0.6443261000094935,
+   "visibility": 7.605687699979171,
+   "paths": 90.38614469996537,
+   "raw": 185.03262650000397,
+   "bp": 0.8062274999974761,
+   "total": 287.2179764000466
+  }
+ },
+ "note": "cpu: measured while a CPU regression run used the same machine (upper value); gpu: measured alone"
+}

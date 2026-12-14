@@ -28,6 +28,7 @@ class DirectSynthesizer(RawSynthesizer):
         "raw_delay: exact two-way delay (motion during round trip and within the pulse)",
     )
     supported_backends = frozenset({"cpu"})
+    capabilities = frozenset({"illumination"})
 
     def synthesize(self, request, out):
         K = request.platform_state.n_pulses

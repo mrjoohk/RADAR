@@ -23,6 +23,10 @@ WARNING_CODES = frozenset({
     "OH_KL_OUTSIDE_DATA",
     "OH_MV_OUTSIDE_DATA",
     "OH_LOW_INCIDENCE",
+    # P1-1 (2026-12-10)
+    "MESH_SKIPPED_STATEMENTS",
+    "MESH_NORMAL_MISMATCH",
+    "MESH_FACE_GRAZING",
 })
 
 
@@ -96,6 +100,19 @@ class BackendError(RadarSimError):
     def __init__(self, requested: str, detail: str = "", code: str = "backend_error") -> None:
         self.requested = requested
         super().__init__(code, requested, detail)
+
+
+class RaytracingError(RadarSimError):
+    """IF-10 (P1-1 2026-12-10)."""
+
+    def __init__(self, detail: str, block_index: int | None = None, code: str = "raytracing_error") -> None:
+        self.block_index = block_index
+        self._plain = (detail, code)
+        super().__init__(code, None, f"{detail} (block={block_index})" if block_index is not None else detail)
+
+    def in_block(self, block_index: int) -> "RaytracingError":
+        """The same error with the block it happened in (unchanged when a block is already named)."""
+        return self if self.block_index is not None else RaytracingError(self._plain[0], block_index, self._plain[1])
 
 
 @dataclass

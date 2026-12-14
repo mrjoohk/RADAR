@@ -223,3 +223,22 @@ def test_gpu_hv_vh_raw_bit_identical():
         pytest.skip("no CuPy GPU device: GPU path not exercised (not counted as a pass)")
     assert np.array_equal(_pol_raw("HV", "gpu"), _pol_raw("VH", "gpu"))
     assert np.array_equal(_pol_raw("HV", "cpu"), _pol_raw("VH", "cpu"))
+
+
+def test_gpu_illumination_matches_cpu():
+    """P1-1 (UF-04-15): shadow bits and block-gated equivalent scatterers give the same raw on the GPU and the CPU."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p11_support import gpu_or_skip
+    from radarsim.scenarios import box_building, ground0, mesh_config, rough_sigma0, rough_spm
+    from radarsim.testing import run_chain
+    gpu_or_skip()
+    cfg = mesh_config([ground0((12.0, 24.0)), box_building("b", (0.0, 0.0), (6.0, 4.0), 4.0, rough_spm({"name": "concrete"}),
+                                                           rough_sigma0(-15.0), rough_sigma0(-20.0))],
+                      {"max_order": 2, "ray_spacing_lambda": 2.0}, polarization="HH", grid_cells=(60, 10))
+    a = np.asarray(run_chain(cfg, "echo")["echo"].data)
+    b = np.asarray(run_chain(cfg, "echo", backend="gpu")["echo"].data)
+    c = np.asarray(run_chain(cfg, "echo", backend="gpu")["echo"].data)
+    assert np.linalg.norm(a - b) / np.linalg.norm(a) <= 1e-6
+    assert np.array_equal(b, c)

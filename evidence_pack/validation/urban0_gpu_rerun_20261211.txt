@@ -1,0 +1,30 @@
+sha old bc21b9698b503212caa54a2b2af6a036848b77b3a14d54c5255133544055371d
+sha new bc21b9698b503212caa54a2b2af6a036848b77b3a14d54c5255133544055371d
+same True
+rays_by_order True {'1': 108818432, '2': 82729462, '3': 65186078}
+n_equivalents True {'1': 202005, '2': 2358011, '3': 2915061}
+n_occluded_pairs True 2597928
+stage_s False {'scene': 0.757509500021115, 'visibility': 2.8258613999933004, 'paths': 63.917008099961095, 'raw': 331.70043150003767, 'bp': 2.7324710999964736, 'total': 418.4966836000676}
+peak_host_mem_b False 6126252032
+warnings True [['WORKERS_CAPPED', 'workers 8 -> 1: memory_budget_gb 8.0 with 9560608 scatterers']]
+max rel diff 0.0
+b00:wall:0→ground {'n_paths': 864, 'order': 2, 'sum_abs2_m2': 0.7422558243345114}
+b01:wall:0→ground {'n_paths': 800, 'order': 2, 'sum_abs2_m2': 0.6996639662109845}
+b02:wall:0→ground {'n_paths': 210566, 'order': 2, 'sum_abs2_m2': 187.6022353185413}
+b10:wall:0→ground {'n_paths': 790, 'order': 2, 'sum_abs2_m2': 0.6800304017445342}
+b11:wall:0→ground {'n_paths': 72824, 'order': 2, 'sum_abs2_m2': 63.86629313932821}
+b12:wall:0→ground {'n_paths': 71205, 'order': 2, 'sum_abs2_m2': 63.59397154113931}
+b20:wall:0→ground {'n_paths': 72393, 'order': 2, 'sum_abs2_m2': 62.37037457882312}
+b21:wall:0→ground {'n_paths': 1044, 'order': 2, 'sum_abs2_m2': 0.9157015992412345}
+b22:wall:0→ground {'n_paths': 142085, 'order': 2, 'sum_abs2_m2': 126.83514344620339}
+ground→b00:wall:0→ground {'n_paths': 1628, 'order': 3, 'sum_abs2_m2': 0.016820474110270264}
+ground→b01:wall:0→ground {'n_paths': 3334, 'order': 3, 'sum_abs2_m2': 0.033090169303361366}
+ground→b02:wall:0→ground {'n_paths': 212790, 'order': 3, 'sum_abs2_m2': 2.0261390528438907}
+ground→b10:wall:0→ground {'n_paths': 2954, 'order': 3, 'sum_abs2_m2': 0.03036070001940309}
+ground→b11:wall:0→ground {'n_paths': 73932, 'order': 3, 'sum_abs2_m2': 0.7358176724939836}
+ground→b12:wall:0→ground {'n_paths': 70930, 'order': 3, 'sum_abs2_m2': 0.6812045586179327}
+ground→b20:wall:0→ground {'n_paths': 73086, 'order': 3, 'sum_abs2_m2': 0.7539539140097461}
+ground→b21:wall:0→ground {'n_paths': 1801, 'order': 3, 'sum_abs2_m2': 0.01795131409608966}
+ground→b22:wall:0→ground {'n_paths': 141860, 'order': 3, 'sum_abs2_m2': 1.3561467065701842}
+n_paths 5263680 5263680
+sum_abs2_m2 1847.4371741280522 1847.4371741280522

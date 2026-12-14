@@ -219,6 +219,10 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                 if e.detail != "trajectory not straight":
                     raise
                 metrics["skipped"].append({"metric": sorted(p1_want), "reason": "trajectory not straight"})
+        rt_want = want & {"shadow", "double_bounce", "mesh_rcs"}
+        if rt_want:   # P1-1 (2026-12-10): optional keys shadow / double_bounce / mesh_rcs
+            from .raytracing_eval import raytracing_metrics
+            raytracing_metrics(rt_want, md, arr, scatterers, platform_state, vc, eval_spec, (x, y, z), metrics)
     else:
         metrics["skipped"].append({"metric": "image", "reason": "no slc product"})
     if "delay_budget" in want:

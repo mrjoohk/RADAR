@@ -8,7 +8,7 @@ from ..trace import current_trace, traced
 from ..types import (BackendHandle, EchoData, EchoStats, PlatformState, RadarParams, ReceiverFilterSpec,
                      Scatterers, SynthesisInfo, TimeAxis, ValidatedConfig)
 from .. import windows as win
-from .contributions import make_pulse_contributions, resolve_chunk, resolve_workers
+from .contributions import active_rows, make_pulse_contributions, resolve_chunk, resolve_workers
 from .geometry import has_channel_pattern
 from .fast import compute_range_gain, mf_fft_length, rc_axis, synthesize_ideal_rc
 from .noise import ThermalNoise
@@ -65,7 +65,7 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
     rf = receiver_filter_spec(vc)
     wf = waveform_from_config(vc)
     gate = vc["synthesis.gate_db"]
-    workers, wanted = resolve_workers(vc["processing.workers"], scatterers.n, vc["processing.memory_budget_gb"],
+    workers, wanted = resolve_workers(vc["processing.workers"], active_rows(scatterers), vc["processing.memory_budget_gb"],
                                       has_channel_pattern(scatterers.patterns))
     if workers < wanted:
         log.warn("WORKERS_CAPPED", f"workers {wanted} -> {workers}: memory_budget_gb "
@@ -78,6 +78,9 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
     pb = vc["processing.pulse_block"]
     if vc["run.mode"] == "truth":
         synth, params = resolve_raw_synthesizer(vc["synthesis.method"], vc["synthesis.params"], backend)
+        if scatterers.illumination is not None and "illumination" not in getattr(synth, "capabilities", ()):
+            raise SignalError(f"{synth.name} {synth.version} does not support IF-10 illumination",
+                              code="synthesizer_contract")
         tr = current_trace()
         if tr is not None:  # the selected synthesizer is an executed module with its own declared assumptions
             tr.record(f"synthesizer.{synth.name}", tuple(synth.declared_assumptions))

@@ -10,6 +10,8 @@ from .surface import SurfaceBackscatter, surface_backscatter
 from .basis import polarization_frame
 from .channel import CHANNELS, ChannelPattern, channel_response, pol_phases
 from .smatrix import canonical_scattering
+from .reflection import coherent_reflection, reflect_field
+from .bistatic import bistatic_spm
 
-__all__ = ["CHANNELS", "ChannelPattern", "SurfaceBackscatter", "canonical_scattering", "channel_response", "fresnel_coefficients",
-           "material_record", "pol_phases", "polarization_frame", "surface_backscatter"]
+__all__ = ["CHANNELS", "ChannelPattern", "SurfaceBackscatter", "bistatic_spm", "canonical_scattering", "channel_response",
+           "coherent_reflection", "fresnel_coefficients", "material_record", "reflect_field", "pol_phases", "polarization_frame", "surface_backscatter"]

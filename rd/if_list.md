@@ -406,7 +406,7 @@
       그림자: 영상의 어두운 구간 [y_b − h·tan θ_i, y_f], layover [y_f, y_f + h·cot θ_i](REQ-032).
       이중 반사: ① 결맞음 8πL²h²|Γ_g·Γ_w|²/λ²·F(h)·sinc²(kL sin φ)의 창 가중 펄스 평균(F(h) = |∫₀¹ exp(j·c·t²)dt|², c = k·h²·sin²θ_i/R, 근거리 손실, Q-36), ② 가족별 Σ|a|²(부산란체마다 블록 중심 기하의 쌍정 SPM과 반사 계수, 경로 성립은 해석 기하), ③ 선 영역에 결상되는 단일 산란 몫. 선 위치는 앞벽 밑선의 영상 위치입니다.
       메시 정준 표적: REQ-009 해석식 × PO 방위 패턴(평판·이면각 sinc²(k a sin φ))의 창 가중 펄스 평균, 유전체 평판은 |R(0)|².
-      측정: 그림자 단면은 건물 방위 가운데 60 %의 β⁰ 선형 평균이고, 경계는 바깥 지면 평균과 어두운 구간 평균의 dB 중간을 지나는 위치입니다. 선 에너지는 선 영역 Σ|SLC|²를 REQ-012 점표적 적분 RCS 정규화로 바꾼 값입니다.
+      측정: 그림자 단면은 건물 방위 가운데 60 %의 β⁰ 선형 평균이고, 경계는 밝은 쪽 평균보다 6 dB 낮은 위치(먼 끝은 바깥 지면 평균, 가까운 끝은 layover 구간 평균 기준, 그림자 한가운데에서 바깥으로 훑어 처음 만나는 곳)입니다(Q-37). 선 에너지는 선 영역 Σ|SLC|²를 REQ-012 점표적 적분 RCS 정규화로 바꾼 값입니다.
       혼합 경로 가족별 Σ|a|²는 산출물 metadata.raytracing.families와 비교합니다(사슬 결과는 산출물로만 읽음).
 - Failure Modes:
     - 표적 칩이 격자 밖으로 나감 → EvaluationError(metric="psf", detail에 target_id)
@@ -434,7 +434,7 @@
     result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path?, benchmark_path?)
     benchmark.json (run_benchmark): 단계별 시간 s(raw·압축·BP·보정, profile=true일 때), 피크 메모리 B, backend_used, 반복 횟수, warmup 여부, HW 사양 — REQ-024 계측
     benchmark.json 선택 필드(2026-12-03 추가): total_wall_all_s·total_wall_median_s(run_scenario 실행별 벽시계 시간 s), time_limit {limit_s, total_wall_median_s, within_limit}(상한을 주지 않으면 limit_s·within_limit = null), peak_process_rss_b(프로세스 피크 working set B)
-    p1_raytracing_urban0.json(run_raytracing_benchmark, 2026-12-10): backend, 측정 환경(CPU 모델·코어 수, GPU 모델, 라이브러리 버전), BVH 구축 s, 차수별 광선 수, 등가 산란체 수, 단계별 시간 s(장면·가시성·경로·합성·결상), 최대 호스트·GPU 메모리 B, 경고, block 대 pulse 차 에너지 dB — REQ-036 기록
+    p1_raytracing_urban0.json(run_raytracing_benchmark, 2026-12-10): backend, 측정 환경(CPU 모델·코어 수, GPU 모델, 라이브러리 버전), BVH 구축 s, 차수별 광선 수, 등가 산란체 수, 단계별 시간 s(장면·가시성·경로·합성·결상), 최대 호스트·GPU 메모리 B, 경고, 기본 블록 대 더 잘게 나눈 블록의 차 에너지 dB(pulse 실행은 메모리 8 GB를 넘어 대신함) — REQ-036 기록
 - Constraints:
     같은 config·seed·CPU 백엔드 → raw·slc 비트 단위 동일. 같은 장치·드라이버의 GPU 2회 실행 → raw·slc 비트 단위 동일(비결정적 누적 금지). GPU 결과는 CPU 대비 slc 상대오차 ≤ 1e-4(GPU와 CPU 사이 비트 동일은 요구하지 않음).
     gpu_fallback=allow이면 GPU 실패 시 CPU로 재실행하고 backend_used="cpu"와 GPU_FALLBACK 경고를 남깁니다. forbid이면 BackendError입니다.
@@ -637,7 +637,7 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 
 새 IF-10 하나와 기존 IF의 선택 필드, 새 UF 26개를 더했습니다(`rd/if_decomposition.md` §P1-1 추가). 기존 필드는 바꾸거나 지우지 않았습니다.
 
-**설계 결정 (사용자 확인 2026-12-10, P11-D7 개정과 P11-D12는 Q-36. P11-D13 ~ D16은 UF 설계에서 더했고 확인 대기)**
+**설계 결정 (사용자 확인 2026-12-10, P11-D7 개정과 P11-D12는 Q-36. P11-D13 ~ D16은 UF 설계에서 더했고, 사용자가 이 설계로 구현을 지시해 확정)**
 
 | # | 결정 | 이유 | 검토한 대안 |
 |---|---|---|---|
@@ -668,4 +668,4 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
   - inline·파일 메시의 rough 면은 법선이 같은 삼각형끼리 패턴을 공유합니다. 법선이 모두 다른 곡면 메시는 패턴 수가 삼각형 수만큼 늘어 IF-04 패턴 평가가 느려집니다(정확성 영향 없음).
   - 원문 대조 결과(2026-12-10, `evidence_pack/p1_raytracing/source_check/`): 쌍정 SPM식과 PO 정규화는 유도·수치로 확인했습니다. Ling 1989 본문, RaySAR 규약, Woop 2013 논문, ±1 dB 허용치 근거는 확인하지 못했습니다.
   - **등가 위치 식:** 원문 대조가 찾은 평면파 근사 결함은 P11-D12로 고쳤습니다(Q-36).
-  - P11-D7의 두 기본값은 잠정값이고, 구현 뒤 REQ-033·REQ-035 시험으로 확정합니다.
+  - P11-D7의 두 기본값은 구현 시험으로 확정했습니다(2026-12-10): block_deg 0.8°는 REQ-035에서 pulse 대비 −48.0 dB(기준 −30 dB), ray_spacing_lambda 0.5는 REQ-033에서 RCS 오차 0.17 dB 이하입니다.

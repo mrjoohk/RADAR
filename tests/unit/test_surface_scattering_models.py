@@ -271,3 +271,17 @@ def test_face_incidence_range_backfacing_returns_none():
         face_incidence_range(face_frame(_square()), np.zeros((0, 3)))
     with pytest.raises(RadarSimError, match="invalid incidence-range input"):
         face_incidence_range(face_frame(_square()), np.array([[0.0, np.nan, 10.0]]))
+
+
+def test_mesh_group_incidence_range_is_union_of_triangles():
+    """P1-1 (UF-01-08): the theta_loc range of a mesh group spans its triangles; a group facing away has none."""
+    import numpy as np
+    from radarsim.config.mesh import load_mesh_source, mesh_face_incidence
+    v = [[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]]
+    sc = {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 1e-2, "correlation": "gaussian"}
+    t = {"id": "m", "kind": "mesh", "vertices_m": v, "triangles": [[0, 1, 2], [0, 1, 3], [0, 2, 1]],
+         "triangle_groups": ["up", "up", "down"], "groups": {g: {"surface": "rough", "scattering": sc} for g in ("up", "down")}}
+    pos = np.array([[0.0, -5000.0, 5000.0]])
+    out = mesh_face_incidence([t], {"m": load_mesh_source(t)[0]}, pos)
+    np.testing.assert_allclose(np.degrees(out["m:up"]), [45.0, 45.0], atol=0.02)
+    assert out["m:down"] is None

@@ -1,0 +1,8 @@
+runtime smoke P1-1: GEOM0 X HH, aperture 0.5, SPM ground, 2 coplanar-front buildings, trihedral, OBJ, STL, max_order 3
+python 3.14.3 numpy 2.4.3 | backends ['cpu', 'gpu', 'gpu']
+[cpu block] 21.1 s | blocks 4 | equivalents {'1': 14061, '2': 26332, '3': 25518} | occluded 22808 | measured [('b1', 'double_bounce'), ('b1', 'shadow'), ('b2', 'double_bounce'), ('b2', 'shadow'), ('tri', 'mesh_rcs')] skipped [] | all true -> PASS
+[gpu block] 3.7 s | blocks 4 | equivalents {'1': 14061, '2': 26332, '3': 25518} | occluded 22808 | measured [('b1', 'double_bounce'), ('b1', 'shadow'), ('b2', 'double_bounce'), ('b2', 'shadow'), ('tri', 'mesh_rcs')] skipped [] | all true -> PASS
+[gpu block] 5.1 s | blocks 4 | equivalents {'1': 14061, '2': 26332, '3': 25518} | occluded 22808 | measured [('b1', 'double_bounce'), ('b1', 'shadow'), ('b2', 'double_bounce'), ('b2', 'shadow'), ('tri', 'mesh_rcs')] skipped [] | all true -> PASS
+[gpu pulse] 59.5 s | blocks 491 | equivalents {'1': 1726013, '2': 191199, '3': 91648} | occluded 2797691 | measured [('b1', 'double_bounce'), ('b1', 'shadow'), ('b2', 'double_bounce'), ('b2', 'shadow'), ('tri', 'mesh_rcs')] skipped [] | all true -> PASS
+GPU runs bit-identical: True | CPU vs GPU max |dSLC|/max|SLC| = 6.01e-09 (REQ-023 <= 1e-4) | same counts: True
+runtime smoke P1-1: PASS

@@ -1,0 +1,20 @@
+runtime smoke P1-2: GEOM0 X, aperture 0.5, SPM face + Oh sloped face + dihedral 22.5 deg + S-matrix point, scene.seed 7, channels ('HH', 'HV', 'VH', 'VV')
+python 3.14.3 numpy 2.4.3 | backends ['cpu', 'gpu']
+[cpu HH] elapsed 3.7 s | warnings [] | checks all true -> PASS
+[cpu HV] elapsed 3.1 s | warnings [] | checks all true -> PASS
+[cpu VH] elapsed 3.1 s | warnings [] | checks all true -> PASS
+[cpu VV] elapsed 3.1 s | warnings [] | checks all true -> PASS
+[cpu] pol_metrics targets ['dih', 'pt'] regions ['oh', 'spm'] skipped [('spm', 'insufficient independent cells: 45 < 1000'), ('oh', 'insufficient independent cells: 24 < 1000')] -> PASS
+[cpu] HV and VH SLC bit-identical: True
+[gpu HH] elapsed 1.0 s | warnings [] | checks all true -> PASS
+[gpu HV] elapsed 0.4 s | warnings [] | checks all true -> PASS
+[gpu VH] elapsed 0.5 s | warnings [] | checks all true -> PASS
+[gpu VV] elapsed 0.5 s | warnings [] | checks all true -> PASS
+[gpu] pol_metrics targets ['dih', 'pt'] regions ['oh', 'spm'] skipped [('spm', 'insufficient independent cells: 45 < 1000'), ('oh', 'insufficient independent cells: 24 < 1000')] -> PASS
+[gpu] HV and VH SLC bit-identical: True
+CPU vs GPU HH: max |dSLC|/max|SLC| = 8.63e-10
+CPU vs GPU HV: max |dSLC|/max|SLC| = 8.63e-10
+CPU vs GPU VH: max |dSLC|/max|SLC| = 8.63e-10
+CPU vs GPU VV: max |dSLC|/max|SLC| = 3.45e-09
+CPU vs GPU worst 3.45e-09 (REQ-023 <= 1e-4)
+runtime smoke P1-2: PASS

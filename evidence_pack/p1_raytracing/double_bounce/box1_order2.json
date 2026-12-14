@@ -1,0 +1,61 @@
+{
+ "az_res_m": 1.1286681715575622,
+ "ground_res_m": 0.3533088000006387,
+ "line": {
+  "HH": {
+   "energy_dbsm": 74.6275689071828,
+   "families": {
+    "box1:wall:0\u2192ground": {
+     "predicted_sum_abs2_m2": 334.88775795411567,
+     "sum_abs2_m2": 334.88775795411584
+    },
+    "ground\u2192box1:wall:0": {
+     "predicted_sum_abs2_m2": 334.95879986284206,
+     "sum_abs2_m2": 334.9587998628422
+    }
+   },
+   "length_m": 60.94808126410845,
+   "measured_line_m": 4.997187194915824,
+   "noise_enabled": false,
+   "predicted_energy_dbsm": {
+    "coherent": 74.67540262885991,
+    "incoherent": 20.47824079592804,
+    "single": 0.26688470265061737,
+    "total": 74.67541930841135
+   },
+   "predicted_line_m": 5.0,
+   "target": "box1"
+  },
+  "VV": {
+   "energy_dbsm": 64.66321006246021,
+   "families": {
+    "box1:wall:0\u2192ground": {
+     "predicted_sum_abs2_m2": 33.741495147812614,
+     "sum_abs2_m2": 33.741495147812635
+    },
+    "ground\u2192box1:wall:0": {
+     "predicted_sum_abs2_m2": 33.82908962485146,
+     "sum_abs2_m2": 33.82908962485148
+    }
+   },
+   "length_m": 60.94808126410845,
+   "measured_line_m": 4.997252296654905,
+   "noise_enabled": false,
+   "predicted_energy_dbsm": {
+    "coherent": 64.70976849053812,
+    "incoherent": 10.516064270501701,
+    "single": 4.360633095303951,
+    "total": 64.70978903333301
+   },
+   "predicted_line_m": 5.0,
+   "target": "box1"
+  }
+ },
+ "pol": {
+  "hh_vv_db": 9.964358796499171,
+  "phase_hhvv_deg": -173.55616913734147,
+  "predicted_hh_vv_db": 9.9656341383218,
+  "predicted_phase_hhvv_deg": -173.5577197702191,
+  "target": "box1"
+ }
+}

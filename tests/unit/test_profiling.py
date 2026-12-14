@@ -35,3 +35,14 @@ def test_peak_process_memory_is_measured():
     peak = _peak_rss()
     assert a.sum() == 8_000_000.0
     assert peak >= a.nbytes
+
+
+def test_raytracing_stage_recorded_only_with_mesh(tmp_path):
+    """P1-1 (UF-09-04): a run with a mesh target has a raytracing stage, a run without has none."""
+    from radarsim.runner import run_scenario
+    from radarsim.scenarios import box_building, geom0_config, mesh_config, rough_sigma0
+    s = rough_sigma0(-10.0)
+    small = mesh_config([box_building("b", (0.0, 0.0), (4.0, 3.0), 3.0, s, s, s)], {"max_order": 1}, products=("raw",))
+    a = run_scenario(small, output_dir=tmp_path / "a", options={"backend": "cpu", "profile": True})
+    b = run_scenario(geom0_config("X", products=("raw",)), output_dir=tmp_path / "b", options={"backend": "cpu", "profile": True})
+    assert "raytracing" in {r.stage for r in a.stage_records} and "raytracing" not in {r.stage for r in b.stage_records}

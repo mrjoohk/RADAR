@@ -1,0 +1,43 @@
+[
+ {
+  "depth_db": 3.6101188016729218,
+  "measured_dark_m": [
+   -60.04686965277433,
+   null
+  ],
+  "near_edge": "overlaps another building",
+  "outside_delta_db": null,
+  "predicted_dark_m": [
+   -60.06032074262269,
+   -30.0
+  ],
+  "target": "b00"
+ },
+ {
+  "depth_db": 16.2130926724217,
+  "measured_dark_m": [
+   -70.28793229535057,
+   null
+  ],
+  "near_edge": "overlaps another building",
+  "outside_delta_db": null,
+  "predicted_dark_m": [
+   -70.12000001104485,
+   -30.0
+  ],
+  "target": "b10"
+ },
+ {
+  "depth_db": 16.984637011328957,
+  "measured_dark_m": [
+   -80.4060570281849,
+   -30.096507906304165
+  ],
+  "outside_delta_db": null,
+  "predicted_dark_m": [
+   -80.1809463237984,
+   -30.0
+  ],
+  "target": "b20"
+ }
+]
