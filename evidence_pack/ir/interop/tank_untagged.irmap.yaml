@@ -1,0 +1,22 @@
+# irsim mapping file draft. Replace UNMAPPED with material ids from the material DB.
+# areas are in model units squared (metres for USD and glTF).
+irmap_version: 1
+model:
+  path: "tank_untagged.glb"
+  sha256: "295e17b98e75d1be618bdf379039236dbd61539ff449d7644b80aee850cda10d"
+unmapped: error
+parts:
+  # 86 faces, 87.1 m2
+  - match: {material: "body"}
+    material: "UNMAPPED"
+  # 40 faces, 38.8 m2
+  - match: {material: "track"}
+    material: "UNMAPPED"
+  # 12 faces, 7.4 m2
+  - match: {material: "deck"}
+    material: "UNMAPPED"
+  # 12 faces, 0.5 m2
+  - match: {material: "exhaust"}
+    material: "UNMAPPED"
+# node paths (use match: {node: …} to give one node its own material or thickness):
+#   /irsim_result

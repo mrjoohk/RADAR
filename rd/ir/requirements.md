@@ -644,6 +644,12 @@
     Given 같은 소재에 thickness_m 0.01과 0.04를 준 두 부품(P1),
     When  열 모델을 풀면,
     Then  파생 소재 둘이 생기고 각 면의 열용량이 두께에 비례한다(상대 1e-12).
+    Given 모델 하나에 대해 매핑 파일 초안 만들기(init), 점검(check), 미리보기(preview),
+    When  초안을 고치지 않고 점검하면,
+    Then  태그·별칭이 없는 부품이 모두 unmapped(UNMAPPED)로 나오고 종료 코드가 1이며, 소재를 채우면 0이 되고, 미리보기 면 색이 매핑된 소재의 대역 값과 같다(8비트 아님, float 1e-6).
+    Given .gltf의 외부 .bin 또는 USD 하위 층만 바꾼 모델,
+    When  모델 해시를 구하면,
+    Then  해시가 바뀐다.
     Given 매핑 안 된 부품(unmapped error), 같은 순위 두 규칙, glTF mode 1 원시, USD에서 axes 지정,
     When  장면을 구성하면,
     Then  ConfigError(unmapped_part), ConfigError(ambiguous_mapping), SceneError(unsupported_primitive), ConfigError(conflicting_fields)가 난다.

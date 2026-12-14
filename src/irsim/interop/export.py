@@ -11,11 +11,11 @@ from pathlib import Path
 
 import numpy as np
 
-from radarsim.products.metadata import sha256_file
 from radarsim.trace import traced
 
 from ..errors import ConfigError, ProductError
 from ..scene.mesh import load_model
+from .digest import model_digest
 
 GRAY_NAN = (0.5, 0.0, 0.5)                                     # magenta-ish: no value (degenerate face)
 
@@ -47,7 +47,7 @@ def _load_run(run_dir, object_id: str | None, fmt: str):
             face = f["face_temperature_k"][...]
     else:
         raise ProductError("missing_product", "run has no face_temperature_k (output.face_temperature)", str(run))
-    if sha256_file(info["mesh_path"]) != info["sha256"]:
+    if model_digest(info["mesh_path"]) != info["sha256"]:
         raise ProductError("model_changed", f"{info['mesh_path']} differs from the model the run used",
                            info["mesh_path"])
     start = 0

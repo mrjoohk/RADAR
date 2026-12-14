@@ -18,6 +18,7 @@ from ..types import GroundModel, GroundRegion, SceneMesh, ValidatedIrConfig, ro
 from .materials import (IrMaterialModel, MaterialRecord, build_brdf_model, build_emissivity_model,
                         load_material_records)
 from .mesh import MODEL_SUFFIXES, RawMesh, face_geometry, load_model, transform_vertices
+from ..interop.digest import model_digest
 from ..interop.mapping import (check_part_condition, derive_part_materials, load_mapping_file,
                                load_material_aliases, resolve_parts)
 from .thermal_scene import build_thermal_material, subdivide_mesh
@@ -185,7 +186,7 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
         v = transform_vertices(imp.raw.vertices, obj.get("axes", "z_up"), obj["scale"], obj["yaw_deg"],
                                obj["pitch_deg"], obj["roll_deg"], obj["position_m"])
         normal, area, keep = face_geometry(v, imp.raw.faces, obj["id"], log)
-        sha = sha256_file(obj["mesh_path"])
+        sha = model_digest(obj["mesh_path"], f"{where}.mesh_path")
         cfg_parts = {k: check_part_condition(c, f"{where}.parts.{k}") for k, c in (obj.get("parts") or {}).items()}
         info = {"id": obj["id"], "mesh_path": str(obj["mesh_path"]), "format": fmt, "sha256": sha,
                 "n_faces": int(imp.raw.faces.shape[0])}

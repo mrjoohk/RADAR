@@ -16,6 +16,9 @@ GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
 | UF-12-06 | aggregate_face_temperature | src/irsim/interop/mapping.py | IMPLEMENTED | test_face_temperature.py |
 | UF-12-07 | export_usd_results | src/irsim/interop/export.py | IMPLEMENTED | test_model_export_integration.py::test_usd_round_trip |
 | UF-12-08 | export_gltf_results | src/irsim/interop/export.py (+ gltf_io.write_glb_triangles) | IMPLEMENTED | test_model_export_integration.py::test_gltf_round_trip |
+| UF-12-09 | model_digest | src/irsim/interop/digest.py | IMPLEMENTED | test_model_digest.py 2개 |
+| UF-12-10 | init_mapping, check_mapping, main | src/irsim/interop/cli.py | IMPLEMENTED | test_mapping_cli.py 2개 |
+| UF-12-11 | preview_materials | src/irsim/interop/cli.py | IMPLEMENTED | test_mapping_cli.py::test_preview_colours_match_material_values |
 
 바뀐 기존 UF:
 
@@ -38,13 +41,14 @@ GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
 
 ## 검증
 
-- IR 시험 210개 통과(새 19개), 커버리지 96 %(interop 모듈 90 ~ 92 %)
+- IR 시험 215개 통과(연동 24개), 커버리지 96 %(interop 모듈 89 ~ 96 %). UF-12-09 ~ 11은 2026-12-14 두 번째 단계에서 추가
 - OBJ 회귀: 같은 OBJ 장면의 P0·P1 배열이 이전 커밋 04ea4da와 비트 동일
 - 전차 형식 동등성(`evidence_pack/ir/interop/format_equivalence.json`): USD는 OBJ와 0.00003 K 안, glTF는 열 표본 오차 범위(시드만 바꾼 OBJ와 같은 크기)
 
 ## Action Items
 
-- [ ] 명령줄 도구(`irsim-map init/check/preview`)와 소재 확인용 내보내기(ε·α 색칠)
-- [ ] glTF 외부 .bin의 해시 반영
+- [x] 명령줄 도구(`irsim-map init/check/preview`)와 소재 확인용 내보내기(ε·α 색칠)
+- [x] glTF 외부 .bin과 USD 하위 층의 해시 반영
+- [ ] Blender 애드온(소재 DB에서 골라 태그 붙이기)
 - [ ] 얇은 판 열 모델(`thin_shell`)과 텍스처 소재 맵(제안서 S4)
 - [ ] 면 순서와 무관한 열 표본 시드(면 위치 기반)로 형식 간 결과를 비트 동일하게 만들지 검토

@@ -2408,3 +2408,76 @@
     Chain Verification:
       - tests/ir/integration/test_model_export_integration.py::test_gltf_round_trip
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+- UF-ID: UF-12-09
+- Parent IF: IF-12
+- Goal: 모델 파일과 그 파일이 끌어오는 파일들의 내용을 하나의 해시로 만든다
+- I/O Contract:
+    Input:
+      - mesh_path: Path(.obj/.glb/.gltf/.usd/.usda/.usdc)
+    Output:
+      - digest: str(sha256 hex 64자)
+- Algorithm Summary:
+    .obj·.glb는 파일 자체의 sha256. .gltf는 JSON과 상대 경로 buffers·images 파일들의 (이름, sha256) 목록의 sha256. USD는 UsdUtils.ComputeAllDependencies의 층·자산 파일(경로를 모델 폴더 기준 상대로 바꿔 정렬)의 (이름, sha256)과 해결 안 된 경로 이름의 sha256.
+    config 해시(UF-01-06)의 mesh_path, metadata scene_models.sha256, 내보내기의 모델 변경 검사가 이 값을 씀.
+- Edge Cases:
+    - 파일 없음: ConfigError(source_unreadable)
+    - usd-core 없음: 루트 파일 sha256만(의존 파일은 반영 안 됨)
+    - 의존 파일 없음: 이름만 넣고 계속(로더가 따로 오류를 냄)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_model_digest.py::test_digest_follows_dependencies
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-10
+- Parent IF: IF-12
+- Goal: 모델에서 매핑 파일 초안을 만들고, 매핑 결과를 계산 없이 점검한다
+- I/O Contract:
+    Input:
+      - init: mesh_path, out_path(선택), materials_db
+      - check: mesh_path, mapping_path(선택), materials_db
+    Output:
+      - init: *.irmap.yaml(부품마다 규칙 하나, 태그·별칭이 있으면 그 소재, 없으면 UNMAPPED, 주석에 면 수·면적)
+      - check: 표(부품, 출처, 소재, 면적 %, 상태 ∈ {ok, unknown_material, unmapped, ambiguous, no_thermal}), 종료 코드 0(문제 없음)·1(문제 있음)
+- Algorithm Summary:
+    UF-02-01 로더 → UF-12-03·04로 해석(예외는 잡아 상태로 바꿈) → 소재 DB에서 각 소재 존재·thermal 절 여부를 확인. 면적은 모델 단위 그대로(OBJ는 m로 봄).
+    명령줄: python -m irsim.interop.cli {init, check, preview} …
+- Edge Cases:
+    - init 출력 파일이 이미 있음: --force 없으면 ConfigError(output_exists)
+    - 부품 0개 모델: 로더의 SceneError(mesh_empty)
+    - check에서 매핑 파일 형식 오류: 상태 표 대신 오류 메시지와 종료 코드 1
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_mapping_cli.py::test_init_writes_a_loadable_draft
+      - tests/ir/unit/test_mapping_cli.py::test_check_reports_status_and_exit_code
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-11
+- Parent IF: IF-12
+- Goal: 매핑된 소재의 대역 방사율이나 태양 흡수율로 모델을 칠한 미리보기 glb를 쓴다
+- I/O Contract:
+    Input:
+      - mesh_path, mapping_path(선택), quantity ∈ {sw, mw, lw, alpha}, out_path(.glb), materials_db
+    Output:
+      - .glb(부품별 원시, 면 색 = 값 0 → 검정, 1 → 흰색, 값 없음 = 자홍), asset.extras.irsim {quantity, 부품별 소재·값}
+- Algorithm Summary:
+    UF-12-04로 부품 소재를 정함. sw·mw·lw는 SENSSET 프리셋 대역 격자에서 UF-02-05 방사율의 수직 입사 대역 평균, alpha는 thermal.solar_absorptivity. 쓰기는 UF-12-08의 glb 기록기.
+- Edge Cases:
+    - 매핑 실패: check와 같은 ConfigError를 그대로 냄
+    - thermal 절 없는 소재의 alpha: 값 없음(자홍)
+    - quantity 범위 밖: ConfigError(invalid_choice)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_mapping_cli.py::test_preview_colours_match_material_values
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

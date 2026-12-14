@@ -16,6 +16,9 @@ hdf5 = ["h5py"]
 schema = ["jsonschema"]
 usd = ["usd-core>=26.8"]
 
+[project.scripts]
+irsim-map = "irsim.interop.cli:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 

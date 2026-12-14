@@ -577,9 +577,21 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 │     Input:  run_dir, 원본 USD → Output: USD 층(primvar irsim:temperatureK, displayColor 시간 표본)
 │     Verification Owner: guard-rail + IF-chain
 │
-└── UF-12-08: export_gltf_results          [depends on UF-12-06]
-      Input:  run_dir, 원본 glTF, frame → Output: .glb(COLOR_0, 면별 정점 분리)
-      Verification Owner: guard-rail + IF-chain
+├── UF-12-08: export_gltf_results          [depends on UF-12-06]
+│     Input:  run_dir, 원본 glTF, frame → Output: .glb(COLOR_0, 면별 정점 분리)
+│     Verification Owner: guard-rail + IF-chain
+│
+├── UF-12-09: model_digest
+│     Input:  mesh_path → Output: sha256(모델 + .gltf 버퍼·USD 의존 층)
+│     Verification Owner: UF-local
+│
+├── UF-12-10: mapping_cli_init_check      [depends on UF-12-01|02, 03, 04]
+│     Input:  모델, 매핑 파일, 소재 DB → Output: 매핑 파일 초안 / 점검 표·종료 코드
+│     Verification Owner: UF-local
+│
+└── UF-12-11: export_material_preview      [depends on UF-12-04, UF-02-05]
+      Input:  모델, 매핑, quantity → Output: .glb(소재 값 색)
+      Verification Owner: UF-local
 
 (UF-02-01은 확장자별 로더 등록 구조로 UF-12-01·02를 부르고, UF-02-08은 PartTable을 받습니다.)
 
@@ -684,5 +696,8 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-06 | IF-12 | aggregate_face_temperature | ThermalResult | float32 [K, F_src] |
 | UF-12-07 | IF-12 | export_usd_results | run_dir | USD |
 | UF-12-08 | IF-12 | export_gltf_results | run_dir | .glb |
+| UF-12-09 | IF-12 | model_digest | Path | str |
+| UF-12-10 | IF-12 | mapping_cli_init_check | 모델, 매핑 | .yaml / 표 |
+| UF-12-11 | IF-12 | export_material_preview | 모델, 매핑 | .glb |
 
-UF 후보 94개. 검증 책임: UF-local 77, guard-rail + IF-chain 15, IF-acceptance 2.
+UF 후보 97개. 검증 책임: UF-local 80, guard-rail + IF-chain 15, IF-acceptance 2.

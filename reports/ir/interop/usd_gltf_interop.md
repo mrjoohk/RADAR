@@ -1,7 +1,7 @@
 # irsim USD·glTF 연동
 
 Date: 2026-12-14
-관련: REQ-021, REQ-022, IF-12(UF-12-01 ~ 08), 제안서 `reports/ir/design/3d_tool_mapping_proposal.md`
+관련: REQ-021, REQ-022, IF-12(UF-12-01 ~ 11), 제안서 `reports/ir/design/3d_tool_mapping_proposal.md`
 자료: `evidence_pack/ir/interop/`
 
 ## 된 것
@@ -14,6 +14,8 @@ Date: 2026-12-14
 | 부품 조건 | 고정 온도, 첫 층 두께, 뒷면 조건을 부품마다. 두께·뒷면이 바뀌면 파생 소재 `armor_olive@thickness_m=0.01`을 만듦 |
 | 면 온도 산출 | `output.face_temperature: true`면 `face_temperature_k.npy` [프레임, 원본 면] |
 | 결과 내보내기 | USD: 원본을 참조하는 층에 면 온도 primvar와 색을 프레임별 시간 표본으로. glTF: 한 프레임의 면 색을 칠한 .glb |
+| 매핑 도구 | `init`(매핑 파일 초안), `check`(부품별 출처·소재·면적과 문제, 종료 코드), `preview`(대역 방사율·태양 흡수율로 칠한 .glb). 2026-12-14 추가 |
+| 모델 해시 | .gltf는 외부 .bin·그림 파일까지, USD는 하위 층·참조 파일까지 넣은 하나의 해시. config 해시, metadata, 내보내기 검사가 씀. 2026-12-14 추가 |
 | 경고 | 별칭으로 정함, 매핑 파일의 모델 해시 불일치, 기본 소재로 채움, 양면 소재를 열 모델로 풂 |
 
 OBJ와 기존 `parts`·`axes` 방식은 그대로입니다. 같은 OBJ 장면을 이전 커밋(04ea4da)과 지금 코드로 돌려 P0 배열 12개, P1 배열 13개가 비트 단위로 같음을 확인했습니다. metadata에는 `scene_models`(모델 해시, 부품별 출처·소재·면적)가 더해집니다.
@@ -50,9 +52,19 @@ export_usd_results("runs/usd", "result.usda")          # USD 도구에서 시간
 export_gltf_results("runs/gltf", "result.glb", frame=4)
 ```
 
+### 매핑 도구
+
+```
+python -m irsim.interop.cli init tank.glb                          # tank.irmap.yaml 초안(부품마다 한 줄, 모르는 건 UNMAPPED)
+python -m irsim.interop.cli check tank.glb --mapping tank.irmap.yaml
+python -m irsim.interop.cli preview tank.glb --mapping tank.irmap.yaml --quantity lw -o tank_lw.glb
+```
+
+`check`는 계산 없이 부품별 출처·소재·면적 비율·상태(ok, unmapped, unknown_material, no_thermal)를 보여 주고, 문제가 있으면 종료 코드 1입니다. `no_thermal`(열 절 없는 소재)은 고정 온도를 줄 부품이면 괜찮아 실패로 치지 않습니다. `preview` 결과는 어떤 3D 도구에서도 열 수 있는 .glb이고, 밝을수록 값이 큽니다(값 없음은 자홍). 시연 전차에 돌린 기록이 `evidence_pack/ir/interop/cli_session.txt`에 있습니다. `pip install -e .`로 설치하면 `irsim-map` 명령으로도 부를 수 있습니다.
+
 ## 확인
 
-**시험:** IR 210개 통과(커버리지 96 %, 새 interop 모듈 90 ~ 92 %). 새 시험 19개.
+**시험:** IR 215개 통과(커버리지 96 %, interop 모듈 89 ~ 96 %). 연동 시험 24개.
 
 - 같은 정육면체를 OBJ, USD(cm 단위, Y-up, 부모 이동), glTF(노드 이동)로 읽은 장면의 꼭짓점이 1e-9 m 안에서 같고 소재·면적이 같음
 - 출처 우선순위 6단계, 모호한 규칙, 매핑 누락, 기본 소재 경고
@@ -72,12 +84,15 @@ USD는 면 순서가 OBJ와 같아 float32 반올림 수준으로 같습니다. 
 ## 한계
 
 - glTF 결과 파일은 원본 노드 구조를 유지하지 않고, 부품별 원시에 월드 좌표 삼각형으로 씁니다.
-- glTF의 외부 .bin 파일은 config 해시와 모델 해시에 들어가지 않습니다. .bin만 바꾸면 알아채지 못합니다. .glb는 해당 없습니다.
 - USD 인스턴스(instance proxy) 메시는 읽지만, 결과를 덧입히지 못해 건너뛴 경로를 결과 층에 적습니다.
 - USD 태그로는 소재·고정 온도·두께만 받습니다. 뒷면 조건은 매핑 파일이나 config로 줍니다.
 - 양면 얇은 판(덮개, 스커트)의 열 모델은 아직 한쪽만 풉니다. 경고 `DOUBLE_SIDED_SOLVED`로 드러냅니다(제안서 S4).
 - 텍스처로 한 면 안에서 소재를 바꾸는 기능은 없습니다(제안서 S4).
 - 열 모델의 그늘 비율 표본 오차(면 온도 최대 약 1 K)는 이번 일과 별개로 이미 있던 것입니다. 면당 표본 수(`thermal.sun_samples_per_facet`, 기본 16)를 늘리면 줄어듭니다.
+
+## 바뀐 점에 주의
+
+- 모델 해시 방식이 바뀌어, 5864d58로 만든 .gltf·USD 실행 결과를 지금 코드로 내보내면 `model_changed`가 납니다. 그 실행을 다시 돌리면 됩니다. OBJ·.glb는 해시가 같습니다.
 
 ## 의존성
 
