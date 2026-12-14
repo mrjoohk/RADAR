@@ -214,3 +214,59 @@
 | P1-A28 | rough 면의 첫 상호작용(m = 1)은 부산란체가 맡고, SBR은 그 면의 m = 1 PO를 더하지 않습니다(이중 계산과 유한 면 가장자리의 PO 절단 산란 방지). rough 면의 결맞음 성분은 사슬 중간 반사와 m ≥ 2 PO로만 나옵니다. | Q-35 | Unvalidated |
 | P1-A29 | 메시 rough 면에서 θ_loc가 모델 상한을 넘는 펄스(옆벽 등 스침각)는 기여 0으로 둡니다. 스침각 후방 산란은 작으므로 영향이 작다고 보고, 경고로 범위를 기록합니다. | 감사 F-131 | Unvalidated |
 | P1-A1(개정) | 다른 물체에 의한 그림자와 다중 반사는 building·mesh 표적이 있는 config에서 P1-1이 다룹니다. 메시가 없는 config는 P1-A1 그대로입니다. | Q-30 | Unvalidated |
+
+# P1-4 추가 — 장면 정답 데이터 경로 (2026-12-14)
+
+> 근거: `rd/problem_statement.md`의 P1-4 절, `rd/clarification_log.md` Q-38 ~ Q-45, `review_docs/261128_sar_reference_review.md` §3.5(L-21 ~ L-24)와 §5.2 P1-4.
+> 자료(Q-38, Q-45): Copernicus GLO-30 DEM의 UTM 52N 잘라낸 본(`reference/SAR/SAR_TERRAIN/04_processed/dem_clip.tif`, 62열 × 64행 정점, 30 m, float32, 비압축, PixelIsPoint(GeoKey 1025 = 2라 tie 점이 정점, 마지막 정점 열 E 335272.99), nodata −9999)과 OSM 건물(`01_raw/osm/buildings_raw.gpkg`, EPSG 4326, 563동. 같은 563행의 features 표가 둘(`buildings`, `buildings_raw__buildings`)이고 `buildings`를 씀). 시험은 두 파일과 대조 자료(`.aux.xml` 통계, QGIS로 만든 `03_utm/buildings_utm.gpkg`)의 사본(`data/radar_scene/`)을 씁니다.
+> 수락 영역(Q-44): 중심 위도 37.60795474°, 경도 127.13075599°(정본, UTM 52N 335008.00, 4163961.00 m), 500 m × 500 m. 윤곽 중심이 영역 안인 건물 89동(OSM 높이 39동, 규칙 높이 50동). 그중 fid 289(OSM 높이 62 m)는 꼭짓점 하나가 DEM보다 7.8 m 동쪽이라 빠지고, 포함 건물은 88동(OSM 높이 38동)입니다. DEM 기복 59.5 m, 가장 높은 건물 72 m, 영역 동쪽 끝과 마지막 정점 열 사이 여유 15 m.
+> 기호: (φ, λ, h) = 측지 위도·경도·높이, (E, N) = UTM 좌표, (x, y, z) = 국부 ENU(원점 = config의 frame. GEOREG0 config는 frame을 영역 중심과 그 점의 DEM 높이 38.145 m로 둠). θ_i = 개구 중심 입사각.
+
+## Constraints
+
+- **Traceability:** 지형 높이, 건물 윤곽·높이, 재질은 지리 자료와 기록된 규칙에서만 나옵니다. 영상 밝기에서 높이·형상을 추정하는 경로는 없습니다(L-22). 건물마다 높이 출처를 남깁니다.
+- **Regression:** 새 설정 키(지리 자료 표적)를 쓰지 않은 config는 P1-1 구현과 raw·SLC·σ⁰가 비트 동일해야 합니다. P0 기준 5종, P1-2 수락 장면 6종, P1-1 수락 장면(REQ-031 ~ REQ-035마다 첫 장면, P1-4 코드 변경 전에 CPU로 해시 기록)으로 확인합니다. P1-3 6종은 2026-12-10 기록과 대조할 수 있으나 한 장면이 약 2시간이라 IF 설계에서 범위를 정합니다.
+- **패키지(Q-40):** 새 패키지를 설치하지 않습니다. GeoTIFF는 PIL, GeoPackage는 sqlite3와 WKB 해석, 좌표 변환은 공식으로 직접 구현합니다. 지원 범위는 경계 조건표의 형식으로 한정합니다.
+- **좌표 기준:** 입력 CRS는 EPSG 4326(WGS84 위경도)과 EPSG 326xx·327xx(WGS84 UTM 북·남)입니다. 모든 좌표를 측지 좌표로 바꾼 뒤, 기존 config의 frame(lat0_deg, lon0_deg, h0_m, IF-06이 지오코딩에 쓰는 원점)에 접하는 국부 ENU로 정확 변환합니다(측지 → ECEF → ENU, 지구 곡률 포함). geo 표적이 있으면 frame을 config에 직접 써야 하고, region 중심은 frame 원점에서 5 km 안이어야 합니다. 그래서 x는 진북 기준 동쪽이고, UTM 격자 수렴각(이 영역 약 1.1°)은 변환에 들어 있습니다.
+- **연결:** 지형과 건물은 P1-1 메시 표적과 같은 내부 형식(삼각형 메시, 면별 surface)으로 만들고, 그림자·다중 반사·합성·결상은 P1-1 경로를 그대로 씁니다.
+- **지형(Q-39, Q-42):** 수락 영역이나 포함 건물 윤곽과 겹치는 DEM 셀의 정점을 국부 좌표로 바꾸고, 셀마다 삼각형 두 개로 나눈 메시를 만듭니다(잘라 내지 않으므로 메시는 영역보다 최대 한 셀 넓음). 지면 전체가 한 surface입니다(Q-42). 건물 윤곽 안의 지형 부산란체는 만들지 않습니다(건물 안이라 보이지 않음). 지형 삼각형은 남겨 가림에 씁니다.
+- **건물(Q-43):** 윤곽 중심이 수락 영역 안인 건물만 넣습니다. 여러 조각 건물은 조각마다 건물 하나입니다. 높이는 OSM height, 없으면 building:levels × 2.8 m, 둘 다 없으면 용도별 기본 층수(house 2, apartments 15, 그 밖 3) × 2.8 m입니다. 바닥 높이는 윤곽 변 위 지형 높이의 최솟값(꼭짓점과 지형 삼각형 모서리 교점에서 잼), 지붕 높이는 max(윤곽 중심의 지형 높이, 바닥 높이) + 건물 높이입니다(비탈에서 벽이 지형 아래로 들어가도 되고, 벽 밑에 틈은 생기지 않음). 윤곽 꼭짓점이 DEM 밖이면 그 건물을 빼고 사유를 기록합니다.
+- **정답 기록(Q-41):** metadata에 자료 파일 sha256, 입력 CRS, 국부 원점(frame 값), 건물별 {OSM id, 높이, 높이 출처, 바닥·지붕 높이, 넣은 여부와 뺀 사유}를 씁니다. SLC 격자와 같은 크기의 정답 지도(지형 높이, 건물, 그림자, layover, 재질)를 산출물로 씁니다.
+- **정답 지도의 독립성:** 정답 지도는 지리 자료에서 만든 기하(지형 메시, 건물 각기둥)와 개구 중심 레이더 위치만으로 계산합니다. IF-10의 가시성·경로 결과를 쓰지 않습니다. 그래야 정답 지도로 모의 영상을 판정할 수 있습니다.
+- **장면 규모(Q-39):** 수락 영역은 장면 산란체 상한 10⁷개와 메모리 8 GB 안에서 실행합니다. AOI 전체와 장면 타일 합성은 후속 과제입니다.
+- **Accuracy (P1-4 수락 허용치, 가정 P1-A36):**
+  - 좌표: 직접 구현한 위경도 → UTM 변환이 PROJ 결과(QGIS로 만든 `buildings_utm.gpkg` 사본)와 모든 꼭짓점에서 1 mm 이내. 왕복 변환(UTM → 측지 → UTM, 측지 → ENU → 측지)은 1e-6 m 이내.
+  - DEM 읽기: 정점 값이 PIL 직접 읽기와 비트 동일하고, 통계(최솟값·최댓값·평균)가 `.aux.xml` 기록과 1e-4 m 이내.
+  - 지형 메시: 꼭짓점의 원천 DEM 값이 파일 값과 비트 동일하고, 국부 좌표가 같은 정점을 측지 → ECEF → ENU로 따로 옮긴 값과 1e-9 m 이내(ENU z는 곡률 낙차 때문에 DEM 값 − 원점 높이와 영역 모서리에서 약 1 cm 다름).
+  - 정답 지도(합성 장면): 수평 DEM 위 BOX0의 그림자·layover·건물 지도의 끝이 P1-1 해석 구간 대비 ±1 지거리 셀. 기울어진 평면 DEM의 지형 높이 지도가 같은 DEM을 ENU로 옮긴 면에서 따로 푼 값 대비 0.01 m.
+  - 정답 지도와 모의 영상(수락 영역, max_order 1 실행): 그림자 지도 안쪽(경계에서 방향별 2 해상도 셀 제외, 건물 윤곽 안 화소 제외) β⁰ 평균이 그림자·layover 밖 지형 β⁰ 평균보다 10 dB 이상 낮음.
+
+## Boundary Conditions
+
+| 항목 | 범위 | 범위 밖 동작 |
+|---|---|---|
+| DEM 파일 | 단일 밴드 float32 GeoTIFF, 비압축 또는 PIL이 푸는 압축, ModelTiepoint·ModelPixelScale 태그, 회전 없음 | 없음·읽기 실패: ConfigError(source_unreadable) / 다른 형식·밴드 수·회전 변환: ConfigError(unsupported_format) |
+| DEM CRS | GeoKey의 EPSG 4326, 326xx, 327xx | ConfigError(unsupported_crs) |
+| DEM nodata | 수락 영역과 겹치는 셀에 nodata가 없음 | ConfigError(out_of_range, detail에 셀 위치) |
+| 건물 파일 | GeoPackage, 표 하나 이상, Polygon·MultiPolygon(2D) WKB | 없음: ConfigError(source_unreadable) / 다른 도형형: 그 건물을 빼고 사유 기록 |
+| 건물 CRS | EPSG 4326, 326xx, 327xx | ConfigError(unsupported_crs) |
+| 건물 윤곽 | 단순 다각형, 꼭짓점 ≥ 3(중복·1 cm 미만 간격 꼭짓점 제거 뒤), 반시계로 맞춤 | 자기 교차·꼭짓점 부족: 그 건물을 빼고 사유 기록(설정 오류 아님) |
+| 건물 안뜰(내부 고리) | 바깥 고리만 씀 | 내부 고리 수를 건물 기록에 남김 |
+| 높이 값 | height: 양의 실수 문자열(m), building:levels: 양의 정수 문자열 | 해석 불가·0 이하: 없는 것으로 보고 다음 규칙 사용, 사유 기록 |
+| 수락 영역 | 중심 (φ, λ), 크기 [w, h] m > 0, DEM 범위 안, frame 원점에서 5 km 안 | ConfigError(out_of_range) |
+| frame | geo 표적이 있으면 frame.lat0_deg·frame.lon0_deg를 config에 직접 씀 | ConfigError(missing_required) |
+| 건물 꼭짓점 위치 | 모든 꼭짓점이 DEM 범위 안 | 그 건물을 빼고 사유 "footprint outside DEM" 기록 |
+| 건물 표 | buildings.table이 없으면 GeoPackage의 features 표가 하나 | ConfigError(missing_required) |
+| 장면 규모 | 부산란체 ≤ 10⁷, 삼각형 ≤ 2·10⁶ | 기존 규칙(SceneError / ConfigError(out_of_range)) |
+
+## Assumptions
+
+| ID | 가정 | 근거 | 상태 |
+|---|---|---|---|
+| P1-A30 | COP30은 표면 모델(DSM) 성격이 있어 도심에서 건물 높이 일부가 지형에 섞여 있을 수 있습니다. 30 m 해상도라 그 영향은 넓게 퍼지며, 이 단계는 DEM 값을 지형 높이로 그대로 씁니다. 건물 아래 지형이 높아지는 정도는 기록만 합니다. | Copernicus DEM 제품 설명, Q-38 | Unvalidated |
+| P1-A31 | DEM 높이(EGM2008 정표고)를 ENU 변환의 타원체 높이로 그대로 씁니다(지오이드 기복 약 25 m를 원점과 모든 점에서 무시). 500 m 안에서 지오이드 기복 변화는 cm 수준이라 국부 z에 주는 영향도 cm 수준입니다. | 수락 영역 크기 | Unvalidated |
+| P1-A32 | 층당 높이 2.8 m는 이 AOI에서 높이·층수가 모두 있는 172동의 중앙값입니다(10 ~ 90 % 범위 2.67 ~ 3.13 m). 용도별 기본 층수(house 2, apartments 15, 그 밖 3)는 제안값입니다. | Q-43 | Unvalidated |
+| P1-A33 | 건물은 바닥이 평평한 각기둥(LOD1)입니다. 지붕 형태, 오버행, 벽 개구부는 없습니다(OSM에 지붕 형태 태그 없음). 오버행·교량은 P1-1 메시 파일로만 표현합니다. | Q-38, L-21 | Unvalidated |
+| P1-A34 | 지면은 한 재질입니다(Q-42). 도로·물·식생의 차이는 없습니다. 벽과 지붕의 기본 surface는 config로 주고, 용도별 재질은 없습니다. | Q-42 | Unvalidated |
+| P1-A35 | 정답 지도의 그림자·layover는 개구 중심 레이더 위치 한 곳의 기하로 판정합니다. 처리 개구가 넓으면 끝에서 개구 안의 변화(셀보다 작음)만큼 어긋날 수 있습니다. | Q-41 | Unvalidated |
+| P1-A36 | 위 P1-4 Accuracy 허용치는 제안값입니다. 사용자 확인 전까지 수락 판정에 쓰고, 활용처가 정해지면 함께 개정합니다. | 이 절 | Unvalidated |

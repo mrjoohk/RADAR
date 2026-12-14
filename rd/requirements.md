@@ -2,7 +2,7 @@
 
 > 입력: `rd/problem_statement.md`, `rd/clarification_log.md`, `rd/assumptions_and_constraints.md`
 > 범위: 검토 문서(`review_docs/261128_sar_reference_review.md`) §5.2의 P0와, Q-01~Q-04 답변으로 앞당긴 항목(raw 산출, 2D 파라미터형 안테나, 분포 표적 σ⁰).
-> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. P1-2 물리 산란 모델과 편파(2026-12-07~)는 REQ-026 ~ REQ-030입니다. P1-1 메시 레이트레이싱(2026-12-10~)은 REQ-031 ~ REQ-036입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
+> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. P1-2 물리 산란 모델과 편파(2026-12-07~)는 REQ-026 ~ REQ-030입니다. P1-1 메시 레이트레이싱(2026-12-10~)은 REQ-031 ~ REQ-036입니다. P1-4 장면 정답 데이터 경로(2026-12-14~)는 REQ-037 ~ REQ-042입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
 > 표기: θ_az/θ_el = 3 dB 단방향 빔폭, R = 경사거리, λ = c/f_c, k = 볼츠만 상수, T0 = 290 K.
 > 기준 대역 시험 세트 **BANDSET** = { L: 1.3 GHz / 80 MHz, C: 5.4 GHz / 300 MHz, X: 9.65 GHz / 600 MHz }.
 > 기준 기하 **GEOM0** = 고도 5 km, look 45°, 속도 100 m/s, 직선 수평 비행, 방위각 0°.
@@ -1004,6 +1004,181 @@
 
 ---
 
+## Functional Requirements — P1-4 장면 정답 데이터 경로 (2026-12-14)
+
+> 입력: `rd/problem_statement.md` P1-4 절, `rd/clarification_log.md` Q-38 ~ Q-45, `rd/assumptions_and_constraints_p1.md` P1-4 절(P1-A30 ~ P1-A36).
+> 공통 조건: 실제 자료는 `data/radar_scene/`의 사본(COP30 DEM UTM 52N 잘라낸 본 `dem_clip.tif`와 그 GDAL 통계 `dem_clip.tif.aux.xml`, OSM 건물 `buildings_raw.gpkg`, 대조용 QGIS 변환본 `buildings_utm.gpkg`)입니다. `buildings_raw.gpkg`에는 같은 563행의 features 표가 둘(`buildings`, `buildings_raw__buildings`)이고, 이 문서의 수락은 `buildings` 표를 씁니다. 수락 영역 **GEOREG0** = 중심 위도 37.60795474°, 경도 127.13075599°(정본. UTM 52N으로 335008.00, 4163961.00 m), 500 m × 500 m입니다. 국부 좌표는 기존 config의 `frame`(lat0_deg, lon0_deg, h0_m)에 접하는 ENU입니다(IF-06이 metadata.platform.frame과 지오코딩에 쓰는 원점과 같음). GEOREG0 config는 frame을 GEOREG0 중심과 그 점의 DEM 높이(정점 이중선형 보간, 38.145 m)로 둡니다. 레이더 기하는 X 대역 GEOM0이고(레이더는 +y = 북쪽에 있고 남쪽을 봄), 따로 적지 않으면 잡음 off입니다. 
+> 지리 자료 표적: `{id, kind "geo", dem: {file}, buildings: {file, table(선택)}, region: {center_lat_deg, center_lon_deg, size_m [w, h]}, ground: surface, walls: surface, roof: surface, height_rule: {floor_m(기본 2.8), default_levels {용도: int ≥ 1}(기본 house 2, apartments 15, other 3)}(선택)}`. surface는 REQ-031과 같고, density를 주지 않으면 10입니다. geo 표적은 P1-1 규칙에서 메시 표적(building·mesh와 같은 부류)이므로 raytracing.max_order가 필요하고 raytracing 키를 쓸 수 있습니다. 장면에 geo 표적은 하나까지이고, 다른 표적(점, 면, 건물, 메시)과 함께 쓸 수 있습니다. 상대 경로는 config 파일의 폴더 기준입니다.
+
+### REQ-037 — 지리 자료 읽기와 국부 좌표 변환
+- ID: REQ-037
+- Title: GeoTIFF DEM과 GeoPackage 건물 윤곽을 읽고, 입력 CRS(위경도·UTM)의 좌표를 수락 영역 중심의 국부 ENU로 정확히 바꾼다
+- Context: 장면 정답 자료는 지리 좌표로 옵니다. 레퍼런스의 장면 tif는 지오레퍼런싱이 없었고(L-23), `SAR_TERRAIN`은 변환본만 있고 연결되지 않았습니다(L-24). 새 패키지는 설치하지 않습니다(Q-40).
+- Inputs:
+    dem.file: str, 단일 밴드 float32 GeoTIFF(ModelTiepoint·ModelPixelScale, 회전 없음, PixelIsArea 또는 PixelIsPoint, nodata 태그 선택), CRS ∈ {EPSG 4326, 326xx, 327xx}
+    buildings.file: str, GeoPackage(Polygon·MultiPolygon WKB, CRS ∈ {EPSG 4326, 326xx, 327xx}), buildings.table: str(없으면 features 표가 하나여야 함)
+    region: {center_lat_deg float ∈ [−80, 84], center_lon_deg float ∈ [−180, 180], size_m [float > 0, float > 0]}
+- Outputs:
+    DEM: heights float32 [rows, cols] m, 정점 좌표(E, N 또는 λ, φ), CRS EPSG int, nodata
+    건물 원본: 표 행마다 {fid, OSM id, building, height 문자열 | None, building:levels 문자열 | None, 다각형 고리 float64 [n, 2]}
+    국부 변환: 측지 (φ, λ, h) ↔ UTM (E, N) ↔ 국부 ENU (x, y, z) m, float64
+    metadata.scene_geo(최상위 선택 객체, metadata 스키마에 추가): {dem: {file, sha256, crs}, buildings: {file, sha256, crs, table}, origin: frame 값, region: {center_lat_deg, center_lon_deg, size_m}}
+- Constraints:
+    UTM ↔ 측지 변환은 Krüger 급수(6차, Karney 2011)로 직접 구현합니다. 국부 ENU는 측지 → ECEF → ENU의 정확 변환이고 원점은 frame입니다. geo 표적이 있으면 frame.lat0_deg·frame.lon0_deg를 config에 직접 써야 하고(기본값 0이면 ConfigError(missing_required)), region 중심은 frame 원점에서 5 km 안이어야 합니다(밖이면 ConfigError(out_of_range)). DEM 정표고는 타원체 높이로 그대로 씁니다(P1-A31).
+    DEM 정점 좌표는 PixelIsPoint면 tie 점이 정점이고, PixelIsArea면 반 셀 옮긴 셀 중심입니다.
+    새 키(geo 표적)를 쓰지 않은 config는 P1-1 구현과 비트 동일해야 합니다.
+- Acceptance Criteria:
+    Given `data/radar_scene/dem_clip.tif`,
+    When  읽으면,
+    Then  크기가 64행 × 62열이고, CRS가 EPSG 32652이며, 정점 값이 PIL 직접 읽기와 비트 동일하고, 최솟값·최댓값·평균이 `data/radar_scene/dem_clip.tif.aux.xml`(GDAL 통계 기록 사본)과 1e-4 m 이내이다.
+    Given `data/radar_scene/buildings_raw.gpkg`(EPSG 4326)와 QGIS(PROJ)로 UTM 52N에 옮긴 `data/radar_scene/buildings_utm.gpkg`(대조용 사본),
+    When  앞 파일의 모든 꼭짓점을 직접 구현한 변환으로 UTM 52N에 옮겨 뒤 파일과 비교하면,
+    Then  `buildings` 표의 563행이 모두 읽히고(여러 조각 3행, height 172행, building:levels 184행), 모든 꼭짓점의 위치 차가 1 mm 이내이다.
+    Given GEOREG0 안의 정점 10⁴개,
+    When  UTM → 측지 → UTM과 측지 → ENU → 측지로 왕복하면,
+    Then  위치 차가 모두 1e-6 m 이내이다.
+    Given 없는 DEM 파일, PNG 파일, EPSG 3857 GeoTIFF, 회전 항이 있는 GeoTIFF, GEOREG0와 겹치는 셀에 nodata가 있는 DEM, DEM 범위 밖 region, features 표가 둘인데 table이 없는 GeoPackage(실제 `buildings_raw.gpkg`), geo 표적이 있는데 frame.lat0_deg를 쓰지 않은 config,
+    When  config를 검증하면,
+    Then  차례로 ConfigError(violated_rule="source_unreadable"), ConfigError("unsupported_format"), ConfigError("unsupported_crs"), ConfigError("unsupported_format"), ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("missing_required"), ConfigError("missing_required")가 발생한다.
+    Given geo 표적이 없는 P0 기준 config 5종, P1-2 수락 장면 6종, P1-1 수락 장면(REQ-031 ~ REQ-035마다 수락 시험의 첫 장면, P1-4 코드 변경 전에 CPU로 해시를 기록함),
+    When  P1-4 구현으로 CPU 실행하면,
+    Then  산출물 sha256이 P1-4 코드 변경 전 CPU 기록과 모두 같다.
+- Tests:
+    Unit:        tests/unit/test_geo_input.py, tests/unit/test_geo_coordinates.py  (PLANNED P1-4)
+    Integration: tests/integration/test_geo_reference_data_integration.py  (PLANNED P1-4)
+    E2E:         N/A — 자료 읽기와 변환은 장면 구성 전 단계라 REQ-041 E2E가 전 사슬을 확인함
+- Evidence:
+    evidence_pack/p1_scene/geo_input/
+
+---
+
+### REQ-038 — DEM 지형 메시
+- ID: REQ-038
+- Title: 수락 영역과 겹치는 DEM 셀을 국부 좌표의 삼각형 메시로 바꾸고, 한 surface의 지형 부산란체를 만든다
+- Context: 레퍼런스는 2.5D DEM을 높이맵의 부산물로만 썼습니다(L-21). 지형 기복은 그림자·layover와 국부 입사각을 바꾸므로 메시 경로(P1-1)에 넣어야 합니다.
+- Inputs:
+    DEM(REQ-037), region, ground: surface(rough만, REQ-031), 포함된 건물 윤곽(REQ-039)
+- Outputs:
+    지형 메시 면 `<id>:ground`: 삼각형 float64 [T, 3, 3] m(셀마다 둘, 바깥 = 위쪽 법선), Scatterers의 지형 부산란체(tri_id 포함)
+    metadata.scene_geo.terrain: {n_cells, n_triangles, height_range_m [2], dem_cells_with_buildings}
+- Constraints:
+    region 사각형 또는 포함된 건물 윤곽(REQ-039)과 겹치는 DEM 셀마다 네 정점을 국부 좌표로 바꾸고, 대각선 (i, j)–(i+1, j+1)로 삼각형 두 개를 만듭니다. 메시는 잘라 내지 않습니다(영역보다 최대 한 셀 넓음). 지형 부산란체는 REQ-031 inline 메시 rough 면과 같은 경로로 만들되, 포함된 건물 윤곽 안(수평 투영)의 점은 버립니다(난수는 버리기 전과 같게 씀).
+    ground가 smooth이면 ConfigError(conflicting_fields)입니다(지형은 rough만).
+- Acceptance Criteria:
+    Given 높이가 모두 40 m인 합성 DEM(30 m, UTM 52N)과 GEOREG0 크기의 region,
+    When  지형 메시를 만들면,
+    Then  모든 삼각형 법선과 국부 천정(+z) 사이 각이 1e-4 rad 이하이고(지구 곡률로 기울어짐은 영역 모서리에서 약 6.5e-5 rad), region 정사각형의 모든 점이 어떤 삼각형의 수평 투영 안에 있으며, 꼭짓점 좌표가 같은 정점을 측지 → ECEF → ENU로 따로 옮긴 값과 1e-9 m 이내이다.
+    Given UTM 52N 격자 동쪽(+E)으로 10 % 오르는 평면 합성 DEM,
+    When  지형 메시를 만들면,
+    Then  모든 삼각형 법선이 그 평면 법선을 원점의 격자 수렴각 γ만큼 z축으로 돌린 해석 법선 대비 2e-4 rad 이내이다(곡률과 영역 안 수렴각 변화 포함).
+    Given 실제 DEM과 GEOREG0,
+    When  지형 메시와 부산란체를 만들면,
+    Then  삼각형 수가 겹치는 셀 수 × 2이고, 각 꼭짓점의 원래 DEM 정점 값이 파일 값과 비트 동일하며, 포함된 건물 윤곽 안의 지형 부산란체가 0개이고, 지형 부산란체의 σ 합이 윤곽 밖 지형의 3D 삼각형 넓이 합 × σ⁰(SPM 면은 단위 σ⁰ = 1)와 1 % 이내이다(윤곽 경계 셀의 표본 수 변동).
+- Tests:
+    Unit:        tests/unit/test_geo_terrain.py  (PLANNED P1-4)
+    Integration: tests/integration/test_geo_scene_integration.py  (PLANNED P1-4)
+    E2E:         N/A — REQ-041 E2E가 지형이 든 장면 전 사슬을 확인함
+- Evidence:
+    evidence_pack/p1_scene/terrain/
+
+---
+
+### REQ-039 — 건물 윤곽과 높이로 LOD1 건물 만들기
+- ID: REQ-039
+- Title: 윤곽 중심이 수락 영역 안인 건물을 지형 위 LOD1 각기둥으로 만들고, 건물마다 높이와 그 출처를 기록한다
+- Context: 레퍼런스는 밝기 > 0.65인 곳에 상수 높이를 주어 건물을 만들었습니다(L-22). OSM 건물 563동 중 높이가 있는 건물은 31 %라(L-24), 높이를 채우는 규칙과 그 출처 기록이 필요합니다(Q-43).
+- Inputs:
+    건물 원본(REQ-037), 지형 메시(REQ-038), walls·roof: surface(REQ-031), height_rule
+- Outputs:
+    building 표적(REQ-031 형식, footprint 반시계, base_z_m, height_m = roof_z_m − base_z_m), id = `<geo id>:b<fid>`(여러 조각이면 `:b<fid>_<k>`)
+    metadata.scene_geo.buildings: [{id, osm_id, building, height_m, height_source ∈ {osm_height, levels, default}, levels, base_z_m, roof_z_m, holes, included bool, reason | None}]
+- Constraints:
+    높이 규칙: height가 양의 실수면 그 값, 아니면 building:levels(양의 정수) × floor_m, 둘 다 없거나 해석할 수 없으면 default_levels[building](없으면 other) × floor_m입니다. 해석할 수 없는 값은 reason에 남깁니다.
+    윤곽은 바깥 고리만 쓰고, 닫는 꼭짓점과 1 cm 미만 간격 꼭짓점을 뺀 뒤 반시계로 맞춥니다. 자기 교차하거나 꼭짓점이 3개 미만이면 그 건물을 빼고 reason을 남깁니다(설정 오류 아님).
+    base_z_m = 윤곽 변 위 지형 높이의 최솟값(꼭짓점과, 변이 지형 메시 삼각형 모서리와 만나는 점에서 잼), roof_z_m = max(윤곽 중심의 지형 높이, base_z_m) + 규칙 높이입니다. 지형 높이는 지형 메시의 삼각형 면 위 값입니다. 그래서 벽 밑에 지형과의 틈이 생기지 않고 building의 height_m은 항상 규칙 높이 이상입니다.
+    윤곽 꼭짓점이 하나라도 DEM 범위 밖이면 그 건물을 빼고 reason "footprint outside DEM"을 남깁니다.
+- Acceptance Criteria:
+    Given 합성 GeoPackage(정사각형 height "20", levels "5"만 있는 건물, height·levels 없는 house, 자기 교차 윤곽, 두 조각 MultiPolygon, 안뜰 하나가 있는 Polygon, height "abc"이고 levels "4"인 건물, Point 도형)와 평탄한 합성 DEM,
+    When  건물을 만들면,
+    Then  높이가 차례로 20 m(osm_height), 14 m(levels), 5.6 m(default), 제외(reason "invalid footprint"), 두 건물, 안뜰을 뺀 한 건물(holes = 1), 11.2 m(levels, reason에 "abc"), 제외(reason "unsupported geometry")이고, 포함된 건물의 윤곽 넓이가 입력 바깥 고리의 국부 좌표 넓이와 1e-9 상대 오차 이내이다.
+    Given 실제 자료와 GEOREG0,
+    When  건물을 만들면,
+    Then  윤곽 중심이 영역 안인 89행이 모두 metadata.scene_geo.buildings에 있고, fid 289(OSM 높이 62 m, 꼭짓점 하나가 DEM보다 7.8 m 동쪽)가 reason "footprint outside DEM"으로 빠지며, 포함된 88동의 height_source가 osm_height 38동·default 50동이고(levels 0동), osm_height 건물의 규칙 높이가 OSM 값과 같으며, 모든 포함 건물에서 base_z_m ≤ 윤곽 변 위 지형 높이이고 roof_z_m − base_z_m ≥ 규칙 높이이다.
+- Tests:
+    Unit:        tests/unit/test_geo_buildings.py  (PLANNED P1-4)
+    Integration: tests/integration/test_geo_scene_integration.py  (PLANNED P1-4)
+    E2E:         N/A — REQ-041 E2E가 건물이 든 장면 전 사슬을 확인함
+- Evidence:
+    evidence_pack/p1_scene/buildings/
+
+---
+
+### REQ-040 — SLC 격자의 장면 정답 지도
+- ID: REQ-040
+- Title: SLC 격자와 같은 크기로 지형 높이, 건물, 그림자, layover, 재질 정답 지도를 지리 기하에서 독립적으로 계산해 산출물로 쓴다
+- Context: 하위 알고리즘(건물 검출, 높이 추정, 그림자·layover 해석)을 시험하려면 모의 영상과 화소 단위로 맞는 정답이 필요합니다(Q-41). 정답은 모의 사슬(IF-10)과 독립이어야 모의 영상을 판정하는 데 쓸 수 있습니다.
+- Inputs:
+    지형 메시(REQ-038), 건물 각기둥(REQ-039), BPGrid(x, y 축, grid.z_m), 개구 중심 레이더 위치 float64 [3] m, 직선 궤적 방향
+    output.products에 truth_maps
+- Outputs:
+    truth_terrain_height_m: float32 [Ny, Nx] m(해당 지형점이 없으면 NaN)
+    truth_building: int32 [Ny, Nx](0 = 없음, k ≥ 1 = metadata.scene_geo.buildings 목록에서 1부터 센 순번. 목록에는 제외 건물과 여러 조각의 조각마다 한 항목이 들어 있고, 지도에는 포함 건물의 번호만 나옴)
+    truth_shadow, truth_layover: uint8 [Ny, Nx] ∈ {0, 1}
+    truth_material: uint8 [Ny, Nx] ∈ {0 없음, 1 지면, 2 지붕, 3 벽}, metadata.truth_maps(최상위 선택 객체, 스키마에 추가): {legend, radar_pos_m, terrain_foldover_pixels}
+    산출물 이름: output.products의 `truth_maps` 하나가 다섯 배열(truth_terrain_height_m, truth_building, truth_shadow, truth_layover, truth_material)을 씁니다. config의 PRODUCT_NAMES에 truth_maps를 더합니다.
+- Constraints:
+    화소 (x_p, y_p)에 결상되는 장면 점은 개구 중심 레이더에서 화소 중심(높이 grid.z_m)과 같은 방위(영 도플러)·같은 거리인 점입니다. 지형점은 그런 점 중 지형 면 위의 점입니다. 같은 화소에 지형점이 여럿이면(지형 겹침) 모두 그 화소에 결상되며, 지도에는 그중 높이가 가장 큰 점을 쓰고 그런 화소 수를 terrain_foldover_pixels에 적습니다.
+    truth_terrain_height_m은 그 지형점의 z, truth_building은 그 지형점을 수평 투영으로 담는 건물, truth_shadow는 건물 윤곽 밖 지형점에서 레이더까지의 선분이 건물 각기둥이나 다른 지형 삼각형에 막히는지(1. 윤곽 안 지형점은 truth_building으로만 나타내고 truth_shadow는 0), truth_layover는 레이더를 향하고(n̂·û > 0) 다른 면에 가리지 않는 건물 면(벽·지붕) 위 점이 그 화소에 결상되는지(1)입니다. truth_material은 지붕 > 벽 > 지면 순서로 그 화소에 결상되는 면의 종류입니다. 지형점이 건물 윤곽 안이면 지면으로 세지 않습니다.
+    IF-10 모듈(가속 구조, 가시성, 경로)을 import하지 않습니다(P1-4 제약 "정답 지도의 독립성").
+- Acceptance Criteria:
+    Given 높이 0인 평탄 합성 DEM(UTM 52N, frame 원점 둘레), 그 위 BOX0 크기 건물 하나(GeoPackage, height "10", 앞벽 y_f = +5 m, 뒷벽 y_b = −5 m), grid.z_m = 0, aperture_fraction 0.5, raytracing {max_order 1},
+    When  정답 지도를 만들고 건물 방위 가운데 60 % 구간의 거리 단면을 보면,
+    Then  truth_shadow = 1 구간이 [y_b − h·tan θ_i, y_b], truth_building ≠ 0 구간이 [y_b, y_f], truth_layover = 1 구간이 [y_f, y_f + h·cot θ_i]이고, 각 끝이 해석값 대비 ±1 지거리 해상도 셀 안이며, truth_material이 layover 구간에서 2(지붕), 윤곽 구간 [y_b, y_f]에서 0, 그 밖에서 1이다(뒷벽·옆벽은 레이더를 향하지 않아 결상되지 않음).
+    Given UTM 52N 격자 북쪽(+N)으로 10 % 오르는 평면 합성 DEM(건물 없음),
+    When  정답 지도를 만들면,
+    Then  truth_terrain_height_m이 화소마다, 같은 합성 DEM을 측지 → ENU로 옮긴 지형 면에서 같은 거리·방위 조건을 이분법으로 따로 푼 높이와 0.01 m 이내이고, truth_shadow·truth_layover가 모두 0이다.
+    Given GEOREG0 장면,
+    When  output.products에 truth_maps를 넣어 실행하면,
+    Then  다섯 지도가 SLC와 같은 [Ny, Nx]로 기록되고, metadata.truth_maps에 legend와 계산에 쓴 레이더 위치가 있으며, products의 sha256 목록에 다섯 파일이 있다.
+- Tests:
+    Unit:        tests/unit/test_truth_maps.py  (PLANNED P1-4)
+    Integration: tests/integration/test_truth_maps_integration.py  (PLANNED P1-4)
+    E2E:         N/A — 실제 장면의 정답 지도와 영상의 일치는 REQ-041 E2E가 확인함
+- Evidence:
+    evidence_pack/p1_scene/truth_maps/
+
+---
+
+### REQ-041 — 실제 수락 영역의 장면 → 영상 → 정답 대조
+- ID: REQ-041
+- Title: GEOREG0의 지형·건물 장면을 P1-1 경로로 결상하고, 모의 영상이 정답 지도의 그림자·layover와 맞는지 확인한다
+- Context: 지리 자료 장면이 실제로 영상까지 이어지고, 정답 지도가 그 영상을 설명하는지를 한 번에 확인합니다. 장면 크기는 산란체 상한과 메모리 8 GB 안입니다(Q-39).
+- Inputs:
+    GEOREG0 geo 표적: buildings.table "buildings", ground rough SOIL0 SPM(s = 1 mm, l = 10 mm, gaussian, density 10), walls rough concrete SPM(같은 거칠기, density 10), roof rough sigma0_db −15 dB(density 10). frame = GEOREG0 중심과 DEM 높이 38.145 m
+    X 대역 GEOM0, aperture_fraction 0.1(제안값, 장면 산란체 ≤ 10⁷을 위한 값. IF 설계에서 산란체 수 추정으로 확정), HH, raytracing {max_order 2, shadow true, 그 밖 기본값}, output.products {slc, beta0_db, sigma0_db, truth_maps}. 그림자 대조는 같은 장면의 max_order 1 실행으로 합니다(Q-37과 같은 이유: 이중 반사 선의 거리 사이드로브가 같은 방위의 그림자를 덮을 수 있음)
+- Outputs:
+    산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 다섯, metadata.scene_geo·truth_maps), metrics.json의 truth_consistency: {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels}
+- Constraints:
+    판정 화소: 그림자 화소는 truth_shadow = 1, truth_layover = 0, truth_building = 0이고 그림자 영역 경계에서 거리 방향 2 지거리 해상도 셀, 방위 방향 2 방위 해상도 셀 넘게 떨어진 화소입니다. 지면 화소는 truth_material = 1이고 truth_shadow = truth_layover = 0이며 그 영역 경계에서 같은 거리만큼 떨어진 화소입니다.
+- Acceptance Criteria:
+    Given 위 config,
+    When  CPU에서 실행하면,
+    Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체가 10⁷개 이하이며, 다섯 정답 지도와 metadata.scene_geo가 기록된다.
+    Given 같은 장면의 max_order 1 실행,
+    When  정답 지도로 평가하면,
+    Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균보다 10 dB 이상 낮고, 그림자 화소와 지면 화소가 각각 10³개 이상이다.
+    Given max_order 1에서 raytracing.shadow = false로 바꾼 같은 장면,
+    When  실행하고 같은 화소로 평가하면,
+    Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균의 ±3 dB 안이다(어두움이 그림자 경로에서 나옴을 확인).
+- Tests:
+    Unit:        N/A — 장면 전체에서만 의미가 있음
+    Integration: N/A — E2E가 자료 → 장면 → raw → SLC → 정답 대조 전 사슬을 실행함
+    E2E:         tests/e2e/test_geo_scene_e2e.py  (PLANNED P1-4)
+- Evidence:
+    evidence_pack/p1_scene/georeg0/
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-020 — PSF 정확도, 전 대역 (Accuracy)
@@ -1219,3 +1394,30 @@
 - Evidence:
     reports/performance/
     evidence_pack/p1_raytracing/urban0/
+
+---
+
+### REQ-042 — P1-4 수락 영역의 성능 기록과 CPU/GPU 등가 (Performance)
+- ID: REQ-042
+- Title: GEOREG0 장면의 단계별 시간·메모리를 CPU와 GPU에서 측정해 기록하고, 두 백엔드 결과의 등가를 확인한다
+- Context: 실제 지역 장면은 지금까지 가장 큰 메시 장면입니다. 사용자는 시간 상한 대신 기록을 요구했고(Q-34와 같은 방침), 메모리는 기준 하드웨어 8 GB(REQ-024)를 넘으면 안 됩니다.
+- Inputs:
+    REQ-041의 GEOREG0 config, run.backend ∈ {cpu, gpu}
+- Outputs:
+    reports/performance/p1_geo_georeg0.json: {backend, 측정 환경, 자료 읽기·지형·건물·정답 지도 시간 s, 부산란체 수, 삼각형 수, 등가 산란체 수, 단계별 시간 s(장면·가시성·경로·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B}
+- Constraints:
+    시간 상한은 두지 않습니다. 정답 지도는 CPU에서 계산합니다(백엔드와 무관하게 같은 값).
+- Acceptance Criteria:
+    Given GEOREG0와 run.backend = cpu, gpu(gpu_fallback = forbid),
+    When  각각 실행하면,
+    Then  두 실행 모두 허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, p1_geo_georeg0.json에 위 항목이 모두 기록되며, 최대 호스트 메모리가 8 GB 이하이다.
+    Given 두 백엔드 실행과 GPU 반복 실행,
+    When  비교하면,
+    Then  slc 상대오차 ‖SLC_gpu − SLC_cpu‖ / ‖SLC_cpu‖ ≤ 1e-4이고, GPU 두 실행의 SLC sha256이 같으며, 정답 지도 다섯이 두 백엔드에서 비트 동일하다.
+- Tests:
+    Unit:        N/A — 성능·등가는 장면 전체에서만 의미가 있음
+    Integration: N/A — E2E가 전 사슬을 실행함
+    E2E:         tests/e2e/test_geo_scene_e2e.py  (PLANNED P1-4)
+- Evidence:
+    reports/performance/
+    evidence_pack/p1_scene/georeg0/
