@@ -141,5 +141,5 @@ All paths are under `src/radarsim`. Checked by `evidence_pack/validation/check_p
 | UF-07-03 | `products.metadata.validate_metadata` |
 | UF-08-12 | `evaluation.raytracing_eval.raytracing_metrics` |
 | UF-08-30 | `evaluation.raytracing_eval.polarimetric_double_bounce` |
-| UF-09-04 | `runner.core.run_scenario` |
-| UF-09-05 | `runner.core.input_hash` |
+| UF-09-04 | `runner.core.profile_stage` |
+| UF-09-05 | `runner.core.run_scenario`, `runner.core.input_hash` |

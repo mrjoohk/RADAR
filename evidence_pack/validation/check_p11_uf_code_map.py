@@ -1,4 +1,5 @@
-"""Gate 1: every new P1-1 UF and every revised UF maps to a function or class that exists (2026-12-11).
+"""(2026-12-14: UF-09-04 is profile_stage and UF-09-05 is run_scenario with input_hash, as in rd/if_decomposition.md.)
+Gate 1: every new P1-1 UF and every revised UF maps to a function or class that exists (2026-12-11).
 Prints a Markdown table. Usage: check_p11_uf_code_map.py"""
 import importlib
 import sys
@@ -31,8 +32,8 @@ REVISED = {
     "UF-04-12": "signal.registry:RawSynthesizer.capabilities", "UF-04-14": "signal.synth_impulse_fft:ImpulseFftSynthesizer",
     "UF-04-15": "signal.synth_impulse_fft_gpu:synthesize_gpu", "UF-07-01": "products.metadata:build_model_assumptions products.metadata:_raytracing_assumptions",
     "UF-07-02": "products.metadata:collect_metadata", "UF-07-03": "products.metadata:validate_metadata", "UF-08-12": "evaluation.raytracing_eval:raytracing_metrics",
-    "UF-08-30": "evaluation.raytracing_eval:polarimetric_double_bounce", "UF-09-04": "runner.core:run_scenario",
-    "UF-09-05": "runner.core:input_hash"}
+    "UF-08-30": "evaluation.raytracing_eval:polarimetric_double_bounce", "UF-09-04": "runner.core:profile_stage",
+    "UF-09-05": "runner.core:run_scenario runner.core:input_hash"}
 bad = 0
 for title, table in (("new", NEW), ("revised", REVISED)):
     print(f"| UF ({title}) | code |\n|---|---|")

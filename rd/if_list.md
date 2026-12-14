@@ -6,6 +6,7 @@
 > P1-3 확장(2026-12-05): REQ-014 ~ REQ-019(원인 수준 스페클과 탈상관)를 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 근거는 `rd/assumptions_and_constraints_p1.md`와 `rd/clarification_log.md` Q-16 ~ Q-21입니다. 새 키를 쓰지 않은 config의 동작과 산출물은 P0와 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-05에 있습니다.
 > P1-2 확장(2026-12-07): REQ-026 ~ REQ-030(물리 산란 모델과 편파)을 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-2 절과 `rd/clarification_log.md` Q-24 ~ Q-27입니다. P1-2 키를 쓰지 않은 config의 동작과 산출물은 P1-3과 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-07에 있습니다.
 > P1-1 확장(2026-12-10): REQ-031 ~ REQ-036(메시 레이트레이싱: 그림자와 다중 반사)을 새 IF-10과, 기존 IF의 선택 필드·새 UF로 더했습니다. 가시성과 경로는 비행 궤적에 따라 달라지므로, 궤적과 무관해야 하는 IF-03(REQ-017) 밖의 IF-10에 두었습니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-1 절과 `rd/clarification_log.md` Q-29 ~ Q-35입니다. 메시 표적(building·mesh)이 없는 config는 IF-10을 부르지 않으므로 P1-2와 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-10에 있습니다. 이 IF 번호는 IR 모의기 문서(`rd/ir/`)의 번호와 별개입니다.
+> P1-4 확장(2026-12-14): REQ-037 ~ REQ-042(장면 정답 데이터 경로)를 새 IF-11(지리 자료 → 장면 메시 표적)과 IF-12(장면 정답 지도), 기존 IF의 선택 필드·새 UF로 더했습니다. IF-11은 IF-01 검증 중에 불려 파일 오류를 ConfigError로 내고, 결과를 기존 building 표적과 지형 메시 표적으로 펼쳐 P1-1 경로(IF-03, IF-10)를 그대로 씁니다. IF-12는 IF-10과 독립으로 정답 지도를 계산합니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-4 절과 `rd/clarification_log.md` Q-38 ~ Q-45입니다. geo 표적이 없는 config는 IF-11·IF-12를 부르지 않으므로 P1-1과 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-14에 있습니다.
 
 ## 공통 규약 (모든 IF에 적용)
 
@@ -26,6 +27,7 @@
   | `EvaluationError` | IF-08 | `metric: str` |
   | `BackendError` | IF-09 | `requested: str` |
   | `RaytracingError` | IF-10 (2026-12-10) | `block_index: int \| None` |
+  | `TruthMapError` | IF-12 (2026-12-14) | `map: str`(어느 지도에서 난 내부 불변식 위반인지) |
 
 - **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`, `WORKERS_CAPPED`(메모리 예산으로 작업자 수를 줄임, 2026-12-01 추가), `BASELINE_ABOVE_CRITICAL`(촬영 쌍의 B⊥가 임계 기선 이상. IF-08 쌍 평가가 pair_metrics.json의 warnings에 기록, 2026-12-05 추가), `DIELECTRIC_EXTRAPOLATED`(유전율 모델을 자료 범위 밖 주파수에 씀: 토양 f_c < 1.4 GHz, 물 f_c ≥ 8 GHz), `OH_KL_OUTSIDE_DATA`(Oh 면의 kl이 자료 범위 [2.6, 19.7] 밖, 2026-12-07 추가), `OH_MV_OUTSIDE_DATA`(Oh 면 토양 m_v가 자료 범위 [0.09, 0.31] 밖), `OH_LOW_INCIDENCE`(Oh 면 θ_loc 최솟값 20° 미만), 2026-12-08 Q-28 추가(코드 `errors.WARNING_CODES`와 맞춤, 감사 F-152). P1-1(2026-12-10) 추가: `MESH_SKIPPED_STATEMENTS`(OBJ에서 읽지 않은 문장 개수, IF-01), `MESH_NORMAL_MISMATCH`(STL 저장 법선과 감김 법선이 90° 넘게 어긋난 삼각형이 1 % 초과, IF-01), `MESH_FACE_GRAZING`(메시 rough 면의 θ_loc가 모델 상한을 넘어 기여를 0으로 둔 블록 비율과 면 id, IF-10). 코드 `errors.WARNING_CODES`에는 구현 때 함께 등록합니다.
 - **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023). P1-3(2026-12-05): config에 `scene.seed`가 있으면 scene 스트림은 `SeedSequence(scene.seed).spawn(2)[0]`, noise 스트림은 `SeedSequence(run.seed).spawn(2)[1]`입니다. scene.seed가 없으면 run.seed를 쓰므로 P0와 같습니다. 촬영 간 변위는 세 번째 스트림 `epoch` = `SeedSequence(scene.epoch.seed).spawn(3)[2]`에서만 뽑습니다. spawn 키가 다르므로 seed 값이 scene·noise와 같아도 다른 스트림입니다. 텍스처와 미세 군집 난수는 scene 스트림에서 뽑습니다. 순서는 표적 목록 순서이고, 한 표적 안에서는 기본 표본(위치·위상) → 텍스처 → 미세 군집입니다. P1-2(2026-12-07): radar.polarization이 있으면 두 스트림을 더합니다. 편파 진폭 스트림 `pol` = `SeedSequence(scene.seed 또는 run.seed).spawn(4)[3]`에서 scattering 면의 최종 점(미세점 포함)마다 φ′, φ″를 뽑습니다. 순서는 표적 목록 순서이고, 표적마다 [n] φ′ → [n] φ″입니다. 채널과 무관하게 항상 둘 다 뽑으므로 polarization만 다른 실행은 같은 φ′·φ″를 씁니다. scene 스트림 소비는 바뀌지 않습니다. 잡음은 채널별 `noise` = `SeedSequence(run.seed).spawn(2)[1].spawn(4)[c]`(c = HH 0, HV 1, VH 2, VV 3)입니다. polarization이 없으면 두 스트림을 만들지 않으며 P1-3과 같습니다. P1-1(2026-12-10): 새 스트림은 없습니다. 메시 rough 면의 부산란체는 scene 스트림에서 표적 목록 순서로 뽑습니다. building은 벽(밑면 변 순서) → 지붕 다각형 순서이고, inline·파일 메시는 삼각형 순서입니다. IF-10은 난수를 쓰지 않습니다.
@@ -78,6 +80,12 @@
 | `RaytracingSummary` | IF-10 (2026-12-10) | `shadow: bool`; `max_order: int`; `update`; `block_deg: float64 \| None`; `ray_spacing_lambda: float64`; `n_blocks: int`; `block_center_pulses: list[int]`; `rays_by_order: {1, 2, 3: int}`; `equivalents_by_order: {1, 2, 3: int}`(합친 뒤 행 수); `cell_m: float64`(합치는 칸 크기); `families: {"<반사 면 id>→<산란 면 id>": {order: int, n_paths: int, sum_abs2_m2: float64}}`((경로, 블록) 쌍마다 \|amp\|² 합); `grazing: {face_id: float64}`(기여를 0으로 둔 블록 비율); `n_occluded_pairs: int`(가려진 (산란체, 블록) 쌍); `bvh: {n_nodes: int, depth: int}`; `stage_s: {bvh, visibility, chains, mixed}` — metadata.raytracing의 원본 |
 | `TracedScene` | IF-10 (2026-12-10) | `scatterers: Scatterers`(IF-03 행 그대로 + 등가 산란체 행, illumination·n_base 채움); `blocks: BlockPlan`; `equivalents: EquivalentScatterers`; `summary: RaytracingSummary` |
 | `DerivedQuantities` 추가 필드 | IF-01 (2026-12-10) | `meshes: dict[target_id, MeshSource]`(inline·파일 메시, building은 없음); `raytracing_block_deg: float64 \| None`(기본값 규칙을 적용한 실제 블록 크기 deg. update = pulse나 메시 없음은 None); `mesh_face_incidence_rad: dict[face_id, (θ_min, θ_max) \| None]`(메시 rough scattering 면, 공칭 궤적) |
+| `GeoRaster` | IF-11 (2026-12-14) | `heights: float32 [rows, cols]` m(정표고); `post_x: float64 [cols]`, `post_y: float64 [rows]`(정점 좌표. UTM이면 E·N m, EPSG 4326이면 경도·위도 deg. PixelIsArea면 셀 중심); `crs: int`(EPSG ∈ {4326, 326xx, 327xx}); `nodata: float \| None`; `raster_type ∈ {point, area}`; `file: str`; `sha256: str` |
+| `GeoBuildingRow` | IF-11 (2026-12-14) | `fid: int`; `osm_id: str \| None`; `building: str \| None`; `height_raw: str \| None`; `levels_raw: str \| None`; `geom_type ∈ {Polygon, MultiPolygon, 그 밖}`; `parts: list[list[float64 [n, 2]]]`(조각마다 [바깥 고리, 안 고리 …], 입력 CRS 좌표) |
+| `BuildingRecord` | IF-11 (2026-12-14) | `id: str`(`<geo id>:b<fid>`, 조각이면 `:b<fid>_<k>`); `osm_id`; `building`; `height_m: float64 \| None`(규칙 높이); `height_source ∈ {osm_height, levels, default} \| None`; `levels: int \| None`; `base_z_m`, `roof_z_m: float64 \| None`; `holes: int`; `included: bool`; `reason: str \| None` |
+| `GeoScene` | IF-11 (2026-12-14) | `terrain: MeshSource`(kind "geo_dem", 국부 ENU 꼭짓점, 그룹 "ground" 하나) + `terrain_dem_index: int32 [V, 2]`(꼭짓점의 원천 DEM (행, 열)); `buildings: list[dict]`(포함 건물을 REQ-031 building 표적 형식으로, footprint 반시계, height_m = roof_z_m − base_z_m); `footprints_xy: list[float64 [n, 2]]`(포함 건물 윤곽, 지형 부산란체 제외용); `records: list[BuildingRecord]`(표 행 순서, 조각마다 한 항목); `source: {dem: {file, sha256, crs}, buildings: {file, sha256, crs, table}}`; `region: {center_lat_deg, center_lon_deg, size_m [2]}`; `terrain_info: {n_cells, n_triangles, height_range_m [2], dem_cells_with_buildings}`. 궤적과 무관합니다(REQ-017) |
+| `DerivedQuantities` 추가 필드 | IF-01 (2026-12-14) | `geo_scene: GeoScene \| None`(geo 표적이 있을 때만) |
+| `TruthMaps` | IF-12 (2026-12-14) | `terrain_height_m: float32 [Ny, Nx]`(NaN = 해당 지형점 없음); `building: int32 [Ny, Nx]`(0 또는 GeoScene.records의 1부터 센 순번); `shadow`, `layover: uint8 [Ny, Nx]` ∈ {0, 1}; `material: uint8 [Ny, Nx]` ∈ {0 없음, 1 지면, 2 지붕, 3 벽}; `legend: dict`; `track_origin_m: float64 [3]`(처리 개구 중심 펄스 위치), `track_dir: float64 [3]`(그 속도 방향 단위벡터); `terrain_foldover_pixels: int` |
 
 ---
 
@@ -125,11 +133,17 @@
       키 조합: 메시 표적 없이 raytracing이 있으면 unknown_key, 메시 표적이 있는데 raytracing.max_order가 없으면 missing_required(key="raytracing.max_order"), smooth 면이 있거나 max_order ≥ 2인데 radar.polarization이 없으면 missing_required(key="radar.polarization")입니다.
       메시 rough scattering 면의 국부 입사각은 하한(Oh 10°) 위반만 model_out_of_validity입니다. 상한(70°) 초과는 오류가 아니고 IF-10이 블록 기여를 0으로 둡니다(MESH_FACE_GRAZING). 그 밖의 P1-2 모델 유효 범위(ks, √2·s/l, 재질)는 메시 면에도 그대로 적용하고, 메시가 아닌 P1-2 면의 규칙은 바꾸지 않습니다.
       수신창·측면 검사에 메시 꼭짓점을 넣습니다. max_order ≥ 2면 수신창 먼 끝을 (max_order − 1)·D/2만큼 넓힙니다(D = 메시 경계 상자 대각선, P11-D11).
+    P1-4 키(2026-12-14, 모두 선택. 주지 않으면 정규화본에 없어 config_hash가 그대로입니다):
+      표적 `kind: geo {id, dem {file}, buildings {file, table?}, region {center_lat_deg, center_lon_deg, size_m [w, h]}, ground, walls, roof: surface, height_rule {floor_m, default_levels}?}`. 장면에 하나까지이고, P1-1 규칙에서 메시 표적 부류입니다(raytracing.max_order 필요, 메시 표적 없이 raytracing을 쓰면 unknown_key라는 규칙에서 geo도 메시 표적으로 셈). ground는 rough만입니다(smooth면 conflicting_fields).
+      geo 표적이 있으면 IF-11을 불러 GeoScene을 만들고 DerivedQuantities.geo_scene에 둡니다. IF-11의 파일·형식·CRS 오류는 ConfigError로 그대로 올립니다(violated_rule: source_unreadable, unsupported_format, unsupported_crs, out_of_range, missing_required). 파일 바이트의 sha256은 input_hash에 들어가고 config_hash에는 들어가지 않습니다(P11-D4와 같은 원칙).
+      frame: geo 표적이 있으면 frame.lat0_deg·frame.lon0_deg를 config에 직접 써야 합니다(기본값이면 missing_required). region 중심은 frame 원점에서 5 km 안이어야 합니다(out_of_range).
+      GeoScene의 건물과 지형은 장면 경계(수신창, 측면 검사, 삼각형 수 상한, 메시 rough 면 θ_loc 하한, 수신창 다중 반사 여유 P11-D11)에서 building·mesh 표적과 똑같이 셉니다.
+      output.products의 `truth_maps`는 geo 표적이 있을 때만 허용합니다(없으면 ConfigError(key="output.products", violated_rule="missing_required", detail "truth_maps needs a geo target")).
 - Failure Modes:
     - 규칙 위반 → ConfigError(key, value, violated_rule) 발생, 이후 IF는 실행되지 않음
     - YAML/JSON 구문 오류 → ConfigError(key=None, violated_rule="parse_error")
     - 스키마에 단위가 빠진 키 → 개발 시 정적 검사(config_usage.json)에서 실패로 보고
-- Linked REQs: REQ-001, REQ-010, REQ-025, REQ-014 ~ REQ-019(P1-3 키·규칙, 2026-12-05), REQ-026 ~ REQ-030(P1-2 키·규칙, 2026-12-07), REQ-031 ~ REQ-035(P1-1 메시 입력·raytracing 키·규칙, 2026-12-10)
+- Linked REQs: REQ-001, REQ-010, REQ-025, REQ-014 ~ REQ-019(P1-3 키·규칙, 2026-12-05), REQ-026 ~ REQ-030(P1-2 키·규칙, 2026-12-07), REQ-031 ~ REQ-035(P1-1 메시 입력·raytracing 키·규칙, 2026-12-10), REQ-037 ~ REQ-040(P1-4 geo 표적·frame·truth_maps 규칙, 2026-12-14)
 
 ---
 
@@ -150,13 +164,14 @@
     안테나 좌표계는 속도 벡터를 따릅니다(자세·크랩·요 미모의, 가정 A9). 외부 궤적에서 속도 방향이 바뀌면 빔 지향도 그대로 따라 돕니다.
     P1-2(2026-12-07): scattering 면의 국부 입사각 범위를 실궤적으로 다시 구해, IF-01과 같은 규칙(model_out_of_validity)으로 재판정합니다.
     P1-1(2026-12-10): 메시 rough scattering 면은 국부 입사각 하한(Oh 10°)만 실궤적으로 재판정합니다. 상한 초과는 오류가 아니고 IF-10이 블록 기여를 0으로 둡니다. 수신창 재검사에 메시 꼭짓점과 다중 반사 여유(P11-D11)를 넣습니다.
+    P1-4(2026-12-14): 실궤적 재판정(PRI·수신창, 메시 rough 면 θ_loc 하한)에 GeoScene의 건물·지형을 building·mesh 표적과 같이 넣습니다.
 - Failure Modes:
     - 펄스 시각이 입력 시간 범위 밖 → TrajectoryError(t_s = 범위를 벗어난 첫 펄스 시각), 산출물 미생성
     - 비단조 시각, 표본율 < 50 Hz, 비유한 값 → TrajectoryError
     - API 인자와 config 경로가 둘 다 주어짐 → ConfigError(key="platform.external.source", violated_rule="ambiguous_source")
     - 실궤적 기준 PRF·단일 PRI 규칙 위반 → ConfigError(IF-01과 같은 violated_rule 이름)
     - 실궤적에서 장면·격자가 수신창을 벗어나는 펄스 존재 → ConfigError(key="processing.receive_window", violated_rule="scene_outside_window", detail에 첫 펄스 번호)
-- Linked REQs: REQ-013, REQ-001, REQ-027(국부 입사각 재판정, 2026-12-07), REQ-031(메시 면 하한 재판정, 2026-12-10)
+- Linked REQs: REQ-013, REQ-001, REQ-027(국부 입사각 재판정, 2026-12-07), REQ-031(메시 면 하한 재판정, 2026-12-10), REQ-038 ~ REQ-039(geo 장면 경계 재판정, 2026-12-14)
 
 ---
 
@@ -170,6 +185,7 @@
     rng_scene: numpy.random.Generator (PCG64)
     rng_epoch: numpy.random.Generator (PCG64) | None (2026-12-05, scene.epoch이 있을 때만)
     validated_config.derived.meshes: dict[target_id, MeshSource] (2026-12-10, inline·파일 메시가 있을 때만)
+    validated_config.derived.geo_scene: GeoScene | None (2026-12-14, geo 표적이 있을 때만)
 - Output Contract:
     scatterers: Scatterers (N ≥ 0, float64)
     canonical_rcs(kind, dims_m, f_c_hz) → float64 m² (공개 계산 함수, REQ-009)
@@ -203,13 +219,17 @@
       SceneMesh는 메시 표적과 평면 분포면(2D·3D, ear-clip 삼각형)을 모두 담고, 점·정준 표적은 담지 않습니다. 평면 분포면의 부산란체는 tri_id = −1이고 법선은 TargetRecord.normal입니다(P11-D5). MeshFace.reflector는 material이 있는 면입니다(Q-35).
       IF-10이 쓰는 산란 계수 도우미는 결맞음 반사 Γ = diag(R_s, R_p)·exp(−2(k s cos θ)²)(P1-A21, R은 P1-2 프레넬)와 1차 SPM 쌍정 산란 행렬(P1-A22, 단상 극한 = P1-2 SPM)입니다.
       TargetRecord(메시 표적)에 n_triangles, faces(face_id 목록), source({file, sha256, units_m, transform} | "inline" | "building")를 기록합니다. SceneMesh와 부산란체는 궤적과 무관합니다(REQ-017).
+    P1-4(2026-12-14, geo 표적이 없으면 경로 불변):
+      geo 표적은 표적 목록의 그 자리에서 지형 메시 표적(`<geo id>:ground`) 하나와 GeoScene.buildings의 building 표적들(표 행 순서)로 펼쳐, P1-1 경로를 그대로 탑니다(지면이 건물보다 앞, REQ-032 관례).
+      지형 메시의 rough 부산란체는 UF-03-21 삼각형 표본화와 같은 난수 순서로 만든 뒤, 포함 건물 윤곽(GeoScene.footprints_xy) 안 점을 버립니다(난수 소비는 버리기 전과 같음). 지형 삼각형은 SceneMesh에 남아 가림에 쓰입니다.
+      scene_truth: 펼친 building 표적은 기존 building 기록(n_triangles, faces, source "building")을, 지형은 mesh 기록(source {file: DEM 파일, sha256})을 씁니다. 건물별 높이 출처는 metadata.scene_geo.buildings(IF-07)에 있습니다.
 - Failure Modes:
     - 광학 영역 밖 정준 형상 → SceneError(target_id, detail="below optical region: min_dim < 10λ")
     - 자기교차 다각형, 면적 0, density < 10, σ < 0 → SceneError
     - 산란체 0개 → 오류 없이 빈 Scatterers 반환, EMPTY_SCENE 경고
     - (P1-3) 동일 평면 오차 > 1 mm → SceneError(target_id, "non-planar polygon"). 3D 다각형의 자기교차·면적 0 → SceneError("invalid polygon")
     - (P1-3) 장면 전체 점 수 > 10⁷ → SceneError("too many sub-scatterers")
-- Linked REQs: REQ-008, REQ-009, REQ-014, REQ-016, REQ-017, REQ-018, REQ-019, REQ-026 ~ REQ-030(재질·산란 모델·채널 진폭, 2026-12-07), REQ-031(메시 입력·tri_id), REQ-032 ~ REQ-034(SceneMesh·반사·쌍정 도우미, 2026-12-10)
+- Linked REQs: REQ-008, REQ-009, REQ-014, REQ-016, REQ-017, REQ-018, REQ-019, REQ-026 ~ REQ-030(재질·산란 모델·채널 진폭, 2026-12-07), REQ-031(메시 입력·tri_id), REQ-032 ~ REQ-034(SceneMesh·반사·쌍정 도우미, 2026-12-10), REQ-038 ~ REQ-039(geo 지형·건물 펼치기와 지형 부산란체 제외, 2026-12-14)
 
 ---
 
@@ -316,7 +336,7 @@
 ## IF-07 — 산출물과 메타데이터 기록
 - IF-ID: IF-07
 - Title: raw·rc·SLC·β⁰·σ⁰ 산출물과 실행 경로에서 자동 생성한 메타데이터를 형식 독립 스키마로 기록한다
-- Producer: IF-04(EchoData), IF-05(SLCImage), IF-06(CalibratedImage), IF-03(TargetRecord), IF-02(PlatformState), IF-09(ExecutionTrace, backend_used, RunLog), IF-10(RaytracingSummary, 2026-12-10)
+- Producer: IF-04(EchoData), IF-05(SLCImage), IF-06(CalibratedImage), IF-03(TargetRecord), IF-02(PlatformState), IF-09(ExecutionTrace, backend_used, RunLog), IF-10(RaytracingSummary, 2026-12-10), IF-11(GeoScene 기록), IF-12(TruthMaps)(2026-12-14)
 - Consumer: 모의 환경의 하위 모듈·분석 도구, IF-08
 - Input Contract:
     products: {raw?, rc?, slc?, slc_subaperture?(2026-12-05), beta0_db?, sigma0_db?} — config output.products에 지정된 것만, 형은 각 공통 데이터형
@@ -341,11 +361,15 @@
       scene_truth의 메시 표적에 n_triangles, faces(face_id 목록), source를 기록합니다. 등가 산란체 행은 어느 표적에도 속하지 않아 scene_truth에 나오지 않습니다.
       model_assumptions에는 P1-A18 ~ P1-A29 항목(이진 그림자, SBR/PO 변형, 등가 위치, 결맞음 반사 감쇠, 쌍정 근사와 그 한계, 상호 경로, 블록 갱신, rough 면 m = 1 PO 제외, 스침각 규칙)을 실행 추적 플래그에서 자동으로 만듭니다.
       run_info.input_hash는 메시 파일 sha256을 포함합니다(IF-09). metadata.schema.json은 선택 속성만 더합니다.
+    P1-4(2026-12-14, 선택 필드 추가):
+      geo 표적이 있으면 metadata 최상위 선택 객체 `scene_geo` {dem {file, sha256, crs}, buildings {file, sha256, crs, table}, origin(frame 값), region, terrain(terrain_info), buildings(BuildingRecord 목록)}를 기록합니다.
+      output.products에 truth_maps가 있으면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow uint8, truth_layover uint8, truth_material uint8, 모두 [Ny, Nx])을 쓰고 sha256을 목록에 넣으며, 최상위 선택 객체 `truth_maps` {legend, track_origin_m, track_dir, terrain_foldover_pixels}를 기록합니다. config의 PRODUCT_NAMES에 truth_maps를 더합니다.
+      model_assumptions에는 P1-A30 ~ P1-A35(DSM 성격, 정표고 사용, 층당 높이·기본 층수, LOD1, 지면 한 재질, 개구 중심 정답 기하) 항목을 실행 추적 플래그에서 자동으로 만듭니다. metadata.schema.json은 선택 속성만 더합니다.
 - Failure Modes:
     - 스키마 검증 실패 → ProductError(path=metadata.json, detail에 첫 오류 경로)
     - 디스크 쓰기 실패·공간 부족 → ProductError(path), 일부만 쓰인 파일은 삭제하고 manifest에 남기지 않음
     - fast 모드에서 raw 요청 → IF-01에서 이미 거부되므로 여기 도달하면 ProductError(내부 불변식 위반)
-- Linked REQs: REQ-011, REQ-023, REQ-015, REQ-017, REQ-018(산출물·메타데이터, 2026-12-05), REQ-026, REQ-028(편파·재질 메타데이터, 2026-12-07), REQ-031, REQ-035(메시 scene_truth·metadata.raytracing, 2026-12-10)
+- Linked REQs: REQ-011, REQ-023, REQ-015, REQ-017, REQ-018(산출물·메타데이터, 2026-12-05), REQ-026, REQ-028(편파·재질 메타데이터, 2026-12-07), REQ-031, REQ-035(메시 scene_truth·metadata.raytracing, 2026-12-10), REQ-037, REQ-039, REQ-040(scene_geo·정답 지도 산출물, 2026-12-14)
 
 ---
 
@@ -408,6 +432,7 @@
       메시 정준 표적: REQ-009 해석식 × PO 방위 패턴(평판·이면각 sinc²(k a sin φ))의 창 가중 펄스 평균, 유전체 평판은 |R(0)|².
       측정: 그림자 단면은 건물 방위 가운데 60 %의 β⁰ 선형 평균이고, 경계는 밝은 쪽 평균보다 6 dB 낮은 위치(먼 끝은 바깥 지면 평균, 가까운 끝은 layover 구간 평균 기준, 그림자 한가운데에서 바깥으로 훑어 처음 만나는 곳)입니다(Q-37). 선 에너지는 선 영역 Σ|SLC|²를 REQ-012 점표적 적분 RCS 정규화로 바꾼 값입니다.
       혼합 경로 가족별 Σ|a|²는 산출물 metadata.raytracing.families와 비교합니다(사슬 결과는 산출물로만 읽음).
+    P1-4(2026-12-14): metrics.json 선택 키 `truth_consistency` {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels}를 더합니다. β⁰와 정답 지도 산출물만 읽고(IF-12를 import하지 않음), 판정 화소는 REQ-041 정의(경계에서 방향별 2 해상도 셀 넘게 떨어진 화소)를 씁니다. 정답 지도가 없으면 skipped(reason "truth_maps product required")입니다.
 - Failure Modes:
     - 표적 칩이 격자 밖으로 나감 → EvaluationError(metric="psf", detail에 target_id)
     - 기준 BP 규모 상한 초과 → EvaluationError(metric="reference_bp")
@@ -416,7 +441,7 @@
     - (2026-12-05) 독립 셀 < 1000 또는 K-분포 패치 < 200 → 해당 지표 skipped(수락 시험은 n_cells ≥ 10⁴, 패치 ≥ 2000을 따로 확인)
     - (2026-12-07) PolarimetricSet의 실행들이 polarization 외 config·격자·궤적이 다름 → EvaluationError(metric="polarimetric", detail="set mismatch"). 필요한 채널이 없는 지표(예: orientation에 HV 없음)는 skipped에 사유 기록
     - (2026-12-10) 예측식의 전제(수평 지면 위 상자 건물, 다른 건물·그림자와 겹치지 않음)가 깨진 표적의 shadow·double_bounce → skipped에 사유 기록(URBAN0 가운데 줄 등). block 실행과 pulse 실행의 격자·장면이 다름 → EvaluationError(metric="block_update")
-- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022, REQ-014 ~ REQ-019(P1-3 지표·예측, 2026-12-05), REQ-026 ~ REQ-030(P1-2 독립 기준식·편파 지표, 2026-12-07), REQ-032 ~ REQ-036(P1-1 독립 기준식·그림자·이중 반사·블록 비교, 2026-12-10)
+- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022, REQ-014 ~ REQ-019(P1-3 지표·예측, 2026-12-05), REQ-026 ~ REQ-030(P1-2 독립 기준식·편파 지표, 2026-12-07), REQ-032 ~ REQ-036(P1-1 독립 기준식·그림자·이중 반사·블록 비교, 2026-12-10), REQ-041(정답 지도와 영상의 대조, 2026-12-14)
 
 ---
 
@@ -443,11 +468,12 @@
     P1-3(2026-12-05): 난수 스트림은 공통 규약대로 scene.seed·run.seed·scene.epoch.seed에서 만듭니다(인자가 없으면 P0 경로 그대로). 촬영 쌍은 run_scenario를 두 번 호출하고 IF-08 evaluate_pair로 평가하며, 쌍 전용 공개 API는 두지 않습니다. 텍스처·미세 군집·변위는 모두 IF-03의 부산란체에서 만들므로 영상 영역 곱셈 스페클 금지 검사(REQ-025)가 그대로 적용됩니다.
     P1-2(2026-12-07): polarization이 있으면 pol 스트림과 채널별 noise 스트림을 공통 규약대로 만듭니다. 네 채널은 run_scenario를 채널마다 호출하고 IF-08 evaluate_polarimetric_set으로 평가합니다. 편파 전용 공개 API는 두지 않고, 채널별 config는 시나리오 도우미(`scenarios.polarimetric_channel_configs`)가 만듭니다.
     P1-1(2026-12-10): 메시 표적이 있으면 IF-03 다음, IF-04 전에 IF-10을 부르고 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03의 Scatterers를 넘깁니다. 메시 표적이 없으면 IF-10을 부르지 않습니다(회귀 비트 동일). input_hash = SHA-256(config_hash ‖ state_vectors 바이트 ‖ 메시 파일 sha256(표적 순서))이고, 메시 파일이 없으면 기존 정의와 같습니다(P11-D4). profile 단계에 bvh·visibility·chains·mixed를 더하고, GPU 단계는 최대 장치 메모리도 기록합니다. URBAN0 성능 기록은 `run_raytracing_benchmark`가 하고, 기준 장면 config는 시나리오 도우미(`scenarios.box0_config` 등)가 만듭니다. 블록 크기 비교(REQ-035)는 run_scenario를 block_deg마다 부른 뒤 IF-08 evaluate_block_update로 하고, 전용 공개 API는 두지 않습니다.
+    P1-4(2026-12-14): output.products에 truth_maps가 있으면 IF-05 다음에 IF-12를 CPU에서 부르고(BPGrid, 처리 개구 중심 펄스 위치, GeoScene) 결과를 IF-07에 넘깁니다. 백엔드와 무관하게 같은 지도가 나옵니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트 ‖ 메시 파일 sha256 ‖ geo 파일 sha256(DEM, 건물, 표적 순서))이고, geo 표적이 없으면 기존 정의와 같습니다. profile 단계에 geo(IF-11)와 truth_maps(IF-12)를 더합니다. 성능 기록 p1_geo_georeg0.json은 UF-09-08과 같은 백엔드별 별도 프로세스 방식으로 남깁니다(REQ-042).
 - Failure Modes:
     - 하위 IF의 RadarSimError → 그대로 전파(재포장하지 않음), 그때까지 쓰인 부분 산출물은 삭제
     - backend=gpu인데 GPU 없음, gpu_fallback=forbid → BackendError(requested="gpu")
     - 예상하지 못한 예외 → RadarSimError(code="internal")로 감싸 원인 예외를 연결
-- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025, REQ-017, REQ-018(난수 스트림, 2026-12-05), REQ-028(채널 스트림, 2026-12-07), REQ-031(회귀·input_hash), REQ-036(URBAN0 기록·CPU/GPU 등가, 2026-12-10)
+- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025, REQ-017, REQ-018(난수 스트림, 2026-12-05), REQ-028(채널 스트림, 2026-12-07), REQ-031(회귀·input_hash), REQ-036(URBAN0 기록·CPU/GPU 등가, 2026-12-10), REQ-037(input_hash·회귀), REQ-040, REQ-042(IF-12 호출·GEOREG0 기록, 2026-12-14)
 
 ---
 
@@ -480,6 +506,53 @@
     - GPU 커널 실패 → IF-04와 같은 백엔드 정책(조용한 폴백 없음)
     - scene_mesh 없이 호출(IF-09가 부르지 않으므로 내부 불변식 위반) → RaytracingError(block_index=None)
 - Linked REQs: REQ-032, REQ-033, REQ-034, REQ-035, REQ-036
+
+
+## IF-11 — 지리 자료 → 장면 메시 표적 (2026-12-14)
+- IF-ID: IF-11
+- Title: GeoTIFF DEM과 GeoPackage 건물 윤곽을 읽고 frame에 접하는 국부 ENU로 옮겨, 지형 메시와 LOD1 건물(높이 출처 포함)로 된 GeoScene을 만든다
+- Producer: IF-01(정규화한 geo 표적, frame.lat0_deg·lon0_deg·h0_m, config 파일 폴더)
+- Consumer: IF-01(DerivedQuantities.geo_scene, 장면 경계), IF-02(실궤적 재판정), IF-03(펼친 표적), IF-07(scene_geo 기록), IF-12(정답 지도 기하), IF-09(input_hash용 sha256)
+- Input Contract:
+    geo: dict, 정규화한 geo 표적 {id, dem {file}, buildings {file, table | None}, region {center_lat_deg ∈ [−80, 84], center_lon_deg ∈ [−180, 180], size_m [w > 0, h > 0]}, ground·walls·roof: surface(REQ-031), height_rule {floor_m > 0 (기본 2.8), default_levels {str: int ≥ 1}(기본 house 2, apartments 15, other 3)}}
+    frame: EnuFrame(lat0_deg, lon0_deg, h0_m)
+    base_dir: Path | None(상대 경로 기준)
+- Output Contract:
+    geo_scene: GeoScene(공통 데이터형)
+- Constraints:
+    읽기(REQ-037, Q-40): GeoTIFF는 PIL로 단일 밴드 float32와 ModelTiepoint·ModelPixelScale·GeoKeyDirectory 태그를 읽습니다(회전 항 ModelTransformation은 거부). GeoPackage는 sqlite3로 gpkg_contents·gpkg_spatial_ref_sys와 GPKG 바이너리 머리 + WKB(Polygon·MultiPolygon, 2D)를 직접 해석합니다. 새 패키지를 쓰지 않습니다.
+    좌표: UTM ↔ 측지는 Krüger 6차 급수(Karney 2011), 측지 → ECEF → ENU는 IF-06과 같은 정확 변환(WGS84)입니다. DEM 정표고를 타원체 높이로 씁니다(P1-A31).
+    지형(REQ-038): region 사각형이나 포함 건물 윤곽과 겹치는 DEM 셀의 네 정점을 ENU로 옮기고, 대각선 (i, j)–(i+1, j+1)로 삼각형 둘을 만듭니다. 그런 셀에 nodata가 있으면 ConfigError(out_of_range, detail에 셀).
+    건물(REQ-039): 윤곽 중심(입력 CRS의 바깥 고리 넓이 중심을 ENU로 옮긴 점)이 region 안인 행만 다룹니다. 조각마다 바깥 고리를 정리(닫는 꼭짓점·1 cm 미만 간격 제거, 반시계)하고, 자기 교차·꼭짓점 부족·DEM 밖 꼭짓점·다른 도형형은 빼고 reason을 남깁니다. 높이 규칙은 REQ-039, base_z_m = 윤곽 변 위 지형 최솟값(지형 삼각형 모서리 교점 포함), roof_z_m = max(중심 지형, base_z_m) + 규칙 높이입니다.
+    결정성: 같은 파일·config면 GeoScene이 비트 동일합니다. 궤적·seed와 무관합니다.
+- Failure Modes:
+    - 파일 없음·읽기 실패 → ConfigError(source_unreadable); 형식·밴드·회전 변환 → ConfigError(unsupported_format); CRS → ConfigError(unsupported_crs); region이 DEM 밖·nodata 셀·frame에서 5 km 밖 → ConfigError(out_of_range); features 표가 여럿인데 table 없음 → ConfigError(missing_required)
+    - 건물 단위의 문제(도형형, 윤곽, DEM 밖) → 오류가 아니라 BuildingRecord.reason
+- Linked REQs: REQ-037, REQ-038, REQ-039
+
+---
+
+## IF-12 — 장면 정답 지도 (2026-12-14)
+- IF-ID: IF-12
+- Title: GeoScene의 지형 메시·건물 각기둥과 직선 궤적선으로, SLC 격자의 지형 높이·건물·그림자·layover·재질 정답 지도를 모의 사슬과 독립적으로 계산한다
+- Producer: IF-11(GeoScene), IF-05(BPGrid), IF-02(PlatformState), IF-01(처리 개구)
+- Consumer: IF-07(산출물 truth_maps, metadata.truth_maps), IF-08(truth_consistency)
+- Input Contract:
+    geo_scene: GeoScene
+    grid: BPGrid (x_m [Nx], y_m [Ny], z_m 스칼라)
+    track_origin_m: float64 [3] m(처리 개구 중심 펄스 위치), track_dir: float64 [3] 단위벡터(그 펄스의 속도 방향). 둘이 직선 궤적선을 정함
+- Output Contract:
+    truth: TruthMaps(공통 데이터형)
+- Constraints:
+    화소에 결상되는 점(REQ-040): 화소 중심(x_p, y_p, grid.z_m)의 영 도플러면(track_dir에 수직이고 화소 중심을 지나는 면)에서, 궤적선까지 거리가 화소 중심과 같은(r_p) 점입니다. 가림·향함은 그 점의 영 도플러 레이더 위치(궤적선과 그 면의 교점)에서 판정합니다. 지형점은 그 원호와 지형 면의 교점이고, 여럿이면 높이가 가장 큰 점을 지도에 쓰고 terrain_foldover_pixels를 셉니다.
+    그림자: 윤곽 밖 지형점에서 레이더까지의 선분이 건물 각기둥(윤곽 × [base_z, roof_z])이나 다른 지형 삼각형과 만나면 1입니다. 윤곽 안 지형점은 building에만 나타냅니다.
+    layover: 레이더를 향하는(n̂·û > 0) 벽·지붕 면 위 점을 지거리 셀의 1/4 이하 간격으로 표본화해, 다른 건물 각기둥·지형에 가리지 않은 점이 결상되는 화소를 1로 둡니다. material은 지붕 > 벽 > 지면 우선입니다.
+    독립성: IF-10과 IF-03의 산란 경로를 import하지 않고, 기하 판정(선분-각기둥, 원호-지형)을 이 IF 안에서 구현합니다. CPU NumPy로 계산하고 결과는 백엔드와 무관합니다.
+    지도는 GeoScene의 지형·건물만 다룹니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고 metadata.truth_maps에 그 사실을 적습니다.
+- Failure Modes:
+    - 비유한 레이더 위치·격자 → TruthMapError(map="geometry")
+    - geo_scene 없이 호출(IF-01이 막으므로 내부 불변식 위반) → TruthMapError(map="input")
+- Linked REQs: REQ-040, REQ-041
 
 ---
 
@@ -523,9 +596,15 @@
 | REQ-034 | IF-01, IF-03, IF-04, IF-08, IF-10 | ✅ Covered (2026-12-10) |
 | REQ-035 | IF-01, IF-07, IF-08, IF-09, IF-10 | ✅ Covered (2026-12-10) |
 | REQ-036 | IF-04, IF-08, IF-09, IF-10 | ✅ Covered (2026-12-10) |
+| REQ-037 | IF-01, IF-07, IF-09, IF-11 | ✅ Covered (2026-12-14) |
+| REQ-038 | IF-01, IF-02, IF-03, IF-11 | ✅ Covered (2026-12-14) |
+| REQ-039 | IF-01, IF-02, IF-03, IF-07, IF-11 | ✅ Covered (2026-12-14) |
+| REQ-040 | IF-01, IF-07, IF-09, IF-12 | ✅ Covered (2026-12-14) |
+| REQ-041 | IF-08, IF-12, IF-10(기존 경로) | ✅ Covered (2026-12-14) |
+| REQ-042 | IF-09 | ✅ Covered (2026-12-14) |
 
 **IF→REQ 역방향:** 모든 IF가 REQ를 하나 이상 가집니다(ORPHAN 없음).
-**책임 중복 검사:** IF-04(신호 생성)와 IF-05(신호 처리)는 지연 모델 함수 하나를 공유하지만 책임은 다릅니다. IF-06(사슬 내 보정)과 IF-08(사슬 밖 검증)은 레이더 방정식을 각각 독립 구현합니다. 이 중복은 REQ-021의 독립 예측 요건 때문에 의도한 것입니다. P1-1(2026-12-10): IF-10(사슬 안 경로 계산)과 IF-08(사슬 밖 예측)은 결맞음 반사·쌍정 SPM·그림자 기하를 각각 구현합니다. 같은 이유의 의도한 중복입니다. IF-10은 IF-03의 산란 계수 도우미를 부르고, IF-08은 부르지 않습니다.
+**책임 중복 검사:** IF-04(신호 생성)와 IF-05(신호 처리)는 지연 모델 함수 하나를 공유하지만 책임은 다릅니다. IF-06(사슬 내 보정)과 IF-08(사슬 밖 검증)은 레이더 방정식을 각각 독립 구현합니다. 이 중복은 REQ-021의 독립 예측 요건 때문에 의도한 것입니다. P1-1(2026-12-10): IF-10(사슬 안 경로 계산)과 IF-08(사슬 밖 예측)은 결맞음 반사·쌍정 SPM·그림자 기하를 각각 구현합니다. 같은 이유의 의도한 중복입니다. IF-10은 IF-03의 산란 계수 도우미를 부르고, IF-08은 부르지 않습니다. P1-4(2026-12-14): IF-12(정답 지도)와 IF-10(모의 사슬의 가림)은 선분-기하 교차를 각각 구현합니다. 정답이 사슬과 독립이어야 모의 영상을 판정할 수 있으므로(REQ-040) 의도한 중복입니다. IF-11의 좌표 변환은 IF-06과 같은 ECEF·ENU 식을 공유하고, UTM 변환만 새로 둡니다.
 
 ---
 
@@ -669,3 +748,29 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
   - 원문 대조 결과(2026-12-10, `evidence_pack/p1_raytracing/source_check/`): 쌍정 SPM식과 PO 정규화는 유도·수치로 확인했습니다. Ling 1989 본문, RaySAR 규약, Woop 2013 논문, ±1 dB 허용치 근거는 확인하지 못했습니다.
   - **등가 위치 식:** 원문 대조가 찾은 평면파 근사 결함은 P11-D12로 고쳤습니다(Q-36).
   - P11-D7의 두 기본값은 구현 시험으로 확정했습니다(2026-12-10): block_deg 0.8°는 REQ-035에서 pulse 대비 −48.0 dB(기준 −30 dB), ray_spacing_lambda 0.5는 REQ-033에서 RCS 오차 0.17 dB 이하입니다.
+
+### 2026-12-14 — P1-4 IF 설계 (REQ-037 ~ REQ-042)
+
+새 IF-11·IF-12와 기존 IF의 선택 필드, 새 UF 후보를 더했습니다(`rd/if_decomposition.md` §P1-4 추가). 기존 필드는 바꾸거나 지우지 않았습니다.
+
+**설계 결정 (사용자 확인 2026-12-14)**
+
+| # | 결정 | 이유 | 검토한 대안 |
+|---|---|---|---|
+| P14-D1 | 지리 자료 변환을 새 IF-11에 두고 IF-01이 검증 중에 부름. 결과 GeoScene은 DerivedQuantities.geo_scene에만 두고, 정규화본과 config_hash에는 펼친 표적을 넣지 않음(파일 바이트는 input_hash) | REQ-037은 파일·CRS 오류를 ConfigError로 요구하고, 수신창·측면 검사·삼각형 상한이 건물과 지형을 알아야 하므로 검증 단계에서 읽어야 합니다. P11-D4(메시 파일)와 같은 원칙입니다. 읽기·좌표 변환·지형·건물 규칙은 자료형이 따로인 처리 영역이라 IF-01의 UF로 넣으면 IF-01이 지나치게 커집니다. | IF-03에서 읽기(오류가 SceneError가 되어 REQ-037 위반), 정규화본에 펼친 표적을 넣기(사용자가 주지 않은 값이 config_hash에 섞임) |
+| P14-D2 | GeoScene을 기존 building 표적과 지형 메시 표적(그룹 ground 하나)으로 펼쳐 IF-03·IF-10을 그대로 씀. IF-03의 변경은 지형 부산란체의 윤곽 안 제외뿐 | P1-1 경로(그림자, 다중 반사, 합성)를 다시 만들 필요가 없고, 검증된 경로를 그대로 씁니다. 지형이 메시라 국부 입사각·가림·반사가 자동으로 들어갑니다. | geo 전용 표본화·패턴(중복 구현), 지형을 평면 분포면 여러 개로(삼각형마다 표적이 생겨 기록이 커짐) |
+| P14-D3 | 국부 원점은 기존 frame. geo 표적이 있으면 frame.lat0_deg·lon0_deg를 직접 써야 하고 region은 frame에서 5 km 안. UTM 변환만 새로 구현하고 ECEF·ENU는 IF-06과 같은 식 | 원점이 둘이면 metadata.geo 지오코딩과 scene_geo가 모순됩니다(감사 F-175). 5 km 안에서는 국부 평면 근사가 다른 IF의 기하 계산과 어긋나지 않습니다. | region 중심을 원점으로 자동 설정(사용자가 준 frame과 충돌 가능), 두 원점 병존 |
+| P14-D4 | 정답 지도를 새 IF-12에 두고 IF-09가 IF-05 다음에 CPU에서 부름. IF-10을 import하지 않고 기하 판정을 따로 구현 | 정답은 모의 사슬과 독립이어야 영상 판정에 쓸 수 있습니다(REQ-040). 결상 격자(BPGrid)가 있어야 계산할 수 있으므로 IF-05 뒤입니다. CPU 계산이면 백엔드와 무관하게 같은 지도가 나와 REQ-042의 "정답 지도 비트 동일"을 만족합니다. | IF-10 가시성 결과를 재사용(독립성 상실), IF-08에서 계산(평가는 산출물 소비자라 정답을 산출물로 쓸 수 없음) |
+| P14-D5 | GEOREG0 수락 실행 매개변수: X 대역 GEOM0, aperture_fraction 0.1, grid는 영역 ±250 m + 여유(약 209 × 2862 화소, 방위 2.82 m × 지거리 0.18 m 간격), 펄스 1,822개, 기본 block_deg 0.1°(블록 2개), max_order 2, grid.z_m = 0(frame.h0 = 중심 DEM 높이 38.145 m) | 산란체 추정(density 10, 단위 셀 1.41 m²): 벽 2.02·10⁶, 지붕 0.21·10⁶, 지면 1.58·10⁶, 합 3.8·10⁶개라 상한 10⁷ 안입니다. aperture_fraction 0.25면 9.5·10⁶개로 상한에 닿습니다. | 0.25(상한·메모리 여유 없음), 0.05(방위 해상도가 11 m로 건물 그림자 판정이 거칢) |
+| P14-D6 | 산출물 이름 truth_maps 하나가 배열 다섯을 씀. metadata 최상위 선택 객체 scene_geo·truth_maps 추가 | 다섯 지도는 늘 함께 쓰이고 하나만 원하는 경우가 없습니다. 스키마는 선택 속성만 더합니다(IF-07 규칙). | 지도마다 산출물 이름(PRODUCT_NAMES 다섯 개 추가) |
+| P14-D7 | P1-1 수락 장면(REQ-031 ~ REQ-035마다 수락 시험의 첫 장면)의 산출물 해시를 P1-4 코드 변경 전에 CPU로 기록하고, P0 5종·P1-2 6종과 함께 회귀 집합으로 씀 | P1-4는 P1-1 메시 경로(IF-03 지형 제외, IF-01 경계 계산)를 건드립니다(감사 F-176). | P0·P1-2만(메시 경로 회귀를 못 잡음) |
+| P14-D8 | 정답과 영상의 대조 지표 truth_consistency를 IF-08에 두고 β⁰·정답 지도 산출물만 읽음 | 평가는 산출물 소비자라는 기존 원칙과 같습니다. | IF-12가 지표까지 계산(정답과 판정이 섞임) |
+
+**자체 점검**
+
+- **회귀:** geo 표적이 없으면 IF-01(정규화·해시), IF-02, IF-03, IF-07(scene_geo·truth_maps 키 생략), IF-09(IF-11·IF-12 미호출)가 모두 기존 경로입니다. 판정은 P0 5종·P1-2 6종 기록과, P1-4 코드 변경 전에 기록할 P1-1 장면 해시입니다(P14-D7).
+- **독립성:** IF-12는 IF-10·IF-03 산란 경로를, UF-08-38은 IF-12를 import하지 않습니다. import 그래프 검사 대상에 넣습니다.
+- **남은 위험:**
+  - 메모리: GEOREG0는 지면(SPM 재질)과 앞벽이 모두 반사면이라 max_order 2 혼합 경로 행이 부산란체 수와 비슷하게 생길 수 있습니다(블록 2개). URBAN0(부산란체 4.1·10⁶, 등가 5.5·10⁶)가 CPU 5.0 GB였으므로 8 GB 안으로 예상하지만 측정 전입니다. 넘으면 사용자에게 max_order 1로 줄일지 묻습니다.
+  - COP30이 DSM 성격이라 건물 아래 지형이 높을 수 있습니다(P1-A30). 기록만 하고 보정하지 않습니다.
+  - fid 289는 꼭짓점이 DEM 밖이라 빠집니다(포함 88동).

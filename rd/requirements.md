@@ -1118,16 +1118,16 @@
 - Title: SLC 격자와 같은 크기로 지형 높이, 건물, 그림자, layover, 재질 정답 지도를 지리 기하에서 독립적으로 계산해 산출물로 쓴다
 - Context: 하위 알고리즘(건물 검출, 높이 추정, 그림자·layover 해석)을 시험하려면 모의 영상과 화소 단위로 맞는 정답이 필요합니다(Q-41). 정답은 모의 사슬(IF-10)과 독립이어야 모의 영상을 판정하는 데 쓸 수 있습니다.
 - Inputs:
-    지형 메시(REQ-038), 건물 각기둥(REQ-039), BPGrid(x, y 축, grid.z_m), 개구 중심 레이더 위치 float64 [3] m, 직선 궤적 방향
+    지형 메시(REQ-038), 건물 각기둥(REQ-039), BPGrid(x, y 축, grid.z_m), 직선 궤적선(처리 개구 중심 펄스 위치 float64 [3] m와 그 속도 방향)
     output.products에 truth_maps
 - Outputs:
     truth_terrain_height_m: float32 [Ny, Nx] m(해당 지형점이 없으면 NaN)
     truth_building: int32 [Ny, Nx](0 = 없음, k ≥ 1 = metadata.scene_geo.buildings 목록에서 1부터 센 순번. 목록에는 제외 건물과 여러 조각의 조각마다 한 항목이 들어 있고, 지도에는 포함 건물의 번호만 나옴)
     truth_shadow, truth_layover: uint8 [Ny, Nx] ∈ {0, 1}
-    truth_material: uint8 [Ny, Nx] ∈ {0 없음, 1 지면, 2 지붕, 3 벽}, metadata.truth_maps(최상위 선택 객체, 스키마에 추가): {legend, radar_pos_m, terrain_foldover_pixels}
+    truth_material: uint8 [Ny, Nx] ∈ {0 없음, 1 지면, 2 지붕, 3 벽}, metadata.truth_maps(최상위 선택 객체, 스키마에 추가): {legend, track_origin_m, track_dir, terrain_foldover_pixels}
     산출물 이름: output.products의 `truth_maps` 하나가 다섯 배열(truth_terrain_height_m, truth_building, truth_shadow, truth_layover, truth_material)을 씁니다. config의 PRODUCT_NAMES에 truth_maps를 더합니다.
 - Constraints:
-    화소 (x_p, y_p)에 결상되는 장면 점은 개구 중심 레이더에서 화소 중심(높이 grid.z_m)과 같은 방위(영 도플러)·같은 거리인 점입니다. 지형점은 그런 점 중 지형 면 위의 점입니다. 같은 화소에 지형점이 여럿이면(지형 겹침) 모두 그 화소에 결상되며, 지도에는 그중 높이가 가장 큰 점을 쓰고 그런 화소 수를 terrain_foldover_pixels에 적습니다.
+    화소 (x_p, y_p)에 결상되는 장면 점은 직선 궤적선에 대해 화소 중심(높이 grid.z_m)과 같은 방위(영 도플러, 궤적 방향 좌표)·같은 거리(궤적선까지의 최근접 거리)인 점입니다. 가림·향함 판정의 레이더 위치는 그 점의 영 도플러 위치(궤적선 위 최근접점)입니다(UF 설계 2026-12-14: 개구 중심 한 점을 쓰면 영역 가장자리 250 m에서 시선이 약 2° 기울어 그림자가 옆으로 밀림). 지형점은 그런 점 중 지형 면 위의 점입니다. 같은 화소에 지형점이 여럿이면(지형 겹침) 모두 그 화소에 결상되며, 지도에는 그중 높이가 가장 큰 점을 쓰고 그런 화소 수를 terrain_foldover_pixels에 적습니다.
     truth_terrain_height_m은 그 지형점의 z, truth_building은 그 지형점을 수평 투영으로 담는 건물, truth_shadow는 건물 윤곽 밖 지형점에서 레이더까지의 선분이 건물 각기둥이나 다른 지형 삼각형에 막히는지(1. 윤곽 안 지형점은 truth_building으로만 나타내고 truth_shadow는 0), truth_layover는 레이더를 향하고(n̂·û > 0) 다른 면에 가리지 않는 건물 면(벽·지붕) 위 점이 그 화소에 결상되는지(1)입니다. truth_material은 지붕 > 벽 > 지면 순서로 그 화소에 결상되는 면의 종류입니다. 지형점이 건물 윤곽 안이면 지면으로 세지 않습니다.
     IF-10 모듈(가속 구조, 가시성, 경로)을 import하지 않습니다(P1-4 제약 "정답 지도의 독립성").
 - Acceptance Criteria:
@@ -1139,7 +1139,7 @@
     Then  truth_terrain_height_m이 화소마다, 같은 합성 DEM을 측지 → ENU로 옮긴 지형 면에서 같은 거리·방위 조건을 이분법으로 따로 푼 높이와 0.01 m 이내이고, truth_shadow·truth_layover가 모두 0이다.
     Given GEOREG0 장면,
     When  output.products에 truth_maps를 넣어 실행하면,
-    Then  다섯 지도가 SLC와 같은 [Ny, Nx]로 기록되고, metadata.truth_maps에 legend와 계산에 쓴 레이더 위치가 있으며, products의 sha256 목록에 다섯 파일이 있다.
+    Then  다섯 지도가 SLC와 같은 [Ny, Nx]로 기록되고, metadata.truth_maps에 legend와 계산에 쓴 궤적선(track_origin_m, track_dir)이 있으며, products의 sha256 목록에 다섯 파일이 있다.
 - Tests:
     Unit:        tests/unit/test_truth_maps.py  (PLANNED P1-4)
     Integration: tests/integration/test_truth_maps_integration.py  (PLANNED P1-4)

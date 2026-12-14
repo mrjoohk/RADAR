@@ -1,6 +1,6 @@
 # UF→IF Coverage Review (Stage 7.5, Gate G2)
 
-> 입력: `rd/uf.md` (UF 132개, 2026-12-10 P1-1 추가 26개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 10개), `rd/if_decomposition.md`, `rd/requirements.md`
+> 입력: `rd/uf.md` (UF 145개, 2026-12-14 P1-4 추가 13개, 2026-12-10 P1-1 추가 26개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 10개), `rd/if_decomposition.md`, `rd/requirements.md`
 > 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 12건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 8건을 찾았고 모두 고쳤습니다(회차별 내역은 §4).
 > 개정(2026-11-28, Q-14 반영): 수신기 필터 H_rx, 대역 제한 direct(os_factor 16), 대역 내 −70 dB 기준, 게이트 기본값 없음, impulse_fft 엔진 선택지에 맞춰 IF-01·IF-04·IF-05·IF-07·IF-08 항목과 간선을 갱신했습니다. UF 수와 Verification Owner는 바뀌지 않았습니다.
 > 사슬 검증 반영(2026-11-28, `rd/uf_chain_validation_report.md`): 형·shape 누락 2건, 암묵 변환 1건, fast 모드 입력 1건, 분해 트리 의존 2건을 고쳤습니다. REQ 시험 모듈 9개를 조립·수락 UF의 사슬 검증에 연결했습니다.
@@ -8,6 +8,7 @@
 > P1-3 개정(2026-12-05): REQ-014 ~ REQ-019 수락 항목 23개, 새 간선 20개, 공유 UF 3개, 중복 후보 4개를 검토했습니다. CHAIN BREAK 1건(UF-03-08/03-03 → 03-09의 uv 입력)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
 > P1-2 개정(2026-12-07): REQ-026 ~ REQ-030 수락 항목과 IF 제약 23개, 새 간선 24개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 1건(UF-03-18 → 03-02의 σ·phase0 적용 시점)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다. 편파 회전·추정량의 부호 규약을 uf.md IF-03 §P1-2 머리말에 고정했습니다.
 > P1-1 개정(2026-12-10): REQ-031 ~ REQ-036 수락 항목과 IF 제약 23개, 새 간선 27개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 3건(삼각형 번호 출력 누락, 반사장 형태, 등가 산란체의 블록 지정)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
+> P1-4 개정(2026-12-14): REQ-037 ~ REQ-042 수락 항목과 IF 제약 18개, 새 간선 14개, 공유 UF 2개, 중복 후보 4개를 검토했습니다. CHAIN BREAK 1건(UF-11-04 → 11-06의 지형 입력이 MeshSource와 삼각형 배열 [T, 3, 3]로 달랐음)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
 
 ## 1. IF 수락 항목 × UF 커버리지
 
@@ -205,6 +206,29 @@
 | 메모리·광선 수 상한 초과를 오류로 알림(조용히 줄이지 않음) (IF-10 제약) | UF-10-06, 10-09, 10-11 | PASS |
 | 독립 기준식의 사슬 import 금지 (IF-08 제약) | UF-08-31, 08-33, 08-34, 08-36 | PASS |
 
+### P1-4 — 장면 정답 데이터 경로 (REQ-037 ~ REQ-042, 2026-12-14)
+
+| 수락 항목 | 담당 UF | 상태 |
+|---|---|---|
+| dem_clip.tif 64 × 62, EPSG 32652, PIL 비트 동일, 통계 1e-4 m (REQ-037) | UF-11-01 | PASS |
+| buildings 표 563행(조각 3, height 172, levels 184), QGIS 대비 1 mm (REQ-037) | UF-11-02, 11-03 | PASS |
+| UTM·ENU 왕복 1e-6 m (REQ-037) | UF-11-03, 06-04(공유) | PASS |
+| 오류 config 8종의 violated_rule (REQ-037) | UF-11-01, 11-02, 11-04, 01-11 | PASS |
+| geo 표적 없는 P0·P1-2·P1-1 장면 해시 불변 (REQ-037) | UF-01-02, 01-03, 03-05, 03-21, 07-02, 09-05(모두 geo 없으면 경로 불변) | PASS |
+| 평탄 DEM 법선 ≤ 1e-4 rad, 영역 덮음, ENU 1e-9 m (REQ-038) | UF-11-04 | PASS |
+| 경사 DEM 법선이 수렴각만큼 돈 해석 법선 대비 2e-4 rad (REQ-038) | UF-11-04, 11-03 | PASS |
+| 실제 DEM 삼각형 수, 원천 값 비트 동일, 윤곽 안 부산란체 0, σ 합 1 % (REQ-038) | UF-11-04, 11-07, 03-05, 03-21 | PASS |
+| 합성 GeoPackage 여덟 경우의 높이·출처·제외, 넓이 1e-9 (REQ-039) | UF-11-05, 11-06 | PASS |
+| GEOREG0 89행, fid 289 제외, 포함 88동(38·50), 바닥·지붕 부등식 (REQ-039) | UF-11-06, 11-07 | PASS |
+| BOX0 그림자·건물·layover 구간 ±1셀, 재질 값 (REQ-040) | UF-12-01 ~ 12-04 | PASS |
+| 경사 평면 지형 높이 0.01 m, 그림자·layover 0 (REQ-040) | UF-12-01, 12-04 | PASS |
+| GEOREG0 지도 다섯 [Ny, Nx], metadata.truth_maps, sha256 목록 (REQ-040) | UF-12-04, 07-02, 07-04, 09-05 | PASS |
+| 허용 경고만, 부산란체 ≤ 10⁷, 지도·scene_geo 기록 (REQ-041) | UF-09-05, 01-03, 03-05 | PASS |
+| max_order 1에서 그림자 ≥ 10 dB 어두움, 화소 각 10³ 이상 (REQ-041) | UF-08-38, 08-12, 12-04 | PASS |
+| shadow = false면 ±3 dB (REQ-041) | UF-08-38(기존 IF-10 shadow 플래그) | PASS |
+| CPU·GPU 기록, 메모리 ≤ 8 GB, slc ≤ 1e-4, 정답 지도 비트 동일 (REQ-042) | UF-09-08, 09-05, 12-04(CPU) | PASS |
+| 정답 지도가 사슬과 독립(IF-10 import 금지), 대조 지표가 IF-12와 독립 (IF-12·IF-08 제약) | UF-12-01 ~ 12-04, 08-38 | PASS |
+
 ## 2. I/O 연결 검사 (DAG 간선)
 
 IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대신 실제 생산자 → 소비자 간선마다 형·shape를 대조했습니다.
@@ -331,6 +355,20 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-08-35 → 08-30 | line_pixels bool [Ny,Nx] | 채널 비·위상 영역 | OK |
 | UF-08-32 / 08-35 → 08-37 | 위치 m | 셀 단위 차 | OK |
 | UF-08-37 → 09-08 | diff_energy_db | block_vs_pulse_diff_db | OK |
+| UF-11-01 → 11-04 | GeoRaster | 같음 | OK |
+| UF-11-02 → 11-05 / 11-06 | GeoBuildingRow, crs | 같음 | OK |
+| UF-11-03 → 11-04 / 11-06 | 측지 φ·λ float64 [n] | UF-06-04 입력 (lat, lon, h) | OK |
+| UF-11-04 → 11-06 | terrain MeshSource | 지형 높이 보간 | **FIXED** (11-06이 삼각형 배열 [T, 3, 3]을 받는다고 적어 MeshSource와 달랐음. MeshSource로 통일) |
+| UF-11-06 → 11-04 (지형 확장) | 포함 건물 윤곽 float64 [n, 2] | cover_xy | OK |
+| UF-11-05 → 11-06 | height_m, height_source, levels, reason | 같음 | OK |
+| UF-11-07 → 01-03 / 01-11 | GeoScene | derived.geo_scene | OK |
+| UF-11-07 → 03-05 / 03-20 / 03-21 | GeoScene.buildings(dict), terrain(MeshSource), footprints_xy | building 표적, mesh 표적, exclude_xy | OK |
+| UF-11-07 → 07-02 | GeoScene.source·region·terrain_info·records | metadata.scene_geo | OK |
+| UF-11-07 → 12-04 | GeoScene | 지형 삼각형(vertices[triangles]), 각기둥, records | OK |
+| UF-12-01 / 12-02 / 12-03 → 12-04 | point·n_points, blocked, layover·material_building | 같음 | OK |
+| UF-12-04 → 07-02 / 07-04 | TruthMaps | metadata.truth_maps, 배열 다섯 | OK |
+| UF-09-05 → 12-04 | PlatformState 처리 개구 중심 펄스 pos·vel | track_origin_m, track_dir | OK |
+| UF-07-04 → 08-38 | 정답 지도 산출물 배열 | 같음(산출물로만 읽음) | OK |
 
 **IF 간 공유 UF (복제 금지):**
 
@@ -350,6 +388,8 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-03-13 | IF-10 UF-10-07·10-09(UF-03-22를 거쳐) | 결맞음 반사와 거친 면 산란이 같은 프레넬 식을 써야 함 |
 | UF-03-17 | IF-10 UF-10-09(Oh·sigma0_db의 단상 근사) | 혼합 경로의 단상 값이 단일 산란과 같은 식이어야 함 |
 | UF-10-03 | IF-10 안의 가시성·사슬·혼합 경로 | 교차 판정이 하나여야 그림자와 경로가 서로 어긋나지 않음 |
+| UF-06-04 | IF-11 UF-11-03 ~ 11-06(측지 ↔ ENU) | 장면 좌표와 metadata 지오코딩(IF-06)이 같은 원점·같은 식이어야 함(P14-D3) |
+| UF-12-02 | IF-12 UF-12-03 ~ 12-04 | 그림자와 layover 가림이 같은 판정을 써야 정답 지도끼리 어긋나지 않음 |
 
 ## 3. 중복 책임 검사
 
@@ -377,15 +417,20 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-01-04 ↔ UF-01-10(config 규칙) | NOT REDUNDANT | 하나는 기존 키, 하나는 메시·raytracing 키. P1-2 유효 범위 함수는 공유 |
 | UF-03-08 ↔ UF-03-21(표본화) | NOT REDUNDANT | 다각형 단위와 삼각형 단위. 다각형 경로를 유지해야 P1-3 면과 비트 동일(REQ-031) |
 | UF-10-08 ↔ UF-10-11 | NOT REDUNDANT | 관 하나의 진폭 계산과 관들의 합치기 |
+| UF-10-03·10-04(사슬 가림) ↔ UF-12-02(정답 가림) | INTENTIONAL | 정답이 사슬의 교차 구현 오류를 공유하지 않아야 모의 영상을 판정할 수 있음(REQ-040, P14-D4) |
+| UF-01-09(메시 파일) ↔ UF-11-01·11-02(지리 파일) | NOT REDUNDANT | 형식(OBJ·STL과 GeoTIFF·GeoPackage)과 좌표 처리가 다름 |
+| UF-03-19(건물 다각형) ↔ UF-11-06(건물 각기둥) | NOT REDUNDANT | 11-06은 지리 윤곽을 building 표적으로 만들고, 그 표적을 다각형으로 바꾸는 일은 03-19가 그대로 함 |
+| UF-08-32(그림자 단면 측정) ↔ UF-08-38(정답 대조) | NOT REDUNDANT | 하나는 상자 건물의 해석 구간 대비 측정, 하나는 정답 지도 마스크의 평균 비교 |
 
-REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건, P1-1 후보 6건 포함).
+REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건, P1-1 후보 6건, P1-4 후보 4건 포함).
 
 ## 4. Gate G2 판정
 
 - UNCOVERED: 0건
-- REDUNDANT: 0건 (의도적 독립 중복 12건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건, P1-1 3건)
-- CHAIN BREAK: 8건 발견, 8건 수정(UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로, P1-1 UF-03-08 삼각형 번호 출력·UF-10-07 반사장 벡터 출력·Illumination 블록 구간)
-- Verification Owner: `if_decomposition.md`와 132개 중 131개 일치. UF-06-02만 분해 문서의 트리(IF-acceptance)가 분해 문서의 표·uf.md(guard-rail+chain)와 다르고, P0 때부터 있던 차이라 고치지 않았습니다(아래 개수는 트리 기준). P0 72개(UF-local 57, guard-rail+chain 8, IF-acceptance 7) + P1-3 20개(UF-local 18, guard-rail+chain 1, IF-acceptance 1) + P1-2 14개(UF-local 13, IF-acceptance 1) + P1-1 26개(UF-local 23, guard-rail+chain 1, IF-acceptance 2)
-- `validate_uf_design.py`: 통과(132 UF blocks, 2026-12-10)
+- REDUNDANT: 0건 (의도적 독립 중복 13건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건, P1-1 3건, P1-4 1건)
+- CHAIN BREAK: 9건 발견, 9건 수정(P1-4 UF-11-04 → 11-06 지형 입력형, UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로, P1-1 UF-03-08 삼각형 번호 출력·UF-10-07 반사장 벡터 출력·Illumination 블록 구간)
+- Verification Owner: `if_decomposition.md`와 145개 중 144개 일치(P1-4 13개 모두 일치). UF-06-02만 분해 문서의 트리(IF-acceptance)가 분해 문서의 표·uf.md(guard-rail+chain)와 다르고, P0 때부터 있던 차이라 고치지 않았습니다(아래 개수는 트리 기준). P0 72개(UF-local 57, guard-rail+chain 8, IF-acceptance 7) + P1-3 20개(UF-local 18, guard-rail+chain 1, IF-acceptance 1) + P1-2 14개(UF-local 13, IF-acceptance 1) + P1-1 26개(UF-local 23, guard-rail+chain 1, IF-acceptance 2)
+- `validate_uf_design.py`: 통과(145 UF blocks, 2026-12-14)
 - **Gate G2: PASS.** 구현(`uf-implementor`)에 들어갈 수 있습니다. REQ-024 시간 상한은 Q-06 기준 장면에서 UF-09-06이 판정합니다(2026-12-03). P1-3 UF 20개와 개정 12개도 PASS입니다(2026-12-05). 이 UF들의 시험은 아직 없으므로 구현 단계에서 먼저 써서 실패를 확인합니다. P1-2 UF 14개와 개정 19개(UF-04-11은 무변경 주석)도 PASS입니다(2026-12-07, 독립 감사 반영 2026-12-08: review_docs/261208_fresh_eyes_audit.md). 단, 유전율 UF(UF-03-12, UF-08-25)의 계수는 원문에서 옮긴 값만 쓰고 원문 대조(P1-A13) 전 수락 판정은 unvalidated로 표시하며, 편파 시험은 구현 단계에서 먼저 써서 실패를 확인합니다.
 - P1-1 UF 26개와 개정 20개도 PASS입니다(2026-12-10). 시험은 아직 없으므로 구현에서 먼저 써서 실패를 확인합니다. 코드를 바꾸기 전에 기준 해시(P0 5종·P1-3 6종·P1-2 수락 장면)를 CPU로 기록합니다(REQ-031).
+- P1-4 UF 13개와 개정 14개도 PASS입니다(2026-12-14). 새 시험 77건은 `(PLANNED P1-4)`이고 구현에서 먼저 써서 실패를 확인합니다. 코드를 바꾸기 전에 P1-1 수락 장면 해시를 CPU로 기록하고(P14-D7), 시험 자료 사본을 `data/radar_scene/`에 만들어 원본과 sha256을 대조합니다(Q-45).

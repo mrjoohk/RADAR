@@ -1,0 +1,4 @@
+1. forward vs QGIS: 4469 vertices, max 5.134e-09 m, median 3.418e-09 m (REQ-037 <= 1e-3 m)
+2a. UTM -> geodetic -> UTM: max 3.293e-09 m (<= 1e-6 m)
+2b. geodetic -> ENU -> geodetic -> ENU: max 2.420e-09 m (<= 1e-6 m)
+3. GEOREG0 centre from UTM (335008, 4163961): lat 37.60795474, lon 127.13075599

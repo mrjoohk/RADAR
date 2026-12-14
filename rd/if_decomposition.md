@@ -1,17 +1,18 @@
 # IF Decomposition — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 
-> 입력: `rd/if_list.md` (IF-01 ~ IF-09). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
+> 입력: `rd/if_list.md` (IF-01 ~ IF-12. IF-10은 2026-12-10, IF-11·IF-12는 2026-12-14에 더함). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
 > Verification Owner 범주: `UF-local`(단독 판정 가능), `guard-rail + IF-chain`(조립·합성 노드, 로컬은 방어 시험만), `IF-acceptance`(정확성이 IF 전 구간에서만 드러남).
 
 ## 실행 순서 (IF 수준)
 
 ```
 IF-09 run_scenario
-  → IF-01 validate_config
+  → IF-01 validate_config          (geo 표적이 있으면 그 안에서 IF-11 build_geo_scene, 2026-12-14)
   → [IF-02 build_platform_state ‖ IF-03 assemble_scatterers]
   → IF-10 assemble_traced_scene    (메시 표적이 있을 때만, 2026-12-10)
   → IF-04 synthesize_echo_data     (펄스 블록 단위 스트리밍 가능)
   → IF-05 form_slc_image           (펄스 블록 누적)
+  → IF-12 build_truth_maps         (output.products에 truth_maps가 있을 때만, CPU, 2026-12-14)
   → IF-06 assemble_calibrated_image
   → IF-07 write_product_bundle
   → (evaluate=true) IF-08 evaluate_run
@@ -24,6 +25,8 @@ P1-3(2026-12-05): IF-03 안에서는 표적마다 기본 표본 → 텍스처 �
 P1-2(2026-12-07): polarization이 있으면 IF-03이 표적마다 기본 표본 → 텍스처 → 미세 군집을 마친 뒤, scattering 면의 점에 pol 스트림의 φ′·φ″를 붙이고 ChannelPattern을 만듭니다. 점·정준 표적의 산란 행렬은 조립 시점에 채널 원소로 접습니다. IF-04는 쌍마다 ChannelPattern을 평가해 amp·phase를 채웁니다. 네 채널은 run_scenario를 채널마다 호출한 뒤 IF-08 UF-08-30 evaluate_polarimetric_set입니다. 공유 UF `UF-01-08 compute_face_incidence_range`는 IF-01(공칭 궤적)과 IF-02(실궤적)가 함께 호출합니다.
 
 P1-1(2026-12-10): 메시 표적(building·mesh)이 있으면 IF-01이 메시 파일을 읽어 검증하고(UF-01-09·UF-01-10), IF-03이 SceneMesh와 tri_id를 가진 Scatterers를 만듭니다(UF-03-19 ~ UF-03-21). IF-10은 블록 계획 → BVH → 블록마다 가시성 → 결맞음 사슬 → 혼합 경로 → 조립 순서로 TracedScene을 만들고(UF-10-01 ~ UF-10-11), IF-04는 그 Scatterers의 Illumination 계수를 펄스마다 곱합니다. 산란 계수 도우미 UF-03-22(결맞음 반사)·UF-03-23(쌍정 SPM)은 IF-10이 부르고, IF-08은 같은 식을 따로 구현합니다(UF-08-33·UF-08-34). 블록 크기 비교는 run_scenario를 block_deg마다 부른 뒤 UF-08-37입니다.
+
+P1-4(2026-12-14): geo 표적이 있으면 IF-01이 검증 중에 IF-11을 불러 GeoScene을 만들고(파일 오류는 ConfigError), 그 건물과 지형을 장면 경계 계산에 넣습니다. IF-03은 geo 표적을 그 자리에서 지형 메시 표적 하나와 building 표적들로 펼쳐 P1-1 경로로 표본화하고, 지형 부산란체 중 포함 건물 윤곽 안의 점을 버립니다. 그 뒤 IF-10·IF-04·IF-05는 P1-1과 같습니다. truth_maps가 요청되면 IF-09가 IF-05 다음에 IF-12를 CPU에서 부르고, IF-07이 배열 다섯과 metadata.scene_geo·truth_maps를 씁니다. IF-08의 UF-08-38은 β⁰와 정답 지도 산출물로 대조 지표를 냅니다.
 
 ---
 
@@ -114,6 +117,22 @@ P1-1 개정 (2026-12-10, 메시 표적이 없으면 경로 불변)
 - UF-01-04 check_config_rules: 메시 rough 면은 face_incidence 검사(상한 포함)에서 빼고 UF-01-10이 하한만 판정합니다. 그 밖의 규칙은 그대로입니다.
 - UF-01-08 compute_face_incidence_range: building 벽·지붕 다각형은 그대로 쓰고, inline·파일 메시는 그룹마다 삼각형별 결과의 최솟값·최댓값을 냅니다.
 
+
+P1-4 추가 (2026-12-14)
+
+[→ sequential: UF-01-03 안에서 geo 표적이면 IF-11(UF-11-07) → DerivedQuantities.geo_scene, UF-01-10 뒤 UF-01-11]
+
+└── UF-01-11: check_geo_rules               [depends on UF-01-03, UF-11-07]
+      Input:  normalized (Mapping[str, ConfigValue]), DerivedQuantities(geo_scene) → Output: None | ConfigError
+      Note: geo 표적이 하나까지인지(둘 이상이면 conflicting_fields), frame.lat0_deg·lon0_deg가 기본값이 아닌지(missing_required), region 중심이 frame 원점에서 5 km 안인지(out_of_range), ground가 rough인지(conflicting_fields), truth_maps 요청에 geo 표적이 있는지(missing_required)를 판정합니다. 파일·CRS·nodata 오류는 IF-11이 이미 ConfigError로 냈습니다.
+      Verification Owner: UF-local
+
+P1-4 개정 (2026-12-14, geo 표적이 없으면 경로 불변)
+
+- UF-01-02 normalize_with_schema: geo 표적(dem·buildings·region·ground·walls·roof·height_rule)을 단위와 함께 정규화합니다. surface의 density 기본값은 10입니다. PRODUCT_NAMES에 truth_maps를 더합니다.
+- UF-01-03 derive_radar_quantities: geo 표적이면 IF-11을 불러 DerivedQuantities.geo_scene을 채우고, 그 건물·지형을 장면 경계(수신창, 측면 검사, P11-D11 다중 반사 여유)와 mesh_face_incidence_rad(메시 rough scattering 면)에 building·mesh 표적과 같이 넣습니다.
+- UF-01-10 check_mesh_rules: geo 표적을 메시 표적 부류로 셉니다(raytracing.max_order 필수, raytracing 허용). 펼친 건물·지형의 삼각형을 장면 삼각형 상한에 넣습니다.
+
 ---
 
 ## IF-02: 플랫폼 궤적 생성·보간
@@ -156,6 +175,9 @@ Output: platform_state (PlatformState)
 P1-2 개정 (2026-12-07): UF-02-05 check_trajectory_geometry — scattering 면의 θ_loc 범위를 실궤적으로 UF-01-08에서 다시 구해, IF-01과 같은 규칙(model_out_of_validity)으로 재판정합니다.
 
 P1-1 개정 (2026-12-10): UF-02-05 check_trajectory_geometry — 메시 rough scattering 면은 θ_loc 하한만 실궤적으로 재판정합니다(상한은 IF-10의 MESH_FACE_GRAZING). 수신창 재검사에 메시 꼭짓점과 다중 반사 여유를 넣습니다.
+
+
+P1-4 개정 (2026-12-14): UF-02-05 check_trajectory_geometry — 실궤적 재판정(PRI·수신창, 메시 rough 면 θ_loc 하한)에 GeoScene의 건물·지형을 building·mesh 표적과 같이 넣습니다.
 
 ---
 
@@ -315,6 +337,13 @@ P1-1 개정 (2026-12-10, 메시 표적이 없으면 경로 불변)
 - UF-03-05 assemble_scatterers: building 다각형은 P1-3 3D 면 경로(UF-03-06 ~ UF-03-09, P1-2 산란 모델·패턴)로 표본화하고 tri_id를 poly_tri_map으로 옮겨 적습니다. mesh 표적은 UF-03-21로 표본화합니다. smooth 면은 부산란체가 없습니다. 평면 분포면 점은 tri_id = −1입니다. 메시 표적이 하나라도 있으면 Scatterers.tri_id를 채우고 SceneMesh를 함께 돌려줍니다. TargetRecord(메시 표적)에 n_triangles, faces, source를 기록합니다.
 - UF-03-08 sample_face_scatterers: 고른 ear-clip 삼각형 번호를 함께 돌려줍니다(tri_id 기록용, 표본 값과 난수 소비는 그대로).
 - UF-03-04 build_aspect_patterns: building 면은 face_id 이름으로 halfspace 또는 ChannelPattern을 만듭니다. inline·파일 메시는 같은 그룹에서 법선이 같은(성분 차 ≤ 1e-12) 삼각형끼리 패턴 하나를 씁니다.
+
+
+P1-4 개정 (2026-12-14, geo 표적이 없으면 경로 불변, 새 UF 없음)
+
+- UF-03-05 assemble_scatterers: geo 표적을 그 자리에서 지형 메시 표적(`<geo id>:ground`, 그룹 ground)과 GeoScene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화합니다. scene_truth에 펼친 표적의 기록을 남깁니다.
+- UF-03-20 build_scene_mesh: 펼친 지형·건물을 표적 목록 순서로 SceneMesh에 넣습니다(지형 삼각형은 표본화에서 버린 점이 있어도 가림에 남음).
+- UF-03-21 sample_triangle_scatterers: 선택 인자 exclude_xy(다각형 목록)를 받아, 표본화한 뒤 수평 투영이 그 다각형 안인 점을 버립니다. 난수 소비와 남은 점의 값은 제외하지 않았을 때와 같습니다. 인자가 없으면 기존과 비트 동일합니다.
 
 ---
 
@@ -582,6 +611,14 @@ P1-1 개정 (2026-12-10, 새 UF 없음, 선택 필드 추가만)
 - UF-07-02 build_run_metadata: 최상위 `raytracing`(RaytracingSummary)과 scene_truth 메시 표적 필드(n_triangles, faces, source)를 기록합니다. 메시가 없으면 키를 생략합니다.
 - UF-07-03 validate_metadata_schema: 스키마에 선택 속성(raytracing, 메시 scene_truth 필드)만 더합니다.
 
+
+P1-4 개정 (2026-12-14, 새 UF 없음, 선택 필드 추가만)
+
+- UF-07-01 build_model_assumptions: 실행 추적 플래그(geo, truth_maps)에서 P1-A30 ~ P1-A35 가정 문장을 자동으로 만듭니다.
+- UF-07-02 build_run_metadata: 최상위 `scene_geo`(GeoScene의 source·region·terrain_info·records, origin = frame)와 `truth_maps`(legend, track_origin_m, track_dir, terrain_foldover_pixels)를 기록합니다. geo 표적이 없으면 두 키를 생략합니다.
+- UF-07-03 validate_metadata_schema: 스키마에 선택 속성(scene_geo, truth_maps)만 더합니다.
+- UF-07-04 write_product_arrays: truth_maps 산출물이면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow·truth_layover·truth_material uint8)을 쓰고 sha256을 목록에 넣습니다.
+
 ---
 
 ## IF-08: 영상 품질 평가와 독립 기준모델
@@ -799,6 +836,16 @@ P1-1 개정 (2026-12-10)
 - UF-08-12 evaluate_run: eval_spec.metrics의 shadow(UF-08-31·32), double_bounce(UF-08-34·35, families는 metadata.raytracing.families와 비교), mesh_rcs(UF-08-36 + UF-08-05·08)를 처리해 metrics.json 선택 키로 기록합니다. 예측 전제가 깨진 표적(수평 지면 위 상자 건물이 아님, 다른 건물·그림자와 겹침)은 skipped에 사유를 적습니다.
 - UF-08-30 evaluate_polarimetric_set: 이중 반사 선 영역과 메시 정준 표적 피크의 HH/VV 비·HH−VV 위상을 예측(UF-08-34·36과 BSA 행렬)과 함께 pol_metrics.json의 double_bounce·targets에 기록합니다.
 
+
+P1-4 추가 (2026-12-14) — 정답 지도 산출물만 읽고 IF-12를 import하지 않음
+
+└── UF-08-38: measure_truth_consistency
+      Input:  beta0_db float32 [Ny,Nx], truth_shadow·truth_layover·truth_material uint8 [Ny,Nx], truth_building int32 [Ny,Nx], BPGrid, 해상도(지거리·방위) float64 m → Output: {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels}
+      Note: 그림자 화소(shadow = 1, layover = 0, building = 0)와 지면 화소(material = 1, shadow = layover = 0)를 각 영역 경계에서 거리 방향 2 지거리 셀, 방위 방향 2 방위 셀 넘게 떨어진 것만 남기고(직사각 구조 요소 침식), β⁰ 선형 평균의 dB 차를 냅니다. 화소가 없으면 skipped.
+      Verification Owner: UF-local
+
+P1-4 개정 (2026-12-14): UF-08-12 evaluate_run — eval_spec.metrics의 truth_consistency를 UF-08-38로 처리합니다. 정답 지도 산출물이 없으면 skipped(reason "truth_maps product required").
+
 ---
 
 ## IF-09: 실행 조정 (공개 API)
@@ -864,6 +911,12 @@ P1-1 추가·개정 (2026-12-10)
 - UF-09-05 run_scenario: 메시 표적이 있으면 IF-03 다음에 IF-10(UF-10-10)을 부르고 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03의 Scatterers를 넘깁니다. 메시 표적이 없으면 IF-10을 부르지 않습니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트 ‖ 메시 파일 sha256(표적 순서))이고, 메시 파일이 없으면 기존과 같습니다. profile 단계에 bvh·visibility·chains·mixed를 더합니다.
 - UF-09-04 profile_stage: GPU 단계는 동기화 뒤 시간을 재고, 최대 GPU 메모리(CuPy 메모리 풀 최대 사용량)를 함께 기록합니다.
 
+
+P1-4 개정 (2026-12-14, 새 UF 없음)
+
+- UF-09-05 run_scenario: truth_maps가 요청되면 IF-05 다음에 IF-12(UF-12-04)를 CPU에서 부르고 결과를 IF-07에 넘깁니다. input_hash에 geo 파일 sha256(DEM, 건물, 표적 순서)을 넣습니다. profile 단계에 geo·truth_maps를 더합니다.
+- UF-09-08 run_raytracing_benchmark: 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 `reports/performance/p1_geo_georeg0.json`도 같은 방식(백엔드별 별도 프로세스)으로 남깁니다(REQ-042). URBAN0 기록 형식은 그대로입니다.
+
 ---
 
 ## IF-10: 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
@@ -928,6 +981,80 @@ Output: traced (TracedScene), warnings
       Input:  validated_config, platform_state, scatterers, scene_mesh, backend → Output: traced (TracedScene), warnings list[(code, detail)]
       Note: 블록 계획·BVH·블록별 가시성·사슬·혼합 경로를 조립하고, 등가 산란체를 Scatterers 뒤에 덧붙임(pattern_id −1, σ = |amp|², phase0 = arg amp, tri_id −1, pol_phase 0). Illumination과 RaytracingSummary(families Σ|a|², 차수별 수, 단계 시간)를 채우고 MESH_FACE_GRAZING 경고를 냄. 방어 시험: 앞 N행이 입력과 바이트 동일, 비유한 값 없음, row_blocks 범위.
       Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-032 ~ REQ-035 통합 시험(tests/integration/test_building_shadow_integration.py, tests/integration/test_mesh_canonical_rcs_integration.py, tests/integration/test_double_bounce_integration.py, tests/integration/test_block_vs_pulse_integration.py)
+
+---
+
+## IF-11: 지리 자료 → 장면 메시 표적 (2026-12-14)
+
+Input:  geo target spec (정규화본), frame (EnuFrame), base_dir
+Output: geo_scene (GeoScene)
+
+[→ sequential: UF-11-01 ‖ UF-11-02 → UF-11-04 지형(UF-11-03·UF-06-04로 좌표 변환) → UF-11-05 높이 → UF-11-06 건물 각기둥 → UF-11-04 지형 확장(포함 건물 윤곽과 겹치는 셀) → UF-11-07 조립]
+[공유 UF: UF-06-04 convert_enu_geodetic(측지 ↔ ENU 정확 변환)을 그대로 부릅니다(복제 금지).]
+
+├── UF-11-01: read_geotiff_dem
+│     Input:  file Path, base_dir Path | None → Output: GeoRaster
+│     Note: PIL로 단일 밴드 float32를 읽고, ModelTiepoint(33922)·ModelPixelScale(33550)·GeoKeyDirectory(34735)·GDAL_NODATA(42113)를 해석합니다. GeoKey 1025(GTRasterType) = 2(PixelIsPoint)면 tie 점이 정점, 1(PixelIsArea)이면 반 셀 옮긴 셀 중심이 정점입니다. EPSG는 3072(투영) 또는 2048(지리)에서 읽습니다. ModelTransformation(34264)이 있거나 밴드가 여럿이면 unsupported_format. 파일 바이트 sha256을 기록합니다.
+│     Verification Owner: UF-local
+│
+├── UF-11-02: read_geopackage_buildings
+│     Input:  file Path, table str | None → Output: list[GeoBuildingRow], crs int, table str
+│     Note: sqlite3 읽기 전용으로 gpkg_contents(data_type = features)와 gpkg_spatial_ref_sys를 읽습니다. 도형은 GPKG 바이너리 머리(magic "GP", 플래그의 envelope 길이) 뒤 WKB(바이트 순서 따름, Polygon·MultiPolygon, Z·M 없음)를 직접 풉니다. 속성 height·building:levels·building·osm_id(없으면 None)를 문자열 그대로 둡니다. 다른 도형형은 행을 남기되 geom_type에 적습니다.
+│     Verification Owner: UF-local
+│
+├── UF-11-03: convert_utm_geodetic
+│     Input:  E·N float64 [n] m, zone int ∈ [1, 60], north bool  ↔  φ·λ float64 [n] deg → Output: 반대쪽 좌표 float64 [n]
+│     Note: WGS84 Krüger 급수 6차(Karney 2011 식 (35) ~ (36)의 α_j·β_j 계수). 역변환은 β 급수 뒤 등각 위도에서 위도로 Newton 반복(수렴 1e-15 rad). k0 = 0.9996, 가짜 동향 500 km, 남반구 가짜 북향 10⁷ m.
+│     Verification Owner: UF-local
+│
+├── UF-11-04: build_terrain_mesh             [depends on UF-11-01, UF-11-03, UF-06-04]
+│     Input:  GeoRaster, region {center φ·λ deg, size_m [2]}, 덮을 다각형 목록 float64 [n,2] (ENU, 포함 건물 윤곽), frame → Output: terrain MeshSource(kind "geo_dem", 그룹 ground), terrain_dem_index int32 [V,2], terrain_info
+│     Note: region 사각형(ENU)이나 덮을 다각형과 겹치는 셀을 고르고(셀의 네 정점을 ENU로 옮긴 사각형과의 교차), 네 정점을 UTM → 측지 → ENU로 옮겨 대각선 (i, j)–(i+1, j+1)로 삼각형 둘(위에서 반시계)을 만듭니다. 고른 셀에 nodata가 있거나 region이 DEM 밖이면 ConfigError(out_of_range).
+│     Verification Owner: UF-local
+│
+├── UF-11-05: resolve_building_heights
+│     Input:  GeoBuildingRow, height_rule {floor_m, default_levels} → Output: height_m float64 > 0, height_source ∈ {osm_height, levels, default}, levels int | None, reason str | None
+│     Note: height가 양의 실수면 그 값, 아니면 building:levels가 양의 정수면 × floor_m, 아니면 default_levels[building](없으면 other) × floor_m. 해석할 수 없는 값은 reason에 남깁니다.
+│     Verification Owner: UF-local
+│
+├── UF-11-06: build_building_prisms          [depends on UF-11-03, UF-11-04, UF-11-05, UF-06-04]
+│     Input:  GeoBuildingRow, 규칙 높이, 지형 메시(삼각형 ENU), region, frame, geo id → Output: list[(building target dict | None, BuildingRecord)] (조각마다 하나)
+│     Note: 바깥 고리를 ENU로 옮기고(입력 CRS가 UTM이면 UF-11-03 역변환 뒤 UF-06-04) 넓이 중심이 region 밖인 행은 건너뜁니다. 닫는 꼭짓점·1 cm 미만 간격 꼭짓점을 빼고 반시계로 맞춘 뒤, 자기 교차·꼭짓점 < 3·DEM 밖 꼭짓점·다른 도형형은 included = false와 reason을 남깁니다. base_z = 윤곽 변 위 지형 최솟값(꼭짓점과 지형 삼각형 모서리 교점), roof_z = max(중심 지형, base_z) + 규칙 높이, building height_m = roof_z − base_z. walls는 밑면 변 수만큼 같은 surface, roof는 주어진 surface입니다.
+│     Verification Owner: UF-local
+│
+└── UF-11-07: assemble_geo_scene             [depends on UF-11-01 ~ UF-11-06]
+      Input:  geo target spec, frame, base_dir → Output: GeoScene
+      Note: DEM·건물 읽기 → region 영역의 지형 메시 → 건물(포함 건물 윤곽과 겹치는 셀까지 지형 확장) → GeoScene 조립(records는 표 행 순서, 조각마다 한 항목, source에 sha256·crs·table). 방어 시험: 같은 입력 두 번이면 비트 동일, 포함 건물의 꼭짓점이 모두 지형 메시 수평 투영 안.
+      Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-038·REQ-039 통합 시험(tests/integration/test_geo_scene_integration.py)
+
+---
+
+## IF-12: 장면 정답 지도 (2026-12-14)
+
+Input:  geo_scene (GeoScene), grid (BPGrid), track_origin_m float64 [3], track_dir float64 [3] (직선 궤적선)
+Output: truth (TruthMaps)
+
+[→ sequential: UF-12-01 지형점 → UF-12-02 그림자(가림 판정) → UF-12-03 layover → UF-12-04 조립. CPU NumPy, IF-10·IF-03 산란 경로 import 금지(import 그래프 검사 대상)]
+
+├── UF-12-01: locate_terrain_points
+│     Input:  지형 메시 삼각형 float64 [T,3,3] m, BPGrid(x_m [Nx], y_m [Ny], z_m), track_origin_m float64 [3], track_dir float64 [3] → Output: point float64 [Ny,Nx,3] (NaN = 없음), n_points int16 [Ny,Nx], foldover_pixels int
+│     Note: 화소마다 영 도플러면(track_dir에 수직, 화소 중심을 지남)에서 궤적선까지 거리가 r_p인 원호와 지형 삼각형의 교점을 구합니다. 삼각형을 그 면으로 자른 선분마다 원과의 교점을 해석적으로 풀고, 여럿이면 z가 가장 큰 점을 고릅니다.
+│     Verification Owner: UF-local
+│
+├── UF-12-02: test_segment_occlusion
+│     Input:  시작점 float64 [n,3], 끝점(점마다 영 도플러 레이더 위치) float64 [n,3], 건물 각기둥 목록(윤곽 float64 [m,2], base_z, roof_z), 지형 메시 삼각형, 제외할 건물 번호 int32 [n] (−1 = 없음) → Output: blocked bool [n]
+│     Note: 각기둥은 벽 사각형·지붕 다각형과의 선분 교차(수평 투영으로 건너는 변과 높이 구간)로, 지형은 삼각형과의 선분 교차(시작점 1e-6 m 위로 띄움)로 판정합니다. IF-10의 교차 커널과 독립 구현입니다.
+│     Verification Owner: UF-local
+│
+├── UF-12-03: rasterize_building_layover     [depends on UF-12-02]
+│     Input:  건물 각기둥 목록, 지형 메시, BPGrid, track_origin_m, track_dir, 표본 간격 float64 m(지거리 셀의 1/4 이하) → Output: layover uint8 [Ny,Nx], material_building uint8 [Ny,Nx] (0, 2 지붕, 3 벽)
+│     Note: 레이더를 향하는 벽·지붕(n̂·û > 0)을 간격 이하로 표본화하고, 각 점에서 레이더까지 UF-12-02로 다른 각기둥·지형 가림을 본 뒤, 보이는 점을 영 도플러·같은 거리 조건으로 화소에 떨어뜨립니다(지붕 > 벽 우선).
+│     Verification Owner: UF-local
+│
+└── UF-12-04: assemble_truth_maps            [depends on UF-12-01 ~ UF-12-03]
+      Input:  geo_scene, grid, track_origin_m, track_dir → Output: TruthMaps
+      Note: terrain_height = 지형점 z, building = 지형점을 담는 포함 건물의 records 순번(1부터), shadow = 윤곽 밖 지형점에서 UF-12-02(자기 건물 제외 없음)가 막힘, material = 지붕·벽(UF-12-03) > 지면(윤곽 밖 지형점) > 0. 방어 시험: 지도 크기가 격자와 같고, building ≠ 0인 화소는 shadow = 0, 같은 입력이면 비트 동일.
+      Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-040 통합 시험(tests/integration/test_truth_maps_integration.py)
 
 ---
 
@@ -1067,6 +1194,19 @@ Output: traced (TracedScene), warnings
 | UF-08-36 | IF-08 | predict_mesh_canonical_rcs | enum, float64[], float64, PlatformState, window | float64 ×2 | UF-local |
 | UF-08-37 | IF-08 | evaluate_block_update | ProductBundle, list[ProductBundle], block_spec | block_error.json | IF-acceptance |
 | UF-09-08 | IF-09 | run_raytracing_benchmark | config, Path, set[backend] | p1_raytracing_urban0.json | IF-acceptance |
+| UF-01-11 | IF-01 | check_geo_rules | Mapping, DerivedQuantities | None \| ConfigError | UF-local |
+| UF-11-01 | IF-11 | read_geotiff_dem | Path | GeoRaster | UF-local |
+| UF-11-02 | IF-11 | read_geopackage_buildings | Path, str \| None | list[GeoBuildingRow], int, str | UF-local |
+| UF-11-03 | IF-11 | convert_utm_geodetic | float64 [n] ×2, int, bool | float64 [n] ×2 | UF-local |
+| UF-11-04 | IF-11 | build_terrain_mesh | GeoRaster, region, list[float64 [n,2]], EnuFrame | MeshSource, int32 [V,2], dict | UF-local |
+| UF-11-05 | IF-11 | resolve_building_heights | GeoBuildingRow, height_rule | float64, enum, int \| None, str \| None | UF-local |
+| UF-11-06 | IF-11 | build_building_prisms | GeoBuildingRow, float64, 지형 메시, region, EnuFrame | list[(dict \| None, BuildingRecord)] | UF-local |
+| UF-11-07 | IF-11 | assemble_geo_scene | geo spec, EnuFrame, Path | GeoScene | guard-rail + IF-chain |
+| UF-12-01 | IF-12 | locate_terrain_points | float64 [T,3,3], BPGrid, float64 [3] ×2 | float64 [Ny,Nx,3], int16 [Ny,Nx], int | UF-local |
+| UF-12-02 | IF-12 | test_segment_occlusion | float64 [n,3], float64 [3], 각기둥, 지형, int32 [n] | bool [n] | UF-local |
+| UF-12-03 | IF-12 | rasterize_building_layover | 각기둥, 지형, BPGrid, float64 [3] ×2, float64 | uint8 [Ny,Nx] ×2 | UF-local |
+| UF-12-04 | IF-12 | assemble_truth_maps | GeoScene, BPGrid, float64 [3] ×2 | TruthMaps | guard-rail + IF-chain |
+| UF-08-38 | IF-08 | measure_truth_consistency | float32 [Ny,Nx], uint8 [Ny,Nx] ×3, int32 [Ny,Nx], BPGrid, float64 ×2 | dict | UF-local |
 
 **Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
 
@@ -1083,6 +1223,13 @@ Output: traced (TracedScene), warnings
 - 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-04, UF-01-08, UF-02-05, UF-03-04, UF-03-05, UF-03-08, UF-04-02, UF-04-07, UF-04-12, UF-04-14, UF-04-15(GPU 경로), UF-07-01, UF-07-02, UF-07-03, UF-08-12, UF-08-30, UF-09-04, UF-09-05.
 - 메시 표적이 없으면 모두 기존 경로 그대로입니다.
 - UF-10-04·UF-10-07·UF-10-09는 블록 하나의 기하에서 결과가 정해지므로(점표적 가림, 평판 반사, 거울 반사점) 단독 판정이 가능해 UF-local입니다. 영상 수준 판정은 UF-10-10의 IF-chain 시험과 UF-08-37·UF-09-08이 합니다.
+
+**P1-4 추가(2026-12-14):** 13개(UF-local 11, guard-rail + IF-chain 2), 누계 145개. 새 IF-11에 7개, IF-12에 4개가 있습니다.
+
+- 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-10, UF-02-05, UF-03-05, UF-03-20, UF-03-21, UF-07-01, UF-07-02, UF-07-03, UF-07-04, UF-08-12, UF-09-05, UF-09-08.
+- geo 표적이 없으면 모두 기존 경로 그대로입니다.
+- UF-12-01 ~ UF-12-03은 작은 합성 기하(평탄·경사 지형, 상자 건물)에서 해석값과 단독으로 대조할 수 있어 UF-local입니다. 실제 장면 판정은 UF-12-04의 IF-chain 시험과 REQ-041 E2E가 합니다.
+- 공유 UF: IF-11은 UF-06-04 convert_enu_geodetic을 그대로 부릅니다.
 
 ## REQ → UF 추적 (요약)
 
@@ -1124,3 +1271,9 @@ Output: traced (TracedScene), warnings
 | REQ-034 | UF-03-22, UF-03-23, UF-10-05, UF-10-09, UF-10-10, UF-08-30, UF-08-33 ~ UF-08-35 |
 | REQ-035 | UF-01-03, UF-10-01, UF-07-02, UF-08-37 |
 | REQ-036 | UF-10-02, UF-10-03, UF-04-15, UF-09-04, UF-09-05, UF-09-08 |
+| REQ-037 | UF-01-02, UF-01-03, UF-01-11, UF-11-01 ~ UF-11-03, UF-06-04, UF-07-02, UF-09-05 |
+| REQ-038 | UF-11-04, UF-11-07, UF-03-05, UF-03-20, UF-03-21 |
+| REQ-039 | UF-11-05, UF-11-06, UF-11-07, UF-03-05, UF-07-02 |
+| REQ-040 | UF-12-01 ~ UF-12-04, UF-07-02 ~ UF-07-04, UF-09-05 |
+| REQ-041 | UF-08-38, UF-08-12, UF-12-04 |
+| REQ-042 | UF-09-08, UF-09-05 |
