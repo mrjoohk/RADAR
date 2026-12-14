@@ -15,7 +15,7 @@ from irsim.errors import ConfigError
 from irsim.render.thermal_geometry import lit_fraction
 from irsim.scene.mesh import face_geometry, parse_obj
 from irsim.thermal.facets import build_thermal_facets
-from irsim.types import GroundModel, GroundRegion, SceneMesh, SunState
+from irsim.types import GroundModel, GroundRegion, SceneMesh, SunState, ThermalFacets
 
 
 def _mesh(path):
@@ -111,3 +111,24 @@ def test_lit_fraction_pole_shadow_cells(tmp_path):
     assert np.all(lit[fac.kind == 2] == 1.0)
     night = SunState(2.0, 0.0, np.array([0.0, 0.4, -0.9]), 1.0, True)
     assert np.all(lit_fraction(fac, pts, mesh, night) == 0.0)
+
+
+def test_back_facets_for_exposed_faces():
+    from irsim.thermal.facets import add_back_facets
+    from irsim.types import SampleField
+    fac = ThermalFacets(2, (0.0, 0.0, 1.0, 1, 1), {-1: 3}, np.array([[0.0, 0, 1], [1, 0, 1], [0, 0, 0], [5, 5, 0]]),
+                        np.array([[0.0, 1, 0], [0, 0, 1], [0, 0, 1], [0, 0, 1]]), np.array([2.0, 3.0, 1.0, 9.0]),
+                        np.array([4, 5, 6, 6], np.int16), np.array([0, 0, 1, 2], np.int8), np.full(4, np.nan))
+    pts = np.repeat(fac.center_m[:, None, :], 4, axis=1) + 1e-3 * fac.normal[:, None, :]
+    same, p_same = add_back_facets(fac, pts, np.array([False, False]))
+    assert same is fac and p_same is pts
+    out, p2 = add_back_facets(fac, pts, np.array([True, False]))
+    assert out.n == 5 and out.kind[4] == 3 and out.back_of.tolist() == [4, -1, -1, -1, -1]
+    assert np.array_equal(out.normal[4], [0.0, -1.0, 0.0]) and out.area_m2[4] == 2.0 and out.material_idx[4] == 4
+    assert np.isnan(out.fixed_temperature_k[4]) and np.array_equal(out.center_m[:4], fac.center_m)
+    assert np.allclose(p2[4], fac.center_m[0] - 1e-3 * fac.normal[0])     # on the back side
+    # samples on face 0: seen from the front → facet 0, from behind → its back facet
+    s = flat_sample_field(1, 2, hit_kind=0, face_idx=0, normal=(0.0, 1.0, 0.0))
+    s = SampleField(**{**s.__dict__, "normal_eff": np.array([[[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]]])})
+    assert out.facet_of(s).tolist() == [[0, 4]]
+    assert fac.facet_of(s).tolist() == [[0, 0]]                                # no back facets: unchanged

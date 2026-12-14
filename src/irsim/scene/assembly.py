@@ -239,7 +239,9 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
         spec = {"parts": parts_eff, **({"temperature_k": obj["temperature_k"]} if "temperature_k" in obj else {})}
         m_idx, p_idx, t_k, pnames = face_attributes(i, spec, raw, keep, material_index, validated.phase, tmap)
         if validated.phase == "P1" and imp.double_sided:
-            two = np.array([imp.double_sided.get(n, False) or imp.double_sided.get(k, False)
+            exposed = {k for k, c in parts_eff.items()
+                       if (records[c["material"]].get("thermal") or {}).get("back", {}).get("type") == "exposed"}
+            two = np.array([(imp.double_sided.get(n, False) or imp.double_sided.get(k, False)) and k not in exposed
                             for n, k in zip(imp.node_path, raw.usemtl)], dtype=bool)[keep]
             if np.any(two & np.isnan(t_k)):
                 log.warn("DOUBLE_SIDED_SOLVED", f"object {obj['id']!r}: {int(np.sum(two & np.isnan(t_k)))} double-sided "

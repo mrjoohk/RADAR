@@ -260,7 +260,8 @@ class IrRunResult:
 
 @dataclass(frozen=True)
 class BackSpec:
-    """Back-face boundary: adiabatic | fixed_temp (t_k) | convective (h_wm2k, t_k) | heat_flux (q_wm2, into the slab)."""
+    """Back-face boundary: adiabatic | fixed_temp (t_k) | convective (h_wm2k, t_k) | heat_flux (q_wm2, into the slab)
+    | exposed (the back is an outside surface with its own energy balance, UF-05-08)."""
 
     type: str
     t_k: float = math.nan
@@ -288,8 +289,9 @@ class ThermalFacets:
     normal: np.ndarray           # float64 [N_f,3]
     area_m2: np.ndarray          # float64 [N_f]
     material_idx: np.ndarray     # int16 [N_f]
-    kind: np.ndarray             # int8 {0 object, 1 ground_cell, 2 far_ground}
+    kind: np.ndarray             # int8 {0 object, 1 ground_cell, 2 far_ground, 3 back of an exposed object face}
     fixed_temperature_k: np.ndarray  # float64 [N_f], NaN = solved
+    back_of: np.ndarray | None = None    # int64 [N_f], object face → its back facet (−1 none), UF-05-08
 
     @property
     def n(self) -> int:
@@ -300,6 +302,11 @@ class ThermalFacets:
         out = np.empty(sample.hit_kind.shape, dtype=np.int32)
         obj = sample.hit_kind == 0
         out[obj] = sample.face_idx[obj]
+        if self.back_of is not None and np.any(obj):
+            face = sample.face_idx[obj]
+            back = self.back_of[face]
+            behind = np.einsum("ij,ij->i", sample.normal_eff[obj], self.normal[face]) < 0.0
+            out[obj] = np.where(behind & (back >= 0), back, face)
         g = ~obj
         x0, y0, cell, nxc, nyc = self.ground_grid
         px, py = sample.point_m[..., 0], sample.point_m[..., 1]

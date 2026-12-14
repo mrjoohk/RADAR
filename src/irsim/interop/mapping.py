@@ -24,7 +24,7 @@ from ..errors import ConfigError, IrRunLog, translate_radarsim_error
 from ..scene.materials import _yaml_files
 
 CONDITION_KEYS = ("material", "temperature_k", "thickness_m", "back")
-BACK_TYPES = ("adiabatic", "fixed_temp", "convective", "heat_flux")
+BACK_TYPES = ("adiabatic", "fixed_temp", "convective", "heat_flux", "exposed")
 ORIGINS = ("node_tag", "material_tag", "mapping", "config", "alias", "default")
 
 

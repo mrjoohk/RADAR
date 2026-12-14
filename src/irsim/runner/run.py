@@ -104,7 +104,7 @@ def input_hash_and_version(config_hash: str, state_vectors: StateVectors | None)
     return ih, f"irsim {irsim.__version__}" + (f"+g{sha}" if sha else "")
 
 
-def _count_back_faces(sample, mesh, acc: dict) -> None:
+def _count_back_faces(sample, mesh, acc: dict, back_of=None) -> None:
     """Add this frame's object samples whose face is seen from behind and has a solved temperature.
 
     Rendering is two-sided but the thermal model heats the counter-clockwise side only, so such a
@@ -114,6 +114,8 @@ def _count_back_faces(sample, mesh, acc: dict) -> None:
     face = sample.face_idx[hit]
     behind = np.einsum("ij,ij->i", sample.normal_eff[hit], mesh.normal[face]) < 0.0
     behind &= np.isnan(mesh.fixed_temperature_k[face])
+    if back_of is not None:                                        # exposed faces have a solved back side
+        behind &= back_of[face] < 0
     for i in np.unique(mesh.object_idx[face]):
         of = mesh.object_idx[face] == i
         tot = acc.setdefault(mesh.object_ids[i], [0, 0])
@@ -172,7 +174,7 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
             timing[name] = timing.get(name, 0.0) + dt
     if diag is not None:
         if ctx.thermal is not None:
-            _count_back_faces(rr.sample, ctx.mesh, diag.setdefault("back_face_samples", {}))
+            _count_back_faces(rr.sample, ctx.mesh, diag.setdefault("back_face_samples", {}), ctx.facets.back_of)
         if fr.clamped:
             diag["emissivity_angle_clamped"] = diag.get("emissivity_angle_clamped", 0) + fr.clamped
         for key, val in {**rr.diag, **det.diag}.items():
@@ -195,13 +197,19 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
 
     from ..geometry.solar import solar_position
     from ..render.thermal_geometry import FacetVisibility, lit_fraction, sky_view_factors
-    from ..thermal.facets import build_thermal_facets
+    from ..thermal.facets import add_back_facets, build_thermal_facets
     from ..thermal.model import build_layer_grid, load_weather, run_thermal
 
     g = validated.get
     _, _, facet_rng = make_rng_streams(g("run.seed", 0), frames.k, g("thermal.sample_seed", 0))
     facets, points = build_thermal_facets(mesh, ground, g("thermal.ground_cell_m"), g("thermal.ground_extent_m"),
                                           g("thermal.sun_samples_per_facet"), facet_rng)
+    by_index = {m.index: m for m in mats}
+    exposed_mat = np.array([by_index[i].thermal is not None and by_index[i].thermal.back.type == "exposed"
+                            for i in range(len(mats))], dtype=bool)
+    if exposed_mat.any() and mesh.n_faces:
+        exposed = exposed_mat[np.asarray(mesh.material_idx, dtype=np.int64)] & np.isnan(mesh.fixed_temperature_k)
+        facets, points = add_back_facets(facets, points, exposed)
     grid = build_layer_grid(facets, mats, frames.k, log)
     spin = g("thermal.spinup_h")                     # seconds after suffix conversion
     t0 = frames.t_utc[0] - timedelta(seconds=spin)

@@ -84,3 +84,30 @@ def build_thermal_facets(mesh: SceneMesh, ground: GroundModel, ground_cell_m: fl
     far_pts = np.repeat(centres[F + n_cells:][:, None, :], n_samples, axis=1)
     pts = np.concatenate([obj_pts, cell_pts, far_pts]) + POINT_OFFSET_M * normal[:, None, :]
     return facets, pts
+
+
+# ------------------------------------------------------------------ UF-05-08
+@traced("irsim.thermal.add_back_facets", assumptions=("A14",))
+def add_back_facets(facets: ThermalFacets, points: np.ndarray, exposed: np.ndarray) -> tuple[ThermalFacets, np.ndarray]:
+    """Append a back facet (kind 3, normal −n) for every exposed object face (UF-05-08).
+
+    Existing facet indices do not move. The back sample points are the front ones moved 2e-3 m against
+    the normal (the front points sit 1e-3 m in front of the face).
+    """
+    exposed = np.asarray(exposed, dtype=bool)
+    idx = np.nonzero(exposed)[0]
+    if idx.size == 0:
+        return facets, points
+    n0 = facets.n
+    back_of = np.full(n0 + idx.size, -1, dtype=np.int64)
+    back_of[idx] = n0 + np.arange(idx.size)
+    cat = np.concatenate
+    out = ThermalFacets(
+        facets.n_object, facets.ground_grid, facets.far_index,
+        ro(cat([facets.center_m, facets.center_m[idx]])), ro(cat([facets.normal, -facets.normal[idx]])),
+        ro(cat([facets.area_m2, facets.area_m2[idx]])), ro(cat([facets.material_idx, facets.material_idx[idx]])),
+        ro(cat([facets.kind, np.full(idx.size, 3, dtype=facets.kind.dtype)])),
+        ro(cat([facets.fixed_temperature_k, np.full(idx.size, np.nan)])), ro(back_of))
+    pts = np.asarray(points)
+    back_pts = pts[idx] - 2e-3 * facets.normal[idx][:, None, :]
+    return out, cat([pts, back_pts])

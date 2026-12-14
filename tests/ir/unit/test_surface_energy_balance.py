@@ -115,3 +115,34 @@ def test_env_temperature_modes():
     with pytest.raises(ThermalError) as ei:
         env_temperature(np.array([np.nan, 300.0, 300.0]), fac, "scene_mean", 280.0)
     assert ei.value.code == "non_finite_env"
+
+
+def test_exposed_back_thin_and_thick_plate():
+    """back = exposed: the back node gets its own surface energy balance from the back facet's forcing."""
+    eps = 0.9
+    # facet 0 = front surface (solved row), facet 1 = its back facet (forcing only)
+    f = Forcing(np.array([480.0, 0.0]), np.array([300.0, 400.0]), 0.0, 280.0)
+    n = 3
+    thin = LayerGrid(n, np.array([[50.0, 100.0, 50.0]]), np.full((1, n - 1), 1e5), np.array([n]),
+                     (BackSpec("exposed"),), np.array([1e-3]), {})
+    T = np.full((1, n), 280.0)
+    for _ in range(6000):
+        T, qs, qb = thermal_step(T, thin, np.array([0]), f, f, np.array([eps, eps]), 60.0, back_index=np.array([1]))
+    t_eq = ((480.0 + eps * 700.0) / (2 * eps * SIGMA_SB)) ** 0.25
+    assert abs(T[0, 0] - t_eq) <= 0.01 and abs(T[0, -1] - t_eq) <= 0.01
+    assert abs(qs[0] + qb[0]) < 1e-6                                       # steady: in at the front, out at the back
+    # thick, low-conductance slab: ΔT across it = through-flux × d / k
+    d, k, nn = 0.05, 0.5, 11
+    h = d / (nn - 1)
+    C = np.full(nn, 1e6 * h)
+    C[[0, -1]] *= 0.5
+    thick = LayerGrid(nn, C[None], np.full((1, nn - 1), k / h), np.array([nn]), (BackSpec("exposed"),),
+                      np.array([d]), {})
+    T = np.full((1, nn), 280.0)
+    for _ in range(20000):
+        T, qs, qb = thermal_step(T, thick, np.array([0]), f, f, np.array([eps, eps]), 60.0, back_index=np.array([1]))
+    assert abs(qs[0] + qb[0]) < 1e-6 and qs[0] > 1.0
+    assert (T[0, 0] - T[0, -1]) == pytest.approx(qs[0] * d / k, rel=1e-6)
+    with pytest.raises(ThermalError) as ei:                                 # exposed back needs its facet
+        thermal_step(T, thick, np.array([0]), f, f, np.array([eps, eps]), 60.0)
+    assert ei.value.code == "missing_back_facet"

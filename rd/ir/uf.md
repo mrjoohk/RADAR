@@ -392,7 +392,7 @@
 - Goal: (P1) 소재 레코드의 thermal 절에서 열 물성·층 구성·뒷면 경계조건을 만든다
 - I/O Contract:
     Input:
-      - thermal: dict, solar_absorptivity ∈ [0, 1], emissivity_lw ∈ [0, 1], layers: list[{thickness_m ≥ 1e-4, k_wmk > 0, rho_kgm3 > 0, cp_jkgk > 0}] 길이 1 ~ 50, back{type ∈ {adiabatic, fixed_temp, convective, heat_flux}, t_k | h_wm2k·t_k | q_wm2}, source
+      - thermal: dict, solar_absorptivity ∈ [0, 1], emissivity_lw ∈ [0, 1], layers: list[{thickness_m ≥ 1e-4, k_wmk > 0, rho_kgm3 > 0, cp_jkgk > 0}] 길이 1 ~ 50, back{type ∈ {adiabatic, exposed, fixed_temp, convective, heat_flux}, t_k | h_wm2k·t_k | q_wm2}, source
     Output:
       - tm: ThermalMaterial(alpha_s, eps_lw, layers float64 [J_l, 4], back: BackSpec, source)
 - Algorithm Summary:
@@ -1131,6 +1131,7 @@
 - Algorithm Summary:
     C(T^{n+1} − T^n)/dt = ½[A T^{n+1} + b^{n+1}] + ½[A T^n + b^n]입니다. 표면 행에는 q_s를 넣되 σT⁴는 T^n 주변에서 1차 선형화합니다.
     뒷면 행은 back 종류(단열·고정·대류·유속)를 따릅니다. 일괄 Thomas로 풀고, 얻은 T^{n+1}에서 선형화를 다시 해 Newton 1회 더 풉니다.
+    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다.
     고정 온도 면은 건너뜁니다.
 - Edge Cases:
     - 풀이 결과 비유한 또는 T ≤ 0 K: ThermalError(facet_index = 첫 위반 면)
@@ -1142,9 +1143,34 @@
       - tests/ir/unit/test_thermal_conduction.py::test_slab_steady_linear_profile
       - tests/ir/unit/test_thermal_conduction.py::test_periodic_semi_infinite_amplitude_phase
       - tests/ir/unit/test_surface_energy_balance.py::test_radiative_equilibrium_thin_plate
+      - tests/ir/unit/test_surface_energy_balance.py::test_exposed_back_thin_and_thick_plate
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-05-08
+- Parent IF: IF-12
+- Goal: (P1) back = exposed인 면마다 법선이 반대인 뒷면 열 면을 덧붙인다
+- I/O Contract:
+    Input:
+      - facets: ThermalFacets, points float64 [N_f, S, 3], exposed: bool [n_object](열로 풀고 소재 back = exposed인 객체 면)
+    Output:
+      - facets': ThermalFacets(끝에 kind = 3 뒷면 열 면 추가, back_of int64 [N_f'](앞면 → 뒷면 열 면 색인, 없으면 −1)), points' float64 [N_f', S, 3]
+- Algorithm Summary:
+    뒷면 열 면은 앞면과 같은 중심·면적·소재, 법선 −n, fixed_temperature NaN. 표본점은 앞면 표본점을 법선 반대로 2e-3 m 옮김(앞면은 +1e-3 m 띄움). 기존 색인은 바꾸지 않음(D-IR6 유지).
+    facet_of는 객체 면을 뒤에서 본 표본(normal_eff · n < 0)이고 back_of ≥ 0이면 뒷면 열 면을 고름. 열 층 격자는 kind 3을 풀지 않고, 앞면 행의 뒷면 경계가 그 forcing을 씀.
+- Edge Cases:
+    - exposed 면 0개: 입력 그대로
+    - exposed인데 고정 온도 면: 대상 아님(풀지 않으므로)
+    - 하늘 조망·일사 비율·주변 온도는 다른 면과 같은 함수로 계산(뒷면 열 면도 장면 평균 T_env에 들어감)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_thermal_facets.py::test_back_facets_for_exposed_faces
+      - Coverage target: >= 90%
+    Chain Verification:
+      - tests/ir/integration/test_thin_shell_integration.py::test_back_side_seen_by_sensor
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-05-06

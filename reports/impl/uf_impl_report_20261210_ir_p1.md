@@ -72,6 +72,8 @@ Test run: `python -m pytest tests/ir -q --cov=irsim` → 164 passed(GPU 시험 �
 
 시험(7번까지): IR 191개 통과(커버리지 97 %). radarsim 코드는 바꾸지 않아 RADAR 시험은 다시 돌리지 않았습니다.
 
+8. **양면이 드러난 얇은 판(2026-12-14):** 뒷면 조건 `exposed`와 뒷면 열 면(UF-05-08)을 더했습니다. 풀이기가 두 표면의 에너지 수지를 함께 풀고, 뒤에서 본 화소는 뒷면 온도를 씁니다. 자세한 내용은 `reports/ir/p1_chain/thin_shell.md`에 있습니다. IR 218개 통과.
+
 시험(4번까지): IR 177개 통과(커버리지 97 %), RADAR 443개 통과(slow 34개 제외, 1번 최종 수정 전에 실행. 1번은 radarsim을 건드리지 않음).
 
 ## 성능

@@ -646,6 +646,7 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-05-05 | IF-05 | step_conduction_cn | T, grid, forcing | T_next |
 | UF-05-06 | IF-05 | compute_env_temperature | T_surface | float |
 | UF-05-07 | IF-05 | run_thermal_simulation | facets, weather | ThermalResult |
+| UF-05-08 | IF-05 | add_back_facets | ThermalFacets, exposed | ThermalFacets |
 | UF-06-01 | IF-06 | load_atmosphere_table | Path | AtmTable |
 | UF-06-02 | IF-06 | resample_table_spectral | AtmTable, grid | AtmTable |
 | UF-06-03 | IF-06 | homogeneous_frame_state | 매개변수, sun | AtmosphereState |
@@ -700,4 +701,4 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-10 | IF-12 | mapping_cli_init_check | 모델, 매핑 | .yaml / 표 |
 | UF-12-11 | IF-12 | export_material_preview | 모델, 매핑 | .glb |
 
-UF 후보 97개. 검증 책임: UF-local 80, guard-rail + IF-chain 15, IF-acceptance 2.
+UF 후보 98개. 검증 책임: UF-local 81, guard-rail + IF-chain 15, IF-acceptance 2.

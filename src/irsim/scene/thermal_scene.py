@@ -16,7 +16,7 @@ from ..types import BackSpec, SceneMesh, ThermalMaterial, ro
 
 MAX_FACES = 5_000_000
 MAX_ITER = 64
-BACK_TYPES = ("adiabatic", "fixed_temp", "convective", "heat_flux")
+BACK_TYPES = ("adiabatic", "fixed_temp", "convective", "heat_flux", "exposed")
 
 
 def _num(key: str, v, lo: float | None = None, hi: float | None = None, lo_open: bool = False) -> float:
