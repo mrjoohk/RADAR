@@ -24,6 +24,7 @@ class RawMesh:
     src_poly: np.ndarray     # int32 [F] index of the source polygon
     usemtl: tuple[str, ...]  # length F
     n_poly: int
+    uv: np.ndarray | None = None   # float64 [F,3,2] per corner, v up (OBJ/USD convention), NaN = none (REQ-023)
 
 
 @dataclass(frozen=True)
@@ -58,7 +59,7 @@ def parse_obj(mesh_path: str | Path, key: str = "mesh_path") -> RawMesh:
     """Read v / f / usemtl from a Wavefront OBJ; fan-triangulate n-gons (UF-02-01).
 
     Negative indices count back from the vertices read so far. Faces before any usemtl get
-    the name "default". Other statements (o, g, vt, vn, mtllib, s, ...) are ignored.
+    the name "default". vt gives corner UVs when faces use v/vt. Other statements are ignored.
     """
     path = Path(mesh_path)
     if path.suffix.lower() != ".obj":
@@ -71,6 +72,8 @@ def parse_obj(mesh_path: str | Path, key: str = "mesh_path") -> RawMesh:
     faces: list[tuple[int, int, int]] = []
     src: list[int] = []
     names: list[str] = []
+    tex: list[tuple[float, float]] = []
+    uvs: list = []
     current = "default"
     n_poly = 0
     for line_no, line in enumerate(text.splitlines(), 1):
@@ -86,12 +89,23 @@ def parse_obj(mesh_path: str | Path, key: str = "mesh_path") -> RawMesh:
             if len(xyz) != 3 or not all(math.isfinite(x) for x in xyz):
                 raise SceneError("mesh_non_finite", f"{path}:{line_no}: {line.strip()!r}")
             verts.append(xyz)
+        elif tag == "vt":
+            try:
+                tex.append((float(parts[1]), float(parts[2]) if len(parts) > 2 else 0.0))
+            except (ValueError, IndexError) as exc:
+                raise SceneError("mesh_non_finite", f"{path}:{line_no}: {line.strip()!r}") from exc
         elif tag == "f":
             idx = [_obj_index(t, len(verts), path, line_no) for t in parts[1:]]
             if len(idx) < 3:
                 raise SceneError("mesh_bad_face", f"{path}:{line_no}: face with {len(idx)} vertices")
+            ti = []
+            for t in parts[1:]:
+                bits = t.split("/")
+                ti.append(_obj_index(bits[1], len(tex), path, line_no) if len(bits) > 1 and bits[1] else None)
             for k in range(1, len(idx) - 1):
                 faces.append((idx[0], idx[k], idx[k + 1]))
+                c = (ti[0], ti[k], ti[k + 1])
+                uvs.append(None if None in c else [tex[j] for j in c])
                 src.append(n_poly)
                 names.append(current)
             n_poly += 1
@@ -99,9 +113,12 @@ def parse_obj(mesh_path: str | Path, key: str = "mesh_path") -> RawMesh:
             current = " ".join(parts[1:]) if len(parts) > 1 else "default"
     if not faces:
         raise SceneError("mesh_empty", f"{path}: no faces")
+    uv = None
+    if any(u is not None for u in uvs):
+        uv = np.array([u if u is not None else [[np.nan, np.nan]] * 3 for u in uvs], dtype=np.float64)
     return RawMesh(vertices=np.asarray(verts, dtype=np.float64).reshape(-1, 3),
                    faces=np.asarray(faces, dtype=np.int32), src_poly=np.asarray(src, dtype=np.int32),
-                   usemtl=tuple(names), n_poly=n_poly)
+                   usemtl=tuple(names), n_poly=n_poly, uv=uv)
 
 
 MODEL_SUFFIXES = {".obj": "obj", ".usd": "usd", ".usda": "usd", ".usdc": "usd", ".gltf": "gltf", ".glb": "gltf"}

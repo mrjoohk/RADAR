@@ -34,7 +34,7 @@ def resolve_material_temperature(sample: SampleField, mesh: SceneMesh, ground: G
     obj = hk == 0
     if np.any(obj):
         f = sample.face_idx[obj]
-        mat[obj] = mesh.material_idx[f]
+        mat[obj] = mesh.sample_material(f, sample.point_m[obj])
         temp[obj] = mesh.fixed_temperature_k[f]
     reg = hk == 1
     if np.any(reg):

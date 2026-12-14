@@ -610,9 +610,21 @@ def compute_ir_config_hash(normalized: Mapping[str, IrConfigValue]) -> str:
                 for fld in OBJECT_PATH_FIELDS:
                     if o.get(fld) is not None:
                         o[fld] = _path_digest(f"scene.objects[{i}].{fld}", o[fld])
+                from ..interop.digest import mapping_digest, model_digest
                 if Path(o["mesh_path"]["file"]).suffix.lower() in (".gltf", ".usd", ".usda", ".usdc"):
-                    from ..interop.digest import model_digest
                     o["mesh_path"]["sha256"] = model_digest(o["mesh_path"]["file"], f"scene.objects[{i}].mesh_path")
+                if o.get("mapping_path") is not None:
+                    o["mapping_path"]["sha256"] = mapping_digest(o["mapping_path"]["file"], f"scene.objects[{i}].mapping_path")
+                parts = {}
+                for pk, pc in (o.get("parts") or {}).items():
+                    pc = dict(pc)
+                    if isinstance(pc.get("material_map"), dict) and isinstance(pc["material_map"].get("image"), str):
+                        mm = dict(pc["material_map"])
+                        mm["image"] = _path_digest(f"scene.objects[{i}].parts.{pk}.material_map.image", mm["image"])
+                        pc["material_map"] = mm
+                    parts[pk] = pc
+                if parts:
+                    o["parts"] = parts
                 objs.append(o)
             v = objs
         items[k] = [_canon(v, k), cv.unit]

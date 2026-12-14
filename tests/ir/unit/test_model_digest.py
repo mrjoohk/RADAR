@@ -70,3 +70,25 @@ def _has_pxr():
     except ImportError:
         return False
     return True
+
+
+def test_config_hash_follows_material_map_images(tmp_path):
+    from ir_support import write_index_png, write_textured_plate_obj
+
+    from irsim.config.validate import validate_ir_config
+    from irsim.interop.digest import mapping_digest
+    from irsim.scenarios import geom_ir0_config
+    png = write_index_png(tmp_path / "m.png", [[0, 1]])
+    plate = str(write_textured_plate_obj(tmp_path / "p.obj"))
+    part = {"material": "blackbody", "temperature_k": 300.0,
+            "material_map": {"image": str(png), "lut": {0: "blackbody", 1: "gray_0p7"}}}
+    cfg = geom_ir0_config("LW0", objects=[{"id": "p", "mesh_path": plate, "axes": "z_up", "parts": {"plate": part}}])
+    h0 = validate_ir_config(cfg).config_hash
+    write_index_png(png, [[1, 0]])
+    assert validate_ir_config(cfg).config_hash != h0
+    irmap = tmp_path / "p.irmap.yaml"
+    irmap.write_text("irmap_version: 1\nparts:\n  - match: {material: plate}\n    material: blackbody\n"
+                     "    material_map: {image: m.png, lut: {0: blackbody}}\n", encoding="utf-8")
+    d0 = mapping_digest(irmap)
+    write_index_png(png, [[0, 0]])
+    assert mapping_digest(irmap) != d0

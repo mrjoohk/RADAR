@@ -80,8 +80,11 @@ def ground_intersections(origin, dirs: np.ndarray, ground: GroundModel
 
 
 # ------------------------------------------------------------------ UF-04-06
-def moller_trumbore(o: np.ndarray, d: np.ndarray, v0: np.ndarray, v1: np.ndarray, v2: np.ndarray):
-    """Ray–triangle distances (NaN where missed), o [3], d/v* [N,3]."""
+EDGE_TOL = 1e-9                 # barycentric slack for samples the rasterizer put on a shared edge
+
+
+def moller_trumbore(o: np.ndarray, d: np.ndarray, v0: np.ndarray, v1: np.ndarray, v2: np.ndarray, tol: float = 0.0):
+    """Ray–triangle distances (NaN where missed), o [3], d/v* [N,3]; tol widens the barycentric bounds."""
     e1, e2 = v1 - v0, v2 - v0
     pv = np.cross(d, e2)
     det = np.einsum("ij,ij->i", e1, pv)
@@ -92,7 +95,7 @@ def moller_trumbore(o: np.ndarray, d: np.ndarray, v0: np.ndarray, v1: np.ndarray
         qv = np.cross(tv, e1)
         v = np.einsum("ij,ij->i", d, qv) * inv
         t = np.einsum("ij,ij->i", e2, qv) * inv
-    ok = (np.abs(det) > 1e-300) & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0)
+    ok = (np.abs(det) > 1e-300) & (u >= -tol) & (v >= -tol) & (u + v <= 1 + tol) & (t > 0)
     return np.where(ok, t, np.nan)
 
 
@@ -120,7 +123,13 @@ def resolve_visibility(tri_id: np.ndarray, src_face: np.ndarray, t_ground: np.nd
         tri = mesh.vertices[mesh.faces[f]]
         d = dirs.reshape(-1, 3)[sel]
         t_obj = moller_trumbore(o, d, tri[:, 0], tri[:, 1], tri[:, 2])
-        n_fail = int(np.count_nonzero(np.isnan(t_obj)))
+        miss = np.isnan(t_obj)
+        n_fail = int(np.count_nonzero(miss))
+        if n_fail:
+            # the raster test already put the sample on this triangle; on a shared edge the exact test can fail
+            # by rounding on both triangles, which would show the ground through a crack. Accept near misses.
+            t_obj[miss] = moller_trumbore(o, d[miss], tri[miss, 0], tri[miss, 1], tri[miss, 2], tol=EDGE_TOL)
+            n_fail = int(np.count_nonzero(np.isnan(t_obj)))
         closer = np.isfinite(t_obj) & (t_obj < t_ground.ravel()[sel])
         idx = sel[closer]
         hk = hit_kind.ravel()
@@ -161,7 +170,8 @@ def truth_layers(sample: SampleField, mesh: SceneMesh, ground: GroundModel, s: i
     mat = np.full(hk.shape, ground.background_material_idx, dtype=np.int16)
     obj = np.full(hk.shape, -1, dtype=np.int16)
     o = hk == 0
-    mat[o] = mesh.material_idx[fi[o]]
+    if np.any(o):
+        mat[o] = mesh.sample_material(fi[o], centre(sample.point_m, s, margin, ny, nx)[o])
     obj[o] = mesh.object_idx[fi[o]]
     r = hk == 1
     if np.any(r):

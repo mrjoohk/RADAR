@@ -51,7 +51,16 @@ def _prepare(tris: np.ndarray, W: int, H: int):
 
 
 def _edge(ax, ay, bx, by, px, py):
-    return (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+    """Edge function of (a → b) at p, always evaluated from the lexicographically smaller endpoint.
+
+    A shared edge seen from its two triangles then gives exactly opposite values, so the top-left
+    rule hands every sample on it to exactly one of them (no cracks from rounding).
+    """
+    sw = (ax > bx) | ((ax == bx) & (ay > by))
+    sx, sy = np.where(sw, bx, ax), np.where(sw, by, ay)
+    tx, ty = np.where(sw, ax, bx), np.where(sw, ay, by)
+    e = (tx - sx) * (py - sy) - (ty - sy) * (px - sx)
+    return np.where(sw, -e, e)
 
 
 def _inside(e, dx, dy):
@@ -124,6 +133,14 @@ def rasterize_cpu(tris, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 _KERNEL_SRC = r"""
+__device__ double edge_fn(double ax, double ay, double bx, double by, double px, double py)
+{
+    bool sw = (ax > bx) || (ax == bx && ay > by);
+    double sx = sw ? bx : ax, sy = sw ? by : ay, tx = sw ? ax : bx, ty = sw ? ay : by;
+    double e = (tx - sx) * (py - sy) - (ty - sy) * (px - sx);
+    return sw ? -e : e;
+}
+
 extern "C" __global__
 void raster(const double* __restrict__ t, const double* __restrict__ area2, const long long* __restrict__ ids,
             const long long* __restrict__ bb, int n, int W, unsigned long long* __restrict__ out)
@@ -147,9 +164,9 @@ void raster(const double* __restrict__ t, const double* __restrict__ area2, cons
     for (long long p = threadIdx.x; p < total; p += blockDim.x) {
         long long px_i = bx0 + p % bw, py_i = by0 + p / bw;
         double px = (double)px_i, py = (double)py_i;
-        double e0 = (x2 - x1) * (py - y1) - (y2 - y1) * (px - x1);
-        double e1 = (x0 - x2) * (py - y2) - (y0 - y2) * (px - x2);
-        double e2 = (x1 - x0) * (py - y0) - (y1 - y0) * (px - x0);
+        double e0 = edge_fn(x1, y1, x2, y2, px, py);
+        double e1 = edge_fn(x2, y2, x0, y0, px, py);
+        double e2 = edge_fn(x0, y0, x1, y1, px, py);
         bool in = (e0 > 0 || (e0 == 0 && tl12)) && (e1 > 0 || (e1 == 0 && tl20)) && (e2 > 0 || (e2 == 0 && tl01));
         if (!in) continue;
         double q = (e0 * q0 + e1 * q1 + e2 * q2) / a2;

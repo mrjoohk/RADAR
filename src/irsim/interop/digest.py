@@ -54,3 +54,22 @@ def model_digest(mesh_path, key: str = "mesh_path") -> str:
         entries += [[str(u), "unresolved"] for u in unresolved]
         return _combine(entries)
     return sha256_file(path)
+
+
+def mapping_digest(mapping_path, key: str = "mapping_path") -> str:
+    """sha256 of a mapping file plus the material-map images its rules name (paths relative to the file)."""
+    path = Path(mapping_path)
+    if not path.is_file():
+        raise ConfigError(key, "source_unreadable", f"{path}: no such file", str(path))
+    entries = [[path.name, sha256_file(path)]]
+    try:
+        import yaml
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    except Exception:                                              # the loader reports the YAML error itself
+        return sha256_file(path)
+    for rule in doc.get("parts") or []:
+        mm = rule.get("material_map") if isinstance(rule, dict) else None
+        if isinstance(mm, dict) and isinstance(mm.get("image"), str):
+            f = Path(mm["image"]) if Path(mm["image"]).is_absolute() else path.parent / mm["image"]
+            entries.append([mm["image"], sha256_file(f) if f.is_file() else "missing"])
+    return sha256_file(path) if len(entries) == 1 else _combine(entries)

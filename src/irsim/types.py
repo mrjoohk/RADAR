@@ -121,6 +121,14 @@ class SceneMesh:
     src_face: np.ndarray | None = None   # int32 [F], face index in the object's loaded model (IF-12)
     n_src: tuple[int, ...] = ()          # faces of each object's loaded model
     models: tuple = ()                   # per object: {id, mesh_path, format, sha256, mapping…} (IF-12)
+    texture: Any = None                  # TextureMaps when parts use material maps (REQ-023)
+
+    def sample_material(self, face, point) -> np.ndarray:
+        """Material index of samples on faces (texture maps looked up at the sample point)."""
+        base = self.material_idx[face]
+        if self.texture is None:
+            return base
+        return self.texture.sample_material(face, point, self.vertices, self.faces, base).reshape(np.shape(face))
 
     @property
     def n_faces(self) -> int:

@@ -70,7 +70,8 @@ _OBJECT = {
     "pitch_deg": K("float", 0.0, lo=-360.0, hi=360.0),    # guard
     "roll_deg": K("float", 0.0, lo=-360.0, hi=360.0),     # guard
     "parts": MapOf({"material": K("str", REQUIRED), "temperature_k": K("float", **T_RANGE),
-                    "thickness_m": K("float", lo=1e-4), "back": K("mapping")}, default=OPTIONAL),
+                    "thickness_m": K("float", lo=1e-4), "back": K("mapping"), "material_map": K("mapping")},
+                   default=OPTIONAL),
     "mapping_path": K("str"),
     "temperature_k": K("float", **T_RANGE),
     "temperature_map_path": K("str"),

@@ -270,10 +270,15 @@ Output: facets (ThermalFacets), result (ThermalResult)
 │     Note: 객체·지면 셀 면적 가중 평균 또는 t_air
 │     Verification Owner: UF-local
 │
-└── UF-05-07: run_thermal_simulation       [depends on UF-05-01 ~ 06]
-      Input:  facets, layer grids, weather, sun_at, IF-04 질의, frames, dt, spinup → Output: ThermalResult
-      Note: 시간 루프, 일사 질의 재사용(태양 변화 < 0.25°), 수렴 판정, 프레임 보간, 에너지 잔차
-      Verification Owner: guard-rail + IF-chain
+├── UF-05-07: run_thermal_simulation       [depends on UF-05-01 ~ 06, 08]
+│     Input:  facets, layer grids, weather, sun_at, IF-04 질의, frames, dt, spinup → Output: ThermalResult
+│     Note: 시간 루프, 일사 질의 재사용(태양 변화 < 0.25°), 수렴 판정, 프레임 보간, 에너지 잔차
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-05-08: add_back_facets              [depends on UF-05-01]
+      Input:  ThermalFacets, points, exposed → Output: ThermalFacets(뒷면 열 면 kind 3, back_of)
+      Note: (P1) back = exposed 객체 면마다 법선이 반대인 뒷면 열 면
+      Verification Owner: UF-local
 
 ---
 
@@ -589,9 +594,26 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 │     Input:  모델, 매핑 파일, 소재 DB → Output: 매핑 파일 초안 / 점검 표·종료 코드
 │     Verification Owner: UF-local
 │
-└── UF-12-11: export_material_preview      [depends on UF-12-04, UF-02-05]
-      Input:  모델, 매핑, quantity → Output: .glb(소재 값 색)
-      Verification Owner: UF-local
+├── UF-12-11: export_material_preview      [depends on UF-12-04, UF-02-05]
+│     Input:  모델, 매핑, quantity → Output: .glb(소재 값 색)
+│     Verification Owner: UF-local
+│
+├── UF-12-12: load_material_map
+│     Input:  그림, 값→소재 표 → Output: MaterialMap(텍셀 → 소재 색인)
+│     Verification Owner: UF-local
+│
+├── UF-12-13: assign_texture_materials     [depends on UF-12-12, UF-02-10]
+│     Input:  SceneMesh, 원본 삼각형·UV → Output: SceneMesh(면 소재, TextureMaps)
+│     Verification Owner: UF-local
+│
+├── UF-12-14: import_engine_model          [Blender 외부 도구 → UF-12-02가 읽음]
+│     Input:  Unity·Unreal 원본(.fbx 등) → Output: irsim .glb, 변환 보고
+│     Note: UCX_ 등 충돌 메시·LOD1+ 제거, 사용자 속성 irsim_* → extras.irsim
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-12-15: export_engine_results        [depends on UF-12-08]
+      Input:  run_dir, engine, frame → Output: .fbx/.glb(정점 색, UV irsim_T), .irsim.json
+      Verification Owner: guard-rail + IF-chain
 
 (UF-02-01은 확장자별 로더 등록 구조로 UF-12-01·02를 부르고, UF-02-08은 PartTable을 받습니다.)
 
@@ -700,5 +722,9 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-09 | IF-12 | model_digest | Path | str |
 | UF-12-10 | IF-12 | mapping_cli_init_check | 모델, 매핑 | .yaml / 표 |
 | UF-12-11 | IF-12 | export_material_preview | 모델, 매핑 | .glb |
+| UF-12-12 | IF-12 | load_material_map | 그림, 표 | MaterialMap |
+| UF-12-13 | IF-12 | assign_texture_materials | SceneMesh, UV | SceneMesh |
+| UF-12-14 | IF-12 | import_engine_model | 엔진 원본 자산 | .glb, 보고 |
+| UF-12-15 | IF-12 | export_engine_results | run_dir, engine | .fbx/.glb, .irsim.json |
 
-UF 후보 98개. 검증 책임: UF-local 81, guard-rail + IF-chain 15, IF-acceptance 2.
+UF 후보 102개. 검증 책임: UF-local 83, guard-rail + IF-chain 17, IF-acceptance 2.

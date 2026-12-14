@@ -1,7 +1,7 @@
 # 3D 도구와 irsim의 IR 계수 연동 설계 제안
 
 Date: 2026-12-14
-상태: 2026-12-14 사용자가 USD 먼저, 다음 glTF로 진행을 정함. S1 ~ S3의 핵심(매핑 파일, 태그, 부품 두께·뒷면·고정 온도, USD·glTF 읽기, 결과 내보내기)은 구현했습니다(REQ-021·022, IF-12, `reports/ir/interop/usd_gltf_interop.md`). 이어서 명령줄 도구(init·check·preview)와 소재 확인용 내보내기도 구현했습니다. S4 중 얇은 판(`back: {type: exposed}`)도 구현했습니다. Blender 애드온, PBR 추정, 텍스처 소재 맵은 아직입니다.
+상태: 2026-12-14 사용자가 USD 먼저, 다음 glTF로 진행을 정함. S1 ~ S3의 핵심(매핑 파일, 태그, 부품 두께·뒷면·고정 온도, USD·glTF 읽기, 결과 내보내기)은 구현했습니다(REQ-021·022, IF-12, `reports/ir/interop/usd_gltf_interop.md`). 이어서 명령줄 도구(init·check·preview)와 소재 확인용 내보내기도 구현했습니다. S4 중 얇은 판(`back: {type: exposed}`)과 텍스처 소재 맵(REQ-023)도 구현했습니다. Unity·Unreal FBX는 Blender를 백그라운드로 불러 바꾸는 연동을 구현했습니다(REQ-024, `reports/ir/interop/engine_bridge.md`). Blender 애드온의 고르기 화면과 PBR 추정은 아직입니다.
 관련: REQ-002(3D 모델 적재), REQ-003·REQ-013(소재 DB), REQ-015(열 모델), Q-10(OBJ 외 형식, 미해결)
 
 ## 1. 하려는 것
@@ -73,7 +73,7 @@ Date: 2026-12-14
 
 - 노드(node) `extras`에도 같은 태그를 허용하고, 노드 태그가 소재 태그보다 우선합니다(같은 도료를 쓰는 부품마다 두께가 다를 때).
 - `doubleSided: true`인 소재가 `solved`면 경고합니다. 얇은 판일 가능성이 높아 `thin_shell`을 검토하라는 뜻입니다.
-- Blender의 glTF 내보내기가 사용자 속성을 `extras`로 내보내는 옵션을 가진 것으로 알고 있으나, 문서 사이트가 자동 접근을 막아 확인하지 못했습니다. 구현 전에 확인합니다.
+- Blender의 glTF 내보내기가 사용자 속성을 `extras`로 내보내는 옵션을 가진 것으로 알고 있으나, 문서 사이트가 자동 접근을 막아 확인하지 못했습니다. 구현 전에 확인합니다. (2026-12-14 Blender 5.3.1로 확인: `export_extras=True`면 객체·소재 사용자 속성이 extras로 나감. `engine_bridge.md`)
 
 ### OpenUSD (.usd, .usda, .usdc)
 
@@ -192,4 +192,4 @@ S1만으로도 "어떤 도구든 glTF로 내보내고 매핑 파일을 쓰면 �
 - glTF 2.0 규격(ISO/IEC 12113:2022), `extras`와 확장 규칙: https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html
 - NVIDIA OVRTX, Non-Visual Materials(`omni:simready:nonvisual:base`·`coating`·`attributes`, Material prim에 붙임, 라이다·레이더·음향용이며 열·적외는 다루지 않음): https://nvidia-omniverse.github.io/ovrtx/0.6.0/sensors/nonvisual_materials.html
 - DIRSIG 소재 DB 형식, 소재 맵(그림 + 값→소재 표): https://dirsig.cis.rit.edu/docs/new/mat.html
-- 확인하지 못한 것: Blender glTF 사용자 속성 내보내기(문서 접근 차단), OpenFlight 면 기록의 IR 소재 코드, OGC CDB 기본 소재 표의 내용.
+- 확인하지 못한 것: OpenFlight 면 기록의 IR 소재 코드, OGC CDB 기본 소재 표의 내용.

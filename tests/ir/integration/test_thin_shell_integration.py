@@ -50,3 +50,23 @@ def test_back_side_seen_by_sensor(tmp_path):
     assert np.min(np.abs(truth[:, None] - t_front[None, :]), axis=1).min() > 0.5
     adia = run_ir_scenario(_cfg(tmp_path, None), tmp_path / "adiabatic", backend="cpu")
     assert "FACES_SEEN_FROM_BEHIND" in [c for c, _ in adia.warnings]
+
+
+def test_subdivided_plate_has_no_cracks(tmp_path):
+    """Sensor samples never see the ground through a subdivided plate (no T-junction cracks)."""
+    from irsim.geometry.frames import build_frame_set
+    from irsim.render.view import render_view
+    from irsim.scene.assembly import assemble_scene
+
+    p = tmp_path / "flat.obj"
+    p.write_text("v -6 -6 0.3\nv 6 -6 0.3\nv 6 6 0.3\nv -6 6 0.3\nusemtl p\nf 1 2 3 4\n", encoding="utf-8")
+    obj = {"id": "flat", "mesh_path": str(p), "axes": "z_up", "parts": {"p": {"material": "armor_olive"}}}
+    cfg = p1_config(tmp_path, objects=[obj], n=160, thermal_over={"max_facet_m": 0.1})
+    v = validate_ir_config(cfg)
+    fs = build_frame_set(v)
+    mesh, ground, _ = assemble_scene(v, IrRunLog())
+    rr = render_view(mesh, ground, fs.poses[0], fs.suns[0], v.get("sensor.supersample"), v.derived.margin_px, 0.05,
+                     "builtin", "cpu")
+    pts, hk = rr.sample.point_m, rr.sample.hit_kind
+    under = (np.abs(pts[..., 0]) < 5.5) & (np.abs(pts[..., 1]) < 5.5) & (hk != 0)
+    assert mesh.n_faces > 10000 and (hk == 0).sum() > 1000 and int(under.sum()) == 0

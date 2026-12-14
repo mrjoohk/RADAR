@@ -23,13 +23,16 @@ from radarsim.trace import traced
 from ..errors import ConfigError, IrRunLog, translate_radarsim_error
 from ..scene.materials import _yaml_files
 
-CONDITION_KEYS = ("material", "temperature_k", "thickness_m", "back")
+CONDITION_KEYS = ("material", "temperature_k", "thickness_m", "back", "material_map")
 BACK_TYPES = ("adiabatic", "fixed_temp", "convective", "heat_flux", "exposed")
 ORIGINS = ("node_tag", "material_tag", "mapping", "config", "alias", "default")
 
 
-def check_part_condition(cond, where: str, need_material: bool = True) -> dict:
-    """Validate a part condition {material, temperature_k?, thickness_m?, back?}; returns a clean copy."""
+def check_part_condition(cond, where: str, need_material: bool = True, base_dir=None) -> dict:
+    """Validate a part condition {material, temperature_k?, thickness_m?, back?, material_map?}; returns a copy.
+
+    A relative material_map image is taken relative to base_dir (the file that declares it) when given.
+    """
     if not isinstance(cond, dict):
         raise ConfigError(where, "type_mismatch", "expected a mapping")
     out = {}
@@ -41,6 +44,13 @@ def check_part_condition(cond, where: str, need_material: bool = True) -> dict:
             if not isinstance(v, str) or not v:
                 raise ConfigError(k, "type_mismatch", repr(v), v)
             out[name] = v
+        elif name == "material_map":
+            if not isinstance(v, dict) or not isinstance(v.get("image"), str) or not isinstance(v.get("lut"), dict):
+                raise ConfigError(k, "type_mismatch", "expected {image: path, lut: {value: material}}")
+            mm = copy.deepcopy(dict(v))
+            if base_dir is not None and not Path(mm["image"]).is_absolute():
+                mm["image"] = str(Path(base_dir) / mm["image"])
+            out[name] = mm
         elif name == "back":
             if not isinstance(v, dict) or v.get("type") not in BACK_TYPES:
                 raise ConfigError(k, "invalid_choice", repr(v), v)
@@ -54,6 +64,8 @@ def check_part_condition(cond, where: str, need_material: bool = True) -> dict:
             out[name] = f
     if need_material and "material" not in out:
         raise ConfigError(f"{where}.material", "missing_required", "")
+    if "material_map" in out and ("thickness_m" in out or "back" in out):
+        raise ConfigError(f"{where}.material_map", "conflicting_fields", "material_map with thickness_m or back")
     return out
 
 
@@ -108,7 +120,7 @@ def load_mapping_file(mapping_path, model_sha256: str | None, log: IrRunLog) -> 
         if not isinstance(match, dict) or len(match) != 1 or next(iter(match)) not in ("node", "material"):
             raise ConfigError(f"{where}.match", "shape_mismatch", "exactly one of node, material")
         kind, pattern = next(iter(match.items()))
-        cond = check_part_condition({k: v for k, v in r.items() if k != "match"}, where)
+        cond = check_part_condition({k: v for k, v in r.items() if k != "match"}, where, base_dir=p.parent)
         rules.append(MapRule(kind, str(pattern), not any(c in str(pattern) for c in "*?["), cond))
     unmapped = doc.get("unmapped", "error")
     if unmapped not in ("error", "warn_default"):

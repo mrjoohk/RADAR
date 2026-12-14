@@ -137,7 +137,10 @@ def export_usd_results(run_dir, out_path, object_id: str | None = None) -> Path:
 
 @traced("irsim.interop.export_gltf_results")
 def export_gltf_results(run_dir, out_path, frame: int = 0, object_id: str | None = None) -> Path:
-    """GLB of the model's triangles coloured by one frame's face temperature (UF-12-08)."""
+    """GLB of the model's triangles coloured by one frame's face temperature (UF-12-08).
+
+    The temperature itself rides along as the float attribute _TEMPERATURE_K (one value per corner).
+    """
     run = Path(run_dir)
     meta = json.loads((run / "metadata.json").read_text(encoding="utf-8"))
     n_frames = len(meta.get("frames", []))
@@ -150,4 +153,4 @@ def export_gltf_results(run_dir, out_path, frame: int = 0, object_id: str | None
     rgb = _gray(face[frame], lo, hi)
     return write_glb_triangles(out_path, imported, rgb, {"run_dir": str(run), "object": info["id"],
                                                           "frame": frame, "frame_utc": times[frame],
-                                                          "color_scale_k": [lo, hi]})
+                                                          "color_scale_k": [lo, hi]}, temperature_k=face[frame])

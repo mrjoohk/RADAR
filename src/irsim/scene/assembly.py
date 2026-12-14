@@ -18,7 +18,8 @@ from ..types import GroundModel, GroundRegion, SceneMesh, ValidatedIrConfig, ro
 from .materials import (IrMaterialModel, MaterialRecord, build_brdf_model, build_emissivity_model,
                         load_material_records)
 from .mesh import MODEL_SUFFIXES, RawMesh, face_geometry, load_model, transform_vertices
-from ..interop.digest import model_digest
+from ..interop.digest import mapping_digest, model_digest
+from ..interop.texture import assign_texture_materials, load_material_map
 from ..interop.mapping import (check_part_condition, derive_part_materials, load_mapping_file,
                                load_material_aliases, resolve_parts)
 from .thermal_scene import build_thermal_material, subdivide_mesh
@@ -197,7 +198,7 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
             irmap = None
             if obj.get("mapping_path") is not None:
                 irmap = load_mapping_file(obj["mapping_path"], sha, log)
-                info.update(mapping_path=str(obj["mapping_path"]), mapping_sha256=sha256_file(obj["mapping_path"]))
+                info.update(mapping_path=str(obj["mapping_path"]), mapping_sha256=mapping_digest(obj["mapping_path"]))
             if aliases is None:
                 aliases = load_material_aliases(g("scene.materials_db"))
             face_keys, conds, report = resolve_parts(imp, irmap, cfg_parts, aliases, area, log, where)
@@ -210,8 +211,13 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
                                                      if "temperature_k" in c else {})} for k, c in conds.items()}
         for k in parts_eff:
             used.setdefault(parts_eff[k]["material"], f"{where}.parts.{k}.material")
+        for k, c in conds.items():
+            if "material_map" in c:
+                for name in c["material_map"]["lut"].values():
+                    used.setdefault(name, f"{where}.parts.{k}.material_map.lut")
+        maps_spec = {k: c["material_map"] for k, c in conds.items() if "material_map" in c}
         loaded.append((obj, imp, dataclasses.replace(imp.raw, usemtl=tuple(face_keys)), v, normal, area, keep,
-                       parts_eff, info))
+                       parts_eff, info, maps_spec))
     for i, reg in enumerate(regions):
         used.setdefault(reg["material"], f"scene.ground.regions[{i}].material")
     used.setdefault(background["material"], "scene.ground.background.material")
@@ -232,7 +238,8 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
     material_index = {m.id: m.index for m in materials}
     verts, faces, normals, areas, mats, objs, parts, temps, part_names, srcf = ([] for _ in range(10))
     v_off = 0
-    for i, (obj, imp, raw, v, normal, area, keep, parts_eff, info) in enumerate(loaded):
+    maps, part_map, src_xyz, src_uv = [], {}, [], []
+    for i, (obj, imp, raw, v, normal, area, keep, parts_eff, info, maps_spec) in enumerate(loaded):
         tmap = None
         if obj.get("temperature_map_path") is not None:
             tmap = _load_temperature_map(f"scene.objects[{i}].temperature_map_path", obj["temperature_map_path"])
@@ -255,6 +262,13 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
         parts.append(p_idx)
         temps.append(t_k)
         part_names.append(pnames)
+        src_xyz.append(v[raw.faces])
+        src_uv.append(raw.uv)
+        for k, spec in maps_spec.items():
+            mm = load_material_map(spec, parts_eff[k]["material"], material_index, f"scene.objects[{i}].parts.{k}.material_map")
+            part_map[(i, pnames.index(k))] = len(maps)
+            maps.append(mm)
+            info.setdefault("material_maps", []).append({"part": k, "image": mm.image, "sha256": mm.sha256})
         srcf.append(np.nonzero(keep)[0])
         v_off += v.shape[0]
     if not objects:
@@ -268,8 +282,10 @@ def assemble_scene(validated: ValidatedIrConfig, log: IrRunLog | None = None
                      material_idx=cat(mats, (0,), np.int16), object_idx=cat(objs, (0,), np.int16),
                      part_idx=cat(parts, (0,), np.int16), fixed_temperature_k=cat(temps, (0,), np.float64),
                      object_ids=tuple(ids), part_names=tuple(part_names), src_face=cat(srcf, (0,), np.int32),
-                     n_src=tuple(x[-1]["n_faces"] for x in loaded), models=tuple(x[-1] for x in loaded))
+                     n_src=tuple(x[-2]["n_faces"] for x in loaded), models=tuple(x[-2] for x in loaded))
     if validated.phase == "P1":
         mesh = subdivide_mesh(mesh, validated.get("thermal.max_facet_m", 1.0))
+    if maps:
+        mesh = assign_texture_materials(mesh, src_xyz, src_uv, part_map, maps)
     ground = build_ground_model(regions, background, material_index, validated.phase)
     return mesh, ground, tuple(materials)

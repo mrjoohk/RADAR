@@ -353,24 +353,25 @@
 ## IF-12 — 3D 모델 교환 (USD·glTF 적재, 계수 매핑, 결과 내보내기)
 - IF-ID: IF-12
 - Title: USD·glTF 모델을 RawMesh로 읽고 면마다 소재·부품 조건을 정하며, 면 온도를 원본 모델로 돌려준다
-- Producer: 모델 파일(.usd/.usda/.usdc/.gltf/.glb), 매핑 파일(.yaml), 소재 DB 별칭, 실행 산출물
-- Consumer: IF-02(RawMesh·부품 표), IF-09(face_temperature_k, metadata.mapping), 사용자(내보낸 USD·glTF)
+- Producer: 모델 파일(.usd/.usda/.usdc/.gltf/.glb), 매핑 파일(.yaml), 소재 DB 별칭, 실행 산출물, 게임 엔진 원본 자산(.fbx 등, Blender로 .glb로 바꿈)
+- Consumer: IF-02(RawMesh·부품 표), IF-09(face_temperature_k, metadata.mapping), 사용자(내보낸 USD·glTF, Unity·Unreal용 FBX·GLB)
 - Input Contract:
     mesh_path, mapping_path(선택), config parts(선택), 소재 DB 별칭, (내보내기) run_dir·원본 모델
 - Output Contract:
     ImportedMesh = RawMesh + part_key str[F] + node_path str[F] + tags {part_key|node_path → 부품 조건} + double_sided {part_key → bool}
     PartTable {part_key → {material, temperature_k?, thickness_m?, back?, origin}}, 해석 보고
-    내보낸 파일(USD 층, glTF)
+    내보낸 파일(USD 층, glTF, 엔진용 FBX·GLB + .irsim.json)
 - Constraints:
     정점은 m·z-up 오른손으로 바꿔 냅니다. 이후 IF-02의 transform_vertices는 axes = z_up으로 부릅니다.
     태그에는 소재 id와 부품 조건만 둡니다. 방사율·열물성 수치는 받지 않습니다(소재 DB가 정본).
-    USD 읽기·쓰기는 usd-core(pxr)를 씁니다. 없으면 ConfigError(unsupported_format, "usd-core not installed")입니다. glTF는 NumPy만 씁니다.
+    USD 읽기·쓰기는 usd-core(pxr)를 씁니다. 없으면 ConfigError(unsupported_format, "usd-core not installed")입니다. glTF는 NumPy만 씁니다. FBX 등 엔진 원본은 Blender(선택 외부 도구, 백그라운드 실행)로만 바꿉니다.
 - Failure Modes:
     - 읽기 실패·지원하지 않는 원시 → SceneError(mesh_unreadable / unsupported_primitive)
     - 매핑 없음·모호·모르는 소재·axes 충돌 → ConfigError(unmapped_part / ambiguous_mapping / unknown_material / conflicting_fields)
     - 모델이 바뀐 뒤 내보내기 → ProductError(model_changed)
+    - 엔진 자산 변환에 쓰는 Blender 없음·실패 → SceneError(tool_missing / tool_failed)
     - 경고: MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED
-- Linked REQs: REQ-021, REQ-022
+- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024
 
 ---
 
@@ -400,6 +401,8 @@
 | REQ-020 | IF-09 | COVERED |
 | REQ-021 | IF-12, IF-02 | COVERED |
 | REQ-022 | IF-12, IF-09 | COVERED |
+| REQ-023 | IF-12, IF-04, IF-07 | COVERED |
+| REQ-024 | IF-12 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

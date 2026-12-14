@@ -1,0 +1,320 @@
+{
+ "blender": "5.3.1",
+ "assets": {
+  "unreal": {
+   "dropped": [
+    {
+     "object": "SM_Model_LOD1",
+     "reason": "lod"
+    },
+    {
+     "object": "UCX_SM_Model_00",
+     "reason": "collision"
+    }
+   ],
+   "materials": [
+    "M_body",
+    "M_deck",
+    "M_exhaust",
+    "M_track"
+   ],
+   "triangles": 150,
+   "obj_triangles": 150,
+   "obj_centroid_off_surface_max_m": 1.9073486345888568e-07,
+   "normal_min_dot": 0.9999999999995908,
+   "parts_match": true,
+   "part_area_m2": {
+    "M_body": 87.137,
+    "M_deck": 7.432,
+    "M_exhaust": 0.525,
+    "M_track": 38.8377
+   },
+   "obj_part_area_m2": {
+    "body": 87.137,
+    "track": 38.8377,
+    "deck": 7.432,
+    "exhaust": 0.525
+   }
+  },
+  "unity": {
+   "dropped": [
+    {
+     "object": "SM_Model_LOD1",
+     "reason": "lod"
+    },
+    {
+     "object": "UCX_SM_Model_00",
+     "reason": "collision"
+    }
+   ],
+   "materials": [
+    "M_body",
+    "M_deck",
+    "M_exhaust",
+    "M_track"
+   ],
+   "triangles": 150,
+   "obj_triangles": 150,
+   "obj_centroid_off_surface_max_m": 4.4941671051147564e-07,
+   "normal_min_dot": 0.9999999999994601,
+   "parts_match": true,
+   "part_area_m2": {
+    "M_body": 87.137,
+    "M_deck": 7.432,
+    "M_exhaust": 0.525,
+    "M_track": 38.8377
+   },
+   "obj_part_area_m2": {
+    "body": 87.137,
+    "track": 38.8377,
+    "deck": 7.432,
+    "exhaust": 0.525
+   }
+  }
+ },
+ "mapping_check": {
+  "ok": true,
+  "rows": [
+   {
+    "part": "M_body",
+    "origin": "mapping",
+    "material": "armor_olive",
+    "status": "ok"
+   },
+   {
+    "part": "M_track",
+    "origin": "mapping",
+    "material": "track",
+    "status": "ok"
+   },
+   {
+    "part": "M_deck",
+    "origin": "mapping",
+    "material": "armor_olive",
+    "status": "ok"
+   },
+   {
+    "part": "M_exhaust",
+    "origin": "mapping",
+    "material": "track",
+    "status": "ok"
+   }
+  ]
+ },
+ "run": {
+  "times_utc": [
+   "2026-06-11T15:00:00Z",
+   "2026-06-12T03:00:00Z"
+  ],
+  "part_mean_temperature_k": {
+   "obj": {
+    "body": [
+     287.6635093207919,
+     310.46117710073304
+    ],
+    "track": [
+     290.56507546009794,
+     300.87346667120227
+    ],
+    "deck": [
+     286.81909081958986,
+     317.108686506684
+    ],
+    "exhaust": [
+     290.53046925862634,
+     302.80455998012
+    ]
+   },
+   "obj_seed1": {
+    "body": [
+     287.6657363812081,
+     310.4362142037153
+    ],
+    "track": [
+     290.5646036838691,
+     300.8855282949973
+    ],
+    "deck": [
+     286.81890320546916,
+     317.11467327368393
+    ],
+    "exhaust": [
+     290.53054446265816,
+     302.7996390206473
+    ]
+   },
+   "unreal_glb": {
+    "body": [
+     287.66045685226845,
+     310.4830497097452
+    ],
+    "track": [
+     290.5640438566847,
+     300.887915218494
+    ],
+    "deck": [
+     286.819357993196,
+     317.1133861938684
+    ],
+    "exhaust": [
+     290.53279258622075,
+     302.74688063827824
+    ]
+   }
+  },
+  "part_mean_max_abs_diff_k": {
+   "unreal_glb": 0.05767934184177648,
+   "obj_seed1": 0.024962897017758223
+  },
+  "brightness_p99_abs_diff_k": {
+   "unreal_glb": 1.0191796875000172,
+   "obj_seed1": 0.82830810546875
+  }
+ },
+ "export": {
+  "tank_12h_unity.fbx": {
+   "engine": "unity",
+   "triangles": 150,
+   "face_centroid_max_m": 1.7881393432617188e-07,
+   "bbox_m_zup": [
+    [
+     -3.549999952316284,
+     -1.7000000476837158,
+     0.019999871030449867
+    ],
+    [
+     5.199999809265137,
+     1.7000001668930054,
+     2.299999952316284
+    ]
+   ],
+   "uv_maps": [
+    "irsim_T"
+   ],
+   "irsim_T_max_abs_diff_k": 0.0,
+   "faces_without_value": 0,
+   "v_flag_consistent": true,
+   "sidecar": {
+    "irsim_engine_export": 1,
+    "engine": "unity",
+    "model": "tank_12h_unity.fbx",
+    "object": "painted",
+    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
+    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+    "frame": 1,
+    "frame_utc": "2026-06-12T03:00:00Z",
+    "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+    "encoding": {
+     "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
+     "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
+     "scale_k": [
+      284.40411376953125,
+      332.42535400390625
+     ]
+    },
+    "part_mean_temperature_k": {
+     "M_body": 312.173,
+     "M_track": 302.165,
+     "M_deck": 310.773,
+     "M_exhaust": 302.489
+    }
+   }
+  },
+  "tank_12h_unreal.fbx": {
+   "engine": "unreal",
+   "triangles": 150,
+   "face_centroid_max_m": 4.5452308465125196e-07,
+   "bbox_m_zup": [
+    [
+     -3.549999952316284,
+     -1.700000286102295,
+     0.019999999552965164
+    ],
+    [
+     5.199999809265137,
+     1.700000286102295,
+     2.299999952316284
+    ]
+   ],
+   "uv_maps": [
+    "irsim_T"
+   ],
+   "irsim_T_max_abs_diff_k": 0.0,
+   "faces_without_value": 0,
+   "v_flag_consistent": true,
+   "sidecar": {
+    "irsim_engine_export": 1,
+    "engine": "unreal",
+    "model": "tank_12h_unreal.fbx",
+    "object": "painted",
+    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
+    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+    "frame": 1,
+    "frame_utc": "2026-06-12T03:00:00Z",
+    "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+    "encoding": {
+     "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
+     "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
+     "scale_k": [
+      284.40411376953125,
+      332.42535400390625
+     ]
+    },
+    "part_mean_temperature_k": {
+     "M_body": 312.173,
+     "M_track": 302.165,
+     "M_deck": 310.773,
+     "M_exhaust": 302.489
+    }
+   }
+  },
+  "tank_12h.glb": {
+   "engine": "unreal",
+   "triangles": 150,
+   "face_centroid_max_m": 0.0,
+   "bbox_m_zup": [
+    [
+     -3.549999952316284,
+     -1.7000000476837158,
+     0.019999999552965164
+    ],
+    [
+     5.199999809265137,
+     1.7000000476837158,
+     2.299999952316284
+    ]
+   ],
+   "uv_maps": [
+    "UVMap"
+   ],
+   "irsim_T_max_abs_diff_k": 0.0,
+   "faces_without_value": 0,
+   "v_flag_consistent": true,
+   "sidecar": {
+    "irsim_engine_export": 1,
+    "engine": "unreal",
+    "model": "tank_12h.glb",
+    "object": "painted",
+    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
+    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+    "frame": 1,
+    "frame_utc": "2026-06-12T03:00:00Z",
+    "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+    "encoding": {
+     "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
+     "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
+     "scale_k": [
+      284.40411376953125,
+      332.42535400390625
+     ]
+    },
+    "part_mean_temperature_k": {
+     "M_body": 312.173,
+     "M_track": 302.165,
+     "M_deck": 310.773,
+     "M_exhaust": 302.489
+    }
+   }
+  }
+ }
+}

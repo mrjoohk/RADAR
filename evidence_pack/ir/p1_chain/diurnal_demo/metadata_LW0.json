@@ -1,19 +1,19 @@
 {
  "schema_version": "1.0",
- "code_version": "irsim 0.1.0+g4e14ae9",
- "config_hash": "8880fb65328de65c0cedfcc1945535c9745c516a00a76548bbd8951f8649b46f",
- "input_hash": "8880fb65328de65c0cedfcc1945535c9745c516a00a76548bbd8951f8649b46f",
+ "code_version": "irsim 0.1.0+gff9bc29",
+ "config_hash": "704fe88b09332342dc8ffa27a3089b9e69cb20a6e72a1c3a3f10425d975359a1",
+ "input_hash": "704fe88b09332342dc8ffa27a3089b9e69cb20a6e72a1c3a3f10425d975359a1",
  "backend_used": "gpu",
  "seed": 0,
  "phase": "P1",
  "radiometry_mode": "p1",
  "timing_s": {
-  "prepare": 528.4409460000002,
-  "render": 5.244169599999623,
-  "radiometry": 4.105648799999926,
-  "sensor": 0.4107242000000042,
-  "write": 0.014660400000138907,
-  "total": 538.5081436
+  "prepare": 431.5469441000005,
+  "render": 4.792456900002435,
+  "radiometry": 4.131817200001024,
+  "sensor": 0.39015529999778664,
+  "write": 0.014493499998934567,
+  "total": 441.1228346000007
  },
  "frames": [
   {
@@ -451,6 +451,25 @@
    "equation": ""
   },
   {
+   "module": "irsim.scene.parse_obj",
+   "assumptions": [
+    "A3"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.transform_vertices",
+   "assumptions": [
+    "A3"
+   ],
+   "equation": ""
+  },
+  {
+   "module": "irsim.scene.face_geometry",
+   "assumptions": [],
+   "equation": ""
+  },
+  {
    "module": "irsim.scene.build_emissivity_model",
    "assumptions": [
     "A4",
@@ -471,25 +490,6 @@
    "assumptions": [
     "A14"
    ],
-   "equation": ""
-  },
-  {
-   "module": "irsim.scene.parse_obj",
-   "assumptions": [
-    "A3"
-   ],
-   "equation": ""
-  },
-  {
-   "module": "irsim.scene.transform_vertices",
-   "assumptions": [
-    "A3"
-   ],
-   "equation": ""
-  },
-  {
-   "module": "irsim.scene.face_geometry",
-   "assumptions": [],
    "equation": ""
   },
   {
@@ -824,12 +824,12 @@
  "solar_spectrum_source": "blackbody 5772 K, R_sun/1AU",
  "thermal": {
   "converged": false,
-  "init_sensitivity_k": 0.2775279646443778,
-  "energy_residual_rel": 1.963167906697912e-11,
+  "init_sensitivity_k": 0.27752917337278404,
+  "energy_residual_rel": 1.9652611094829972e-11,
   "n_steps": 11340,
   "dni_below_horizon_steps": 627,
-  "n_facets": 82556,
-  "n_object_facets": 64634,
+  "n_facets": 106482,
+  "n_object_facets": 88560,
   "ground_grid": [
    -20.0,
    -14.0,
@@ -838,14 +838,14 @@
    112
   ],
   "t_env_k": [
-   288.42533641780363,
-   287.0341876209091,
-   287.67496126611655,
-   304.2020945526988,
-   317.2432331661856,
-   315.3110603510707,
-   304.805556235251,
-   293.64813802929024
+   288.425326518332,
+   287.03417629039797,
+   287.6749305850423,
+   304.2028866889736,
+   317.2439220311147,
+   315.3112920974331,
+   304.80568529652584,
+   293.64815749479965
   ],
   "v_sky_min": 0.0,
   "v_sky_max": 1.0
@@ -871,7 +871,7 @@
    ],
    "dtype": "uint16",
    "unit": "DN",
-   "sha256": "6e60090760d4a9e9bf8893f971ad82deee7391a9ccf0257d88fa460de0d0bdf2"
+   "sha256": "722938d1e0050876507244445444d0e7c61349af0cbff8363192080d4de4c8e2"
   },
   {
    "name": "signal_ideal",
@@ -883,7 +883,7 @@
    ],
    "dtype": "float32",
    "unit": "DN",
-   "sha256": "c294eb9a9c46481afd51708f83bbc187d38483018a110a70426d3fa4257f76e0"
+   "sha256": "521db1ae730e6f6f28621571ce28be05b4b32aaeaabfbea01fb31448343d9532"
   },
   {
    "name": "saturated",
@@ -907,7 +907,7 @@
    ],
    "dtype": "float32",
    "unit": "W/(m2 sr)",
-   "sha256": "4976377f4fc00d702d8d8ca6f361e65cbbfdac211a8b276c288638e60ce01bf6"
+   "sha256": "022048052cf2a56be98250990300530533e6edcf1d41dfd1361be80bb20a7cfc"
   },
   {
    "name": "brightness_temp_k",
@@ -919,7 +919,7 @@
    ],
    "dtype": "float32",
    "unit": "K",
-   "sha256": "c5ba9d23f29059b990024d40580ef10347c6af9c54ed7657e31d336b6114ca57"
+   "sha256": "4033f8690e36c0779c002d4c3246622389f66e6f41a5d5aad6cc4098e3bf339e"
   },
   {
    "name": "dead",
@@ -966,7 +966,7 @@
    ],
    "dtype": "float32",
    "unit": "K",
-   "sha256": "13b14a71b752bbca96f0acfd3b94fbae7be2af9ff966497212409bbef05bef3b"
+   "sha256": "88305fe4fe599d67e3267a3ab50cf989b1ed3dab641e5b59f47e0a9666aa197d"
   },
   {
    "name": "truth_range_m",
@@ -1014,7 +1014,7 @@
    ],
    "dtype": "float32",
    "unit": "",
-   "sha256": "4ff84aedb99ddb259ed790813abc7ff4665ed65b53d57f77bb582c3b4e9708db"
+   "sha256": "06771a1b1d76b91ceaa5580a945846556c7d75af6a620a0e37c4a334baaeb8a7"
   }
  ],
  "diagnostics": {
@@ -1037,8 +1037,38 @@
    ]
   },
   "exact_hit_failures": 0,
-  "n_clipped_tris": 517072,
+  "n_clipped_tris": 708480,
   "shadow_texel_m": 0.037786018619656137,
   "shadow_points_outside": 0
- }
+ },
+ "scene_models": [
+  {
+   "id": "painted",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\demo5\\tank.obj",
+   "format": "obj",
+   "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
+   "n_faces": 150
+  },
+  {
+   "id": "engine_on",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\demo5\\tank.obj",
+   "format": "obj",
+   "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
+   "n_faces": 150
+  },
+  {
+   "id": "low_emissivity",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\demo5\\tank.obj",
+   "format": "obj",
+   "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
+   "n_faces": 150
+  },
+  {
+   "id": "covered",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\demo5\\tank.obj",
+   "format": "obj",
+   "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
+   "n_faces": 150
+  }
+ ]
 }

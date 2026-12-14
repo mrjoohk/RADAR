@@ -234,3 +234,25 @@ def test_subdivide_preserves_area_normals_attributes(tmp_path):
     with pytest.raises(ConfigError) as ei:
         subdivide_mesh(mesh, 1e-3)
     assert ei.value.violated_rule == "mesh_too_large"
+
+
+def test_subdivision_is_conforming(tmp_path):
+    """No T-junctions: every edge of the subdivided closed cube is shared by exactly two faces."""
+    from collections import Counter
+
+    from irsim.scene.thermal_scene import subdivide_mesh
+    from irsim.types import SceneMesh
+
+    raw = parse_obj(write_cube_obj(tmp_path / "c.obj", half=2.0))
+    n, a, _ = face_geometry(raw.vertices, raw.faces)
+    f = raw.faces.shape[0]
+    mesh = SceneMesh(raw.vertices, raw.faces, n, a, np.zeros(f, np.int16), np.zeros(f, np.int16),
+                     np.zeros(f, np.int16), np.full(f, 300.0), ("c",))
+    for limit in (1.0, 0.7, 0.3):
+        sub = subdivide_mesh(mesh, limit)
+        key = [tuple(np.round(sub.vertices[v], 9)) for v in range(sub.vertices.shape[0])]
+        edges = Counter()
+        for tri in sub.faces.tolist():
+            for i in range(3):
+                edges[tuple(sorted((key[tri[i]], key[tri[(i + 1) % 3]])))] += 1
+        assert set(edges.values()) == {2}, limit

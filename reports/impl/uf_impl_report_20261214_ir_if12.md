@@ -19,6 +19,10 @@ GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
 | UF-12-09 | model_digest | src/irsim/interop/digest.py | IMPLEMENTED | test_model_digest.py 2개 |
 | UF-12-10 | init_mapping, check_mapping, main | src/irsim/interop/cli.py | IMPLEMENTED | test_mapping_cli.py 2개 |
 | UF-12-11 | preview_materials | src/irsim/interop/cli.py | IMPLEMENTED | test_mapping_cli.py::test_preview_colours_match_material_values |
+| UF-12-12 | load_material_map | src/irsim/interop/texture.py | IMPLEMENTED | test_material_map.py 2개 |
+| UF-12-13 | assign_texture_materials (+ TextureMaps.sample_material) | src/irsim/interop/texture.py | IMPLEMENTED | test_material_map.py::test_subdivided_faces_keep_uv, test_material_map_integration.py 3개 |
+| UF-12-14 | import_engine_model (+ find_blender, run_bridge) | src/irsim/interop/bridge.py, blender/irsim_bridge.py(Blender 안) | IMPLEMENTED | test_engine_bridge.py 3개, test_engine_bridge_integration.py 5개 |
+| UF-12-15 | export_engine_results (+ inspect_engine_file) | src/irsim/interop/bridge.py, blender/irsim_bridge.py | IMPLEMENTED | test_engine_bridge.py 2개, test_engine_bridge_integration.py 4개 |
 
 바뀐 기존 UF:
 
@@ -38,17 +42,20 @@ GATE-G2: PASS (`rd/ir/uf_if_coverage_review.md`, IF-12 행 추가, UNCOVERED 0)
 | UF-12-05 → UF-02-08 | 부품 → 소재 이름(파생 포함), RawMesh.usemtl = 부품 키 | parts{key: {material, temperature_k}} | ✅ |
 | UF-05 → UF-12-06 | t_frames_k [K, N_f], SceneMesh.src_face | 같음 | ✅ |
 | UF-12-06 → UF-12-07/08 | face_temperature_k.npy [K, ΣF_src] + metadata.scene_models | run_dir | ✅ |
+| UF-12-14 → UF-12-02 | .glb(m, +Y up, extras.irsim) | glTF 파일 | ✅ |
+| UF-12-08 → UF-12-15 | .glb(COLOR_0, _TEMPERATURE_K) | Blender glTF 가져오기(속성 float) | ✅ |
 
 ## 검증
 
 - IR 시험 215개 통과(연동 24개), 커버리지 96 %(interop 모듈 89 ~ 96 %). UF-12-09 ~ 11은 2026-12-14 두 번째 단계에서 추가
 - OBJ 회귀: 같은 OBJ 장면의 P0·P1 배열이 이전 커밋 04ea4da와 비트 동일
-- 전차 형식 동등성(`evidence_pack/ir/interop/format_equivalence.json`): USD는 OBJ와 0.00003 K 안, glTF는 열 표본 오차 범위(시드만 바꾼 OBJ와 같은 크기)
+- 전차 형식 동등성(`evidence_pack/ir/interop/format_equivalence.json`): USD는 OBJ와 면 온도 0.001 K 안(세분 수정 뒤), glTF는 열 표본 오차 범위(시드만 바꾼 OBJ와 같은 크기)
 
 ## Action Items
 
 - [x] 명령줄 도구(`irsim-map init/check/preview`)와 소재 확인용 내보내기(ε·α 색칠)
 - [x] glTF 외부 .bin과 USD 하위 층의 해시 반영
-- [ ] Blender 애드온(소재 DB에서 골라 태그 붙이기)
-- [ ] 얇은 판 열 모델(`thin_shell`)과 텍스처 소재 맵(제안서 S4)
+- [ ] Blender 애드온(소재 DB에서 골라 태그 붙이기). 2026-12-14: 사용자 속성 irsim_* → 태그 변환은 구현(UF-12-14), 고르기 화면은 아직
+- [x] 얇은 판 열 모델(`back: exposed`)과 텍스처 소재 맵(REQ-023)
+- [x] Unity·Unreal FBX 연동(Blender 경유, REQ-024). 엔진 안 확인은 엔진 설치 뒤
 - [ ] 면 순서와 무관한 열 표본 시드(면 위치 기반)로 형식 간 결과를 비트 동일하게 만들지 검토

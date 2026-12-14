@@ -1,0 +1,26 @@
+{
+ "LW0": {
+  "armor_olive": {
+   "pixels": 11664,
+   "image_mean": 324.8895843202358,
+   "temperature_mean_k": 331.9422945040898
+  },
+  "armor_carc383": {
+   "pixels": 16136,
+   "image_mean": 320.1251672717328,
+   "temperature_mean_k": 326.1379131152598
+  }
+ },
+ "SW0": {
+  "armor_olive": {
+   "pixels": 11664,
+   "image_mean": 2912.774777091907,
+   "temperature_mean_k": 331.9422945040898
+  },
+  "armor_carc383": {
+   "pixels": 16136,
+   "image_mean": 9538.647992067426,
+   "temperature_mean_k": 326.1379131152598
+  }
+ }
+}

@@ -111,10 +111,10 @@ def _local(node) -> np.ndarray:
     return m
 
 
-def _tag(extras, where: str):
+def _tag(extras, where: str, base_dir=None):
     if not isinstance(extras, dict) or "irsim" not in extras:
         return None
-    return check_part_condition(extras["irsim"], f"{where}.extras.irsim", need_material=False)
+    return check_part_condition(extras["irsim"], f"{where}.extras.irsim", need_material=False, base_dir=base_dir)
 
 
 @traced("irsim.interop.read_gltf_mesh")
@@ -126,14 +126,14 @@ def read_gltf_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMes
     names = [m.get("name") or f"material[{i}]" for i, m in enumerate(mats)]
     mat_tags, node_tags, double = {}, {}, {}
     for i, m in enumerate(mats):
-        t = _tag(m.get("extras"), f"{key}:materials[{i}]")
+        t = _tag(m.get("extras"), f"{key}:materials[{i}]", path.parent)
         if t:
             mat_tags[names[i]] = t
         double[names[i]] = bool(m.get("doubleSided", False))
     nodes = doc.get("nodes", [])
     scenes = doc.get("scenes", [])
     roots = scenes[doc.get("scene", 0)]["nodes"] if scenes else list(range(len(nodes)))
-    verts, faces, keys, paths = [], [], [], []
+    verts, faces, keys, paths, uvs = [], [], [], [], []
     v_off = 0
     stack = [(int(r), np.eye(4), "") for r in reversed(roots)]
     seen = 0
@@ -145,7 +145,7 @@ def read_gltf_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMes
         node = nodes[ni]
         world = parent @ _local(node)
         npath = f"{prefix}/{node.get('name') or f'node[{ni}]'}"
-        t = _tag(node.get("extras"), f"{key}:nodes[{ni}]")
+        t = _tag(node.get("extras"), f"{key}:nodes[{ni}]", path.parent)
         if t:
             node_tags[npath] = t
         if "mesh" in node:
@@ -167,6 +167,14 @@ def read_gltf_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMes
                     raise SceneError("mesh_non_finite", f"{where}: non-finite position")
                 if flip:
                     tri = tri[:, ::-1]
+                if "TEXCOORD_0" in prim["attributes"]:
+                    tc = _accessor(doc, buffers, prim["attributes"]["TEXCOORD_0"], where)[:, :2]
+                    if tc.shape[0] != p.shape[0]:
+                        raise SceneError("mesh_index_out_of_range", f"{where}: TEXCOORD_0 count differs from POSITION")
+                    t = tc[tri]
+                    uvs.append(np.stack([t[..., 0], 1.0 - t[..., 1]], axis=-1))          # glTF v runs down
+                else:
+                    uvs.append(np.full((tri.shape[0], 3, 2), np.nan))
                 mi = prim.get("material")
                 part = names[mi] if mi is not None else "default"
                 verts.append(w)
@@ -179,12 +187,20 @@ def read_gltf_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMes
     if not faces or sum(f.shape[0] for f in faces) == 0:
         raise SceneError("mesh_empty", f"{path}: no triangles")
     f = np.concatenate(faces).astype(np.int32)
-    raw = RawMesh(np.concatenate(verts), f, np.arange(f.shape[0], dtype=np.int32), tuple(keys), int(f.shape[0]))
+    uv = np.concatenate(uvs) if uvs else None
+    if uv is not None and np.all(np.isnan(uv)):
+        uv = None
+    raw = RawMesh(np.concatenate(verts), f, np.arange(f.shape[0], dtype=np.int32), tuple(keys), int(f.shape[0]), uv)
     return ImportedMesh(raw, tuple(paths), mat_tags, node_tags, {}, double, native_metric=True)
 
 
-def write_glb_triangles(out_path, imported: ImportedMesh, rgb: np.ndarray, extras: dict) -> Path:
-    """GLB with one primitive per part key, one vertex per triangle corner (+Y up) and COLOR_0 = rgb[F]."""
+def write_glb_triangles(out_path, imported: ImportedMesh, rgb: np.ndarray, extras: dict,
+                        temperature_k: np.ndarray | None = None) -> Path:
+    """GLB with one primitive per part key, one vertex per triangle corner (+Y up) and COLOR_0 = rgb[F].
+
+    temperature_k [F] (optional) adds the application attribute _TEMPERATURE_K (float32; 0 = no value, since
+    glTF accessors may not hold NaN).
+    """
     raw = imported.raw
     keys = np.asarray(raw.usemtl, dtype=object)
     blobs, views, accessors, prims, mats = [], [], [], [], []
@@ -207,9 +223,13 @@ def write_glb_triangles(out_path, imported: ImportedMesh, rgb: np.ndarray, extra
         col = np.repeat(np.asarray(rgb, dtype=np.float64)[sel], 3, axis=0)
         a_pos = add(pos, 34962, 5126, "VEC3", bounds=True)
         a_col = add(col, 34962, 5126, "VEC3")
+        attrs = {"POSITION": a_pos, "COLOR_0": a_col}
+        if temperature_k is not None:
+            t = np.nan_to_num(np.asarray(temperature_k, dtype=np.float64)[sel], nan=0.0, posinf=0.0, neginf=0.0)
+            attrs["_TEMPERATURE_K"] = add(np.repeat(t, 3), 34962, 5126, "SCALAR")
         mats.append({"name": str(part), "pbrMetallicRoughness": {"baseColorFactor": [1, 1, 1, 1], "metallicFactor": 0.0},
                      "doubleSided": True})
-        prims.append({"attributes": {"POSITION": a_pos, "COLOR_0": a_col}, "material": len(mats) - 1, "mode": 4})
+        prims.append({"attributes": attrs, "material": len(mats) - 1, "mode": 4})
     binary = b"".join(blobs)
     doc = {"asset": {"version": "2.0", "generator": "irsim", "extras": {"irsim": extras}}, "scene": 0,
            "scenes": [{"nodes": [0]}], "nodes": [{"name": "irsim_result", "mesh": 0}],

@@ -253,3 +253,24 @@ def write_cube_gltf(path, half: float = 1.0, translate_m=(0.0, 0.0, 0.0), child_
             doc["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(binary).decode()
         path.write_text(json.dumps(doc), encoding="utf-8")
     return path
+
+
+def write_textured_plate_obj(path, half: float = 20.0, z: float = 0.5, with_uv: bool = True):
+    """Horizontal square plate, two triangles, u = (y + half)/(2·half), v = (x + half)/(2·half)."""
+    corners = [(-half, -half), (half, -half), (half, half), (-half, half)]
+    lines = [f"v {x} {y} {z}" for x, y in corners]
+    if with_uv:
+        lines += [f"vt {(y + half) / (2 * half)} {(x + half) / (2 * half)}" for x, y in corners]
+        lines += ["usemtl plate", "f 1/1 2/2 3/3", "f 1/1 3/3 4/4"]
+    else:
+        lines += ["usemtl plate", "f 1 2 3", "f 1 3 4"]
+    Path(path).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return Path(path)
+
+
+def write_index_png(path, rows):
+    """8-bit grayscale PNG whose pixel values are the given integers (row 0 = top)."""
+    import numpy as np
+    from PIL import Image
+    Image.fromarray(np.asarray(rows, dtype=np.uint8), mode="L").save(path)
+    return Path(path)

@@ -679,7 +679,7 @@
 - Outputs:
     face_temperature_k.npy float32 [K, F_src](원본 면 순서, 객체를 config 순서로 이음, 퇴화로 뺀 면은 NaN), metadata.face_temperature {객체별 면 수와 시작 위치, 모델 sha256}
     export_usd(run_dir, out_path): 원본 stage를 참조하는 USD 층, 각 Mesh에 primvar irsim:temperatureK(uniform, 면별)와 displayColor를 프레임 시각의 시간 표본으로 기록(timeCode = 프레임 번호, metadata에 UTC)
-    export_gltf(run_dir, frame, out_path): 원본 삼각형을 부품(소재)별 원시로 다시 쓴 .glb(월드 좌표, 면마다 정점 분리, COLOR_0 = 면 색). 원본 노드 구조는 유지하지 않습니다.
+    export_gltf(run_dir, frame, out_path): 원본 삼각형을 부품(소재)별 원시로 다시 쓴 .glb(월드 좌표, 면마다 정점 분리, COLOR_0 = 면 색, 부동소수 속성 _TEMPERATURE_K = 면 온도, 값 없음 0 K). 원본 노드 구조는 유지하지 않습니다.
 - Constraints:
     원본 면 하나의 값은 세분된 열 면들의 면적 가중 평균입니다. 고정 온도 면은 그 값입니다.
     이 배열은 [K, ny, nx] 규칙(REQ-011)의 예외이고, metadata 배열 목록에 sha256과 함께 남깁니다.
@@ -699,6 +699,83 @@
 - Evidence:
     reports/ir/interop/
     evidence_pack/ir/interop/
+
+---
+
+### REQ-023 — 텍스처 소재 맵 (한 면 안의 소재 변화)
+- ID: REQ-023
+- Title: 부품에 소재 맵 그림과 값→소재 표를 주면, 모델의 UV로 열 면과 영상 표본마다 소재를 정한다
+- Context: 위장 무늬처럼 소재가 텍스처로 칠해진 모델이 흔합니다. 면마다 소재 하나로는 무늬의 방사율·흡수율 차이를 표현하지 못합니다(제안서 S4).
+- Inputs:
+    부품 조건 material_map: {image: str(.png 등, 회색조·팔레트면 값 = 번호, RGB면 값 = "#rrggbb"), lut: {값: 소재 id}}. 표에 없는 값은 그 부품의 material을 씀. image 상대 경로는 선언한 파일(매핑 파일, 모델) 기준, config는 실행 폴더 기준
+    UV: OBJ vt(f v/vt), USD primvars:st(vertex, faceVarying, 색인 primvar 포함), glTF TEXCOORD_0(v를 1 − v로 바꿔 아래가 0인 규약으로 통일)
+- Outputs:
+    SceneMesh.texture: 면별 맵 번호(−1 없음), 면 꼭짓점 UV [F, 3, 2], 맵마다 텍셀 → 소재 색인 배열. material_idx는 면 중심 UV의 소재(열 모델이 씀)
+    표본 소재: 객체 표본은 그 점의 무게중심 좌표로 UV를 보간해 텍셀 소재를 씀(복사 계산과 진실 레이어 material_id가 같은 규칙)
+- Constraints:
+    텍셀은 최근접, 범위 밖 UV는 반복(wrap)입니다. 그림 첫 행이 v = 1입니다.
+    P1 세분 뒤의 열 면은 원본 삼각형 안 무게중심 좌표로 UV를 다시 구해 중심 텍셀 소재를 씁니다. 열 면보다 작은 무늬는 열 면 단위로 뭉개지므로 max_facet_m를 무늬 크기보다 작게 둡니다.
+    material_map과 thickness_m·back을 한 부품에 함께 주면 ConfigError(conflicting_fields)입니다.
+    UV가 없는 면에 material_map 부품이 걸리면 ConfigError(missing_uv)입니다.
+    그림 내용은 config 해시와 metadata scene_models에 들어갑니다.
+- Acceptance Criteria:
+    Given 가로 2텍셀(값 0, 1) 맵을 붙인 판(0 → blackbody, 1 → gray_0p7, 같은 고정 온도, P0),
+    When  영상을 만들면,
+    Then  판 화소의 진실 소재가 UV 경계선 한쪽은 모두 blackbody, 다른 쪽은 모두 gray_0p7이고 비율이 면적 비와 ±5 % 안이며, 밝기온도가 소재별로 다르다.
+    Given 같은 판의 반쪽을 armor_olive(α 0.89), 반쪽을 armor_carc383(α 0.75)로 칠한 P1 정오 실행,
+    When  열 모델을 풀면,
+    Then  열 면 소재가 반쪽씩 나뉘고 olive 쪽 평균 온도가 2 K 넘게 높다.
+    Given UV 없는 모델, 표 값이 소재 DB에 없는 맵, material_map과 thickness_m을 함께 준 부품,
+    When  장면을 구성하면,
+    Then  ConfigError(missing_uv), ConfigError(unknown_material), ConfigError(conflicting_fields)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_material_map.py
+    Integration: tests/ir/integration/test_material_map_integration.py
+    E2E:         N/A
+- Evidence:
+    reports/ir/interop/
+    evidence_pack/ir/interop/
+
+---
+
+### REQ-024 — 게임 엔진(Unity·Unreal) 자산 연동
+- ID: REQ-024
+- Title: Unity·Unreal 원본 자산(FBX 등)을 irsim 모델로 바꾸고, 면 온도 결과를 엔진이 읽는 FBX·glTF로 돌려준다
+- Context: Unity와 Unreal 프로젝트의 3D 모델은 대부분 FBX로 관리됩니다. FBX는 공개 사양이 없어 irsim이 직접 읽지 않고, Blender(GPL, 무료)를 백그라운드로 불러 바꿉니다(사용자 요청 2026-12-14).
+- Inputs:
+    변환: 원본 파일(.fbx, .glb/.gltf, .usd/.usda/.usdc/.usdz, .obj, .blend), keep_lods, keep_collision, scale(> 0), obj_up(Y|Z), Blender 경로(인자 → IRSIM_BLENDER → PATH → Program Files)
+    내보내기: 실행 폴더, 엔진(unity | unreal), frame, 출력(.fbx | .glb), object id
+- Outputs:
+    변환: irsim GLB(m, +Y up, 소재마다 원시, 소재 이름 = 부품 키), 보고 JSON(<출력>.bridge.json: 버린 객체와 이유, 소재 목록, 태그, 삼각형 수, 크기 m, 경고)
+    태그: 객체·소재의 사용자 속성 irsim_material, irsim_temperature_k, irsim_thickness_m, irsim_back(유형 이름 또는 JSON), 또는 JSON 문자열 속성 irsim을 glTF extras.irsim(REQ-021 태그)으로 옮김
+    내보내기: FBX 또는 GLB. 정점 색 = (T − lo)/(hi − lo)(엔진에서 8비트), UV 맵 irsim_T(U = 온도 K, V = 값 있으면 1)(GLB에서는 TEXCOORD_0). 곁 파일 <출력 이름>.irsim.json(프레임 UTC, 색 눈금, 부호화 설명, 부품 평균 온도)
+- Constraints:
+    엔진 전용 보조 메시는 기본으로 버립니다: Unreal 충돌 메시 UCX_·UBX_·USP_·UCP_ 접두사, LOD 1 이상(_LOD1 …). FBX의 단위·축 정보는 Blender 읽기가 처리합니다.
+    변환 결과 크기가 0.05 m 미만이거나 2 km 넘으면 단위 오류 경고를 남깁니다.
+    Unity FBX: m, Y-up, 변환 굽기(bake_space_transform). Unreal FBX: Z-up, 단위·축 변환은 Unreal 가져오기에 맡김.
+    결과 GLB(REQ-022)는 면 온도를 부동소수 속성 _TEMPERATURE_K(값 없음 = 0 K)로도 담습니다. 내보내기는 이 값을 씁니다(색은 8비트라 쓰지 않음).
+    Blender 없음은 SceneError(tool_missing), Blender 실패는 SceneError(tool_failed)입니다.
+    엔진 프로그램 안의 가져오기·셰이더 설정은 범위 밖입니다(엔진 미설치. 안내만 둠).
+- Acceptance Criteria:
+    Given Unreal(cm, Z-up)·Unity(m, Y-up) 방식 FBX(LOD0·LOD1, UCX_ 충돌 메시, M_<부품> 소재, 사용자 속성 irsim_thickness_m),
+    When  변환하면,
+    Then  LOD1과 UCX_가 빠지고, 부품별 면적이 원본과 1e-5 m² 안에서 같고, 경계 상자가 원본과 1e-5 m 안이며, 속성이 노드 태그로 들어온다.
+    Given 엔진 FBX에서 바꾼 전차 모델과 원본 OBJ의 P1 실행(LW0, 00시·12시),
+    When  부품별 면적 가중 평균 온도를 비교하면,
+    Then  차이가 0.2 K 안이다(같은 OBJ를 다른 표본 시드로 돌린 차이와 같은 크기).
+    Given 변환 모델의 실행 결과,
+    When  Unity FBX, Unreal FBX, GLB로 내보내 Blender로 다시 읽으면,
+    Then  삼각형 수와 위치(1e-5 m)가 같고, irsim_T의 U가 면 온도와 1e-3 K 안이며, 값 없는 면만 V = 0이다.
+    Given 읽을 수 없는 FBX, 실행 뒤 바뀐 모델, Blender 없음,
+    When  변환·내보내기를 하면,
+    Then  SceneError(tool_failed), ProductError(model_changed), SceneError(tool_missing)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_engine_bridge.py
+    Integration: tests/ir/integration/test_engine_bridge_integration.py (Blender 필요, 없으면 건너뜀 — 통과로 세지 않음)
+    E2E:         N/A
+- Evidence:
+    reports/ir/interop/engine_bridge.md
+    evidence_pack/ir/engine_bridge/
 
 ---
 

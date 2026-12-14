@@ -1,0 +1,47 @@
+{
+ "ok": true,
+ "blender": "5.3.1",
+ "command": "to-gltf",
+ "source": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.fbx",
+ "output": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
+ "dropped": [
+  {
+   "object": "SM_Model_LOD1",
+   "reason": "lod"
+  },
+  {
+   "object": "UCX_SM_Model_00",
+   "reason": "collision"
+  }
+ ],
+ "mesh_objects": [
+  "SM_Model_LOD0"
+ ],
+ "materials": [
+  "M_body",
+  "M_deck",
+  "M_exhaust",
+  "M_track"
+ ],
+ "tags": {
+  "objects": {},
+  "materials": {}
+ },
+ "triangles": 150,
+ "scale_applied": 1.0,
+ "bbox_min_m_zup": [
+  -3.549999952316284,
+  -1.700000286102295,
+  0.019999999552965164
+ ],
+ "bbox_max_m_zup": [
+  5.199999809265137,
+  1.700000286102295,
+  2.299999952316284
+ ],
+ "extent_m": [
+  8.749999761581421,
+  3.40000057220459,
+  2.279999952763319
+ ]
+}

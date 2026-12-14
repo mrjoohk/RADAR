@@ -3,6 +3,10 @@
     python -m irsim.interop.cli init MODEL [-o OUT] [--force]
     python -m irsim.interop.cli check MODEL [--mapping MAP]
     python -m irsim.interop.cli preview MODEL [--mapping MAP] --quantity {sw,mw,lw,alpha} -o OUT.glb
+    python -m irsim.interop.cli convert MODEL.fbx [-o OUT.glb] [--keep-lods] [--keep-collision] [--scale S]
+    python -m irsim.interop.cli export RUN_DIR -o OUT.fbx --engine {unity,unreal} [--frame K] [--object ID]
+
+convert and export run Blender in the background (UF-12-14, UF-12-15); see bridge.py for how it is found.
 
 --materials-db (repeatable) defaults to data/materials.
 """
@@ -139,6 +143,29 @@ def preview_materials(mesh_path, mapping_path, quantity: str, out_path, material
                                                       "model": str(Path(mesh_path).name)})
 
 
+def _bridge_cmd(a) -> int:
+    from .bridge import export_engine_results, import_engine_model
+    try:
+        if a.cmd == "convert":
+            rep = import_engine_model(a.model, a.out, keep_lods=a.keep_lods, keep_collision=a.keep_collision,
+                                      scale=a.scale, obj_up=a.obj_up, blender=a.blender)
+            print(rep["output"])
+            print(f"  {rep['triangles']} triangles, {len(rep['materials'])} materials, "
+                  f"extent {' x '.join(f'{e:.2f}' for e in rep['extent_m'])} m")
+            for d in rep["dropped"]:
+                print(f"  dropped {d['object']} ({d['reason']})")
+            for w in rep["warnings"]:
+                print(f"  warning: {w}")
+        else:
+            rep = export_engine_results(a.run_dir, a.out, a.engine, a.frame, a.object, a.blender)
+            print(rep["output"])
+            print(f"  {rep['sidecar']}")
+    except IrSimError as exc:
+        print(f"error: {exc}")
+        return 1
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="irsim-map", description="irsim 3D model mapping tools")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -154,7 +181,24 @@ def main(argv=None) -> int:
             p.add_argument("--force", action="store_true")
         if name == "preview":
             p.add_argument("--quantity", default="lw", choices=QUANTITIES)
+    p = sub.add_parser("convert", help="Unity/Unreal source asset (FBX, glTF, USD, OBJ, .blend) → irsim GLB")
+    p.add_argument("model")
+    p.add_argument("-o", "--out")
+    p.add_argument("--keep-lods", action="store_true")
+    p.add_argument("--keep-collision", action="store_true")
+    p.add_argument("--scale", type=float, default=1.0)
+    p.add_argument("--obj-up", default="Z", choices=("Y", "Z"))
+    p.add_argument("--blender")
+    p = sub.add_parser("export", help="run face temperatures → FBX/GLB for Unity or Unreal")
+    p.add_argument("run_dir")
+    p.add_argument("-o", "--out", required=True)
+    p.add_argument("--engine", required=True, choices=("unity", "unreal"))
+    p.add_argument("--frame", type=int, default=0)
+    p.add_argument("--object")
+    p.add_argument("--blender")
     a = ap.parse_args(argv)
+    if a.cmd in ("convert", "export"):
+        return _bridge_cmd(a)
     db = tuple(a.materials_db or DEFAULT_DB)
     try:
         if a.cmd == "init":

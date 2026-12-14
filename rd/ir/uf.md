@@ -473,7 +473,8 @@
     Output:
       - mesh_sub: SceneMesh(세분, 면 속성 상속, 면적 합·법선 보존)
 - Algorithm Summary:
-    최장 변이 max_facet_m을 넘는 삼각형을 그 변의 중점에서 둘로 나눕니다. 반복은 모든 면이 조건을 만족할 때까지입니다(면별 독립이라 공유 변 T-junction은 허용, 렌더링은 면 단위라 영향 없음).
+    max_facet_m보다 긴 모든 변을 중점에서 나누고, 그 중점은 그 변을 가진 모든 면이 함께 씁니다. 나뉜 변이 1·2·3개인 면은 2·3·4개 면이 됩니다(2개면 남는 사각형을 짧은 대각선으로 나눔). 반복은 모든 변이 조건을 만족할 때까지입니다.
+    T-junction이 없어야 합니다. 2026-12-14 이전에는 최장 변 하나만 나눠 T-junction을 허용했는데, 렌더 영상에 화소 이하의 틈(판 아래 지면이 비침, 밝기온도 최대 0.6 K)이 생겨 바꿨습니다.
     새 꼭짓점은 추가만 하고 기존 색인은 바꾸지 않습니다.
 - Edge Cases:
     - 이미 조건을 만족하는 메시: 입력과 같은 메시(배열 동일)
@@ -483,6 +484,8 @@
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_scene_assembly.py::test_subdivide_preserves_area_normals_attributes
+      - tests/ir/unit/test_scene_assembly.py::test_subdivision_is_conforming
+      - tests/ir/integration/test_thin_shell_integration.py::test_subdivided_plate_has_no_cracks
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -854,7 +857,7 @@
     tri_id ≥ 0인 표본은 원 면(src_face)과 Möller–Trumbore 정확 교차로 거리 t_obj를 구하고, t_obj < t_ground면 객체(hit_kind 0), 아니면 지면(1 또는 2)입니다.
     normal_eff는 면 법선을 −dir 쪽으로 뒤집은 것이고(지면은 +ẑ), cos_view = max(|n·dir|, 1e-9)입니다. view_zenith는 acos((origin − point)_z/range)입니다.
 - Edge Cases:
-    - 래스터는 덮었는데 정확 교차가 실패(가장자리 수치 오차): 지면으로 처리하고 개수를 진단값으로 기록
+    - 래스터는 덮었는데 정확 교차가 실패(가장자리 수치 오차): 무게중심 허용 1e-9로 다시 시험해 통과하면 그 거리를 씀(공유 변 위 표본이 양쪽 삼각형에서 모두 실패해 지면이 비치던 틈을 막음). 그래도 실패하면 지면으로 처리하고 개수를 진단값으로 기록
     - 객체가 지면 아래(t_obj > t_ground): 지면 선택
     - tri_id 범위 밖: RenderError("bad_tri_id")
 - Verification Plan:
@@ -1131,8 +1134,7 @@
 - Algorithm Summary:
     C(T^{n+1} − T^n)/dt = ½[A T^{n+1} + b^{n+1}] + ½[A T^n + b^n]입니다. 표면 행에는 q_s를 넣되 σT⁴는 T^n 주변에서 1차 선형화합니다.
     뒷면 행은 back 종류(단열·고정·대류·유속)를 따릅니다. 일괄 Thomas로 풀고, 얻은 T^{n+1}에서 선형화를 다시 해 Newton 1회 더 풉니다.
-    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다.
-    고정 온도 면은 건너뜁니다.
+    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다. 고정 온도 면은 건너뜁니다.
 - Edge Cases:
     - 풀이 결과 비유한 또는 T ≤ 0 K: ThermalError(facet_index = 첫 위반 면)
     - dt가 매우 큼(900 s): CN은 무조건 안정, 정확도는 시험 허용치로 관리
@@ -1150,7 +1152,7 @@
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-05-08
-- Parent IF: IF-12
+- Parent IF: IF-05
 - Goal: (P1) back = exposed인 면마다 법선이 반대인 뒷면 열 면을 덧붙인다
 - I/O Contract:
     Input:
@@ -2383,6 +2385,7 @@
 - Edge Cases:
     - P0 실행: 호출하지 않음(output.face_temperature는 P1만, 아니면 ConfigError(conflicting_fields))
     - 면 0개 객체: 길이 0 구간
+    - 퇴화로 빠져 열 면이 없는 원본 면: NaN
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -2421,12 +2424,13 @@
     Input:
       - run_dir: Path, frame: int, out_path: Path(.glb)
     Output:
-      - .glb: 부품 키마다 원시 하나(월드 좌표, +Y up), 면별 정점 분리 + COLOR_0(float32 RGB), 소재 이름 = 부품 키, asset.extras.irsim에 프레임 UTC·색 눈금. 원본 노드 구조는 유지하지 않음
+      - .glb: 부품 키마다 원시 하나(월드 좌표, +Y up), 면별 정점 분리 + COLOR_0(float32 RGB) + _TEMPERATURE_K(float32 면 온도, 값 없음 0 K — glTF 접근자는 NaN 불가), 소재 이름 = 부품 키, asset.extras.irsim에 프레임 UTC·색 눈금. 원본 노드 구조는 유지하지 않음
 - Algorithm Summary:
     원본을 UF-12-02와 같은 순서로 읽고 면 값을 색 눈금(전 프레임 최소·최대, 검정 → 흰색)으로 바꿈.
 - Edge Cases:
     - 모델 sha256 불일치: ProductError(model_changed)
     - frame 범위 밖: ConfigError(out_of_range)
+    - 값 없는 면(NaN): 색 자홍(0.5, 0, 0.5), _TEMPERATURE_K 0
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
@@ -2506,4 +2510,101 @@
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+- UF-ID: UF-12-12
+- Parent IF: IF-12
+- Goal: 소재 맵 그림과 값→소재 표를 텍셀별 소재 색인 배열로 만든다
+- I/O Contract:
+    Input:
+      - spec: {image: Path, lut: {int | '#rrggbb': 소재 id}}, fallback: 소재 id(부품 material), material_index: dict[id → 색인]
+    Output:
+      - mmap: MaterialMap(texel_material int16 [H, W], image sha256, 사용 소재 id 목록)
+- Algorithm Summary:
+    Pillow로 그림을 읽음. 모드 L·P·I는 값 = 번호, RGB·RGBA는 값 = '#rrggbb'. 표에 없는 값은 fallback 소재. lookup(uv [N, 2])은 ix = ⌊u·W⌋ mod W, iy = ⌊(1 − v)·H⌋ mod H의 최근접 텍셀.
+- Edge Cases:
+    - 그림 없음·읽기 실패: ConfigError(source_unreadable)
+    - 표 키 형식 오류(음수, '#'이 아닌 문자열): ConfigError(type_mismatch)
+    - 표의 소재가 DB에 없음: ConfigError(unknown_material)
+    - Pillow 없음: ConfigError(unsupported_format)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_material_map.py::test_load_map_index_and_rgb
+      - tests/ir/unit/test_material_map.py::test_lookup_orientation_and_wrap
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-13
+- Parent IF: IF-12
+- Goal: 세분된 면마다 꼭짓점 UV를 다시 구하고 면 중심 텍셀로 면 소재를 정한다
+- I/O Contract:
+    Input:
+      - mesh: SceneMesh(src_face, object_idx, part_idx), 객체별 원본 삼각형 ENU [F_src, 3, 3]·UV [F_src, 3, 2], 부품 → 맵 번호, maps
+    Output:
+      - mesh': SceneMesh(material_idx 갱신, texture = TextureMaps(face_map int16 [F], corner_uv float64 [F, 3, 2], maps))
+- Algorithm Summary:
+    각 면의 꼭짓점을 원본 삼각형의 무게중심 좌표로 나타내 UV를 보간(세분은 평면 안이라 정확). 면 중심 UV의 텍셀 소재를 material_idx에 넣음. 표본 소재는 TextureMaps.sample_material(face, point, vertices, faces)이 같은 보간으로 구함.
+- Edge Cases:
+    - 맵 부품의 면에 UV 없음(NaN): ConfigError(missing_uv)
+    - 맵 없는 장면: 입력 그대로(texture = None)
+    - 퇴화에 가까운 삼각형: 무게중심 좌표 분모 0이면 첫 꼭짓점 UV
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_material_map.py::test_subdivided_faces_keep_uv
+      - Coverage target: >= 90%
+    Chain Verification:
+      - tests/ir/integration/test_material_map_integration.py::test_half_and_half_plate
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-14
+- Parent IF: IF-12
+- Goal: 게임 엔진 원본 자산을 Blender로 irsim GLB로 바꾼다
+- I/O Contract:
+    Input:
+      - src: Path(.fbx/.glb/.gltf/.usd*/.obj/.blend), out: Path(.glb, 기본 <src 이름>.irsim.glb), keep_lods: bool, keep_collision: bool, scale: float > 0, obj_up: 'Y'|'Z', blender: Path | None
+    Output:
+      - .glb(m, +Y up, 소재마다 원시, extras.irsim 태그), report dict {output, dropped [{object, reason}], materials, tags, triangles, extent_m [3], bbox_min/max_m_zup, warnings} — <out>.bridge.json에도 씀
+- Algorithm Summary:
+    blender -b --factory-startup로 blender/irsim_bridge.py to-gltf 실행: 빈 장면에 가져오기 → 이름 규칙으로 UCX_·UBX_·USP_·UCP_와 _LOD1+ 메시 삭제 → scale 적용 → 평면 속성 irsim_*·JSON 속성 irsim을 irsim 묶음 속성으로 → glTF 내보내기(extras, 수정자 적용, 그림 없음). 보고를 읽어 크기 경고를 붙임.
+- Edge Cases:
+    - 지원하지 않는 확장자, 출력이 .glb 아님: ConfigError(unsupported_format)
+    - 원본 없음: SceneError(mesh_unreadable); scale ≤ 0·NaN: ConfigError(out_of_range); obj_up 잘못: ConfigError(invalid_choice); 출력 = 원본: ConfigError(conflicting_fields)
+    - Blender 없음: SceneError(tool_missing); 가져오기 실패·메시 없음·보고 없이 종료·시간 초과: SceneError(tool_failed)
+    - 크기 0.05 m 미만·2 km 초과: 경고(단위 확인)
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/ir/unit/test_engine_bridge.py::test_import_guards
+      - tests/ir/unit/test_engine_bridge.py::test_find_blender_order
+      - tests/ir/unit/test_engine_bridge.py::test_run_bridge_without_report
+    Chain Verification:
+      - tests/ir/integration/test_engine_bridge_integration.py::test_engine_fbx_becomes_irsim_glb
+      - tests/ir/integration/test_engine_bridge_integration.py::test_blend_tags_and_options
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-15
+- Parent IF: IF-12
+- Goal: 실행의 한 프레임 면 온도를 Unity·Unreal용 FBX 또는 GLB와 곁 JSON으로 쓴다
+- I/O Contract:
+    Input:
+      - run_dir: Path, out: Path(.fbx|.glb), engine: 'unity'|'unreal', frame: int, object_id: str | None, blender: Path | None
+    Output:
+      - out: 정점 색(선형 회색, 자홍 = 값 없음)과 UV 맵 irsim_T(U = T [K], V = 1|0), <out 이름>.irsim.json {engine, frame_utc, encoding{scale_k}, part_mean_temperature_k, config_hash}; report dict
+- Algorithm Summary:
+    UF-12-08로 임시 결과 GLB(_TEMPERATURE_K 포함)를 쓰고 Blender irsim_bridge.py to-engine으로 가져와 모서리마다 UV irsim_T를 만든 뒤 엔진 설정으로 FBX(unity: -Z 앞, Y 위, 변환 굽기 / unreal: -Y 앞, Z 위) 또는 GLB로 씀. 임시 파일은 지움. 확인용 inspect_engine_file이 같은 스크립트의 inspect로 면 꼭짓점과 UV를 돌려줌.
+- Edge Cases:
+    - engine 범위 밖: ConfigError(invalid_choice); 출력 확장자: ConfigError(unsupported_format)
+    - glTF 객체 아님·frame 범위 밖·모델 바뀜: UF-12-08과 같은 오류
+    - 값 없는 면(퇴화): V = 0, U = 0
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/ir/unit/test_engine_bridge.py::test_export_guards
+      - tests/ir/unit/test_engine_bridge.py::test_part_means
+    Chain Verification:
+      - tests/ir/integration/test_engine_bridge_integration.py::test_results_go_back_to_the_engine
+      - tests/ir/integration/test_engine_bridge_integration.py::test_export_refuses_a_changed_model
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

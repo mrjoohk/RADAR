@@ -1,0 +1,22 @@
+# irsim mapping file draft. Replace UNMAPPED with material ids from the material DB.
+# areas are in model units squared (metres for USD and glTF).
+irmap_version: 1
+model:
+  path: "tank_unreal.glb"
+  sha256: "2e717851dcb1658f83d69473c9994969fcfbaefffb499477706319258c783ecd"
+unmapped: error
+parts:
+  # 86 faces, 87.1 m2
+  - match: {material: "M_body"}
+    material: "armor_olive"
+  # 40 faces, 38.8 m2
+  - match: {material: "M_track"}
+    material: "track"
+  # 12 faces, 7.4 m2
+  - match: {material: "M_deck"}
+    material: "armor_olive"
+  # 12 faces, 0.5 m2
+  - match: {material: "M_exhaust"}
+    material: "track"
+# node paths (use match: {node: …} to give one node its own material or thickness):
+#   /SM_Model_LOD0

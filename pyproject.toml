@@ -15,6 +15,7 @@ nufft = ["finufft"]
 hdf5 = ["h5py"]
 schema = ["jsonschema"]
 usd = ["usd-core>=26.8"]
+image = ["pillow"]
 
 [project.scripts]
 irsim-map = "irsim.interop.cli:main"
@@ -24,7 +25,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 radarsim = ["schemas/*.json"]
-irsim = ["schemas/*.json"]
+irsim = ["schemas/*.json", "interop/blender/*.py"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]

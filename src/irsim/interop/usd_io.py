@@ -70,7 +70,7 @@ def read_usd_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMesh
     mpu = float(UsdGeom.GetStageMetersPerUnit(stage))
     y_up = UsdGeom.GetStageUpAxis(stage) == UsdGeom.Tokens.y
     cache = UsdGeom.XformCache(Usd.TimeCode.Default())
-    verts, faces, src, names, nodes = [], [], [], [], []
+    verts, faces, src, names, nodes, uvs = [], [], [], [], [], []
     mat_tags, node_tags, aliases, double = {}, {}, {}, {}
     v_off = poly_off = 0
     for prim in Usd.PrimRange(stage.GetPseudoRoot(), Usd.TraverseInstanceProxies()):
@@ -124,13 +124,28 @@ def read_usd_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMesh
         if t:
             node_tags[pp] = t
         double[pp] = bool(mesh.GetDoubleSidedAttr().Get())
+        st, st_mode = None, None
+        pv = UsdGeom.PrimvarsAPI(prim).GetPrimvar("st")
+        if pv and pv.HasValue():
+            st_mode = pv.GetInterpolation()
+            st = np.asarray(pv.ComputeFlattened(), dtype=np.float64).reshape(-1, 2)
+            if (st_mode == UsdGeom.Tokens.vertex and st.shape[0] != p.shape[0]) or \
+                    (st_mode == UsdGeom.Tokens.faceVarying and st.shape[0] != idx.size) or \
+                    st_mode not in (UsdGeom.Tokens.vertex, UsdGeom.Tokens.faceVarying):
+                st = None
         start = np.concatenate([[0], np.cumsum(counts)[:-1]])
         for fi, (s0, n) in enumerate(zip(start.tolist(), counts.tolist())):
             loop = idx[s0:s0 + n] + v_off
+            corner = np.arange(s0, s0 + n)
             if flip:
-                loop = loop[::-1]
+                loop, corner = loop[::-1], corner[::-1]
             for j in range(1, n - 1):
                 faces.append((loop[0], loop[j], loop[j + 1]))
+                if st is None:
+                    uvs.append(None)
+                else:
+                    c = corner[[0, j, j + 1]]
+                    uvs.append(st[idx[c]] if st_mode == UsdGeom.Tokens.vertex else st[c])
                 src.append(poly_off + fi)
                 names.append(key_of[fi])
                 nodes.append(pp)
@@ -139,6 +154,9 @@ def read_usd_mesh(mesh_path: str | Path, key: str = "mesh_path") -> ImportedMesh
         poly_off += counts.size
     if not faces:
         raise SceneError("mesh_empty", f"{path}: no mesh faces")
+    uv = None
+    if any(u is not None for u in uvs):
+        uv = np.array([u if u is not None else np.full((3, 2), np.nan) for u in uvs], dtype=np.float64)
     raw = RawMesh(np.concatenate(verts), np.asarray(faces, dtype=np.int32), np.asarray(src, dtype=np.int32),
-                  tuple(names), poly_off)
+                  tuple(names), poly_off, uv)
     return ImportedMesh(raw, tuple(nodes), mat_tags, node_tags, aliases, double, native_metric=True)
