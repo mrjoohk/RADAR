@@ -18,7 +18,7 @@ class K:
     """One leaf key.
 
     type: float | int | bool | str | choice | vec | strlist | time | timelist | table |
-          float_or_table | subset | polygon
+          float_or_table | subset | polygon | temp (float, or "air[+-N]" = follow the air temperature)
     """
 
     type: str
@@ -69,17 +69,17 @@ _OBJECT = {
     "yaw_deg": K("float", 0.0, lo=-360.0, hi=360.0),      # guard
     "pitch_deg": K("float", 0.0, lo=-360.0, hi=360.0),    # guard
     "roll_deg": K("float", 0.0, lo=-360.0, hi=360.0),     # guard
-    "parts": MapOf({"material": K("str", REQUIRED), "temperature_k": K("float", **T_RANGE),
+    "parts": MapOf({"material": K("str", REQUIRED), "temperature_k": K("temp", **T_RANGE),
                     "thickness_m": K("float", lo=1e-4), "back": K("mapping"), "material_map": K("mapping")},
                    default=OPTIONAL),
     "mapping_path": K("str"),
-    "temperature_k": K("float", **T_RANGE),
+    "temperature_k": K("temp", **T_RANGE),
     "temperature_map_path": K("str"),
 }
 _REGION = {
     "polygon_m": K("polygon", REQUIRED),
     "material": K("str", REQUIRED),
-    "temperature_k": K("float", **T_RANGE),
+    "temperature_k": K("temp", **T_RANGE),
 }
 
 DETECTOR_PHOTON_KEYS = ("qe", "qe_table", "t_int_s", "well_e", "read_noise_e", "dark_current_eps",
@@ -111,7 +111,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "regions": ObjList(_REGION, default=()),
             "background": Section({
                 "material": K("str", REQUIRED),
-                "temperature_k": K("float", **T_RANGE),
+                "temperature_k": K("temp", **T_RANGE),
             }),
         }),
     }),

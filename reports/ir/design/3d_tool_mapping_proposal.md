@@ -1,7 +1,7 @@
 # 3D 도구와 irsim의 IR 계수 연동 설계 제안
 
 Date: 2026-12-14
-상태: 2026-12-14 사용자가 USD 먼저, 다음 glTF로 진행을 정함. S1 ~ S3의 핵심(매핑 파일, 태그, 부품 두께·뒷면·고정 온도, USD·glTF 읽기, 결과 내보내기)은 구현했습니다(REQ-021·022, IF-12, `reports/ir/interop/usd_gltf_interop.md`). 이어서 명령줄 도구(init·check·preview)와 소재 확인용 내보내기도 구현했습니다. S4 중 얇은 판(`back: {type: exposed}`)과 텍스처 소재 맵(REQ-023)도 구현했습니다. Unity·Unreal FBX는 Blender를 백그라운드로 불러 바꾸는 연동을 구현했습니다(REQ-024, `reports/ir/interop/engine_bridge.md`). Blender 애드온(irsim_tags 확장: 목록에서 고르기, ε·α 미리 보기, 점검, 내보내기)도 구현했습니다(REQ-025, `reports/ir/interop/blender_addon.md`). PBR 추정은 아직입니다.
+상태: 2026-12-14 사용자가 USD 먼저, 다음 glTF로 진행을 정함. S1 ~ S3의 핵심(매핑 파일, 태그, 부품 두께·뒷면·고정 온도, USD·glTF 읽기, 결과 내보내기)은 구현했습니다(REQ-021·022, IF-12, `reports/ir/interop/usd_gltf_interop.md`). 이어서 명령줄 도구(init·check·preview)와 소재 확인용 내보내기도 구현했습니다. S4 중 얇은 판(`back: {type: exposed}`)과 텍스처 소재 맵(REQ-023)도 구현했습니다. Unity·Unreal FBX는 Blender를 백그라운드로 불러 바꾸는 연동을 구현했습니다(REQ-024, `reports/ir/interop/engine_bridge.md`). Blender 애드온(irsim_tags 확장: 목록에서 고르기, ε·α 미리 보기, 점검, 내보내기)도 구현했습니다(REQ-025, `reports/ir/interop/blender_addon.md`). 엔진 장면에 흔한 소재 18종(콘크리트·벽돌·유리·나무·지붕재·금속·식생·물)과 이름 힌트도 더했습니다(REQ-026, `reports/ir/p1_chain/material_sources_environment.md`). PBR 추정은 아직입니다.
 관련: REQ-002(3D 모델 적재), REQ-003·REQ-013(소재 DB), REQ-015(열 모델), Q-10(OBJ 외 형식, 미해결)
 
 ## 1. 하려는 것

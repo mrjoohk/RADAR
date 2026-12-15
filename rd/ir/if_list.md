@@ -103,7 +103,7 @@
     - 응답이 BANDS 두 범위에 걸침 → ConfigError("band_out_of_range")
     - 초표본 격자 메모리 추정 초과 → ConfigError("sample_grid_too_large")
     - 궤적 범위 밖·상태벡터가 프레임 시각을 덮지 않음·응시 퇴화 → GeometryError(t_s) 또는 ConfigError(radarsim 궤적 검사에서 옮김)
-- Linked REQs: REQ-001
+- Linked REQs: REQ-001, REQ-027
 
 ---
 
@@ -127,7 +127,7 @@
     - usemtl 매핑 없음, 없는 소재, temperature_map 길이 불일치, P0 고정 온도 누락 → ConfigError(unmapped_part / unknown_material / temperature_map_shape / missing_temperature)
     - 소재 DB의 출처 누락·범위 밖·중복 id·요청 대역 값 없음·분광 표 범위 부족 → ConfigError(missing_source / out_of_range / duplicate_material / missing_band_value / table_coverage)
     - 퇴화 삼각형 → 제거 + 경고 DEGENERATE_FACES_REMOVED, 객체 0개 → 경고 EMPTY_SCENE
-- Linked REQs: REQ-002, REQ-003, REQ-013
+- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027
 
 ---
 
@@ -206,7 +206,7 @@
     - 격자 셀 수 > 4×10⁶ → ConfigError(thermal_grid_too_large), 열 상태(N_f·J_max·8 B × 8) > 4 GB 또는 프레임 온도(K·N_f·4 B) > 1 GB → ConfigError(thermal_memory_too_large)(층 격자 구성 직후, 시간 적분 전)
     - 풀이 중 비유한 온도·음의 온도 → ThermalError(facet_index)
     - 예열 미수렴 → 경고 THERMAL_NOT_CONVERGED, dlw 없음 → 경고 SKY_LW_ESTIMATED, 얕은 지면층 → 경고 THERMAL_DEPTH_SHALLOW
-- Linked REQs: REQ-014, REQ-015, REQ-016
+- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027
 
 ---
 
@@ -253,7 +253,7 @@
     - 온도가 없거나 비유한 표본 → RadiometryError("missing_temperature")
     - 음의 복사휘도 → RadiometryError("negative_radiance")
     - 밝기온도 역산 범위 밖(대역량이 표 범위 밖) → 해당 화소 NaN + metadata 집계(오류 아님)
-- Linked REQs: REQ-008, REQ-013, REQ-016
+- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027
 
 ---
 
@@ -371,7 +371,7 @@
     - 모델이 바뀐 뒤 내보내기 → ProductError(model_changed)
     - 엔진 자산 변환에 쓰는 Blender 없음·실패 → SceneError(tool_missing / tool_failed)
     - 경고: MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED
-- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024, REQ-025
+- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024, REQ-025, REQ-026
 
 ---
 
@@ -404,6 +404,8 @@
 | REQ-023 | IF-12, IF-04, IF-07 | COVERED |
 | REQ-024 | IF-12 | COVERED |
 | REQ-025 | IF-12 | COVERED |
+| REQ-026 | IF-12, IF-02 | COVERED |
+| REQ-027 | IF-01, IF-02, IF-05, IF-07 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

@@ -217,6 +217,32 @@
       - tests/ir/e2e/test_ir_invalid_scenario_rejected_e2e.py::test_ten_violations_rejected
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
+- UF-ID: UF-01-08
+- Parent IF: IF-01
+- Goal: 온도 값 "air[+-N]"을 기온 따라가기 표식으로 바꾼다
+- I/O Contract:
+    Input:
+      - v: float(K, [150, 2000]) | str("air", "air+N", "air-N", 대소문자·공백 무시)
+    Output:
+      - float: 숫자면 그대로, air면 AIR_BASE_K + N(−10000 + N). is_air(t) = t < −5000, resolve_air(t, T_air) = T_air + N
+- Algorithm Summary:
+    정규식 air\s*([+-]\s*숫자)?로 차이를 읽어 AIR_BASE_K에 더함. config의 temp 형(parts·object·region·background temperature_k)과 매핑·태그의 check_part_condition이 같은 함수를 씀. 열 모델(UF-05-07)은 단계마다, 복사(UF-07-03)는 열 프레임에서 값을 읽음.
+- Edge Cases:
+    - 숫자 없는 "air+", 다른 글자: ConfigError(type_mismatch)
+    - |N| > 50 K: ConfigError(out_of_range)
+    - P0에서 air: UF-02-08·09가 ConfigError(conflicting_fields)
+    - 이미 표식으로 바뀐 값이 다시 들어옴(config → 부품 해석): 그대로 받음
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_air_temperature.py::test_parse_encode_resolve
+      - tests/ir/unit/test_air_temperature.py::test_config_accepts_air_and_rejects_bad_values
+      - tests/ir/unit/test_air_temperature.py::test_mapping_and_tags_accept_air
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
 ---
 
 ## IF-02 — 장면 구성
@@ -1209,7 +1235,7 @@
 - Algorithm Summary:
     V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(태양 변화 < 0.25°면 재사용) → UF-05-04 → UF-05-05 → UF-05-06을 합니다.
     본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림).
-    프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다.
+    고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다.
 - Edge Cases:
     - 기상 구간 미피복: UF-05-02의 ConfigError 전파
     - 프레임 시각이 단계 격자와 정확히 일치: 보간 가중 1
@@ -1419,7 +1445,7 @@
       - mat_idx: int16 [Hs,Ws], T: float64 [Hs,Ws] K, v_sky: float64 [Hs,Ws] | None
 - Algorithm Summary:
     소재 색인은 hit_kind 0 → mesh.material_idx[face_idx], 1 → 영역 소재, 2 → 배경 소재입니다. 열 결과가 없으면 온도도 같은 규칙(mesh.fixed_temperature_k, 영역·배경 온도)입니다.
-    열 결과가 있으면 f = facets.facet_of(sample)로 T = thermal.t_frames_k[k, f], v_sky = thermal.v_sky[f]를 읽고, 고정 온도 면은 고정값입니다.
+    열 결과가 있으면 f = facets.facet_of(sample)로 T = thermal.t_frames_k[k, f], v_sky = thermal.v_sky[f]를 읽고, 고정 온도 면은 고정값입니다. 기온을 따르는 면(UF-01-08)도 열 프레임 값을 씁니다. 열 결과 없이 그런 면이 남으면 RadiometryError(missing_temperature)입니다.
 - Edge Cases:
     - 조회 결과 NaN(P0에서 온도 누락): RadiometryError("missing_temperature")
     - 열 결과 있는데 facets 없음: RadiometryError("thermal_mapping_missing")
@@ -2641,7 +2667,7 @@
     Output:
       - 사용자 속성 irsim_material·irsim_temperature_k·irsim_thickness_m·irsim_back, 뷰포트 색(미리 보기), 점검 행 [{object, material, id, origin, status}], GLB(extras 포함, m, +Y up)
 - Algorithm Summary:
-    Blender 확장(src/irsim/interop/blender/irsim_tags). 연산자가 평면 속성을 쓰고, 미리 보기는 소재의 diffuse_color를 목록 값으로 바꾸며 원래 색을 속성에 보관했다가 되돌림. 점검은 객체 태그 > 소재 태그 순으로 id를 정함. 내보내기는 glTF(export_extras) 호출.
+    Blender 확장(src/irsim/interop/blender/irsim_tags). 연산자가 평면 속성을 쓰고, 미리 보기는 소재의 diffuse_color를 목록 값으로 바꾸며 원래 색을 속성에 보관했다가 되돌림. 점검은 객체 태그 > 소재 태그 순으로 id를 정해 사이드바에 나열함. Tag from names는 태그 없는 소재에 목록의 이름 힌트(UF-12-18)를 씀. 내보내기는 glTF(export_extras) 호출.
 - Edge Cases:
     - 목록 없음·형식 다름: 상태 줄에 오류, 미리 보기 거부
     - 목록에 없는 id 선택: Blender 열거형이 거부. 손으로 넣은 id: 점검 unknown, 미리 보기 자홍
@@ -2655,4 +2681,29 @@
       - tests/ir/integration/test_tags_addon_integration.py::test_operators_write_tags_and_guard_input
       - tests/ir/integration/test_tags_addon_integration.py::test_preview_and_check
       - tests/ir/integration/test_tags_addon_integration.py::test_tags_reach_irsim
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-18
+- Parent IF: IF-12
+- Goal: 소재·부품 이름에서 소재 DB의 이름 힌트로 후보 소재를 고른다
+- I/O Contract:
+    Input:
+      - name: str(소재 이름 또는 부품 키), hints: [{pattern: str(소문자 fnmatch), material: str}](load_name_hints, DB 파일 순서)
+    Output:
+      - material id: str | None(처음 맞는 힌트)
+- Algorithm Summary:
+    load_name_hints가 DB YAML의 최상위 name_hints를 파일 순서로 모음. hint_for는 이름을 소문자로 바꿔 fnmatchcase로 차례로 맞춤. init_mapping은 태그·별칭 다음으로 힌트를 쓰고 "# name hint: check"를 붙임. 목록(UF-12-16)과 Blender 확장(UF-12-17)이 같은 표를 씀.
+- Edge Cases:
+    - pattern·material 빠짐: ConfigError(missing_required)
+    - 맞는 힌트 없음: None(초안은 UNMAPPED)
+    - 너무 넓은 패턴(예: iron이 environment와 맞음): 표에서 좁힘, 시험 이름 목록으로 확인
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_name_hints.py::test_db_hints_suggest_engine_names
+      - tests/ir/unit/test_name_hints.py::test_init_uses_hints_and_marks_them
+      - tests/ir/unit/test_name_hints.py::test_bad_hint_and_catalog
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

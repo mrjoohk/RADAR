@@ -22,7 +22,7 @@ from radarsim.trace import traced
 
 from ..constants import SIGMA_SB
 from ..errors import ConfigError, IrRunLog, ThermalError
-from ..types import BackSpec, SunState, ThermalFacets, ThermalResult
+from ..types import BackSpec, SunState, ThermalFacets, ThermalResult, resolve_air
 
 OMEGA_DAY = 2.0 * math.pi / 86400.0
 J_LIMIT = 200
@@ -464,6 +464,9 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     mats = {m.index: m for m in materials}
     solved_rows = np.nonzero(grid.n_nodes > 0)[0]
     fixed = facets.fixed_temperature_k
+
+    def fixed_at(t_air):                # REQ-027: air-following fixed facets take this step's air temperature
+        return resolve_air(fixed, t_air)
     alpha = np.zeros(nf)
     eps = np.zeros(nf)
     for f in solved_rows:
@@ -480,9 +483,9 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     n_steps = int(math.ceil(tf[-1] / dt_s - 1e-9))
     report = {"converged": True, "init_sensitivity_k": 0.0, "energy_residual_rel": 0.0, "n_steps": n_steps}
     if solved_rows.size == 0:
-        t_frames = np.tile(fixed.astype(np.float32), (len(frame_times), 1))
-        t_env = np.array([env_temperature(fixed, facets, t_env_mode, weather.at((t - weather.t0).total_seconds())
-                                          ["t_air_k"]) for t in frame_times])
+        air = [weather.at((t - weather.t0).total_seconds())["t_air_k"] for t in frame_times]
+        t_frames = np.stack([fixed_at(a) for a in air]).astype(np.float32)
+        t_env = np.array([env_temperature(fixed_at(a), facets, t_env_mode, a) for a in air])
         return ThermalResult(t_frames, t_env, v_sky, report)
 
     def wt(t_rel):                      # weather time axis is relative to weather.t0
@@ -500,7 +503,7 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     Tp = T + 10.0 if probe_on else None
     if Tp is not None and np.any(fixed_back):
         Tp[np.nonzero(fixed_back)[0], lastn[fixed_back]] = T[np.nonzero(fixed_back)[0], lastn[fixed_back]]
-    surf = fixed.copy()
+    surf = fixed_at(w0["t_air_k"])
     surf[solved_rows] = T[:, 0]
     if back_index is not None:
         has = back_index >= 0
@@ -539,7 +542,7 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         gross += np.abs(q_s) * dt_s
         if probe_state is not None:
             probe_state = advance(probe_state, f_n, f_n1)[0]
-        surf = fixed.copy()
+        surf = fixed_at(f_n1.t_air)
         surf[solved_rows] = stepper.surface(state)
         b_idx, b_val = stepper.back_surface(state)
         surf[b_idx] = b_val

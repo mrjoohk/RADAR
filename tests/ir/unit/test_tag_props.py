@@ -67,7 +67,8 @@ def test_material_catalog(tmp_path):
     doc = json.loads(out.read_text(encoding="utf-8"))
     recs = load_material_records(DB)
     assert doc["irsim_catalog"] == 1 and [m["id"] for m in doc["materials"]] == sorted(recs)
-    assert doc["back_types"][-1] == "exposed" and len(doc["db_sha256"]) == 1
+    assert doc["back_types"][-1] == "exposed"
+    assert len(doc["db_sha256"]) == len(list(Path(DB[0]).glob("*.yaml")))
     by_id = {m["id"]: m for m in doc["materials"]}
     for mid in ("armor_olive", "aluminum_bare"):
         for q in ("sw", "mw", "lw"):

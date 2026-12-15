@@ -1,0 +1,282 @@
+# irsim environment material DB (band_gray): surfaces common in game-engine scenes (REQ-026).
+# Every number is tied to a source below; "assumed" or "estimated" marks the ones no source gives.
+# Sources and ranges: reports/ir/p1_chain/material_sources_environment.md. All records stay
+# status: unvalidated (no own measurement).
+#   [ECO]  ECOSTRESS Spectral Library v1.0, NASA JPL (Meerdink 2019; Baldridge 2009), band averages in
+#          evidence_pack/ir/material_sources/ecostress_bands.json (eps = 1 - R)
+#   [ASH]  ASHRAE Handbook-Fundamentals 2005, Ch. 25 Table 4 and Ch. 30 Table 19, as tabulated in NREL
+#          EnergyPlus datasets/ASHRAE_2005_HOF_Materials.idf (read in full; page numbers not given there)
+#   [LBNL] LBNL WINDOW 4 glass library, EnergyPlus datasets/WindowGlassMaterials.idf, CLEAR 6MM:
+#          solar transmittance 0.775, reflectance 0.071 (normal incidence), IR emissivity 0.84, k 0.9
+#   [CZ]   CSN 73 0540-3 / Raznjevic values reproduced in tzb-info.cz table 58 (Laboutka & Suchanek 2001);
+#          read by a research agent, not rechecked (grade B)
+#   [IN]   inside air 20 C and h = 7.7 W/m2K (1/0.13, the usual inside surface resistance; assumed)
+#
+# Water, snow, grass and foliage have no thermal section: their temperature is set by evaporation,
+# transpiration, melting or mixing, which the conduction model does not represent. Give them a fixed
+# temperature (part condition temperature_k).
+# Glass transmits from about 0.3 to 2.7 um. ECOSTRESS 1 - R there is absorption plus transmission; irsim
+# treats every surface as opaque, so window glass in SWIR shows its own emission and reflection only.
+materials:
+  - id: concrete_wall
+    infrared:
+      model: band_gray
+      sw: 0.64
+      mw: 0.92
+      lw: 0.93
+      source: "[ECO] mean of 4 construction and paving concretes; LW 0.91-0.97, MW 0.88-0.96, SW 0.61-0.67"
+    thermal:
+      solar_absorptivity: 0.69
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.2032, k_wmk: 1.95, rho_kgm3: 2240.0, cp_jkgk: 900.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[ECO] solar and 3-14 um; [ASH] M15 200 mm heavyweight concrete; [IN] inside"
+  - id: concrete_pavement
+    infrared:
+      model: band_gray
+      sw: 0.64
+      mw: 0.92
+      lw: 0.93
+      source: "[ECO] as concrete_wall"
+    thermal:
+      solar_absorptivity: 0.69
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.2, k_wmk: 2.15, rho_kgm3: 2400.0, cp_jkgk: 900.0}
+        - {thickness_m: 0.8, k_wmk: 0.3, rho_kgm3: 1600.0, cp_jkgk: 800.0}
+      back: {type: adiabatic}
+      source: "[ECO]; [ASH] sand and gravel aggregate concrete 2400 kg/m3, 0.2 m slab assumed; dry sandy soil below as asphalt"
+  - id: brick_wall
+    infrared:
+      model: band_gray
+      sw: 0.60
+      mw: 0.72
+      lw: 0.94
+      source: "[ECO] mean of 3 red clay bricks; LW 0.92-0.96, MW 0.63-0.82, SW 0.54-0.68"
+    thermal:
+      solar_absorptivity: 0.76
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.204, k_wmk: 0.895, rho_kgm3: 1920.0, cp_jkgk: 790.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[ECO]; [ASH] fired clay brick 1920 kg/m3; solid wall of two 102 mm leaves assumed; [IN] inside"
+  - id: glass_window
+    infrared:
+      model: band_gray
+      sw: 0.92
+      mw: 0.97
+      lw: 0.83
+      source: "[ECO] plate window glass (1 - R; in SW that is absorption plus transmission, see header); [LBNL] IR 0.84"
+    thermal:
+      solar_absorptivity: 0.154
+      emissivity_lw: 0.84
+      layers:
+        - {thickness_m: 0.006, k_wmk: 0.9, rho_kgm3: 2528.0, cp_jkgk: 880.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[LBNL] CLEAR 6MM: solar absorptance 1 - 0.775 - 0.071, IR 0.84, k 0.9; [ASH] F09 glass density and cp; [IN] inside"
+  - id: wood_pine
+    infrared:
+      model: band_gray
+      sw: 0.21
+      mw: 0.82
+      lw: 0.94
+      source: "[ECO] mean of 2 pine wood samples"
+    thermal:
+      solar_absorptivity: 0.41
+      emissivity_lw: 0.94
+      layers:
+        - {thickness_m: 0.025, k_wmk: 0.129, rho_kgm3: 496.0, cp_jkgk: 1630.0}
+      back: {type: adiabatic}
+      source: "[ECO]; [ASH] softwood 25 mm board"
+  - id: marble
+    infrared:
+      model: band_gray
+      sw: 0.15
+      mw: 0.96
+      lw: 0.93
+      source: "[ECO] white marble (one sample)"
+    thermal:
+      solar_absorptivity: 0.25
+      emissivity_lw: 0.92
+      layers:
+        - {thickness_m: 0.3, k_wmk: 3.2, rho_kgm3: 2560.0, cp_jkgk: 790.0}
+      back: {type: adiabatic}
+      source: "[ECO]; [ASH] limestone, marble and granite 2560 kg/m3; 0.3 m block assumed"
+  - id: roof_tile_clay
+    infrared:
+      model: band_gray
+      sw: 0.83
+      mw: 0.91
+      lw: 0.94
+      source: "[ECO] terra cotta tiles (one sample)"
+    thermal:
+      solar_absorptivity: 0.86
+      emissivity_lw: 0.95
+      layers:
+        - {thickness_m: 0.0127, k_wmk: 1.59, rho_kgm3: 1920.0, cp_jkgk: 1260.0}
+      back: {type: exposed}
+      source: "[ECO]; [ASH] F14 slate or tile 12.7 mm (not clay-specific); ventilated underside assumed (exposed)"
+  - id: asphalt_shingle
+    infrared:
+      model: band_gray
+      sw: 0.81
+      mw: 0.92
+      lw: 0.95
+      source: "[ECO] mean of 4 asphalt roofing shingles; SW 0.74-0.93"
+    thermal:
+      solar_absorptivity: 0.83
+      emissivity_lw: 0.96
+      layers:
+        - {thickness_m: 0.0032, k_wmk: 0.04, rho_kgm3: 1120.0, cp_jkgk: 1260.0}
+        - {thickness_m: 0.019, k_wmk: 0.129, rho_kgm3: 496.0, cp_jkgk: 1630.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[ECO]; [ASH] F12 asphalt shingles (k as printed) on 19 mm softwood deck (deck assumed); [IN] attic"
+  - id: rubber_black
+    infrared:
+      model: band_gray
+      sw: 0.94
+      mw: 0.94
+      lw: 0.91
+      source: "[ECO] black unspecified rubber 0833 (as track)"
+    thermal:
+      solar_absorptivity: 0.94
+      emissivity_lw: 0.92
+      layers:
+        - {thickness_m: 0.01, k_wmk: 0.16, rho_kgm3: 1200.0, cp_jkgk: 1420.0}
+      back: {type: adiabatic}
+      source: "[ECO]; [CZ] hard rubber; 10 mm (tyre tread, roofing membrane is thinner) assumed"
+  - id: copper_bare
+    infrared:
+      model: band_gray
+      sw: 0.33
+      mw: 0.06
+      lw: 0.02
+      source: "[ECO] copper metal 0682 (bright); other copper samples are oxidized, see copper_oxidized"
+    thermal:
+      solar_absorptivity: 0.60
+      emissivity_lw: 0.03
+      layers:
+        - {thickness_m: 0.001, k_wmk: 372.0, rho_kgm3: 8800.0, cp_jkgk: 380.0}
+        - {thickness_m: 0.019, k_wmk: 0.129, rho_kgm3: 496.0, cp_jkgk: 1630.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[ECO]; [CZ] copper (Copper Development Assoc. gives 397, 8910, 385; search excerpt); 1 mm sheet on deck assumed; [IN]"
+  - id: copper_oxidized
+    infrared:
+      model: band_gray
+      sw: 0.78
+      mw: 0.88
+      lw: 0.97
+      source: "[ECO] mean of copper metal 0681 and 0692 (oxidized surfaces)"
+    thermal:
+      solar_absorptivity: 0.79
+      emissivity_lw: 0.96
+      layers:
+        - {thickness_m: 0.001, k_wmk: 372.0, rho_kgm3: 8800.0, cp_jkgk: 380.0}
+        - {thickness_m: 0.019, k_wmk: 0.129, rho_kgm3: 496.0, cp_jkgk: 1630.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[ECO]; otherwise as copper_bare"
+  - id: steel_galvanized
+    infrared:
+      model: band_gray
+      sw: 0.79
+      mw: 0.68
+      lw: 0.79
+      source: "[ECO] mean of 3 galvanized steel roofing samples; LW 0.63-0.96 and MW 0.46-0.94 (weathering varies)"
+    thermal:
+      solar_absorptivity: 0.80
+      emissivity_lw: 0.77
+      layers:
+        - {thickness_m: 0.0008, k_wmk: 45.28, rho_kgm3: 7824.0, cp_jkgk: 500.0}
+        - {thickness_m: 0.019, k_wmk: 0.129, rho_kgm3: 496.0, cp_jkgk: 1630.0}
+      back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
+      source: "[ECO]; [ASH] F08 metal surface 0.8 mm (steel substrate; zinc coating not modelled) on deck (assumed); [IN]"
+  - id: water
+    infrared:
+      model: band_gray
+      sw: 0.98
+      mw: 0.98
+      lw: 0.99
+      source: "[ECO] tap water (0.4-14 um); sea water 3-14 um gives the same MW 0.98, LW 0.99"
+  - id: snow
+    infrared:
+      model: band_gray
+      sw: 0.45
+      mw: 0.99
+      lw: 0.99
+      source: "[ECO] mean of fine, medium and coarse granular snow; SW 0.33-0.56 (coarser grains absorb more)"
+  - id: grass_green
+    infrared:
+      model: band_gray
+      sw: 0.56
+      mw: 0.99
+      lw: 0.98
+      source: "[ECO] green grass (JHU); solar absorptivity 0.77"
+  - id: grass_dry
+    infrared:
+      model: band_gray
+      sw: 0.37
+      mw: 0.77
+      lw: 0.94
+      source: "[ECO] dry grass (JHU, non-photosynthetic vegetation); solar absorptivity 0.57"
+  - id: foliage_deciduous
+    infrared:
+      model: band_gray
+      sw: 0.54
+      mw: 0.98
+      lw: 0.98
+      source: "[ECO] deciduous tree canopy (JHU); solar absorptivity 0.75"
+  - id: foliage_conifer
+    infrared:
+      model: band_gray
+      sw: 0.60
+      mw: 0.99
+      lw: 0.99
+      source: "[ECO] conifer canopy (JHU); solar absorptivity 0.77"
+
+# Name hints: a part or material name matching a pattern (case-insensitive fnmatch) suggests that material
+# in mapping-file drafts and the Blender add-on. First match wins, so specific patterns come first. They
+# never decide a material at run time.
+name_hints:
+  - {pattern: "*sidewalk*", material: concrete_pavement}
+  - {pattern: "*pavement*", material: concrete_pavement}
+  - {pattern: "*concrete*", material: concrete_wall}
+  - {pattern: "*cement*", material: concrete_wall}
+  - {pattern: "*brick*", material: brick_wall}
+  - {pattern: "*glass*", material: glass_window}
+  - {pattern: "*window*", material: glass_window}
+  - {pattern: "*marble*", material: marble}
+  - {pattern: "*shingle*", material: asphalt_shingle}
+  - {pattern: "*tile*", material: roof_tile_clay}
+  - {pattern: "*copper*", material: copper_oxidized}
+  - {pattern: "*galvan*", material: steel_galvanized}
+  - {pattern: "*corrugat*", material: steel_galvanized}
+  - {pattern: "*alumin*", material: aluminum_bare}
+  - {pattern: "*steel*", material: steel_galvanized}
+  - {pattern: "*_iron*", material: steel_galvanized}          # not *iron*: it would match "environment"
+  - {pattern: "iron*", material: steel_galvanized}
+  - {pattern: "*rubber*", material: rubber_black}
+  - {pattern: "*tire*", material: rubber_black}
+  - {pattern: "*tyre*", material: rubber_black}
+  - {pattern: "*asphalt*", material: asphalt}
+  - {pattern: "*road*", material: asphalt}
+  - {pattern: "*dirt*", material: soil_dry}
+  - {pattern: "*soil*", material: soil_dry}
+  - {pattern: "*mud*", material: soil_dry}
+  - {pattern: "*drygrass*", material: grass_dry}
+  - {pattern: "*dry_grass*", material: grass_dry}
+  - {pattern: "*grass*", material: grass_green}
+  - {pattern: "*needle*", material: foliage_conifer}
+  - {pattern: "*conifer*", material: foliage_conifer}
+  - {pattern: "*spruce*", material: foliage_conifer}
+  - {pattern: "*leaf*", material: foliage_deciduous}
+  - {pattern: "*leaves*", material: foliage_deciduous}
+  - {pattern: "*foliage*", material: foliage_deciduous}
+  - {pattern: "*bark*", material: wood_pine}
+  - {pattern: "*wood*", material: wood_pine}
+  - {pattern: "*plank*", material: wood_pine}
+  - {pattern: "*timber*", material: wood_pine}
+  - {pattern: "*water*", material: water}
+  - {pattern: "*ocean*", material: water}
+  - {pattern: "*snow*", material: snow}
+  - {pattern: "*roof*", material: roof_tile_clay}

@@ -27,7 +27,8 @@ from ..constants import BANDS, MAX_SAMPLE_GRID, MAX_SAMPLE_SIDE, MAX_VIEW_ZENITH
 from ..errors import ConfigError, translate_radarsim_error
 from ..geometry.camera import (camera_pose, frame_times, pixel_rays, platform_positions,
                                select_up_reference, view_directions)
-from ..types import IrConfigValue, IrDerived, SpectralGrid, ValidatedIrConfig, frozen_mapping, ro
+from ..types import (AIR_OFFSET_MAX_K, IrConfigValue, IrDerived, SpectralGrid, ValidatedIrConfig, encode_air,
+                     frozen_mapping, parse_air, ro)
 from .presets import ALTERNATIVES, SENSSET
 from .schema import (DEFAULT_SCHEMA, DETECTOR_BOLO_KEYS, DETECTOR_PHOTON_KEYS, OBJECT_PATH_FIELDS,
                      OPTIONAL, PATH_KEYS, REQUIRED, SUFFIX_UNITS, IrConfigSchema, K, MapOf, ObjList,
@@ -130,6 +131,15 @@ def _leaf(spec: K, key: str, name: str, v) -> Any:
     t = spec.type
     if t == "float":
         return _convert(name, _num(key, v, spec))
+    if t == "temp":                                   # REQ-027: a number or "air[+-N]"
+        off = parse_air(v)
+        if off is None:
+            if isinstance(v, str):
+                raise ConfigError(key, "type_mismatch", f"{v!r}: expected kelvin or 'air', 'air+N', 'air-N'", v)
+            return _convert(name, _num(key, v, spec))
+        if abs(off) > AIR_OFFSET_MAX_K:
+            raise ConfigError(key, "out_of_range", f"air offset {off:+g} K beyond ±{AIR_OFFSET_MAX_K:g} K", v)
+        return encode_air(off)
     if t == "int":
         if not (isinstance(v, int) and not isinstance(v, bool)):
             raise ConfigError(key, "type_mismatch", f"expected an integer, got {type(v).__name__}", v)

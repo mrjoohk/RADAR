@@ -21,6 +21,7 @@ from radarsim.config.validate import load_config_source
 from radarsim.trace import traced
 
 from ..errors import ConfigError, IrRunLog, translate_radarsim_error
+from ..types import AIR_BASE_K, AIR_OFFSET_MAX_K, encode_air, is_air, parse_air
 from ..scene.materials import _yaml_files
 
 CONDITION_KEYS = ("material", "temperature_k", "thickness_m", "back", "material_map")
@@ -92,10 +93,18 @@ def check_part_condition(cond, where: str, need_material: bool = True, base_dir=
             if not isinstance(v, dict) or v.get("type") not in BACK_TYPES:
                 raise ConfigError(k, "invalid_choice", repr(v), v)
             out[name] = copy.deepcopy(dict(v))
+        elif name == "temperature_k" and parse_air(v) is not None:          # REQ-027 "air[+-N]"
+            off = parse_air(v)
+            if abs(off) > AIR_OFFSET_MAX_K:
+                raise ConfigError(k, "out_of_range", f"air offset {off:+g} K", v)
+            out[name] = encode_air(off)
         else:
             if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(float(v)):
                 raise ConfigError(k, "type_mismatch", repr(v), v)
             f = float(v)
+            if name == "temperature_k" and is_air(f) and abs(f - AIR_BASE_K) <= AIR_OFFSET_MAX_K:
+                out[name] = f                                         # already encoded by config validation
+                continue
             if (name == "temperature_k" and not 150.0 <= f <= 2000.0) or (name == "thickness_m" and f < 1e-4):
                 raise ConfigError(k, "out_of_range", f"{f}", f)
             out[name] = f
@@ -181,6 +190,35 @@ def load_material_aliases(paths) -> list:
             out.append({"simready_base": a["simready_base"], "simready_coating": a.get("simready_coating"),
                         "material": a["material"]})
     return out
+
+
+def load_name_hints(paths) -> list:
+    """Top-level ``name_hints`` lists of the material DB files: [{pattern, material}] in file order (REQ-026).
+
+    pattern is an fnmatch pattern matched case-insensitively against a material or node name. Hints only
+    suggest (mapping-file drafts, the Blender add-on); a run never uses them.
+    """
+    out = []
+    for path in _yaml_files(paths):
+        if path.suffix.lower() not in (".yaml", ".yml"):
+            continue
+        doc = load_config_source(path)
+        for i, h in enumerate(doc.get("name_hints") or []):
+            where = f"{path.name}.name_hints[{i}]"
+            if not isinstance(h, dict) or not isinstance(h.get("pattern"), str) or not h["pattern"] \
+                    or not isinstance(h.get("material"), str) or not h["material"]:
+                raise ConfigError(where, "missing_required", "pattern and material (strings)")
+            out.append({"pattern": h["pattern"].lower(), "material": h["material"]})
+    return out
+
+
+def hint_for(name: str, hints: list) -> str | None:
+    """Material id of the first hint whose pattern matches name (case-insensitive), or None."""
+    low = str(name).lower()
+    for h in hints:
+        if fnmatch.fnmatchcase(low, h["pattern"]):
+            return h["material"]
+    return None
 
 
 # ------------------------------------------------------------------ UF-12-04

@@ -11,6 +11,7 @@ import pytest
 from irsim.errors import SceneError
 from irsim.interop.bridge import find_blender, import_engine_model
 from irsim.interop.cli import export_material_catalog
+from irsim.scene.materials import load_material_records
 from irsim.scene.mesh import load_model
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -39,7 +40,8 @@ def test_operators_write_tags_and_guard_input(driven):
     """Given the catalog, When a user tags with the operators, Then the flat properties hold the choices and
     ids outside the catalog or out-of-range values are refused."""
     _, d = driven
-    assert d["catalog_count"] == 11 and d["catalog_error"] == ""
+    assert d["catalog_count"] == len(load_material_records(("data/materials",))) and d["catalog_error"] == ""
+    assert d["hint_count"] > 20
     assert d["tags"]["Hull"] == {"material": "armor_olive", "thickness_m": 0.012}
     assert d["tags"]["Lid_material"] == {"material": "armor_cover", "back": "exposed"}
     assert d["tags"]["Lid_object"]["material"] == "track" and d["tags"]["Lid_object"]["temperature_k"] == 320.0
@@ -47,6 +49,7 @@ def test_operators_write_tags_and_guard_input(driven):
     assert "not found" in d["errors"]["unknown_material"]
     assert "thickness_m must be in" in d["errors"]["thickness_out_of_range"]
     assert d["cleared"] == {}
+    assert d["air_tag"] == {"temperature_k": "air+2"}                       # REQ-027 follow air
 
 
 def test_preview_and_check(driven):
@@ -64,7 +67,14 @@ def test_preview_and_check(driven):
                       "Spare": ("", "none", "untagged")}
     after = {r["object"]: r["status"] for r in d["check_after"]}
     assert after["Spare"] == "unknown"
-    assert d["check_panel"]["n"] == 3 and [r["object"] for r in d["check_panel"]["bad"]] == ["Spare"]
+    assert d["check_panel"]["n"] == 4 and [r["object"] for r in d["check_panel"]["bad"]] == ["Spare"]
+
+
+def test_tag_from_names(driven):
+    """An untagged material named like an engine material gets the hinted id; tagged ones are left alone."""
+    _, d = driven
+    assert d["named"] == [["M_Brick_Clay_Old", "brick_wall"]]
+    assert d["named_tag"] == {"material": "brick_wall"}
 
 
 @pytest.mark.parametrize("name", ["out.glb", "out.fbx", "out.blend"])
@@ -76,7 +86,8 @@ def test_tags_reach_irsim(blender, driven, name):
         path = Path(import_engine_model(path, out / (name + ".glb"), blender=blender)["output"])
     m = load_model(path)
     assert m.material_tags == {"M_Hull": {"material": "armor_olive", "thickness_m": 0.012},
-                               "M_Lid": {"material": "armor_cover", "back": {"type": "exposed"}}}
+                               "M_Lid": {"material": "armor_cover", "back": {"type": "exposed"}},
+                               "M_Brick_Clay_Old": {"material": "brick_wall"}}
     assert m.node_tags == {"/Lid": {"material": "track", "temperature_k": 320.0,
                                     "back": {"type": "convective", "t_k": 300.0, "h_wm2k": 5.0}},
                            "/Spare": {"material": "old_paint"}}

@@ -6,6 +6,7 @@ contract says the value is immutable for the rest of the run.
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from types import MappingProxyType
@@ -115,7 +116,7 @@ class SceneMesh:
     material_idx: np.ndarray         # int16 [F]
     object_idx: np.ndarray           # int16 [F]
     part_idx: np.ndarray             # int16 [F], index into part_names[object]
-    fixed_temperature_k: np.ndarray  # float64 [F], NaN = solved by the thermal model (P1)
+    fixed_temperature_k: np.ndarray  # float64 [F], NaN = solved by the thermal model (P1); is_air = follows air
     object_ids: tuple[str, ...]
     part_names: tuple[tuple[str, ...], ...] = ()
     src_face: np.ndarray | None = None   # int32 [F], face index in the object's loaded model (IF-12)
@@ -135,11 +136,53 @@ class SceneMesh:
         return int(self.faces.shape[0])
 
 
+# ------------------------------------------------------------------ air-following temperature (REQ-027)
+# A fixed temperature may follow the weather air temperature of each time: "air", "air+2.5", "air-1".
+# Inside irsim it is stored in the same float arrays as fixed temperatures, as AIR_BASE_K + offset; no real
+# temperature is that low. Use is_air / resolve_air rather than reading the value.
+AIR_BASE_K = -1.0e4
+AIR_OFFSET_MAX_K = 50.0
+_AIR_RE = re.compile(r"\s*air\s*(?:([+-])\s*(\d+(?:\.\d*)?|\.\d+))?\s*", re.IGNORECASE)
+
+
+def parse_air(v) -> float | None:
+    """Offset [K] of an "air[+-N]" string, None when v is not such a string."""
+    if not isinstance(v, str):
+        return None
+    m = _AIR_RE.fullmatch(v)
+    if m is None:
+        return None
+    return 0.0 if m.group(1) is None else (1.0 if m.group(1) == "+" else -1.0) * float(m.group(2))
+
+
+def encode_air(offset_k: float) -> float:
+    return AIR_BASE_K + float(offset_k)
+
+
+def is_air(t) -> np.ndarray:
+    """True where a fixed temperature follows the air temperature."""
+    return np.asarray(t, dtype=np.float64) < 0.5 * AIR_BASE_K
+
+
+def resolve_air(t, t_air_k: float) -> np.ndarray:
+    """Fixed temperatures with the air-following ones replaced by t_air + offset (NaN stays NaN)."""
+    t = np.asarray(t, dtype=np.float64)
+    return np.where(is_air(t), t - AIR_BASE_K + float(t_air_k), t)
+
+
+def describe_temperature(t: float):
+    """A fixed temperature for reports: the number, or the "air[+-N]" form it came from."""
+    if t is None or not is_air(t):
+        return t
+    off = float(t) - AIR_BASE_K
+    return "air" if off == 0.0 else f"air{off:+g}"
+
+
 @dataclass(frozen=True)
 class GroundRegion:
     polygon_m: np.ndarray            # float64 [M,2], counter-clockwise
     material_idx: int
-    fixed_temperature_k: float       # NaN = solved (P1)
+    fixed_temperature_k: float       # NaN = solved (P1); is_air = follows the air temperature
 
 
 @dataclass(frozen=True)
@@ -298,7 +341,7 @@ class ThermalFacets:
     area_m2: np.ndarray          # float64 [N_f]
     material_idx: np.ndarray     # int16 [N_f]
     kind: np.ndarray             # int8 {0 object, 1 ground_cell, 2 far_ground, 3 back of an exposed object face}
-    fixed_temperature_k: np.ndarray  # float64 [N_f], NaN = solved
+    fixed_temperature_k: np.ndarray  # float64 [N_f], NaN = solved; is_air = follows the air temperature
     back_of: np.ndarray | None = None    # int64 [N_f], object face → its back facet (−1 none), UF-05-08
 
     @property

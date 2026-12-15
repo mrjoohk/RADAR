@@ -1,0 +1,132 @@
+{
+ "air_k": {
+  "00h": 288.69,
+  "12h": 298.71
+ },
+ "pond_k": 292.89,
+ "materials": {
+  "concrete_wall": {
+   "00h": {
+    "bt_mean_k": 289.31,
+    "pixels": 2640
+   },
+   "12h": {
+    "bt_mean_k": 298.3,
+    "pixels": 2640
+   }
+  },
+  "roof_tile_clay": {
+   "00h": {
+    "bt_mean_k": 285.48,
+    "pixels": 11524
+   },
+   "12h": {
+    "bt_mean_k": 313.33,
+    "pixels": 11524
+   }
+  },
+  "glass_window": {
+   "00h": {
+    "bt_mean_k": 287.04,
+    "pixels": 663
+   },
+   "12h": {
+    "bt_mean_k": 296.83,
+    "pixels": 663
+   }
+  },
+  "wood_pine": {
+   "00h": {
+    "bt_mean_k": 286.36,
+    "pixels": 401
+   },
+   "12h": {
+    "bt_mean_k": 300.97,
+    "pixels": 401
+   }
+  },
+  "brick_wall": {
+   "00h": {
+    "bt_mean_k": 288.37,
+    "pixels": 2501
+   },
+   "12h": {
+    "bt_mean_k": 301.7,
+    "pixels": 2501
+   }
+  },
+  "steel_galvanized": {
+   "00h": {
+    "bt_mean_k": 282.01,
+    "pixels": 3793
+   },
+   "12h": {
+    "bt_mean_k": 314.47,
+    "pixels": 3793
+   }
+  },
+  "foliage_conifer": {
+   "00h": {
+    "bt_mean_k": 288.53,
+    "pixels": 3007
+   },
+   "12h": {
+    "bt_mean_k": 298.67,
+    "pixels": 3007
+   }
+  },
+  "asphalt": {
+   "00h": {
+    "bt_mean_k": 289.83,
+    "pixels": 26472
+   },
+   "12h": {
+    "bt_mean_k": 314.34,
+    "pixels": 26472
+   }
+  },
+  "concrete_pavement": {
+   "00h": {
+    "bt_mean_k": 289.71,
+    "pixels": 10553
+   },
+   "12h": {
+    "bt_mean_k": 307.65,
+    "pixels": 10553
+   }
+  },
+  "grass_green": {
+   "00h": {
+    "bt_mean_k": 288.23,
+    "pixels": 20837
+   },
+   "12h": {
+    "bt_mean_k": 298.4,
+    "pixels": 20837
+   }
+  },
+  "water": {
+   "00h": {
+    "bt_mean_k": 291.96,
+    "pixels": 1500
+   },
+   "12h": {
+    "bt_mean_k": 293.88,
+    "pixels": 1500
+   }
+  },
+  "soil_dry": {
+   "00h": {
+    "bt_mean_k": 286.39,
+    "pixels": 59469
+   },
+   "12h": {
+    "bt_mean_k": 318.69,
+    "pixels": 59469
+   }
+  }
+ },
+ "warnings": [
+  "THERMAL_NOT_CONVERGED: 2303 facets, max difference 0.278 K"
+ ]
+}

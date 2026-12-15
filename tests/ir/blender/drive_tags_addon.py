@@ -59,6 +59,11 @@ report["errors"] = {
     "unknown_material": errors(lambda: bpy.ops.irsim.set_material(material="NONE", target="MATERIAL")),
     "thickness_out_of_range": errors(lambda: bpy.ops.irsim.set_value(field="thickness_m", value=50.0)),
 }
+report["hint_count"] = len(irsim_tags._state["hints"])
+vl.objects.active = spare
+bpy.ops.irsim.set_value(field="temperature_k", follow_air=True, air_offset=2.0, target="MATERIAL")
+report["air_tag"] = irsim_tags.tag_of(spare.active_material)
+bpy.ops.irsim.clear(target="MATERIAL")
 report["check_before"] = irsim_tags.check_scene()
 bpy.ops.irsim.preview(band="lw")
 report["preview_lw"] = {m.name: list(m.diffuse_color) for m in bpy.data.materials}
@@ -72,6 +77,10 @@ bpy.ops.irsim.set_material(material="armor_olive", target="MATERIAL")
 bpy.ops.irsim.clear(target="MATERIAL")
 report["cleared"] = irsim_tags.tag_of(spare.active_material)
 spare["irsim_material"] = "old_paint"                      # typed by hand, not in the catalog
+brick = cube("Wall", 12.0, "M_Brick_Clay_Old")             # untagged, named like an Unreal material
+bpy.ops.irsim.tag_from_names()
+report["named"] = irsim_tags._state["named"]
+report["named_tag"] = irsim_tags.tag_of(brick.active_material)
 report["check_after"] = irsim_tags.check_scene()
 bpy.ops.irsim.check()
 report["check_panel"] = irsim_tags._state["check"]

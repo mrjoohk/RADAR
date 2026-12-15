@@ -42,10 +42,14 @@ Output: validated (ValidatedIrConfig), config_hash (str)
 │     Note: 키 정렬 JSON + float repr의 SHA-256
 │     Verification Owner: UF-local
 │
-└── UF-01-07: validate_ir_config           [depends on UF-01-01 ~ 06, UF-03-03, UF-03-07]
-      Input:  config → Output: ValidatedIrConfig
-      Note: 조립
-      Verification Owner: guard-rail + IF-chain
+├── UF-01-07: validate_ir_config           [depends on UF-01-01 ~ 06, UF-03-03, UF-03-07]
+│     Input:  config → Output: ValidatedIrConfig
+│     Note: 조립
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-01-08: parse_temperature_value      [UF-01-02 temp 형, UF-12-03/04가 씀]
+      Input:  float | "air[+-N]" → Output: float(K 또는 AIR_BASE_K + N)
+      Verification Owner: UF-local
 
 ---
 
@@ -619,9 +623,13 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 │     Input:  소재 DB → Output: irsim_materials.json
 │     Verification Owner: UF-local
 │
-└── UF-12-17: tag_in_blender (irsim_tags 확장)  [depends on UF-12-16 → UF-12-02/14가 읽음]
-      Input:  소재 목록, Blender 장면 → Output: 사용자 속성 irsim_*, 미리 보기 색, 점검 표, GLB
-      Verification Owner: guard-rail + IF-chain
+├── UF-12-17: tag_in_blender (irsim_tags 확장)  [depends on UF-12-16 → UF-12-02/14가 읽음]
+│     Input:  소재 목록, Blender 장면 → Output: 사용자 속성 irsim_*, 미리 보기 색, 점검 표, GLB
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-12-18: suggest_material_from_name    [UF-12-10 init, UF-12-16, UF-12-17이 씀]
+      Input:  이름, DB name_hints → Output: 소재 id | None
+      Verification Owner: UF-local
 
 (UF-02-01은 확장자별 로더 등록 구조로 UF-12-01·02를 부르고, UF-02-08은 PartTable을 받습니다.)
 
@@ -638,6 +646,7 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-01-05 | IF-01 | derive_view_quantities | Mapping, SpectralGrid | IrDerived |
 | UF-01-06 | IF-01 | hash_ir_config | Mapping | str |
 | UF-01-07 | IF-01 | validate_ir_config | dict \| Path | ValidatedIrConfig |
+| UF-01-08 | IF-01 | parse_temperature_value | float \| str | float |
 | UF-02-01 | IF-02 | parse_obj_mesh | Path | RawMesh |
 | UF-02-02 | IF-02 | transform_mesh_to_enu | RawMesh | float64 [V,3] |
 | UF-02-03 | IF-02 | compute_face_geometry | vertices, faces | normal, area, keep |
@@ -736,5 +745,6 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-15 | IF-12 | export_engine_results | run_dir, engine | .fbx/.glb, .irsim.json |
 | UF-12-16 | IF-12 | export_material_catalog | 소재 DB | .json |
 | UF-12-17 | IF-12 | tag_in_blender | 소재 목록, Blender 장면 | 사용자 속성, .glb |
+| UF-12-18 | IF-12 | suggest_material_from_name | 이름, 힌트 | 소재 id |
 
-UF 후보 104개. 검증 책임: UF-local 84, guard-rail + IF-chain 18, IF-acceptance 2.
+UF 후보 106개. 검증 책임: UF-local 86, guard-rail + IF-chain 18, IF-acceptance 2.

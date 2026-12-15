@@ -1,9 +1,13 @@
 {
- "catalog_count": 11,
+ "catalog_count": 29,
  "catalog_error": "",
  "errors": {
-  "unknown_material": "Converting py args to operator properties: enum \"NONE\" not found in ('aluminum_bare', 'armor_carc383', 'armor_cover', 'armor_lowe', 'armor_olive', 'asphalt', 'blackbody', 'gray_0p7', 'paint_black_metal', 'soil_dry', 'track')",
+  "unknown_material": "Converting py args to operator properties: enum \"NONE\" not found in ('aluminum_bare', 'armor_carc383', 'armor_cover', 'armor_lowe', 'armor_olive', 'asphalt', 'asphalt_shingle', 'blackbody', 'brick_wall', 'concrete_pavement', 'concrete_wall', 'copper_bare', 'copper_oxidized', 'foliage_conifer', 'foliage_deciduous', 'glass_window', 'grass_dry', 'grass_green', 'gray_0p7', 'marble', 'paint_black_metal', 'roof_tile_clay', 'rubber_black', 'snow', 'soil_dry', 'steel_galvanized', 'track', 'water', 'wood_pine')",
   "thickness_out_of_range": "Error: thickness_m must be in [0.0001, 10.0]"
+ },
+ "hint_count": 42,
+ "air_tag": {
+  "temperature_k": "air+2"
  },
  "check_before": [
   {
@@ -90,6 +94,15 @@
  },
  "leftover_preview_props": [],
  "cleared": {},
+ "named": [
+  [
+   "M_Brick_Clay_Old",
+   "brick_wall"
+  ]
+ ],
+ "named_tag": {
+  "material": "brick_wall"
+ },
  "check_after": [
   {
    "object": "Hull",
@@ -111,10 +124,17 @@
    "id": "old_paint",
    "origin": "object",
    "status": "unknown"
+  },
+  {
+   "object": "Wall",
+   "material": "M_Brick_Clay_Old",
+   "id": "brick_wall",
+   "origin": "material",
+   "status": "ok"
   }
  ],
  "check_panel": {
-  "n": 3,
+  "n": 4,
   "bad": [
    {
     "object": "Spare",

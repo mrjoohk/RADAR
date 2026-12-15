@@ -11,11 +11,12 @@ A tag on an object wins over a tag on its material (irsim: node tag > material t
 comes from ``irsim-map catalog`` (irsim_materials.json), chosen in the extension preferences.
 
 Panels: Properties ▸ Material ▸ irsim IR, Properties ▸ Object ▸ irsim IR, 3D View ▸ Sidebar ▸ irsim.
-The sidebar previews band emissivity or solar absorptivity as viewport colours, checks the scene and
-exports a GLB for irsim.
+The sidebar previews band emissivity or solar absorptivity as viewport colours, tags untagged materials
+from their names (catalog name hints, REQ-026), checks the scene and exports a GLB for irsim.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 
@@ -30,7 +31,8 @@ BANDS = (("lw", "LWIR ε", "Band emissivity, 8-12 µm"), ("mw", "MWIR ε", "Band
 NO_VALUE = (1.0, 0.0, 1.0, 1.0)            # magenta: untagged, unknown id or no value for the band
 ORIG = "irsim_preview_orig_color"
 
-_state = {"path": "", "materials": {}, "error": "", "items": [("NONE", "(load a catalog first)", "")], "check": None}
+_state = {"path": "", "materials": {}, "error": "", "items": [("NONE", "(load a catalog first)", "")], "check": None,
+          "hints": [], "named": None}
 LABELS = {"irsim_material": "Material", "irsim_temperature_k": "Fixed temp [K]", "irsim_thickness_m": "Thickness [m]",
           "irsim_back": "Back face"}
 CHECK_ROWS_SHOWN = 12
@@ -39,7 +41,7 @@ CHECK_ROWS_SHOWN = 12
 # ------------------------------------------------------------------ catalog
 def load_catalog(path: str) -> int:
     """Read irsim_materials.json; returns the number of materials. Errors are kept in _state['error']."""
-    _state.update(path=path, materials={}, error="", items=[("NONE", "(load a catalog first)", "")])
+    _state.update(path=path, materials={}, error="", items=[("NONE", "(load a catalog first)", "")], hints=[])
     if not path:
         _state["error"] = "no catalog file set"
         return 0
@@ -54,6 +56,7 @@ def load_catalog(path: str) -> int:
         return 0
     mats = {m["id"]: m for m in doc["materials"]}
     _state["materials"] = mats
+    _state["hints"] = [h for h in doc.get("name_hints", []) if h.get("material") in mats]
     _state["items"] = [(mid, mid, _describe(m)) for mid, m in mats.items()]
     return len(mats)
 
@@ -68,6 +71,15 @@ def _describe(m) -> str:
 
 def _material_items(self, context):
     return _state["items"]
+
+
+def hint_for(name: str):
+    """Catalog name hint for a material name (first matching pattern, case-insensitive), or None."""
+    low = name.lower()
+    for h in _state["hints"]:
+        if fnmatch.fnmatchcase(low, h["pattern"]):
+            return h["material"]
+    return None
 
 
 def band_value(material_id: str, band: str):
@@ -200,16 +212,31 @@ class IRSIM_OT_set_value(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
     field: EnumProperty(items=(("temperature_k", "Fixed temperature [K]", ""), ("thickness_m", "Thickness [m]", "")))
     value: FloatProperty(name="Value", min=0.0, precision=4)
+    follow_air: bpy.props.BoolProperty(name="Follow air temperature",
+                                       description="Weather air temperature of each time plus the offset (P1 runs)")
+    air_offset: FloatProperty(name="Offset [K]", default=0.0, min=-50.0, max=50.0)
     target: EnumProperty(items=TARGETS, default="MATERIAL")
 
     def invoke(self, context, event):
         return context.window_manager.invoke_props_dialog(self)
+
+    def draw(self, context):
+        lay = self.layout
+        if self.field == "temperature_k":
+            lay.prop(self, "follow_air")
+            lay.prop(self, "air_offset" if self.follow_air else "value")
+        else:
+            lay.prop(self, "value")
 
     def execute(self, context):
         idb = _target(context, self.target)
         if idb is None:
             self.report({"ERROR"}, f"no active {self.target.lower()}")
             return {"CANCELLED"}
+        if self.field == "temperature_k" and self.follow_air:          # REQ-027
+            off = round(float(self.air_offset), 3)
+            idb["irsim_temperature_k"] = "air" if off == 0.0 else f"air{off:+g}"
+            return {"FINISHED"}
         lo, hi = (150.0, 2000.0) if self.field == "temperature_k" else (1e-4, 10.0)
         if not lo <= self.value <= hi:
             self.report({"ERROR"}, f"{self.field} must be in [{lo}, {hi}]")
@@ -332,6 +359,29 @@ class IRSIM_OT_check(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class IRSIM_OT_tag_from_names(bpy.types.Operator):
+    """Tag materials that have no irsim_material from their names (catalog name hints). Check the result"""
+    bl_idname = "irsim.tag_from_names"
+    bl_label = "Tag from names"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        if not _state["materials"]:
+            self.report({"ERROR"}, _state["error"] or "load a catalog first")
+            return {"CANCELLED"}
+        done = []
+        for mat in bpy.data.materials:
+            if "irsim_material" in mat.keys() or mat.users == 0:
+                continue
+            mid = hint_for(mat.name)
+            if mid:
+                mat["irsim_material"] = mid
+                done.append((mat.name, mid))
+        _state["named"] = done
+        self.report({"INFO"}, f"{len(done)} material(s) tagged from their names; check them")
+        return {"FINISHED"}
+
+
 class IRSIM_OT_export_glb(bpy.types.Operator, ExportHelper):
     """Export the scene as a GLB that irsim reads with its tags (metres, +Y up, extras on)"""
     bl_idname = "irsim.export_glb"
@@ -420,6 +470,12 @@ class IRSIM_PT_sidebar(bpy.types.Panel):
         for band, label, _ in BANDS:
             row.operator("irsim.preview", text=label).band = band
         lay.operator("irsim.preview_clear")
+        lay.operator("irsim.tag_from_names", icon="SORTALPHA")
+        if _state["named"]:
+            box = lay.box()
+            box.label(text=f"Tagged from names ({len(_state['named'])}):", icon="INFO")
+            for name, mid in _state["named"][:CHECK_ROWS_SHOWN]:
+                box.label(text=f"{name} → {mid}")
         lay.operator("irsim.check", icon="VIEWZOOM")
         chk = _state["check"]
         if chk is not None:
@@ -437,7 +493,8 @@ class IRSIM_PT_sidebar(bpy.types.Panel):
 
 
 CLASSES = (IRSIM_Preferences, IRSIM_OT_load_catalog, IRSIM_OT_set_material, IRSIM_OT_set_value, IRSIM_OT_set_back,
-           IRSIM_OT_clear, IRSIM_OT_preview, IRSIM_OT_preview_clear, IRSIM_OT_check, IRSIM_OT_export_glb,
+           IRSIM_OT_clear, IRSIM_OT_preview, IRSIM_OT_preview_clear, IRSIM_OT_check, IRSIM_OT_tag_from_names,
+           IRSIM_OT_export_glb,
            IRSIM_PT_material, IRSIM_PT_object, IRSIM_PT_sidebar)
 
 

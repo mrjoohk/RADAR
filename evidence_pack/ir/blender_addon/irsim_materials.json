@@ -4,6 +4,7 @@
   "data\\materials"
  ],
  "db_sha256": {
+  "data\\materials\\irsim_environment.yaml": "f955cbcd3d3f36233c945c42858edaeb421f32d514ab10ed1c4672206c04a065",
   "data\\materials\\irsim_reference.yaml": "a200fe5f62a816be5003b5cbe0ee6c5622a9a0d1405f91f1f99b33b09a1e23a2"
  },
  "back_types": [
@@ -18,6 +19,176 @@
   "irsim_temperature_k",
   "irsim_thickness_m",
   "irsim_back"
+ ],
+ "name_hints": [
+  {
+   "pattern": "*sidewalk*",
+   "material": "concrete_pavement"
+  },
+  {
+   "pattern": "*pavement*",
+   "material": "concrete_pavement"
+  },
+  {
+   "pattern": "*concrete*",
+   "material": "concrete_wall"
+  },
+  {
+   "pattern": "*cement*",
+   "material": "concrete_wall"
+  },
+  {
+   "pattern": "*brick*",
+   "material": "brick_wall"
+  },
+  {
+   "pattern": "*glass*",
+   "material": "glass_window"
+  },
+  {
+   "pattern": "*window*",
+   "material": "glass_window"
+  },
+  {
+   "pattern": "*marble*",
+   "material": "marble"
+  },
+  {
+   "pattern": "*shingle*",
+   "material": "asphalt_shingle"
+  },
+  {
+   "pattern": "*tile*",
+   "material": "roof_tile_clay"
+  },
+  {
+   "pattern": "*copper*",
+   "material": "copper_oxidized"
+  },
+  {
+   "pattern": "*galvan*",
+   "material": "steel_galvanized"
+  },
+  {
+   "pattern": "*corrugat*",
+   "material": "steel_galvanized"
+  },
+  {
+   "pattern": "*alumin*",
+   "material": "aluminum_bare"
+  },
+  {
+   "pattern": "*steel*",
+   "material": "steel_galvanized"
+  },
+  {
+   "pattern": "*_iron*",
+   "material": "steel_galvanized"
+  },
+  {
+   "pattern": "iron*",
+   "material": "steel_galvanized"
+  },
+  {
+   "pattern": "*rubber*",
+   "material": "rubber_black"
+  },
+  {
+   "pattern": "*tire*",
+   "material": "rubber_black"
+  },
+  {
+   "pattern": "*tyre*",
+   "material": "rubber_black"
+  },
+  {
+   "pattern": "*asphalt*",
+   "material": "asphalt"
+  },
+  {
+   "pattern": "*road*",
+   "material": "asphalt"
+  },
+  {
+   "pattern": "*dirt*",
+   "material": "soil_dry"
+  },
+  {
+   "pattern": "*soil*",
+   "material": "soil_dry"
+  },
+  {
+   "pattern": "*mud*",
+   "material": "soil_dry"
+  },
+  {
+   "pattern": "*drygrass*",
+   "material": "grass_dry"
+  },
+  {
+   "pattern": "*dry_grass*",
+   "material": "grass_dry"
+  },
+  {
+   "pattern": "*grass*",
+   "material": "grass_green"
+  },
+  {
+   "pattern": "*needle*",
+   "material": "foliage_conifer"
+  },
+  {
+   "pattern": "*conifer*",
+   "material": "foliage_conifer"
+  },
+  {
+   "pattern": "*spruce*",
+   "material": "foliage_conifer"
+  },
+  {
+   "pattern": "*leaf*",
+   "material": "foliage_deciduous"
+  },
+  {
+   "pattern": "*leaves*",
+   "material": "foliage_deciduous"
+  },
+  {
+   "pattern": "*foliage*",
+   "material": "foliage_deciduous"
+  },
+  {
+   "pattern": "*bark*",
+   "material": "wood_pine"
+  },
+  {
+   "pattern": "*wood*",
+   "material": "wood_pine"
+  },
+  {
+   "pattern": "*plank*",
+   "material": "wood_pine"
+  },
+  {
+   "pattern": "*timber*",
+   "material": "wood_pine"
+  },
+  {
+   "pattern": "*water*",
+   "material": "water"
+  },
+  {
+   "pattern": "*ocean*",
+   "material": "water"
+  },
+  {
+   "pattern": "*snow*",
+   "material": "snow"
+  },
+  {
+   "pattern": "*roof*",
+   "material": "roof_tile_clay"
+  }
  ],
  "materials": [
   {
@@ -99,6 +270,19 @@
    "thermal": true
   },
   {
+   "id": "asphalt_shingle",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 4 asphalt roofing shingles; SW 0.74-0.93",
+   "epsilon": {
+    "sw": 0.81,
+    "mw": 0.92,
+    "lw": 0.95
+   },
+   "alpha": 0.83,
+   "thermal": true
+  },
+  {
    "id": "blackbody",
    "status": "unvalidated",
    "model": "band_gray",
@@ -107,6 +291,136 @@
     "sw": 1.0,
     "mw": 1.0,
     "lw": 1.0
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "brick_wall",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 3 red clay bricks; LW 0.92-0.96, MW 0.63-0.82, SW 0.54-0.68",
+   "epsilon": {
+    "sw": 0.6,
+    "mw": 0.72,
+    "lw": 0.94
+   },
+   "alpha": 0.76,
+   "thermal": true
+  },
+  {
+   "id": "concrete_pavement",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] as concrete_wall",
+   "epsilon": {
+    "sw": 0.64,
+    "mw": 0.92,
+    "lw": 0.93
+   },
+   "alpha": 0.69,
+   "thermal": true
+  },
+  {
+   "id": "concrete_wall",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 4 construction and paving concretes; LW 0.91-0.97, MW 0.88-0.96, SW 0.61-0.67",
+   "epsilon": {
+    "sw": 0.64,
+    "mw": 0.92,
+    "lw": 0.93
+   },
+   "alpha": 0.69,
+   "thermal": true
+  },
+  {
+   "id": "copper_bare",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] copper metal 0682 (bright); other copper samples are oxidized, see copper_oxidized",
+   "epsilon": {
+    "sw": 0.33,
+    "mw": 0.06,
+    "lw": 0.02
+   },
+   "alpha": 0.6,
+   "thermal": true
+  },
+  {
+   "id": "copper_oxidized",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of copper metal 0681 and 0692 (oxidized surfaces)",
+   "epsilon": {
+    "sw": 0.78,
+    "mw": 0.88,
+    "lw": 0.97
+   },
+   "alpha": 0.79,
+   "thermal": true
+  },
+  {
+   "id": "foliage_conifer",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] conifer canopy (JHU); solar absorptivity 0.77",
+   "epsilon": {
+    "sw": 0.6,
+    "mw": 0.99,
+    "lw": 0.99
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "foliage_deciduous",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] deciduous tree canopy (JHU); solar absorptivity 0.75",
+   "epsilon": {
+    "sw": 0.54,
+    "mw": 0.98,
+    "lw": 0.98
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "glass_window",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] plate window glass (1 - R; in SW that is absorption plus transmission, see header); [LBNL] IR 0.84",
+   "epsilon": {
+    "sw": 0.92,
+    "mw": 0.97,
+    "lw": 0.83
+   },
+   "alpha": 0.154,
+   "thermal": true
+  },
+  {
+   "id": "grass_dry",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] dry grass (JHU, non-photosynthetic vegetation); solar absorptivity 0.57",
+   "epsilon": {
+    "sw": 0.37,
+    "mw": 0.77,
+    "lw": 0.94
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "grass_green",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] green grass (JHU); solar absorptivity 0.77",
+   "epsilon": {
+    "sw": 0.56,
+    "mw": 0.99,
+    "lw": 0.98
    },
    "alpha": null,
    "thermal": false
@@ -125,6 +439,19 @@
    "thermal": false
   },
   {
+   "id": "marble",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] white marble (one sample)",
+   "epsilon": {
+    "sw": 0.15,
+    "mw": 0.96,
+    "lw": 0.93
+   },
+   "alpha": 0.25,
+   "thermal": true
+  },
+  {
    "id": "paint_black_metal",
    "status": "unvalidated",
    "model": "band_gray",
@@ -136,6 +463,45 @@
    },
    "alpha": 0.96,
    "thermal": true
+  },
+  {
+   "id": "roof_tile_clay",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] terra cotta tiles (one sample)",
+   "epsilon": {
+    "sw": 0.83,
+    "mw": 0.91,
+    "lw": 0.94
+   },
+   "alpha": 0.86,
+   "thermal": true
+  },
+  {
+   "id": "rubber_black",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] black unspecified rubber 0833 (as track)",
+   "epsilon": {
+    "sw": 0.94,
+    "mw": 0.94,
+    "lw": 0.91
+   },
+   "alpha": 0.94,
+   "thermal": true
+  },
+  {
+   "id": "snow",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of fine, medium and coarse granular snow; SW 0.33-0.56 (coarser grains absorb more)",
+   "epsilon": {
+    "sw": 0.45,
+    "mw": 0.99,
+    "lw": 0.99
+   },
+   "alpha": null,
+   "thermal": false
   },
   {
    "id": "soil_dry",
@@ -151,6 +517,19 @@
    "thermal": true
   },
   {
+   "id": "steel_galvanized",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 3 galvanized steel roofing samples; LW 0.63-0.96 and MW 0.46-0.94 (weathering varies)",
+   "epsilon": {
+    "sw": 0.79,
+    "mw": 0.68,
+    "lw": 0.79
+   },
+   "alpha": 0.8,
+   "thermal": true
+  },
+  {
    "id": "track",
    "status": "unvalidated",
    "model": "band_gray",
@@ -161,6 +540,32 @@
     "lw": 0.91
    },
    "alpha": 0.94,
+   "thermal": true
+  },
+  {
+   "id": "water",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] tap water (0.4-14 um); sea water 3-14 um gives the same MW 0.98, LW 0.99",
+   "epsilon": {
+    "sw": 0.98,
+    "mw": 0.98,
+    "lw": 0.99
+   },
+   "alpha": null,
+   "thermal": false
+  },
+  {
+   "id": "wood_pine",
+   "status": "unvalidated",
+   "model": "band_gray",
+   "source": "[ECO] mean of 2 pine wood samples",
+   "epsilon": {
+    "sw": 0.21,
+    "mw": 0.82,
+    "lw": 0.94
+   },
+   "alpha": 0.41,
    "thermal": true
   }
  ]

@@ -391,5 +391,939 @@
     "alpha_solar": 0.8497
    }
   ]
+ },
+ "concrete": {
+  "mean": {
+   "sw": 0.64,
+   "mw": 0.923,
+   "lw": 0.931,
+   "eps_total": 0.947,
+   "alpha_solar": 0.687
+  },
+  "min": {
+   "sw": 0.6099,
+   "mw": 0.8836,
+   "lw": 0.9076,
+   "eps_total": 0.9349,
+   "alpha_solar": 0.6583
+  },
+  "max": {
+   "sw": 0.6674,
+   "mw": 0.9395,
+   "lw": 0.9667,
+   "eps_total": 0.9669,
+   "alpha_solar": 0.7189
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.concrete.constructionconcrete.solid.all.0598uuucnc.jhu.becknic",
+    "name": "Construction  Concrete",
+    "sample": "0598UUUCNC",
+    "range_um": [
+     0.3,
+     15.0
+    ],
+    "sw": 0.6536,
+    "mw": 0.8836,
+    "lw": 0.9107,
+    "eps_total": 0.9349,
+    "alpha_solar": 0.7189
+   },
+   {
+    "spectrum": "manmade.concrete.pavingconcrete.solid.all.0397uuucnc.jhu.becknic",
+    "name": "Construction Concrete",
+    "sample": "0397UUUCNC",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.6674,
+    "mw": 0.9395,
+    "lw": 0.9076,
+    "eps_total": 0.936,
+    "alpha_solar": 0.6779
+   },
+   {
+    "spectrum": "manmade.concrete.pavingconcrete.solid.all.0424uuucnc.jhu.becknic",
+    "name": "Construction  Concrete",
+    "sample": "0424UUUCNC",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.6099,
+    "mw": 0.9364,
+    "lw": 0.9385,
+    "eps_total": 0.9485,
+    "alpha_solar": 0.6948
+   },
+   {
+    "spectrum": "manmade.concrete.pavingconcrete.solid.all.0092uuu_cnc.jhu.becknic",
+    "name": "Construction  Concrete",
+    "sample": "0092UUU_CNC",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.6288,
+    "mw": 0.9337,
+    "lw": 0.9667,
+    "eps_total": 0.9669,
+    "alpha_solar": 0.6583
+   }
+  ]
+ },
+ "brick": {
+  "mean": {
+   "sw": 0.596,
+   "mw": 0.717,
+   "lw": 0.944,
+   "eps_total": 0.947,
+   "alpha_solar": 0.764
+  },
+  "min": {
+   "sw": 0.5413,
+   "mw": 0.7093,
+   "lw": 0.9209,
+   "eps_total": 0.9276,
+   "alpha_solar": 0.7507
+  },
+  "max": {
+   "sw": 0.6762,
+   "mw": 0.7297,
+   "lw": 0.957,
+   "eps_total": 0.9577,
+   "alpha_solar": 0.7763
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.brick.solid.all.0097uuubrk.jhu.becknic",
+    "name": "Red smooth-faced Brick",
+    "sample": "0097UUUBRK",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.6762,
+    "mw": 0.7093,
+    "lw": 0.9209,
+    "eps_total": 0.9276,
+    "alpha_solar": 0.7763
+   },
+   {
+    "spectrum": "manmade.generalconstructionmaterial.brick.solid.all.0412uuubrk.jhu.becknic",
+    "name": "Weathered Red Brick",
+    "sample": "0412UUUBRK",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.5715,
+    "mw": 0.7297,
+    "lw": 0.957,
+    "eps_total": 0.9577,
+    "alpha_solar": 0.7645
+   },
+   {
+    "spectrum": "manmade.generalconstructionmaterial.brick.solid.all.0413uuubrk.jhu.becknic",
+    "name": "Bare Red Brick",
+    "sample": "0413UUUBRK",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.5413,
+    "mw": 0.7126,
+    "lw": 0.9527,
+    "eps_total": 0.9545,
+    "alpha_solar": 0.7507
+   }
+  ]
+ },
+ "cinder_block": {
+  "mean": {
+   "sw": 0.656,
+   "mw": 0.877,
+   "lw": 0.943,
+   "eps_total": 0.944,
+   "alpha_solar": 0.674
+  },
+  "min": {
+   "sw": 0.6558,
+   "mw": 0.8767,
+   "lw": 0.9427,
+   "eps_total": 0.9435,
+   "alpha_solar": 0.6737
+  },
+  "max": {
+   "sw": 0.6558,
+   "mw": 0.8767,
+   "lw": 0.9427,
+   "eps_total": 0.9435,
+   "alpha_solar": 0.6737
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.cementcinderblock.solid.all.0432uuucnc.jhu.becknic",
+    "name": "Construction Concrete",
+    "sample": "0432UUUCNC",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.6558,
+    "mw": 0.8767,
+    "lw": 0.9427,
+    "eps_total": 0.9435,
+    "alpha_solar": 0.6737
+   }
+  ]
+ },
+ "glass": {
+  "mean": {
+   "sw": 0.92,
+   "mw": 0.966,
+   "lw": 0.832,
+   "eps_total": 0.894,
+   "alpha_solar": 0.904
+  },
+  "min": {
+   "sw": 0.9205,
+   "mw": 0.9662,
+   "lw": 0.8322,
+   "eps_total": 0.8942,
+   "alpha_solar": 0.9036
+  },
+  "max": {
+   "sw": 0.9205,
+   "mw": 0.9662,
+   "lw": 0.8322,
+   "eps_total": 0.8942,
+   "alpha_solar": 0.9036
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.glas.solid.all.0796uuugls.jhu.becknic",
+    "name": "Plate Window Glass",
+    "sample": "0796UUUGLS",
+    "range_um": [
+     0.3,
+     14.0
+    ],
+    "sw": 0.9205,
+    "mw": 0.9662,
+    "lw": 0.8322,
+    "eps_total": 0.8942,
+    "alpha_solar": 0.9036
+   }
+  ]
+ },
+ "marble": {
+  "mean": {
+   "sw": 0.152,
+   "mw": 0.96,
+   "lw": 0.928,
+   "eps_total": 0.921,
+   "alpha_solar": 0.246
+  },
+  "min": {
+   "sw": 0.1516,
+   "mw": 0.9602,
+   "lw": 0.9279,
+   "eps_total": 0.9215,
+   "alpha_solar": 0.2462
+  },
+  "max": {
+   "sw": 0.1516,
+   "mw": 0.9602,
+   "lw": 0.9279,
+   "eps_total": 0.9215,
+   "alpha_solar": 0.2462
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.marble.solid.all.0722uuumbl.jhu.becknic",
+    "name": "White Marble",
+    "sample": "0722UUUMBL",
+    "range_um": [
+     0.3,
+     14.0
+    ],
+    "sw": 0.1516,
+    "mw": 0.9602,
+    "lw": 0.9279,
+    "eps_total": 0.9215,
+    "alpha_solar": 0.2462
+   }
+  ]
+ },
+ "wood": {
+  "mean": {
+   "sw": 0.211,
+   "mw": 0.824,
+   "lw": 0.944,
+   "eps_total": 0.939,
+   "alpha_solar": 0.405
+  },
+  "min": {
+   "sw": 0.1874,
+   "mw": 0.8086,
+   "lw": 0.9423,
+   "eps_total": 0.9358,
+   "alpha_solar": 0.3944
+  },
+  "max": {
+   "sw": 0.2338,
+   "mw": 0.8388,
+   "lw": 0.9464,
+   "eps_total": 0.9431,
+   "alpha_solar": 0.4166
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.generalconstructionmaterial.wood.solid.all.0404uuuwod.jhu.becknic",
+    "name": "Pine Wood",
+    "sample": "0404UUUWOD",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.1874,
+    "mw": 0.8086,
+    "lw": 0.9423,
+    "eps_total": 0.9358,
+    "alpha_solar": 0.3944
+   },
+   {
+    "spectrum": "manmade.generalconstructionmaterial.wood.solid.all.0410uuuwod.jhu.becknic",
+    "name": "Pine Wood",
+    "sample": "0410UUUWOD",
+    "range_um": [
+     0.42,
+     14.0
+    ],
+    "sw": 0.2338,
+    "mw": 0.8388,
+    "lw": 0.9464,
+    "eps_total": 0.9431,
+    "alpha_solar": 0.4166
+   }
+  ]
+ },
+ "roof_tile": {
+  "mean": {
+   "sw": 0.827,
+   "mw": 0.907,
+   "lw": 0.943,
+   "eps_total": 0.952,
+   "alpha_solar": 0.863
+  },
+  "min": {
+   "sw": 0.8268,
+   "mw": 0.9067,
+   "lw": 0.9426,
+   "eps_total": 0.952,
+   "alpha_solar": 0.8627
+  },
+  "max": {
+   "sw": 0.8268,
+   "mw": 0.9067,
+   "lw": 0.9426,
+   "eps_total": 0.952,
+   "alpha_solar": 0.8627
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.tile.solid.all.0484uuupot.jhu.becknic",
+    "name": "Terra cotta Tiles",
+    "sample": "0484UUUPOT",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.8268,
+    "mw": 0.9067,
+    "lw": 0.9426,
+    "eps_total": 0.952,
+    "alpha_solar": 0.8627
+   }
+  ]
+ },
+ "asphalt_shingle": {
+  "mean": {
+   "sw": 0.809,
+   "mw": 0.924,
+   "lw": 0.953,
+   "eps_total": 0.962,
+   "alpha_solar": 0.825
+  },
+  "min": {
+   "sw": 0.7378,
+   "mw": 0.9028,
+   "lw": 0.9448,
+   "eps_total": 0.9582,
+   "alpha_solar": 0.7452
+  },
+  "max": {
+   "sw": 0.9314,
+   "mw": 0.9398,
+   "lw": 0.9631,
+   "eps_total": 0.9701,
+   "alpha_solar": 0.9448
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.roofingshingle.solid.all.0490uuuasp.jhu.becknic",
+    "name": "Asphalt Shingle",
+    "sample": "0490UUUASP",
+    "range_um": [
+     0.3,
+     15.0
+    ],
+    "sw": 0.7494,
+    "mw": 0.9232,
+    "lw": 0.9631,
+    "eps_total": 0.9701,
+    "alpha_solar": 0.7452
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.shingle.solid.all.0597uuuasp.jhu.becknic",
+    "name": "Asphalt roofing shingle",
+    "sample": "0597UUUASP",
+    "range_um": [
+     0.3,
+     15.0
+    ],
+    "sw": 0.7378,
+    "mw": 0.9028,
+    "lw": 0.9448,
+    "eps_total": 0.9582,
+    "alpha_solar": 0.7504
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.shingle.solid.all.0672uuuasp.jhu.becknic",
+    "name": "Reddish Asphalt roofing shingle",
+    "sample": "0672UUUASP",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.9314,
+    "mw": 0.9398,
+    "lw": 0.9513,
+    "eps_total": 0.9593,
+    "alpha_solar": 0.9448
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.shingle.solid.all.0683uuuasp.jhu.becknic",
+    "name": "Reddish asphalt Shingle",
+    "sample": "0683UUUASP",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.8181,
+    "mw": 0.931,
+    "lw": 0.9531,
+    "eps_total": 0.9611,
+    "alpha_solar": 0.8584
+   }
+  ]
+ },
+ "roofing_rubber": {
+  "mean": {
+   "sw": 0.532,
+   "mw": 0.922,
+   "lw": 0.943,
+   "eps_total": 0.942,
+   "alpha_solar": 0.608
+  },
+  "min": {
+   "sw": 0.2719,
+   "mw": 0.9058,
+   "lw": 0.9072,
+   "eps_total": 0.9199,
+   "alpha_solar": 0.3857
+  },
+  "max": {
+   "sw": 0.9356,
+   "mw": 0.9375,
+   "lw": 0.9664,
+   "eps_total": 0.9594,
+   "alpha_solar": 0.9379
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.rubber.solid.all.0795uuurbr.jhu.becknic",
+    "name": "White rubberized coating",
+    "sample": "0795UUURBR",
+    "range_um": [
+     0.3,
+     14.0
+    ],
+    "sw": 0.3874,
+    "mw": 0.9227,
+    "lw": 0.9664,
+    "eps_total": 0.9594,
+    "alpha_solar": 0.5006
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.rubber.solid.all.0833uuurbr.jhu.becknic",
+    "name": "Black unspecified rubber",
+    "sample": "0833UUURBR",
+    "range_um": [
+     0.3,
+     14.0
+    ],
+    "sw": 0.9356,
+    "mw": 0.9375,
+    "lw": 0.9072,
+    "eps_total": 0.9199,
+    "alpha_solar": 0.9379
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.rubber.solid.all.0834uuurbr.jhu.becknic",
+    "name": "White fiberglass unspecified rubber",
+    "sample": "0834UUURBR",
+    "range_um": [
+     0.3,
+     14.0
+    ],
+    "sw": 0.2719,
+    "mw": 0.9058,
+    "lw": 0.9546,
+    "eps_total": 0.9463,
+    "alpha_solar": 0.3857
+   }
+  ]
+ },
+ "copper_roofing": {
+  "mean": {
+   "sw": 0.63,
+   "mw": 0.603,
+   "lw": 0.651,
+   "eps_total": 0.646,
+   "alpha_solar": 0.727
+  },
+  "min": {
+   "sw": 0.3257,
+   "mw": 0.0554,
+   "lw": 0.0168,
+   "eps_total": 0.0254,
+   "alpha_solar": 0.5998
+  },
+  "max": {
+   "sw": 0.8551,
+   "mw": 0.9283,
+   "lw": 0.9742,
+   "eps_total": 0.9606,
+   "alpha_solar": 0.8582
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0681uuucop.jhu.becknic",
+    "name": "Copper Metal",
+    "sample": "0681UUUCOP",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.8551,
+    "mw": 0.9283,
+    "lw": 0.9624,
+    "eps_total": 0.9606,
+    "alpha_solar": 0.8582
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0682uuucop.jhu.becknic",
+    "name": "Copper Metal",
+    "sample": "0682UUUCOP",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.3257,
+    "mw": 0.0554,
+    "lw": 0.0168,
+    "eps_total": 0.0254,
+    "alpha_solar": 0.5998
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0692uuucop.jhu.becknic",
+    "name": "Copper Metal",
+    "sample": "0692UUUCOP",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.7084,
+    "mw": 0.8245,
+    "lw": 0.9742,
+    "eps_total": 0.9507,
+    "alpha_solar": 0.7236
+   }
+  ]
+ },
+ "steel_roofing": {
+  "mean": {
+   "sw": 0.794,
+   "mw": 0.684,
+   "lw": 0.789,
+   "eps_total": 0.769,
+   "alpha_solar": 0.796
+  },
+  "min": {
+   "sw": 0.6932,
+   "mw": 0.4601,
+   "lw": 0.6255,
+   "eps_total": 0.5753,
+   "alpha_solar": 0.7006
+  },
+  "max": {
+   "sw": 0.8858,
+   "mw": 0.9359,
+   "lw": 0.955,
+   "eps_total": 0.9508,
+   "alpha_solar": 0.9244
+  },
+  "samples": [
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0525uuustla.jhu.becknic",
+    "name": "Galvanized Steel Metal",
+    "sample": "0525UUUSTLa",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.8858,
+    "mw": 0.9359,
+    "lw": 0.955,
+    "eps_total": 0.9508,
+    "alpha_solar": 0.9244
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0525uuustlb.jhu.becknic",
+    "name": "Galvanized Steel Metal",
+    "sample": "0525UUUSTLb",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.6932,
+    "mw": 0.4601,
+    "lw": 0.6255,
+    "eps_total": 0.5753,
+    "alpha_solar": 0.7006
+   },
+   {
+    "spectrum": "manmade.roofingmaterial.metal.solid.all.0526uuustla.jhu.becknic",
+    "name": "Oxidized Galvanized Steel Metal",
+    "sample": "0526UUUSTLa",
+    "range_um": [
+     0.3,
+     12.5
+    ],
+    "sw": 0.8031,
+    "mw": 0.6562,
+    "lw": 0.7862,
+    "eps_total": 0.7805,
+    "alpha_solar": 0.762
+   }
+  ]
+ },
+ "tap_water": {
+  "mean": {
+   "sw": 0.977,
+   "mw": 0.978,
+   "lw": 0.987,
+   "eps_total": 0.983,
+   "alpha_solar": 0.975
+  },
+  "min": {
+   "sw": 0.977,
+   "mw": 0.978,
+   "lw": 0.9874,
+   "eps_total": 0.983,
+   "alpha_solar": 0.9745
+  },
+  "max": {
+   "sw": 0.977,
+   "mw": 0.978,
+   "lw": 0.9874,
+   "eps_total": 0.983,
+   "alpha_solar": 0.9745
+  },
+  "samples": [
+   {
+    "spectrum": "water.tapwater.none.liquid.all.tapwater.jhu.becknic",
+    "name": "Tap water",
+    "sample": "tapwater",
+    "range_um": [
+     0.4,
+     14.011
+    ],
+    "sw": 0.977,
+    "mw": 0.978,
+    "lw": 0.9874,
+    "eps_total": 0.983,
+    "alpha_solar": 0.9745
+   }
+  ]
+ },
+ "seawater": {
+  "mean": {
+   "mw": 0.978,
+   "lw": 0.987,
+   "eps_total": 0.983
+  },
+  "min": {
+   "mw": 0.9777,
+   "lw": 0.9872,
+   "eps_total": 0.983
+  },
+  "max": {
+   "mw": 0.9777,
+   "lw": 0.9872,
+   "eps_total": 0.983
+  },
+  "samples": [
+   {
+    "spectrum": "water.seawater.none.liquid.tir.seawater.jhu.becknic",
+    "name": "Sea water",
+    "sample": "seawater",
+    "range_um": [
+     2.0795,
+     14.0112
+    ],
+    "sw": null,
+    "mw": 0.9777,
+    "lw": 0.9872,
+    "eps_total": 0.983,
+    "alpha_solar": null
+   }
+  ]
+ },
+ "snow": {
+  "mean": {
+   "sw": 0.448,
+   "mw": 0.988,
+   "lw": 0.99,
+   "eps_total": 0.986,
+   "alpha_solar": 0.203
+  },
+  "min": {
+   "sw": 0.3284,
+   "mw": 0.9815,
+   "lw": 0.9838,
+   "eps_total": 0.9778,
+   "alpha_solar": 0.1525
+  },
+  "max": {
+   "sw": 0.5554,
+   "mw": 0.9929,
+   "lw": 0.995,
+   "eps_total": 0.9936,
+   "alpha_solar": 0.2492
+  },
+  "samples": [
+   {
+    "spectrum": "water.snow.finegranular.fine.all.fine_snw_.jhu.becknic",
+    "name": "Fine Snow",
+    "sample": "FINE_SNW_",
+    "range_um": [
+     0.34,
+     14.01
+    ],
+    "sw": 0.3284,
+    "mw": 0.9929,
+    "lw": 0.995,
+    "eps_total": 0.9936,
+    "alpha_solar": 0.1525
+   },
+   {
+    "spectrum": "water.snow.mediumgranular.medium.all.medgran_snw_.jhu.becknic",
+    "name": "Medium Granular Snow",
+    "sample": "MEDGRAN_SNW_",
+    "range_um": [
+     0.34,
+     14.01
+    ],
+    "sw": 0.4604,
+    "mw": 0.9882,
+    "lw": 0.9903,
+    "eps_total": 0.9874,
+    "alpha_solar": 0.2083
+   },
+   {
+    "spectrum": "water.snow.coarsegranular.coarse.all.coarse_snw_.jhu.becknic",
+    "name": "Coarse Granular Snow",
+    "sample": "COARSE_SNW_",
+    "range_um": [
+     0.34,
+     14.01
+    ],
+    "sw": 0.5554,
+    "mw": 0.9815,
+    "lw": 0.9838,
+    "eps_total": 0.9778,
+    "alpha_solar": 0.2492
+   }
+  ]
+ },
+ "green_grass": {
+  "mean": {
+   "sw": 0.564,
+   "mw": 0.985,
+   "lw": 0.981,
+   "eps_total": 0.986,
+   "alpha_solar": 0.767
+  },
+  "min": {
+   "sw": 0.5637,
+   "mw": 0.9853,
+   "lw": 0.9811,
+   "eps_total": 0.9855,
+   "alpha_solar": 0.7666
+  },
+  "max": {
+   "sw": 0.5637,
+   "mw": 0.9853,
+   "lw": 0.9811,
+   "eps_total": 0.9855,
+   "alpha_solar": 0.7666
+  },
+  "samples": [
+   {
+    "spectrum": "vegetation.grass.unknown.unknown.all.grass.jhu.becknic",
+    "name": "Grass",
+    "sample": "grass",
+    "range_um": [
+     0.302,
+     14.0
+    ],
+    "sw": 0.5637,
+    "mw": 0.9853,
+    "lw": 0.9811,
+    "eps_total": 0.9855,
+    "alpha_solar": 0.7666
+   }
+  ]
+ },
+ "dry_grass": {
+  "mean": {
+   "sw": 0.37,
+   "mw": 0.769,
+   "lw": 0.937,
+   "eps_total": 0.93,
+   "alpha_solar": 0.573
+  },
+  "min": {
+   "sw": 0.3705,
+   "mw": 0.7688,
+   "lw": 0.9371,
+   "eps_total": 0.9304,
+   "alpha_solar": 0.5726
+  },
+  "max": {
+   "sw": 0.3705,
+   "mw": 0.7688,
+   "lw": 0.9371,
+   "eps_total": 0.9304,
+   "alpha_solar": 0.5726
+  },
+  "samples": [
+   {
+    "spectrum": "nonphotosyntheticvegetation.leaves.unknown.unknown.all.drygrass.jhu.becknic",
+    "name": "Dry grass",
+    "sample": "drygrass",
+    "range_um": [
+     0.38049,
+     14.011
+    ],
+    "sw": 0.3705,
+    "mw": 0.7688,
+    "lw": 0.9371,
+    "eps_total": 0.9304,
+    "alpha_solar": 0.5726
+   }
+  ]
+ },
+ "conifer": {
+  "mean": {
+   "sw": 0.596,
+   "mw": 0.988,
+   "lw": 0.99,
+   "eps_total": 0.991,
+   "alpha_solar": 0.773
+  },
+  "min": {
+   "sw": 0.5963,
+   "mw": 0.9884,
+   "lw": 0.9901,
+   "eps_total": 0.9905,
+   "alpha_solar": 0.7728
+  },
+  "max": {
+   "sw": 0.5963,
+   "mw": 0.9884,
+   "lw": 0.9901,
+   "eps_total": 0.9905,
+   "alpha_solar": 0.7728
+  },
+  "samples": [
+   {
+    "spectrum": "vegetation.tree.unknown.unknown.all.conifer.jhu.becknic",
+    "name": "Conifer",
+    "sample": "conifer",
+    "range_um": [
+     0.302,
+     14.0
+    ],
+    "sw": 0.5963,
+    "mw": 0.9884,
+    "lw": 0.9901,
+    "eps_total": 0.9905,
+    "alpha_solar": 0.7728
+   }
+  ]
+ },
+ "deciduous": {
+  "mean": {
+   "sw": 0.542,
+   "mw": 0.984,
+   "lw": 0.977,
+   "eps_total": 0.979,
+   "alpha_solar": 0.748
+  },
+  "min": {
+   "sw": 0.5419,
+   "mw": 0.9837,
+   "lw": 0.9769,
+   "eps_total": 0.979,
+   "alpha_solar": 0.7476
+  },
+  "max": {
+   "sw": 0.5419,
+   "mw": 0.9837,
+   "lw": 0.9769,
+   "eps_total": 0.979,
+   "alpha_solar": 0.7476
+  },
+  "samples": [
+   {
+    "spectrum": "vegetation.tree.unknown.unknown.all.deciduous.jhu.becknic",
+    "name": "Decidous",
+    "sample": "decidous",
+    "range_um": [
+     0.302,
+     14.0
+    ],
+    "sw": 0.5419,
+    "mw": 0.9837,
+    "lw": 0.9769,
+    "eps_total": 0.979,
+    "alpha_solar": 0.7476
+   }
+  ]
  }
 }

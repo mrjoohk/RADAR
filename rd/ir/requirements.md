@@ -815,6 +815,75 @@
 
 ---
 
+### REQ-026 — 게임 엔진 장면용 소재와 이름 힌트
+- ID: REQ-026
+- Title: Unity·Unreal 장면에 흔한 표면 소재를 출처 있는 값으로 소재 DB에 두고, 소재·부품 이름에서 후보 소재를 제안한다
+- Context: 소재 DB가 차량·지면 11종뿐이라 엔진 장면의 콘크리트·벽돌·유리·나무·지붕재·금속·식생·물을 매핑할 수 없었습니다(사용자 요청 "언리얼이나 유니티에 사용되는 3D 모델링에 적용").
+- Inputs:
+    소재 DB 파일 data/materials/irsim_environment.yaml(materials, name_hints: [{pattern, material}])
+    매핑 초안(irsim-map init, --no-hints), Blender 확장 Tag from names
+- Outputs:
+    소재 18종: concrete_wall, concrete_pavement, brick_wall, glass_window, wood_pine, marble, roof_tile_clay, asphalt_shingle, rubber_black, copper_bare, copper_oxidized, steel_galvanized(열 물성 포함), water, snow, grass_green, grass_dry, foliage_deciduous, foliage_conifer(광학만)
+    이름 힌트: 대소문자 무시 fnmatch, 처음 맞는 것. 매핑 초안은 힌트로 채운 줄에 "# name hint: check"를 붙임. Blender는 irsim_material이 없는 소재만 채움
+- Constraints:
+    대역 ε·α는 ECOSTRESS 스펙트럼에서 기존 방법으로 계산합니다. 열 물성은 확인한 자료([ASH] ASHRAE HoF 2005, [LBNL] WINDOW 4)를 우선하고, 확인하지 못한 자료는 등급 B, 가정은 C로 출처 문자열에 적습니다.
+    물·눈·풀·나뭇잎은 thermal 절이 없습니다(증발·증산 미모형). 쓰려면 temperature_k가 필요합니다.
+    유리 SW는 흡수 + 투과이므로 SWIR 유리창은 물리적이지 않다고 DB 머리말과 출처에 적습니다.
+    힌트는 실행 때 소재를 정하지 않습니다. 힌트의 소재 id는 DB에 있어야 합니다(시험으로 확인).
+- Acceptance Criteria:
+    Given Unreal Starter Content·Unity 자산식 소재 이름 26개,
+    When  힌트를 찾으면,
+    Then  모두 정해 둔 소재 id가 나오고, 맞는 패턴이 없는 이름은 후보가 없다.
+    Given 새 소재 18종,
+    When  DB를 읽고 열 소재를 만들면,
+    Then  대역 ε가 모두 (0, 1]이고 출처가 있으며, 열 절이 있는 12종은 열 소재로 만들어지고, 광학만인 6종은 정확히 물·눈·풀 2·잎 2다.
+    Given 동네 한 블록 장면(LWIR, 00시·12시),
+    When  P1 사슬을 돌리면,
+    Then  12시에 위를 향한 맨땅·길·지붕이 기온보다 10 K 넘게 뜨겁고, 00시에 방사율 0.85 미만인 강판 지붕·유리가 기온보다 낮다.
+- Tests:
+    Unit:        tests/ir/unit/test_name_hints.py
+    Integration: tests/ir/integration/test_tags_addon_integration.py::test_tag_from_names (Blender 필요)
+    E2E:         evidence_pack/ir/environment/env_scene.py (시연, 자동 시험 아님)
+- Evidence:
+    reports/ir/p1_chain/material_sources_environment.md
+    evidence_pack/ir/environment/
+    evidence_pack/ir/material_sources/ecostress_bands.json
+
+---
+
+### REQ-027 — 고정 온도가 기온을 따라감
+- ID: REQ-027
+- Title: 부품·지면 구역·배경의 고정 온도를 "air"(그 시각 기온) 또는 "air+N"/"air-N"(기온 ± N K)으로 줄 수 있다
+- Context: 물·눈·풀·잎은 열 모델이 없어 고정 온도가 필요한데, 하루 여러 시각을 한 번에 돌리면 상수는 밤낮을 구별하지 못합니다(REQ-026 시연에서 드러남).
+- Inputs:
+    temperature_k: float(K) | "air" | "air+N" | "air-N"(|N| ≤ 50 K): config parts·object·region·background, 매핑 파일, 모델 태그(irsim_temperature_k)
+- Outputs:
+    프레임마다 그 면의 온도 = 날씨 파일의 그 시각 기온 + N(열 모델 단계마다도 같은 규칙, 주변 복사·T_env에 반영). 진실 온도, 면 온도 산출물, 복사가 모두 이 값을 씀
+- Constraints:
+    날씨가 있는 P1에서만 됩니다. P0에서 air를 주면 ConfigError(conflicting_fields)입니다.
+    내부에서는 고정 온도 배열에 AIR_BASE_K(−10000) + N으로 담고 is_air·resolve_air로만 읽습니다(실제 온도와 겹치지 않음).
+    "air+"처럼 숫자가 없거나 다른 글자는 ConfigError(type_mismatch), |N| > 50 K는 ConfigError(out_of_range)입니다.
+    기온 따라가기는 1차 대용입니다. 햇빛 아래 잎은 기온보다 높고 물은 하루 변화가 작습니다.
+- Acceptance Criteria:
+    Given "air+3" 나뭇잎 상자와 "air" 잔디 구역이 있는 P1 실행(두 시각, 합성 날씨),
+    When  영상을 만들면,
+    Then  각 프레임에서 상자 화소의 진실 온도와 면 온도 산출물이 그 시각 기온 + 3 K와 1 mK 안이고, 잔디 화소가 기온과 1 mK 안이며, 두 프레임 값이 1 K 넘게 다르다.
+    Given "hot", "air+80", P0의 "air",
+    When  config를 검증하고 장면을 구성하면,
+    Then  ConfigError(type_mismatch / out_of_range / conflicting_fields)가 난다.
+    Given Blender 확장의 Follow air temperature(차이 +2),
+    When  온도를 붙이면,
+    Then  사용자 속성이 "air+2"가 되고 매핑·태그 읽기가 같은 값으로 받는다.
+- Tests:
+    Unit:        tests/ir/unit/test_air_temperature.py
+    Integration: tests/ir/integration/test_air_temperature_integration.py, tests/ir/integration/test_tags_addon_integration.py (Blender)
+    E2E:         N/A
+- Evidence:
+    evidence_pack/ir/environment/ (풀·잎이 air)
+    reports/ir/p1_chain/material_sources_environment.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

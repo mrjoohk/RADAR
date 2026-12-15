@@ -12,14 +12,14 @@ Date: 2026-12-14
 |---|---|
 | 속성 ▸ 소재 ▸ irsim IR | 활성 소재에 irsim 소재 id(검색 목록), 고정 온도, 첫 층 두께, 뒷면 조건을 붙이고 지움. 고른 소재의 ε(SW·MW·LW)와 α 표시 |
 | 속성 ▸ 객체 ▸ irsim IR | 같은 일을 객체에. 객체 태그가 그 객체 소재의 태그보다 우선 |
-| 3D 뷰 ▸ 사이드바(N) ▸ irsim | 목록 상태·다시 읽기, LWIR·MWIR·SWIR ε 또는 태양 α 색 미리 보기(회색 0 ~ 1, 자홍 = 없음)와 되돌리기, 점검(태그 없음·목록에 없는 id를 사이드바에 나열), irsim용 GLB 내보내기 |
+| 3D 뷰 ▸ 사이드바(N) ▸ irsim | 목록 상태·다시 읽기, LWIR·MWIR·SWIR ε 또는 태양 α 색 미리 보기(회색 0 ~ 1, 자홍 = 없음)와 되돌리기, Tag from names(태그 없는 소재를 이름 힌트로 채움, REQ-026), 점검(태그 없음·목록에 없는 id를 사이드바에 나열), irsim용 GLB 내보내기 |
 
 태그는 Blender 사용자 속성(Custom Properties)일 뿐입니다. 그래서 .blend, glTF, FBX 어디로 저장해도 따라갑니다.
 
 | 속성 | 값 |
 |---|---|
 | `irsim_material` | 소재 id |
-| `irsim_temperature_k` | 고정 온도 K(150 ~ 2000) |
+| `irsim_temperature_k` | 고정 온도 K(150 ~ 2000), 또는 `air`·`air+2`(그 시각 기온 + 차이, REQ-027. 온도 창의 Follow air temperature) |
 | `irsim_thickness_m` | 첫 층 두께 m(1e-4 ~ 10) |
 | `irsim_back` | `exposed`·`adiabatic` 같은 유형 이름, 또는 `{"type": "convective", "t_k": 300, "h_wm2k": 5}` 같은 JSON |
 
@@ -35,7 +35,7 @@ python -m irsim.interop.cli catalog -o K:\01.workspace\AI_workspace\tools\irsim_
 
 - Blender 휴대판 옆에 `portable` 폴더를 만들었습니다. 이제 이 Blender의 설정과 확장은 `K:\01.workspace\AI_workspace\tools\blender-5.3.1-windows-x64\portable\`에 저장됩니다. Windows 사용자 폴더(AppData)는 쓰지 않습니다.
 - 확장 `irsim_tags` 0.1.0을 Blender 공식 명령(`blender --command extension build`, `install-file -r user_default -e`)으로 만들고 설치해 켰습니다.
-- 소재 목록 경로를 `K:\01.workspace\AI_workspace\tools\irsim_materials.json`으로 설정해 저장했습니다. Blender를 새로 띄우면 11개 소재가 바로 올라옴을 확인했습니다.
+- 소재 목록 경로를 `K:\01.workspace\AI_workspace\tools\irsim_materials.json`으로 설정해 저장했습니다. Blender를 새로 띄우면 소재가 바로 올라옴을 확인했습니다(처음 11종, 2026-12-14 환경 소재를 더해 29종과 이름 힌트 42개).
 - 확장 원본은 `src/irsim/interop/blender/irsim_tags/`입니다. 고친 뒤 다시 설치하는 명령입니다.
 
 ```powershell
@@ -72,7 +72,8 @@ Blender를 화면에 띄워 시연 전차(`K:\01.workspace\AI_workspace\tools\ir
 
 | 확인 | 결과 |
 |---|---|
-| 목록 읽기 | 11개, 오류 없음 |
+| 목록 읽기 | 오류 없음(시험 당시 11종, 지금 29종·힌트 42개) |
+| Tag from names | 태그 없는 `M_Brick_Clay_Old` → brick_wall, 태그 있는 소재는 그대로 |
 | 소재 태그 | M_Hull = armor_olive, 두께 0.012 m. M_Lid = armor_cover, back exposed |
 | 객체 태그(우선) | Lid = track, 320 K, back convective(300 K, 5 W/m²K) |
 | 잘못된 입력 | 목록에 없는 id는 Blender가 거부, 두께 50 m는 범위 오류 |

@@ -54,7 +54,7 @@ python -m irsim.interop.cli convert Tank.fbx -o Tank.irsim.glb
 
 ### 3. 소재 매핑
 
-엔진 소재 이름(예: `M_Hull`, `MI_Tank_Camo`)이 irsim 부품 키가 됩니다. 기존 매핑 도구(UF-12-10)를 그대로 씁니다.
+엔진 소재 이름(예: `M_Hull`, `MI_Tank_Camo`)이 irsim 부품 키가 됩니다. 기존 매핑 도구(UF-12-10)를 그대로 씁니다. `init`은 `M_Concrete_Tiles` → concrete_wall처럼 이름 힌트로 후보를 채우고 `# name hint: check`를 붙입니다(REQ-026, `material_sources_environment.md`). 콘크리트·벽돌·유리·나무·지붕재·금속·식생·물 소재가 있습니다.
 
 ```powershell
 python -m irsim.interop.cli init Tank.irsim.glb

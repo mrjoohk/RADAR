@@ -1,0 +1,17 @@
+{
+ "id": "house_concrete_a",
+ "title": "콘크리트 단층 주택",
+ "category": "building",
+ "dimensions_m": {"x": 8.0, "y": 6.0, "z": 4.6},
+ "triangles_lod0": 412,
+ "parts": [
+  {"material_slot": "M_Walls", "irsim_material": "concrete_wall", "note": ""},
+  {"material_slot": "M_Window", "irsim_material": "glass_window", "note": "SWIR에서 투과 무시(irsim 한계)"}
+ ],
+ "hot_parts": [],
+ "assumptions": ["지붕은 닫힌 부피의 윗면으로 만듦(처마 없음)"],
+ "made_by": "scripts/build_house_concrete_a.py",
+ "blender": "5.3.1",
+ "provenance": "original",
+ "license": "project internal"
+}

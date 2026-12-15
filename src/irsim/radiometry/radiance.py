@@ -14,7 +14,8 @@ import numpy as np
 from radarsim.trace import traced
 
 from ..errors import RadiometryError
-from ..types import AtmosphereState, GroundModel, SampleField, SampleRadiance, SceneMesh, SpectralGrid, SunState
+from ..types import (AtmosphereState, GroundModel, SampleField, SampleRadiance, SceneMesh, SpectralGrid, SunState,
+                     is_air)
 from .band import BrightnessInverter, band_coefficients, pixel_average_radiance
 from .planck import planck_radiance
 
@@ -48,11 +49,13 @@ def resolve_material_temperature(sample: SampleField, mesh: SceneMesh, ground: G
         if not 0 <= k < thermal.t_frames_k.shape[0]:
             raise RadiometryError("bad_frame_index", f"k = {k}")
         fo = facets.facet_of(sample)
-        solved = np.isnan(facets.fixed_temperature_k[fo])
+        ff = facets.fixed_temperature_k[fo]
+        solved = np.isnan(ff) | is_air(ff)             # air-following values come from the thermal frames
         temp = np.where(solved, thermal.t_frames_k[k][fo].astype(np.float64), temp)
         v_sky = thermal.v_sky[fo]
-    if np.any(np.isnan(temp)):
-        raise RadiometryError("missing_temperature", f"{int(np.isnan(temp).sum())} samples without a temperature")
+    if np.any(np.isnan(temp)) or np.any(is_air(temp)):
+        raise RadiometryError("missing_temperature", f"{int(np.sum(np.isnan(temp) | is_air(temp)))} samples "
+                                                     "without a temperature")
     return mat, temp, v_sky
 
 

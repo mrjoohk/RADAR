@@ -24,7 +24,7 @@ from ..errors import ConfigError, IrRunLog, IrSimError
 from ..scene.materials import load_material_records
 from ..scene.mesh import load_model
 from .digest import model_digest
-from .mapping import load_mapping_file, load_material_aliases, resolve_parts
+from .mapping import hint_for, load_mapping_file, load_material_aliases, load_name_hints, resolve_parts
 
 PLACEHOLDER = "UNMAPPED"
 QUANTITIES = ("sw", "mw", "lw", "alpha")
@@ -36,29 +36,37 @@ def _areas(imported) -> np.ndarray:
     return 0.5 * np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1)
 
 
-def _suggest(imported, part: str, aliases: list) -> str:
+def _suggest(imported, part: str, aliases: list, hints: list = ()) -> tuple[str, str]:
+    """(material id or UNMAPPED, where it came from: tag | alias | name hint | '')."""
     tag = imported.material_tags.get(part, {})
     if tag.get("material"):
-        return tag["material"]
+        return tag["material"], "tag"
     if part in imported.aliases:
         base, coat = imported.aliases[part]
         for a in aliases:
             if a["simready_base"] == base and a.get("simready_coating") in (coat, None):
-                return a["material"]
-    return PLACEHOLDER
+                return a["material"], "alias"
+    hit = hint_for(part, hints)
+    if hit:
+        return hit, "name hint"
+    return PLACEHOLDER, ""
 
 
-def init_mapping(mesh_path, out_path=None, materials_db=DEFAULT_DB, force: bool = False) -> Path:
-    """Write a mapping-file draft: one rule per part key, tag or alias material when known (UF-12-10)."""
+def init_mapping(mesh_path, out_path=None, materials_db=DEFAULT_DB, force: bool = False,
+                 use_hints: bool = True) -> Path:
+    """Write a mapping-file draft: one rule per part key, with the tag, alias or name-hint material when one
+    is known (UF-12-10). A name-hint material is marked '# name hint: check'."""
     mesh_path = Path(mesh_path)
     out = Path(out_path) if out_path else mesh_path.with_name(mesh_path.stem + ".irmap.yaml")
     if out.exists() and not force:
         raise ConfigError("out_path", "output_exists", f"{out} exists (use --force)", str(out))
     imported = load_model(mesh_path)
     aliases = load_material_aliases(materials_db)
+    hints = load_name_hints(materials_db) if use_hints else []
     area = _areas(imported)
     keys = np.asarray(imported.raw.usemtl, dtype=object)
     lines = ["# irsim mapping file draft. Replace UNMAPPED with material ids from the material DB.",
+             "# Materials marked 'name hint' were guessed from the part name; check each one.",
              "# areas are in model units squared (metres for USD and glTF).",
              "irmap_version: 1", "model:", f"  path: {json.dumps(mesh_path.name)}",
              f"  sha256: {json.dumps(model_digest(mesh_path))}", "unmapped: error", "parts:"]
@@ -66,7 +74,9 @@ def init_mapping(mesh_path, out_path=None, materials_db=DEFAULT_DB, force: bool 
         sel = keys == part
         lines.append(f"  # {int(sel.sum())} faces, {area[sel].sum():.1f} m2")
         lines.append(f"  - match: {{material: {json.dumps(part)}}}")
-        lines.append(f"    material: {json.dumps(_suggest(imported, part, aliases))}")
+        mat, origin = _suggest(imported, part, aliases, hints)
+        note = "  # name hint: check" if origin == "name hint" else ""
+        lines.append(f"    material: {json.dumps(mat)}{note}")
     nodes = sorted(set(imported.node_path) - {""})
     if nodes:
         lines.append("# node paths (use match: {node: …} to give one node its own material or thickness):")
@@ -165,7 +175,7 @@ def export_material_catalog(out_path, materials_db=DEFAULT_DB) -> Path:
     doc = {"irsim_catalog": CATALOG_VERSION, "materials_db": [str(Path(p)) for p in materials_db],
            "db_sha256": {f: sha256_file(f) for f in files}, "back_types": list(BACK_TYPES),
            "flat_keys": ["irsim_material", "irsim_temperature_k", "irsim_thickness_m", "irsim_back"],
-           "materials": mats}
+           "name_hints": load_name_hints(materials_db), "materials": mats}
     out = Path(out_path)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes((json.dumps(doc, indent=1, ensure_ascii=False) + "\n").encode("utf-8"))
@@ -208,6 +218,7 @@ def main(argv=None) -> int:
             p.add_argument("-o", "--out")
         if name == "init":
             p.add_argument("--force", action="store_true")
+            p.add_argument("--no-hints", action="store_true", help="do not guess materials from part names")
         if name == "preview":
             p.add_argument("--quantity", default="lw", choices=QUANTITIES)
     p = sub.add_parser("convert", help="Unity/Unreal source asset (FBX, glTF, USD, OBJ, .blend) → irsim GLB")
@@ -241,7 +252,7 @@ def main(argv=None) -> int:
     db = tuple(a.materials_db or DEFAULT_DB)
     try:
         if a.cmd == "init":
-            print(init_mapping(a.model, a.out, db, a.force))
+            print(init_mapping(a.model, a.out, db, a.force, use_hints=not a.no_hints))
             return 0
         if a.cmd == "preview":
             out = a.out or str(Path(a.model).with_name(Path(a.model).stem + f".{a.quantity}.preview.glb"))

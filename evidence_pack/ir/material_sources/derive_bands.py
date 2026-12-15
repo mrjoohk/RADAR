@@ -33,6 +33,36 @@ SPECTRA = {
         "dystrochrept.none.all.88p2535", "haplumbrept.none.all.88p4699", "plaggept.none.all.85p3707",
         "ustocrept.none.all.82p2671", "xerumbrept.none.all.87p325", "haplumbrept.none.all.86p4561",
         "cryumbrept.none.all.87p3855")],
+    # 2026-12-14: common game-environment surfaces (Unity / Unreal scenes)
+    "concrete": ["manmade.concrete.constructionconcrete.solid.all.0598uuucnc.jhu.becknic"]
+                + [f"manmade.concrete.pavingconcrete.solid.all.{s}uuucnc.jhu.becknic" for s in ("0397", "0424")]
+                + ["manmade.concrete.pavingconcrete.solid.all.0092uuu_cnc.jhu.becknic"],
+    "brick": [f"manmade.generalconstructionmaterial.brick.solid.all.{s}uuubrk.jhu.becknic"
+              for s in ("0097", "0412", "0413")],
+    "cinder_block": ["manmade.generalconstructionmaterial.cementcinderblock.solid.all.0432uuucnc.jhu.becknic"],
+    "glass": ["manmade.generalconstructionmaterial.glas.solid.all.0796uuugls.jhu.becknic"],
+    "marble": ["manmade.generalconstructionmaterial.marble.solid.all.0722uuumbl.jhu.becknic"],
+    "wood": [f"manmade.generalconstructionmaterial.wood.solid.all.{s}uuuwod.jhu.becknic" for s in ("0404", "0410")],
+    "roof_tile": ["manmade.roofingmaterial.tile.solid.all.0484uuupot.jhu.becknic"],
+    "asphalt_shingle": ["manmade.roofingmaterial.roofingshingle.solid.all.0490uuuasp.jhu.becknic"]
+                       + [f"manmade.roofingmaterial.shingle.solid.all.{s}uuuasp.jhu.becknic"
+                          for s in ("0597", "0672", "0683")],
+    "roofing_rubber": [f"manmade.roofingmaterial.rubber.solid.all.{s}uuurbr.jhu.becknic"
+                       for s in ("0795", "0833", "0834")],
+    "copper_roofing": [f"manmade.roofingmaterial.metal.solid.all.{s}uuucop.jhu.becknic"
+                       for s in ("0681", "0682", "0692")],
+    "steel_roofing": ["manmade.roofingmaterial.metal.solid.all.0525uuustla.jhu.becknic",
+                      "manmade.roofingmaterial.metal.solid.all.0525uuustlb.jhu.becknic",
+                      "manmade.roofingmaterial.metal.solid.all.0526uuustla.jhu.becknic"],
+    "tap_water": ["water.tapwater.none.liquid.all.tapwater.jhu.becknic"],
+    "seawater": ["water.seawater.none.liquid.tir.seawater.jhu.becknic"],
+    "snow": [f"water.snow.{g}.{s}.all.{n}_snw_.jhu.becknic" for g, s, n in (
+        ("finegranular", "fine", "fine"), ("mediumgranular", "medium", "medgran"),
+        ("coarsegranular", "coarse", "coarse"))],
+    "green_grass": ["vegetation.grass.unknown.unknown.all.grass.jhu.becknic"],
+    "dry_grass": ["nonphotosyntheticvegetation.leaves.unknown.unknown.all.drygrass.jhu.becknic"],
+    "conifer": ["vegetation.tree.unknown.unknown.all.conifer.jhu.becknic"],
+    "deciduous": ["vegetation.tree.unknown.unknown.all.deciduous.jhu.becknic"],
 }
 QUANTITIES = {"sw": (0.9, 1.7, 5772.0), "mw": (3.7, 4.8, 300.0), "lw": (8.0, 12.0, 300.0),
               "eps_total": (3.0, 14.0, 300.0), "alpha_solar": (0.3, 2.5, 5772.0)}

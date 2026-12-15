@@ -14,7 +14,7 @@ from radarsim.products.metadata import sha256_file
 from radarsim.trace import traced
 
 from ..errors import ConfigError, IrRunLog
-from ..types import GroundModel, GroundRegion, SceneMesh, ValidatedIrConfig, ro
+from ..types import GroundModel, GroundRegion, SceneMesh, ValidatedIrConfig, is_air, ro
 from .materials import (IrMaterialModel, MaterialRecord, build_brdf_model, build_emissivity_model,
                         load_material_records)
 from .mesh import MODEL_SUFFIXES, RawMesh, face_geometry, load_model, transform_vertices
@@ -79,6 +79,10 @@ def face_attributes(obj_i: int, obj: dict, raw: RawMesh, keep: np.ndarray, mater
         bad = names[keep][np.isnan(temp)][0]
         raise ConfigError(f"{where}.parts.{bad}.temperature_k", "missing_temperature",
                           "P0 needs a fixed temperature for every face")
+    if phase == "P0" and np.any(is_air(temp)):
+        bad = names[keep][is_air(temp)][0]
+        raise ConfigError(f"{where}.parts.{bad}.temperature_k", "conflicting_fields",
+                          "'air' needs the weather of a P1 run (thermal section)")
     return mat_of_part[part_idx][keep], part_idx[keep], temp, part_names
 
 
@@ -133,6 +137,8 @@ def build_ground_model(regions, background: dict, material_index: dict[str, int]
         t = float(reg.get("temperature_k", math.nan))
         if phase == "P0" and math.isnan(t):
             raise ConfigError(f"{key}.temperature_k", "missing_temperature", "P0 needs a region temperature")
+        if phase == "P0" and is_air(t):
+            raise ConfigError(f"{key}.temperature_k", "conflicting_fields", "'air' needs a P1 run")
         out.append(GroundRegion(ro(poly), material_index[reg["material"]], t))
     if background["material"] not in material_index:
         raise ConfigError("scene.ground.background.material", "unknown_material", background["material"],
@@ -141,6 +147,8 @@ def build_ground_model(regions, background: dict, material_index: dict[str, int]
     if phase == "P0" and math.isnan(tb):
         raise ConfigError("scene.ground.background.temperature_k", "missing_temperature",
                           "P0 needs a background temperature")
+    if phase == "P0" and is_air(tb):
+        raise ConfigError("scene.ground.background.temperature_k", "conflicting_fields", "'air' needs a P1 run")
     return GroundModel(tuple(out), material_index[background["material"]], tb)
 
 
