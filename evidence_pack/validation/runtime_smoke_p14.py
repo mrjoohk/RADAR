@@ -8,8 +8,9 @@ run_scenario runs end to end with evaluation on the CPU and, when a CuPy device 
 gpu_fallback=forbid.
 Checks: only allowed warnings, finite non-zero SLC, metadata.scene_geo records (4 included, the point excluded with a
 reason, the three height sources), five truth maps of the SLC shape with buildings and shadow present, truth_consistency
-measured or skipped with a reason (its sign is not checked: at max_order 2 with uniform windows the shadow masks lie in the azimuth
-sidelobe skirt of the double-bounce lines, see the 3-Gate report 2026-12-16), GPU runs bit-identical, CPU vs GPU SLC within REQ-023 1e-4, truth maps bit-identical on
+measured or skipped with a reason (at max_order 2 with uniform windows the shadow masks lie in the azimuth sidelobe skirt of the
+double-bounce lines, see the 3-Gate report 2026-12-16; since the sidelobe guard of Q-47 the metric is skipped there instead of
+reporting a negative depth), GPU runs bit-identical, CPU vs GPU SLC within REQ-023 1e-4, truth maps bit-identical on
 every run (they are computed on the CPU).
 Usage: python runtime_smoke_p14.py"""
 import json

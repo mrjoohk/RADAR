@@ -65,13 +65,12 @@ class CellAccumulator:
             sums = np.stack([np.bincount(inv, weights=x, minlength=m) for x in cols])
             self._parts.append((uniq, sums, np.asarray(path_tri)[first]))
             return
-        import cupyx
         if float(xp.max(xp.sum(xp.abs(cols), axis=1))) >= AMP_LIMIT:
             raise RaytracingError("amplitude overflow")
         sums = xp.zeros((cols.shape[0], m), xp.uint64)
         q = xp.rint(cols * FIXED_SCALE).astype(xp.int64).view(xp.uint64)        # two's complement: integer addition
         for r in range(cols.shape[0]):
-            cupyx.scatter_add(sums[r], inv, q[r])
+            xp.add.at(sums[r], inv, q[r])           # integer sums: order-independent, bit-identical
         self._parts.append((xp.asnumpy(uniq), xp.asnumpy(sums.view(xp.int64).astype(xp.float64)) / FIXED_SCALE,
                             xp.asnumpy(path_tri[first])))
 

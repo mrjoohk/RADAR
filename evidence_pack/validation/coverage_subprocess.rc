@@ -1,0 +1,12 @@
+# Coverage settings for the RADAR 3-Gate full runs (added 2026-12-16).
+# patch = subprocess also measures Python child processes, such as the benchmark child of
+# src/radarsim/runner/raytracing_benchmark.py; parallel = true writes one data file per process, so run
+# `coverage combine` before `coverage report`. Kept out of the repository root so that other coverage runs in this
+# repository (the IR simulator) are not affected. Run from the repository root:
+#   COVERAGE_FILE=<dir>/.coverage python -m coverage run --rcfile=evidence_pack/validation/coverage_subprocess.rc \
+#       -m pytest tests --ignore=tests/ir
+#   COVERAGE_FILE=<dir>/.coverage python -m coverage combine --rcfile=evidence_pack/validation/coverage_subprocess.rc
+[run]
+source = src/radarsim
+patch = subprocess
+parallel = true

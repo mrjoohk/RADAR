@@ -1206,7 +1206,7 @@ Output: truth (TruthMaps)
 | UF-12-02 | IF-12 | test_segment_occlusion | float64 [n,3], float64 [3], 각기둥, 지형, int32 [n] | bool [n] | UF-local |
 | UF-12-03 | IF-12 | rasterize_building_layover | 각기둥, 지형, BPGrid, float64 [3] ×2, float64 | uint8 [Ny,Nx] ×2 | UF-local |
 | UF-12-04 | IF-12 | assemble_truth_maps | GeoScene, BPGrid, float64 [3] ×2 | TruthMaps | guard-rail + IF-chain |
-| UF-08-38 | IF-08 | measure_truth_consistency | float32 [Ny,Nx], uint8 [Ny,Nx] ×3, int32 [Ny,Nx], BPGrid, float64 ×2 | dict | UF-local |
+| UF-08-38 | IF-08 | measure_truth_consistency | float32 [Ny,Nx], uint8 [Ny,Nx] ×3, int32 [Ny,Nx], BPGrid, float64 ×2, 처리 창 2개(선택, 부엽 보호 2026-12-16) | dict | UF-local |
 
 **Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
 

@@ -1157,9 +1157,10 @@
     GEOREG0 geo 표적: buildings.table "buildings", ground rough SOIL0 SPM(s = 1 mm, l = 10 mm, gaussian, density 10), walls rough concrete SPM(같은 거칠기, density 10), roof rough sigma0_db −15 dB(density 10). frame = GEOREG0 중심과 DEM 높이 38.145 m
     X 대역 GEOM0, aperture_fraction 0.1(제안값, 장면 산란체 ≤ 10⁷을 위한 값. IF 설계에서 산란체 수 추정으로 확정), HH, raytracing {max_order 1, shadow true, 그 밖 기본값}, output.products {slc, beta0_db, sigma0_db, truth_maps}. max_order 1인 이유: 이 영역은 블록이 50개라 max_order 2면 최대 호스트 메모리가 8 GB를 넘습니다(Q-46). 이중 반사는 REQ-034·REQ-036에서 확인합니다
 - Outputs:
-    산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 다섯, metadata.scene_geo·truth_maps), metrics.json의 truth_consistency: {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels}
+    산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 다섯, metadata.scene_geo·truth_maps), metrics.json의 truth_consistency: {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels, n_shadow_sidelobe_excluded}
 - Constraints:
     판정 화소: 그림자 화소는 truth_shadow = 1, truth_layover = 0, truth_building = 0이고 그림자 영역 경계에서 거리 방향 2 지거리 해상도 셀, 방위 방향 2 방위 해상도 셀 넘게 떨어진 화소입니다. 지면 화소는 truth_material = 1이고 truth_shadow = truth_layover = 0이며 그 영역 경계에서 같은 거리만큼 떨어진 화소입니다.
+    부엽 보호(2026-12-16 개정, Q-47): 그림자 화소 가운데, 영상 β⁰를 처리 창(거리·방위)의 부엽 포락선으로 퍼뜨려 예측한 주엽 밖 누설이 지면 화소 β⁰ 평균보다 10 dB 넘게 낮은 화소만 씁니다. 나머지는 n_shadow_sidelobe_excluded로 셉니다(훨씬 밝은 산란체와 같은 거리에 있어 영상에서 그림자를 볼 수 없는 화소). 남는 그림자 화소가 없으면 truth_consistency는 skipped입니다. shadow = false 대조는 shadow = true 실행의 영상으로 고른 같은 화소에서 잽니다.
 - Acceptance Criteria:
     Given 위 config,
     When  CPU에서 실행하면,
@@ -1169,7 +1170,7 @@
     Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균보다 10 dB 이상 낮고, 그림자 화소와 지면 화소가 각각 10³개 이상이다.
     Given raytracing.shadow = false로 바꾼 같은 장면,
     When  실행하고 같은 화소로 평가하면,
-    Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균의 ±3 dB 안이다(어두움이 그림자 경로에서 나옴을 확인).
+    Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균의 ±3 dB 안이다(어두움이 그림자 경로에서 나옴을 확인. 화소는 shadow = true 실행에서 고른 것).
 - Tests:
     Unit:        N/A — 장면 전체에서만 의미가 있음
     Integration: N/A — E2E가 자료 → 장면 → raw → SLC → 정답 대조 전 사슬을 실행함

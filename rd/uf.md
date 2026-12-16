@@ -2795,7 +2795,7 @@
 - Algorithm Summary:
     산출물을 memmap으로 열고, 표적 종류별로 해당 UF를 호출합니다. 성립 조건(잡음, 격자 간격, 칩 범위)이 안 되는 지표는 skipped에 기록합니다. fast 모드 실행이면 fast/truth 비교 보고(reports/fast_mode/)를 함께 씁니다.
     P1-3 개정(2026-12-05): eval_spec.metrics의 face_radiometry(3D 면마다 UF-08-20 마스크 + UF-08-09, 예측 β⁰ = σ⁰/|n̂·n̂_sp|), speckle(UF-08-13 ~ 17: 부개구 쌍 |γ|·다중 look ENL·자기공분산), texture(패치 중심 강도 → UF-08-21), target_aspect(UF-08-23 → UF-08-13, 예측 UF-08-19)를 처리해 metrics.json 선택 키 faces·speckle·texture·target_aspect로 기록합니다. 기존 키는 바뀌지 않습니다. 점표적 칩은 psf·position·point_rcs를 요청했을 때만 추출합니다(구현 반영 2026-12-05).
-    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32, 비교 장면은 eval_spec.reference_beta0_db), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08, 표적 형상은 eval_spec.mesh_targets [{target, shape, dims_m, position_m, material}]로 받음)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다. P1-4 개정(2026-12-14): eval_spec.metrics의 truth_consistency를 UF-08-38로 처리해 metrics.json 선택 키로 기록합니다. 정답 지도 산출물이 없으면 skipped(reason "truth_maps product required")입니다.
+    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32, 비교 장면은 eval_spec.reference_beta0_db), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08, 표적 형상은 eval_spec.mesh_targets [{target, shape, dims_m, position_m, material}]로 받음)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다. P1-4 개정(2026-12-14): eval_spec.metrics의 truth_consistency를 UF-08-38로 처리해 metrics.json 선택 키로 기록합니다. 정답 지도 산출물이 없으면 skipped(reason "truth_maps product required")입니다. 실행의 처리 창(processing.range_window·az_window)을 UF-08-38의 windows로 넘깁니다(2026-12-16 개정, Q-47).
 - Edge Cases:
     - 요청 지표의 필수 산출물 없음(reference_bp인데 raw 없음): 해당 지표 skipped(reason)
     - 표적 0개 장면: psf·position·point_rcs는 skipped, distributed·nesz만 평가
@@ -3607,16 +3607,21 @@
       - x_m [Nx], y_m [Ny]: BPGrid의 등간격 축(ENU)
       - az_dir: 수평 궤적 방향 (x, y), 기본 (1, 0) = x가 방위 (3-Gate 2026-12-16)
       - ground_res_m, az_res_m: float64, m, > 0 (지거리·방위 해상도 단위)
+      - windows: (range_window, az_window) 각 {kind ∈ {uniform, hamming, taylor}, nbar, sll_db} | None, 처리 창. 주면 부엽 보호를 켬(2026-12-16 개정, Q-47)
+      - leakage_beta0_db: ndarray float32, dB, [Ny, Nx] | None, 누설과 그 기준 지면 평균을 잴 영상(기본 beta0_db)(2026-12-16 개정, Q-47)
     Output:
-      - consistency: dict {shadow_mean_db float64 dB, ground_mean_db float64 dB, depth_db float64 dB = ground − shadow, n_shadow_pixels int, n_ground_pixels int}
+      - consistency: dict {shadow_mean_db float64 dB, ground_mean_db float64 dB, depth_db float64 dB = ground − shadow, n_shadow_pixels int, n_ground_pixels int, n_shadow_sidelobe_excluded int ≥ 0}
 - Algorithm Summary:
     그림자 마스크 = (shadow = 1) ∧ (layover = 0) ∧ (building = 0), 지면 마스크 = (material = 1) ∧ (shadow = 0) ∧ (layover = 0)입니다. 각 마스크를 방위 2·az_res_m × 거리 2·ground_res_m 직사각형을 x·y축에 투영한 반폭(x: ⌈2·(az_res·|a_x| + ground_res·|a_y|)/Δx⌉, y: ⌈2·(az_res·|a_y| + ground_res·|a_x|)/Δy⌉ 화소, a = az_dir 단위)의 직사각 구조 요소로 침식합니다(진행 방향 0°면 x 방위, y 거리. (3-Gate 2026-12-16))(scipy.ndimage.binary_erosion, 격자 밖은 마스크 밖으로 봄).
+    부엽 보호(2026-12-16 개정, Q-47): windows를 주면, leakage_beta0_db(기본 beta0_db)의 선형 세기를 두 창 점 응답 부엽 포락선의 곱(방위·거리 축은 az_dir 기준, 두 축 모두 주엽 안인 곳은 0)으로 FFT 합성곱하고, 점 표적 영상이 자기 부엽을 예측하도록 Δx·Δy/(ρ_a·ρ_g·∫I_a·∫I_g)를 곱해 누설 지도를 만듭니다. 포락선은 IF-08 자체 창(oracles.window_psf)의 세기를 ±0.5 셀 최댓값으로 덮고, 32 셀 밖은 C/u²로 잇습니다. 누설이 그 영상의 지면 평균보다 10 dB(GUARD_DB) 넘게 낮은 그림자 화소만 남기고, 뺀 화소 수를 n_shadow_sidelobe_excluded로 씁니다(windows가 없으면 0).
     남은 화소의 β⁰를 선형으로 평균해 dB로 냅니다(−200 dB 하한 화소는 1e-20). IF-12 모듈을 import하지 않고 산출물 배열만 씁니다.
 - Edge Cases:
     - 침식 뒤 그림자나 지면 화소가 0개: Skipped(reason="no shadow pixels" | "no ground pixels")
     - 지도와 β⁰의 크기가 다름: EvaluationError(metric="truth_consistency", detail="shape mismatch")
     - 격자 간격이 해상도보다 커서 반폭이 0화소: 반폭 1화소로 올림
     - 모든 β⁰가 −200 dB 하한: 평균 −200 dB, 오류 아님
+    - 부엽 보호 뒤 그림자 화소 0개: Skipped(reason="shadow covered by sidelobes of brighter scatterers")(2026-12-16 개정, Q-47)
+    - leakage_beta0_db의 크기가 다름: EvaluationError(metric="truth_consistency", detail="leakage image shape mismatch")(2026-12-16 개정, Q-47)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -3625,6 +3630,10 @@
       - tests/unit/test_truth_consistency.py::test_skipped_without_pixels_and_shape_mismatch
       - tests/unit/test_truth_consistency.py::test_truth_consistency_imports_no_truth_map_module
       - tests/unit/test_truth_consistency.py::test_erosion_follows_track_heading
+      - tests/unit/test_truth_consistency.py::test_sidelobe_guard_predicts_a_point_targets_own_sidelobes
+      - tests/unit/test_truth_consistency.py::test_sidelobe_guard_leaves_out_shadow_at_the_range_of_a_bright_line
+      - tests/unit/test_truth_consistency.py::test_sidelobe_guard_skips_when_every_shadow_pixel_is_covered
+      - tests/unit/test_truth_consistency.py::test_sidelobe_guard_from_another_image_keeps_its_pixels
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local

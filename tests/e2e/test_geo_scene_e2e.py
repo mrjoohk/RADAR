@@ -93,13 +93,29 @@ def test_georeg0_shadow_depth(bench):
 
 def test_georeg0_shadow_off_control(bench, tmp_path):
     """REQ-041: with raytracing.shadow = false the same shadow pixels are within 3 dB of the ground (GPU run, compared
-    with the GPU run of the bench)."""
+    with the GPU run of the bench). The pixels, sidelobe guard included (2026-12-16), are those of the shadow-on run:
+    the control image is judged with the leakage of the shadow-on image."""
+    from radarsim.config import validate_config
+    from radarsim.evaluation.truth_eval import measure_truth_consistency
     gpu_or_skip()
     data, work = bench
     on = _metrics(work / "gpu")["truth_consistency"]
-    run_scenario(georeg0_config(shadow=False, products=("slc", "beta0_db", "truth_maps")),
-                 output_dir=tmp_path / "noshadow", options={"backend": "gpu", "gpu_fallback": "forbid",
-                                                            "evaluate": True, "eval_spec": TC})
-    off = _metrics(tmp_path / "noshadow")["truth_consistency"]
+    cfg = georeg0_config(shadow=False, products=("slc", "beta0_db", "truth_maps"))
+    r = run_scenario(cfg, output_dir=tmp_path / "noshadow", options={"backend": "gpu", "gpu_fallback": "forbid",
+                                                                     "evaluate": True, "eval_spec": TC})
+    vc, md = validate_config(cfg), _md(r.bundle.output_dir)
+    g = md["imaging"]["grid"]
+    x = g["origin_m"][0] + np.arange(g["size"][0]) * g["spacing_m"][0]
+    y = g["origin_m"][1] + np.arange(g["size"][1]) * g["spacing_m"][1]
+    win = tuple({"kind": vc[f"processing.{w}.kind"], "nbar": vc[f"processing.{w}.nbar"],
+                 "sll_db": vc[f"processing.{w}.sll_db"]} for w in ("range_window", "az_window"))
+    maps = [np.load(Path(r.bundle.output_dir) / f"{k}.npy") for k in ("truth_shadow", "truth_layover", "truth_material",
+                                                                        "truth_building")]
+    off = measure_truth_consistency(np.load(Path(r.bundle.output_dir) / "beta0_db.npy"), *maps, x, y,
+                                    vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m,
+                                    md["truth_maps"]["track_dir"][:2], windows=win,
+                                    leakage_beta0_db=np.load(work / "gpu" / "beta0_db.npy"))
     assert off["n_shadow_pixels"] == on["n_shadow_pixels"] and abs(off["depth_db"]) <= 3.0, off
-    record("georeg0", "truth_consistency_shadow_off", {"shadow_on_gpu": on, "shadow_off_gpu": off})
+    record("georeg0", "truth_consistency_shadow_off", {"shadow_on_gpu": on, "shadow_off_gpu": off,
+                                                       "shadow_off_gpu_own_pixels": _metrics(r.bundle.output_dir)
+                                                       .get("truth_consistency")})

@@ -432,7 +432,7 @@
       메시 정준 표적: REQ-009 해석식 × PO 방위 패턴(평판·이면각 sinc²(k a sin φ))의 창 가중 펄스 평균, 유전체 평판은 |R(0)|².
       측정: 그림자 단면은 건물 방위 가운데 60 %의 β⁰ 선형 평균이고, 경계는 밝은 쪽 평균보다 6 dB 낮은 위치(먼 끝은 바깥 지면 평균, 가까운 끝은 layover 구간 평균 기준, 그림자 한가운데에서 바깥으로 훑어 처음 만나는 곳)입니다(Q-37). 선 에너지는 선 영역 Σ|SLC|²를 REQ-012 점표적 적분 RCS 정규화로 바꾼 값입니다.
       혼합 경로 가족별 Σ|a|²는 산출물 metadata.raytracing.families와 비교합니다(사슬 결과는 산출물로만 읽음).
-    P1-4(2026-12-14): metrics.json 선택 키 `truth_consistency` {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels}를 더합니다. β⁰와 정답 지도 산출물만 읽고(IF-12를 import하지 않음), 판정 화소는 REQ-041 정의(경계에서 방향별 2 해상도 셀 넘게 떨어진 화소)를 씁니다. 정답 지도가 없으면 skipped(reason "truth_maps product required")입니다.
+    P1-4(2026-12-14): metrics.json 선택 키 `truth_consistency` {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels, n_shadow_sidelobe_excluded(2026-12-16 개정, Q-47)}를 더합니다. β⁰와 정답 지도 산출물만 읽고(IF-12를 import하지 않음), 판정 화소는 REQ-041 정의(경계에서 방향별 2 해상도 셀 넘게 떨어진 화소, 그중 부엽 누설이 지면 평균보다 10 dB 넘게 낮은 그림자 화소(2026-12-16 개정, Q-47))를 씁니다. 모든 그림자 화소가 부엽에 덮이면 skipped입니다. 정답 지도가 없으면 skipped(reason "truth_maps product required")입니다.
 - Failure Modes:
     - 표적 칩이 격자 밖으로 나감 → EvaluationError(metric="psf", detail에 target_id)
     - 기준 BP 규모 상한 초과 → EvaluationError(metric="reference_bp")

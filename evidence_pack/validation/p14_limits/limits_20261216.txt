@@ -1,0 +1,51 @@
+P1-4 limitation review 2026-12-16 (after 6f764c1). Smoke scene of runtime_smoke_p14.py on the GPU; arrays from runs.py.
+== runs.py: truth_consistency of o1/o2 (max_order) with uniform and Taylor (t) windows
+o1  depth 13.92 dB | o2  depth -6.44 dB | o1t depth 27.27 dB | o2t depth -1.19 dB (shadow 189 px, ground 40305 px)
+== guard.py: median and sidelobe-guard variants (leakage = image intensity convolved with the window's sidelobe envelope outside the main lobe; guard TN keeps shadow pixels whose leakage is N dB below the ground mean)
+o1   base depth   13.9 dB (n_s 189)  median depth   13.7  guard T10: depth   14.3 n  159  guard T13: depth   19.5 n    2  guard T16: depth    nan n    0
+      leakage in shadow: median  -11.0 dB re ground, max   -8.5
+o2   base depth   -6.4 dB (n_s 189)  median depth    0.7  guard T10: depth    nan n    0  guard T13: depth    nan n    0  guard T16: depth    nan n    0
+      leakage in shadow: median   -0.3 dB re ground, max   19.9
+o1t  base depth   27.3 dB (n_s 189)  median depth   27.3  guard T10: depth   27.3 n  189  guard T13: depth   27.3 n  189  guard T16: depth   27.3 n  189
+      leakage in shadow: median  -23.8 dB re ground, max  -19.6
+o2t  base depth   -1.2 dB (n_s 189)  median depth   22.6  guard T10: depth   24.6 n  143  guard T13: depth   24.6 n  141  guard T16: depth   25.5 n   99
+      leakage in shadow: median  -16.2 dB re ground, max   12.8
+o2-o1: higher-order power in shadow    6.4 dB re ground, its predicted sidelobe leakage    7.5 dB; in ground   -1.2 dB
+o2t-o1t: higher-order power in shadow    1.2 dB re ground, its predicted sidelobe leakage   -0.2 dB; in ground   -7.7 dB
+== drop.py: which building makes the second-order line at y = -10 m inside b1's shadow (Taylor, block update)
+all          line y[-10.6,-9.5] x[-24,-14]: max    0.4 mean   -5.4 | x[-4,4]: max   31.1 mean   20.8 | shadow ref y[-15,-12] x[-24,-14]: max  -18.6 mean  -31.0
+  track y (first pulse): [0.1666666666666572, 5000.0, 5000.0]
+drop_w2      line y[-10.6,-9.5] x[-24,-14]: max  -20.3 mean  -31.2 | x[-4,4]: max  -16.8 mean  -21.3 | shadow ref y[-15,-12] x[-24,-14]: max  -18.3 mean  -31.0
+drop_w1      line y[-10.6,-9.5] x[-24,-14]: max    2.3 mean   -3.8 | x[-4,4]: max   30.8 mean   21.0 | shadow ref y[-15,-12] x[-24,-14]: max  -12.4 mean  -20.0
+drop_w3_w4   line y[-10.6,-9.5] x[-24,-14]: max    0.4 mean   -5.4 | x[-4,4]: max   31.1 mean   20.8 | shadow ref y[-15,-12] x[-24,-14]: max  -18.6 mean  -31.0
+== upd.py: block vs pulse path update
+   31s block_taylor   line y[-10.6,-9.5] x[-24,-14]: max    0.4 mean   -5.4 | x[-4,4]: max   31.1 mean   20.8 | shadow ref y[-15,-12] x[-24,-14]: max  -18.6 mean  -31.0
+  738s pulse_taylor   line y[-10.6,-9.5] x[-24,-14]: max    1.3 mean   -8.4 | x[-4,4]: max   31.1 mean   20.9 | shadow ref y[-15,-12] x[-24,-14]: max  -18.7 mean  -30.6
+  772s pulse_uniform  line y[-10.6,-9.5] x[-24,-14]: max   12.0 mean    3.7 | x[-4,4]: max   31.7 mean   20.1 | shadow ref y[-15,-12] x[-24,-14]: max  -11.2 mean  -19.0
+   30s block_uniform  line y[-10.6,-9.5] x[-24,-14]: max   11.1 mean    4.1 | x[-4,4]: max   31.6 mean   20.0 | shadow ref y[-15,-12] x[-24,-14]: max  -11.5 mean  -19.0
+== interp.py: interpolation and delay-model variants (Taylor, block update): the line is unchanged
+   taylor / interp_half_width_cells=4 / upsample=32+half_width=4 / delay_model=exact: line x[-24,-14] max 0.4 mean -5.4 dB in all four
+== Taylor (nbar 5, -35 dB) sidelobe envelope re peak: 2.5 cells -35.4, 4.5 -36.3, 6.6 -38.3, 8.5 -40.3, 10.3 -42.0, 15.5 -45.2 dB
+== prof.py: azimuth profile of the higher-order part on row y = -10 m (re line centre; the line ends at x = +-5 m are 12-13 dB above its centre)
+o2 row y=-10, higher-order part re line centre [dB]: x: measured / IRF model of the 10 m line
+  -39:-17/-28 -38:-22/-28 -37:-16/-28 -36:-17/-27 -34:-17/-27 -33:-13/-27 -32:-19/-26 -31:-12/-26 -30:-17/-26 -29:-14/-25 -28:-15/-25 -27:-18/-25 -25:-13/-24 -24:-12/-24 -23:-15/-23 -22:-8/-23 -21:-14/-23 -20:-9/-22 -19:-11/-21 -17:-8/-21 -16:-11/-20 -15:-8/-20 -14:-9/-19 -13:-6/-18 -12:-8/-17 -11:-1/-16 -10:-9/-15 -8:2/-13 -7:-1/-11 -6:11/-9 -5:14/-3 -4:11/-0 -3:1/-0 -2:1/0 -1:-4/0 1:-3/0 2:2/0 3:-1/-0 4:13/-0 5:15/-3 6:10/-9 7:-3/-11 8:1/-13 10:-10/-15 11:-3/-16 12:-9/-17
+o2t row y=-10, higher-order part re line centre [dB]: x: measured / IRF model of the 10 m line
+  -39:-28/-41 -38:-30/-40 -37:-29/-40 -36:-28/-40 -34:-32/-39 -33:-26/-39 -32:-32/-39 -31:-27/-39 -30:-27/-38 -29:-27/-38 -28:-26/-38 -27:-25/-37 -25:-25/-37 -24:-24/-36 -23:-31/-36 -22:-20/-36 -21:-26/-35 -20:-23/-35 -19:-20/-34 -17:-19/-34 -16:-21/-33 -15:-19/-33 -14:-18/-32 -13:-30/-32 -12:-18/-31 -11:-15/-31 -10:-21/-31 -8:-8/-19 -7:4/-15 -6:10/-8 -5:12/-3 -4:10/-1 -3:2/-0 -2:-15/0 -1:-11/0 1:-8/0 2:-9/0 3:6/-0 4:12/-1 5:13/-3 6:10/-8 7:3/-15 8:-11/-19 10:-19/-31 11:-21/-31 12:-19/-31
+== geo_guard.py: the same variants on the GEOREG0 CPU main run (max_order 1, uniform)
+GEOREG0 cpu (2862, 209) res 0.3533088000006387 5.64334085778781 spacing 2.821670428893924 0.17665440000033072 window {'range_window': {'kind': 'uniform'}, 'az_window': {'kind': 'uniform'}, 'processed_aperture_deg': 0.157706554610385}
+base depth 18.42 dB n_s 11858 n_g 192855; median depth 18.45
+leakage in shadow re ground: median -15.3 dB, 90th pct -11.4
+guard T10: depth 18.64 dB, n 11612 (98 %)
+guard T13: depth 20.03 dB, n 9256 (78 %)
+guard T16: depth 23.09 dB, n 5167 (44 %)
+== check_impl.py: the implemented guard (src/radarsim/evaluation/truth_eval.py, Q-47) on the same smoke arrays and on the GEOREG0 main run (before re-evaluation of its metrics.json)
+uniform main lobe 1.016 area 1.0 env@6.6 -26.2
+taylor main lobe 1.672 area 1.2377 env@6.6 -38.3
+hamming main lobe 2.0 area 1.3628 env@6.6 -44.1
+o1 {'shadow_mean_db': -34.610851007172805, 'ground_mean_db': -19.35572707393152, 'depth_db': 15.255123933241286, 'n_shadow_pixels': 49, 'n_ground_pixels': 40305, 'n_shadow_sidelobe_excluded': 140}
+o2 skipped: shadow covered by sidelobes of brighter scatterers
+o1t {'shadow_mean_db': -46.56806879020045, 'ground_mean_db': -19.2936258455391, 'depth_db': 27.27444294466135, 'n_shadow_pixels': 189, 'n_ground_pixels': 40305, 'n_shadow_sidelobe_excluded': 0}
+o2t {'shadow_mean_db': -42.80600017453624, 'ground_mean_db': -18.488686366367208, 'depth_db': 24.31731380816903, 'n_shadow_pixels': 151, 'n_ground_pixels': 40305, 'n_shadow_sidelobe_excluded': 38}
+GEOREG0 cpu {'shadow_mean_db': -35.82252903599, 'ground_mean_db': -16.668039786452322, 'depth_db': 19.15448924953768, 'n_shadow_pixels': 10781, 'n_ground_pixels': 192855, 'n_shadow_sidelobe_excluded': 1077} 0.5s
+GEOREG0 gpu {'shadow_mean_db': -35.82252904562014, 'ground_mean_db': -16.668039785863403, 'depth_db': 19.15448925975674, 'n_shadow_pixels': 10781, 'n_ground_pixels': 192855, 'n_shadow_sidelobe_excluded': 1077} 0.5s
+== cupy.add.at replacement: GPU SLC of o1, o2, o1t, o2t bit-identical to the scatter_add runs (o2: 129,202 order-2 equivalents)

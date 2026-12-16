@@ -1,0 +1,14 @@
+runtime smoke P1-4: GEOM0 X HH, aperture 0.25, sloped DEM, 4 buildings (height, levels, default, hole) + 1 point, max_order 2, truth_maps + truth_consistency
+python 3.14.3 numpy 2.4.3 | backends ['cpu', 'gpu', 'gpu']
+run 0 cpu:  699.3 s  shape (541, 112)  buildings in/out 4/1 sources ['default', 'levels', 'osm_height', 'osm_height']  excluded reason 'unsupported geometry'
+   truth: building px 1902, shadow px 1926, layover px 2839  truth_consistency [{'metric': 'truth_consistency', 'reason': 'shadow covered by sidelobes of brighter scatterers'}]
+   warnings ['MESH_FACE_GRAZING']  checks PASS
+run 1 gpu:   64.6 s  shape (541, 112)  buildings in/out 4/1 sources ['default', 'levels', 'osm_height', 'osm_height']  excluded reason 'unsupported geometry'
+   truth: building px 1902, shadow px 1926, layover px 2839  truth_consistency [{'metric': 'truth_consistency', 'reason': 'shadow covered by sidelobes of brighter scatterers'}]
+   warnings ['MESH_FACE_GRAZING']  checks PASS
+run 2 gpu:   66.5 s  shape (541, 112)  buildings in/out 4/1 sources ['default', 'levels', 'osm_height', 'osm_height']  excluded reason 'unsupported geometry'
+   truth: building px 1902, shadow px 1926, layover px 2839  truth_consistency [{'metric': 'truth_consistency', 'reason': 'shadow covered by sidelobes of brighter scatterers'}]
+   warnings ['MESH_FACE_GRAZING']  checks PASS
+GPU runs bit-identical: True; CPU vs GPU max|dSLC|/max|SLC| = 7.13e-08 (REQ-023 <= 1e-4); truth maps identical on all runs: True; path counts equal: True (None, None)
+RESULT PASS
+rc=0

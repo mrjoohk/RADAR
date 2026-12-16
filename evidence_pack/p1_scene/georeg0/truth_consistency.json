@@ -1,16 +1,18 @@
 {
  "cpu": {
-  "depth_db": 18.419718264134676,
+  "depth_db": 19.15448924953768,
   "ground_mean_db": -16.668039786452322,
   "n_ground_pixels": 192855,
-  "n_shadow_pixels": 11858,
-  "shadow_mean_db": -35.087758050587
+  "n_shadow_pixels": 10781,
+  "n_shadow_sidelobe_excluded": 1077,
+  "shadow_mean_db": -35.82252903599
  },
  "gpu": {
-  "depth_db": 18.419718267948436,
+  "depth_db": 19.15448925975674,
   "ground_mean_db": -16.668039785863403,
   "n_ground_pixels": 192855,
-  "n_shadow_pixels": 11858,
-  "shadow_mean_db": -35.08775805381184
+  "n_shadow_pixels": 10781,
+  "n_shadow_sidelobe_excluded": 1077,
+  "shadow_mean_db": -35.82252904562014
  }
 }

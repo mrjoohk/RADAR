@@ -1,16 +1,26 @@
 {
  "shadow_off_gpu": {
-  "depth_db": 1.8734743782700498,
+  "depth_db": 2.200398428748329,
   "ground_mean_db": -16.6610506944319,
   "n_ground_pixels": 192855,
-  "n_shadow_pixels": 11858,
-  "shadow_mean_db": -18.53452507270195
+  "n_shadow_pixels": 10781,
+  "n_shadow_sidelobe_excluded": 1077,
+  "shadow_mean_db": -18.86144912318023
+ },
+ "shadow_off_gpu_own_pixels": {
+  "depth_db": 6.295754287442236,
+  "ground_mean_db": -16.6610506944319,
+  "n_ground_pixels": 192855,
+  "n_shadow_pixels": 586,
+  "n_shadow_sidelobe_excluded": 11272,
+  "shadow_mean_db": -22.956804981874136
  },
  "shadow_on_gpu": {
-  "depth_db": 18.419718267948436,
+  "depth_db": 19.15448925975674,
   "ground_mean_db": -16.668039785863403,
   "n_ground_pixels": 192855,
-  "n_shadow_pixels": 11858,
-  "shadow_mean_db": -35.08775805381184
+  "n_shadow_pixels": 10781,
+  "n_shadow_sidelobe_excluded": 1077,
+  "shadow_mean_db": -35.82252904562014
  }
 }
