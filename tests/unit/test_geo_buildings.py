@@ -89,6 +89,28 @@ def test_footprint_cleanup_and_exclusions(tmp_path):
     assert 0.5 * np.sum(fp[:, 0] * np.roll(fp[:, 1], -1) - np.roll(fp[:, 0], -1) * fp[:, 1]) > 0
 
 
+
+def test_unusual_rows_become_reasons_not_errors(tmp_path):
+    """3-Gate 2026-12-16: building:levels with a Unicode digit falls back to the default with a reason (was ValueError);
+    a footprint with a NaN vertex and a polygon part without rings are excluded with a reason instead of aborting the scene
+    (IF-11: building problems are BuildingRecord.reason)."""
+    import math
+    from radarsim.geo.buildings import prepare_footprints
+    from radarsim.geo.utm import to_utm
+    h, src, lv, why = resolve_building_heights(_row(levels="\u00b2", building="house"), RULE)
+    assert (h, src, lv) == (2 * 2.8, "default", None) and "\u00b2" in why
+    nan_ring = closed(enu_ring_to_lonlat(_sq(30, 30, 10, 10), h0=40.0))
+    nan_ring[1][0] = math.nan
+    gs = _scene(tmp_path, [{"geom": _poly(_sq(-10, -5, 20, 10)), "height": "10"},
+                           {"geom": wkb_polygon([nan_ring]), "height": "10"}])
+    rec = {r.id: r for r in gs.records}
+    assert rec["g:b1"].included and not rec["g:b2"].included and rec["g:b2"].reason == "non-finite vertex"
+    dem = read_geotiff_dem(str(tmp_path / "d.tif"))
+    row = GeoBuildingRow(7, None, "yes", "10", None, "Polygon", [[]])
+    out = prepare_footprints(row, 4326, FR, np.zeros(2), np.array([250.0, 250.0]), dem, "g")
+    assert out == [("g:b7", None, 0, "empty polygon")]
+    assert to_utm is not None
+
 def test_base_follows_terrain_along_edges(tmp_path):
     """On a slope the base is the lowest terrain along the footprint edges, not only at the vertices."""
     e0, n0 = 335008.0, 4163961.0
@@ -140,3 +162,17 @@ def test_no_included_building_gives_terrain_only(tmp_path):
     """No building in the region: buildings is empty, the terrain is still built."""
     gs = _scene(tmp_path, [{"geom": _poly(_sq(400, 400, 10, 10)), "height": "10"}])
     assert gs.buildings == () and gs.records == () and len(gs.terrain.triangles) > 0
+
+def test_file_errors_are_reported_under_the_target_key(tmp_path):
+    """3-Gate 2026-12-16 (UF-11-07): a reader ConfigError is re-raised with the key prefixed by the target's place."""
+    import pytest
+    from radarsim.errors import ConfigError
+    h, tie, sc = dem_around(lambda e, n: 40.0 + 0.0 * e)
+    dem = write_geotiff(tmp_path / "d.tif", h, tie, sc)
+    g = write_gpkg(tmp_path / "b.gpkg", [{"geom": _poly(_sq(-10, -5, 20, 10)), "height": "20"}])
+    with pytest.raises(ConfigError) as ei:
+        assemble_geo_scene(geo_target(str(tmp_path / "none.tif"), g), FR, where="scene.targets[2]")
+    assert (ei.value.key, ei.value.violated_rule) == ("scene.targets[2].dem.file", "source_unreadable")
+    with pytest.raises(ConfigError) as ei:
+        assemble_geo_scene(geo_target(dem, str(tmp_path / "none.gpkg")), FR, where="scene.targets[2]")
+    assert (ei.value.key, ei.value.violated_rule) == ("scene.targets[2].buildings.file", "source_unreadable")

@@ -203,7 +203,8 @@ def _check_output_dir(out: Path) -> None:
 def _cleanup_outputs(out: Path, store: ArrayStore | None, pre_existing: bool) -> None:
     if store is not None:
         store.discard_all()
-    for name in ("raw", "rc", "slc", "beta0_db", "sigma0_db", "platform_state"):
+    from ..products.metadata import ARRAY_NAMES            # every array product, truth maps and subapertures included
+    for name in ARRAY_NAMES:
         p = out / f"{name}.npy"
         if p.exists():
             try:
@@ -297,6 +298,8 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
             v = np.asarray(ps.vel_mps[k], np.float64)
             truth, _ = profile_stage("truth_maps", lambda: assemble_truth_maps(gs, slc.grid, ps.pos_m[k],
                                                                                 v / np.linalg.norm(v)), cpu, prof, records)
+            truth = dataclasses.replace(truth, omitted_targets=tuple(
+                str(t["id"]) for t in vc["scene.targets"] if t.get("kind") != "geo"))   # IF-12: maps cover the geo scene only
         tr = current_trace()
         if gs is not None:
             set_flag("geo", {"floor_m": gs_rule(vc)["floor_m"], "default_levels": gs_rule(vc)["default_levels"],

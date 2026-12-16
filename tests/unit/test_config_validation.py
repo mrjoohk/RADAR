@@ -763,6 +763,53 @@ def test_p14_geo_target_normalized_with_defaults(tmp_path):
     assert _rule(bad)[1] == "unknown_key"
 
 
+
+def test_p14_geo_sub_keys_unknown_and_missing(tmp_path):
+    """3-Gate 2026-12-16 (UF-01-02 P1-4 edge cases): an extra key in dem, buildings, region or height_rule is unknown_key
+    at that key, a missing dem.file or region.size_m is missing_required, and a non-mapping is type_mismatch (all were
+    type_mismatch at the parent key)."""
+    cases = [(("dem", "foo"), 1, "scene.targets[0].dem.foo", "unknown_key"),
+             (("buildings", "layer"), "x", "scene.targets[0].buildings.layer", "unknown_key"),
+             (("region", "foo"), 1, "scene.targets[0].region.foo", "unknown_key"),
+             (("height_rule", "foo"), 1, "scene.targets[0].height_rule.foo", "unknown_key")]
+    for (sub, k), v, key, rule in cases:
+        bad = _p14(tmp_path)
+        bad["scene"]["targets"][0].setdefault(sub, {})[k] = v
+        assert _rule(bad) == (key, rule), (sub, k)
+    for sub, k in (("dem", "file"), ("region", "size_m")):
+        bad = _p14(tmp_path)
+        del bad["scene"]["targets"][0][sub][k]
+        assert _rule(bad) == (f"scene.targets[0].{sub}.{k}", "missing_required"), (sub, k)
+    bad = _p14(tmp_path)
+    bad["scene"]["targets"][0]["dem"] = "dem.tif"
+    assert _rule(bad) == ("scene.targets[0].dem", "type_mismatch")
+
+def test_p14_geo_field_types_height_rule_and_one_geo_target(tmp_path):
+    """3-Gate 2026-12-16 (UF-01-02, UF-01-11): a missing or non-str id, a non-str file or table, a size_m that is not
+    [w, h], a height_rule floor_m <= 0 or non-int default_levels, and two geo targets are each rejected at their key;
+    a valid height_rule is normalized with only the given keys."""
+    def bad(edit):
+        cfg = _p14(tmp_path)
+        edit(cfg["scene"]["targets"][0], cfg)
+        return _rule(cfg)
+    assert bad(lambda t, c: t.pop("id")) == ("scene.targets[0].id", "missing_required")
+    assert bad(lambda t, c: t.update(id=3)) == ("scene.targets[0].id", "type_mismatch")
+    assert bad(lambda t, c: t["dem"].update(file=1)) == ("scene.targets[0].dem.file", "type_mismatch")
+    assert bad(lambda t, c: t["buildings"].update(table=2)) == ("scene.targets[0].buildings.table", "type_mismatch")
+    assert bad(lambda t, c: t["region"].update(size_m=100.0)) == ("scene.targets[0].region.size_m", "type_mismatch")
+    assert bad(lambda t, c: t.update(height_rule={"floor_m": 0.0})) == ("scene.targets[0].height_rule.floor_m",
+                                                                        "out_of_range")
+    for dl in ({"house": 2.5}, {"house": True}, {"house": 0}, [2]):
+        assert bad(lambda t, c: t.update(height_rule={"default_levels": dl})) == (
+            "scene.targets[0].height_rule.default_levels", "type_mismatch"), dl
+    two = _p14(tmp_path)
+    two["scene"]["targets"].append({**copy.deepcopy(two["scene"]["targets"][0]), "id": "g2"})
+    assert _rule(two) == ("scene.targets", "conflicting_fields")
+    ok = _p14(tmp_path)
+    ok["scene"]["targets"][0]["height_rule"] = {"floor_m": 3.0, "default_levels": {"house": 3}}
+    assert validate_config(ok)["scene.targets"][0]["height_rule"] == {"floor_m": 3.0, "default_levels": {"house": 3}}
+
+
 def test_p14_keys_absent_keep_p11_normalized_keys():
     """Without a geo target the P0 configs keep their recorded hashes and no geo scene is built."""
     for name, cfg in _p0_configs().items():

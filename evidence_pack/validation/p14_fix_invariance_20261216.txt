@@ -1,0 +1,9 @@
+truth_terrain_height_m   identical False
+   NaN 63852 / 63852, NaN mismatch 0, differing 13 of 534306, max |d| 9.54e-07
+truth_building           identical True
+truth_shadow             identical True
+truth_layover            identical True
+truth_material           identical True
+recomputed maps identical to maps_head.npz True
+truth_consistency identical True {'depth_db': 18.419718264134676, 'n_shadow_pixels': 11858, 'n_ground_pixels': 192855}
+RESULT PASS

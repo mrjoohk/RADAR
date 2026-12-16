@@ -42,8 +42,8 @@ def assemble_geo_scene(geo: dict, frame: EnuFrame, base_dir=None, where: str = "
                   "size_m": [float(v) for v in geo["region"]["size_m"]]}
         rc, rh, _sq = region_enu(region, frame)
         t1 = time.perf_counter()
-        terrain, _idx, _info = build_terrain_mesh(raster, region, [], frame)
-        cover = [ring for row in rows for _p, ring, _h, why in prepare_footprints(row, crs, frame, rc, rh, raster, gid)
+        cover = [                                       # cleaned footprints: centroid in region, simple, inside the DEM
+                 ring for row in rows for _p, ring, _h, why in prepare_footprints(row, crs, frame, rc, rh, raster, gid)
                  if ring is not None]
         terrain, idx, info = build_terrain_mesh(raster, region, cover, frame)
     except ConfigError as exc:

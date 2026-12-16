@@ -85,7 +85,7 @@
 | `BuildingRecord` | IF-11 (2026-12-14) | `id: str`(`<geo id>:b<fid>`, 조각이면 `:b<fid>_<k>`); `osm_id`; `building`; `height_m: float64 \| None`(규칙 높이); `height_source ∈ {osm_height, levels, default} \| None`; `levels: int \| None`; `base_z_m`, `roof_z_m: float64 \| None`; `holes: int`; `included: bool`; `reason: str \| None` |
 | `GeoScene` | IF-11 (2026-12-14) | `terrain: MeshSource`(kind "geo_dem", 국부 ENU 꼭짓점, 그룹 "ground" 하나) + `terrain_dem_index: int32 [V, 2]`(꼭짓점의 원천 DEM (행, 열)); `buildings: list[dict]`(포함 건물을 REQ-031 building 표적 형식으로, footprint 반시계, height_m = roof_z_m − base_z_m); `footprints_xy: list[float64 [n, 2]]`(포함 건물 윤곽, 지형 부산란체 제외용); `records: list[BuildingRecord]`(표 행 순서, 조각마다 한 항목); `source: {dem: {file, sha256, crs}, buildings: {file, sha256, crs, table}}`; `region: {center_lat_deg, center_lon_deg, size_m [2]}`; `terrain_info: {n_cells, n_triangles, height_range_m [2], dem_cells_with_buildings}`. 궤적과 무관합니다(REQ-017) |
 | `DerivedQuantities` 추가 필드 | IF-01 (2026-12-14) | `geo_scene: GeoScene \| None`(geo 표적이 있을 때만) |
-| `TruthMaps` | IF-12 (2026-12-14) | `terrain_height_m: float32 [Ny, Nx]`(NaN = 해당 지형점 없음); `building: int32 [Ny, Nx]`(0 또는 GeoScene.records의 1부터 센 순번); `shadow`, `layover: uint8 [Ny, Nx]` ∈ {0, 1}; `material: uint8 [Ny, Nx]` ∈ {0 없음, 1 지면, 2 지붕, 3 벽}; `legend: dict`; `track_origin_m: float64 [3]`(처리 개구 중심 펄스 위치), `track_dir: float64 [3]`(그 속도 방향 단위벡터); `terrain_foldover_pixels: int` |
+| `TruthMaps` | IF-12 (2026-12-14) | `terrain_height_m: float32 [Ny, Nx]`(NaN = 해당 지형점 없음); `building: int32 [Ny, Nx]`(0 또는 GeoScene.records의 1부터 센 순번); `shadow`, `layover: uint8 [Ny, Nx]` ∈ {0, 1}; `material: uint8 [Ny, Nx]` ∈ {0 없음, 1 지면, 2 지붕, 3 벽}; `legend: dict`; `track_origin_m: float64 [3]`(처리 개구 중심 펄스 위치), `track_dir: float64 [3]`(그 속도 방향의 수평 단위벡터, P1-A35); `terrain_foldover_pixels: int`; `omitted_targets: tuple[str]`(지도에 넣지 않은 다른 표적 id, 3-Gate 2026-12-16) |
 
 ---
 
@@ -220,7 +220,7 @@
       IF-10이 쓰는 산란 계수 도우미는 결맞음 반사 Γ = diag(R_s, R_p)·exp(−2(k s cos θ)²)(P1-A21, R은 P1-2 프레넬)와 1차 SPM 쌍정 산란 행렬(P1-A22, 단상 극한 = P1-2 SPM)입니다.
       TargetRecord(메시 표적)에 n_triangles, faces(face_id 목록), source({file, sha256, units_m, transform} | "inline" | "building")를 기록합니다. SceneMesh와 부산란체는 궤적과 무관합니다(REQ-017).
     P1-4(2026-12-14, geo 표적이 없으면 경로 불변):
-      geo 표적은 표적 목록의 그 자리에서 지형 메시 표적(`<geo id>:ground`) 하나와 GeoScene.buildings의 building 표적들(표 행 순서)로 펼쳐, P1-1 경로를 그대로 탑니다(지면이 건물보다 앞, REQ-032 관례).
+      geo 표적은 표적 목록의 그 자리에서 지형 메시 표적(표적 id = geo id, 면 id `<geo id>:ground`) 하나와 GeoScene.buildings의 building 표적들(표 행 순서)로 펼쳐, P1-1 경로를 그대로 탑니다(지면이 건물보다 앞, REQ-032 관례).
       지형 메시의 rough 부산란체는 UF-03-21 삼각형 표본화와 같은 난수 순서로 만든 뒤, 포함 건물 윤곽(GeoScene.footprints_xy) 안 점을 버립니다(난수 소비는 버리기 전과 같음). 지형 삼각형은 SceneMesh에 남아 가림에 쓰입니다.
       scene_truth: 펼친 building 표적은 기존 building 기록(n_triangles, faces, source "building")을, 지형은 mesh 기록(source {file: DEM 파일, sha256})을 씁니다. 건물별 높이 출처는 metadata.scene_geo.buildings(IF-07)에 있습니다.
 - Failure Modes:
@@ -363,7 +363,7 @@
       run_info.input_hash는 메시 파일 sha256을 포함합니다(IF-09). metadata.schema.json은 선택 속성만 더합니다.
     P1-4(2026-12-14, 선택 필드 추가):
       geo 표적이 있으면 metadata 최상위 선택 객체 `scene_geo` {dem {file, sha256, crs}, buildings {file, sha256, crs, table}, origin(frame 값), region, terrain(terrain_info), buildings(BuildingRecord 목록)}를 기록합니다.
-      output.products에 truth_maps가 있으면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow uint8, truth_layover uint8, truth_material uint8, 모두 [Ny, Nx])을 쓰고 sha256을 목록에 넣으며, 최상위 선택 객체 `truth_maps` {legend, track_origin_m, track_dir, terrain_foldover_pixels}를 기록합니다. config의 PRODUCT_NAMES에 truth_maps를 더합니다.
+      output.products에 truth_maps가 있으면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow uint8, truth_layover uint8, truth_material uint8, 모두 [Ny, Nx])을 쓰고 sha256을 목록에 넣으며, 최상위 선택 객체 `truth_maps` {legend, track_origin_m, track_dir, terrain_foldover_pixels, omitted_targets}를 기록합니다. config의 PRODUCT_NAMES에 truth_maps를 더합니다.
       model_assumptions에는 P1-A30 ~ P1-A35(DSM 성격, 정표고 사용, 층당 높이·기본 층수, LOD1, 지면 한 재질, 개구 중심 정답 기하) 항목을 실행 추적 플래그에서 자동으로 만듭니다. metadata.schema.json은 선택 속성만 더합니다.
 - Failure Modes:
     - 스키마 검증 실패 → ProductError(path=metadata.json, detail에 첫 오류 경로)
@@ -523,7 +523,7 @@
     읽기(REQ-037, Q-40): GeoTIFF는 PIL로 단일 밴드 float32와 ModelTiepoint·ModelPixelScale·GeoKeyDirectory 태그를 읽습니다(회전 항 ModelTransformation은 거부). GeoPackage는 sqlite3로 gpkg_contents·gpkg_spatial_ref_sys와 GPKG 바이너리 머리 + WKB(Polygon·MultiPolygon, 2D)를 직접 해석합니다. 새 패키지를 쓰지 않습니다.
     좌표: UTM ↔ 측지는 Krüger 6차 급수(Karney 2011), 측지 → ECEF → ENU는 IF-06과 같은 정확 변환(WGS84)입니다. DEM 정표고를 타원체 높이로 씁니다(P1-A31).
     지형(REQ-038): region 사각형이나 포함 건물 윤곽과 겹치는 DEM 셀의 네 정점을 ENU로 옮기고, 대각선 (i, j)–(i+1, j+1)로 삼각형 둘을 만듭니다. 그런 셀에 nodata가 있으면 ConfigError(out_of_range, detail에 셀).
-    건물(REQ-039): 윤곽 중심(입력 CRS의 바깥 고리 넓이 중심을 ENU로 옮긴 점)이 region 안인 행만 다룹니다. 조각마다 바깥 고리를 정리(닫는 꼭짓점·1 cm 미만 간격 제거, 반시계)하고, 자기 교차·꼭짓점 부족·DEM 밖 꼭짓점·다른 도형형은 빼고 reason을 남깁니다. 높이 규칙은 REQ-039, base_z_m = 윤곽 변 위 지형 최솟값(지형 삼각형 모서리 교점 포함), roof_z_m = max(중심 지형, base_z_m) + 규칙 높이입니다.
+    건물(REQ-039): 윤곽 중심(바깥 고리를 ENU로 옮겨 정리한 뒤의 넓이 중심, 자기 교차 고리는 꼭짓점 평균. 3-Gate 2026-12-16)이 region 안인 행만 다룹니다. 조각마다 바깥 고리를 정리(닫는 꼭짓점·1 cm 미만 간격 제거, 반시계)하고, 자기 교차·꼭짓점 부족·DEM 밖 꼭짓점·다른 도형형은 빼고 reason을 남깁니다. 높이 규칙은 REQ-039, base_z_m = 윤곽 변 위 지형 최솟값(지형 삼각형 모서리 교점 포함), roof_z_m = max(중심 지형, base_z_m) + 규칙 높이입니다.
     결정성: 같은 파일·config면 GeoScene이 비트 동일합니다. 궤적·seed와 무관합니다.
 - Failure Modes:
     - 파일 없음·읽기 실패 → ConfigError(source_unreadable); 형식·밴드·회전 변환 → ConfigError(unsupported_format); CRS → ConfigError(unsupported_crs); region이 DEM 밖·nodata 셀·frame에서 5 km 밖 → ConfigError(out_of_range); features 표가 여럿인데 table 없음 → ConfigError(missing_required)
@@ -540,13 +540,13 @@
 - Input Contract:
     geo_scene: GeoScene
     grid: BPGrid (x_m [Nx], y_m [Ny], z_m 스칼라)
-    track_origin_m: float64 [3] m(처리 개구 중심 펄스 위치), track_dir: float64 [3] 단위벡터(그 펄스의 속도 방향). 둘이 직선 궤적선을 정함
+    track_origin_m: float64 [3] m(처리 개구 중심 펄스 위치), track_dir: float64 [3] 단위벡터(그 펄스의 속도 방향을 수평으로 투영, P1-A35). 둘이 직선 궤적선을 정함
 - Output Contract:
     truth: TruthMaps(공통 데이터형)
 - Constraints:
     화소에 결상되는 점(REQ-040): 화소 중심(x_p, y_p, grid.z_m)의 영 도플러면(track_dir에 수직이고 화소 중심을 지나는 면)에서, 궤적선까지 거리가 화소 중심과 같은(r_p) 점입니다. 가림·향함은 그 점의 영 도플러 레이더 위치(궤적선과 그 면의 교점)에서 판정합니다. 지형점은 그 원호와 지형 면의 교점이고, 여럿이면 높이가 가장 큰 점을 지도에 쓰고 terrain_foldover_pixels를 셉니다.
     그림자: 윤곽 밖 지형점에서 레이더까지의 선분이 건물 각기둥(윤곽 × [base_z, roof_z])이나 다른 지형 삼각형과 만나면 1입니다. 윤곽 안 지형점은 building에만 나타냅니다.
-    layover: 레이더를 향하는(n̂·û > 0) 벽·지붕 면 위 점을 지거리 셀의 1/4 이하 간격으로 표본화해, 다른 건물 각기둥·지형에 가리지 않은 점이 결상되는 화소를 1로 둡니다. material은 지붕 > 벽 > 지면 우선입니다.
+    layover: 레이더를 향하는(n̂·û > 0) 벽·지붕 면 위 점을 한 걸음이 영상에서 0.5 화소 이하가 되는 간격으로 표본화해(구현 개정 2026-12-16 3-Gate), 다른 건물 각기둥·지형에 가리지 않은 점이 결상되는 화소를 1로 둡니다. material은 지붕 > 벽 > 지면 우선입니다.
     독립성: IF-10과 IF-03의 산란 경로를 import하지 않고, 기하 판정(선분-각기둥, 원호-지형)을 이 IF 안에서 구현합니다. CPU NumPy로 계산하고 결과는 백엔드와 무관합니다.
     지도는 GeoScene의 지형·건물만 다룹니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고 metadata.truth_maps에 그 사실을 적습니다.
 - Failure Modes:

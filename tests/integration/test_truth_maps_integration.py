@@ -109,6 +109,19 @@ def test_tilted_plane_truth_heights(tmp_path):
     assert checked >= 20 and not tm.shadow.any() and not tm.layover.any()
 
 
+
+def test_truth_maps_record_omitted_targets(tmp_path):
+    """IF-12: the maps cover the geo terrain and buildings only; another scene target (here a point) is listed in
+    metadata.truth_maps.omitted_targets (3-Gate 2026-12-16)."""
+    from radarsim.runner import run_scenario
+    cfg = geo_config(small_geo(tmp_path, size=(40.0, 40.0)), aperture_fraction=0.25, h0=40.0,
+                     products=("slc", "truth_maps"), grid_cells=grid_cells_for(25.0, 25.0, 0.25))
+    cfg["scene"]["targets"].append({"id": "p1", "kind": "point", "position_m": [12.0, 12.0, 0.0], "sigma_m2": 1.0})
+    r = run_scenario(cfg, output_dir=tmp_path / "run", options={"backend": "cpu"})
+    md = json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))
+    assert md["truth_maps"]["omitted_targets"] == ["p1"]
+    assert [t["id"] for t in md["scene_geo"]["buildings"]] == ["g:b1"]
+
 @pytest.mark.slow
 def test_georeg0_truth_maps_written(tmp_path):
     """GEOREG0 run with truth_maps: five maps of the SLC shape, metadata.truth_maps with the legend and the track, the

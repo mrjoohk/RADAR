@@ -35,6 +35,19 @@ def test_masks_are_eroded_by_resolution_cells_per_direction():
     assert out["n_shadow_pixels"] == (60 - 8) * (20 - 8)
 
 
+
+def test_erosion_follows_track_heading():
+    """3-Gate 2026-12-16: the erosion widths follow the track direction in the grid. Heading 0 and 180 deg give the
+    default (x = azimuth); a track along y swaps the range and azimuth widths."""
+    sh, lay, mat, bld = _maps()
+    b = np.full((NY, NX), -10.0, np.float32)
+    base = measure_truth_consistency(b, sh, lay, mat, bld, X, Y, ground_res_m=0.4, az_res_m=1.0)
+    for a in ((1.0, 0.0), (-1.0, 0.0)):
+        assert measure_truth_consistency(b, sh, lay, mat, bld, X, Y, 0.4, 1.0, az_dir=a) == base
+    swapped = measure_truth_consistency(b, sh, lay, mat, bld, X, Y, ground_res_m=1.0, az_res_m=0.4)
+    assert measure_truth_consistency(b, sh, lay, mat, bld, X, Y, 0.4, 1.0, az_dir=(0.0, 1.0)) == swapped
+    assert swapped["n_shadow_pixels"] != base["n_shadow_pixels"]
+
 def test_depth_on_synthetic_maps():
     """A shadow 20 dB below the ground gives depth 20 dB; the -200 dB floor counts as 1e-20."""
     sh, lay, mat, bld = _maps()

@@ -24,6 +24,16 @@ def _num(v, key):
     return num(v, key)
 
 
+def _sub_keys(obj, where: str, allowed: set, required: set) -> None:
+    """A geo sub-mapping: not a mapping -> type_mismatch, extra key -> unknown_key, missing key -> missing_required."""
+    if not isinstance(obj, dict):
+        raise ConfigError(where, "type_mismatch", f"expected a mapping with {sorted(allowed)}", obj)
+    for k in sorted(set(obj) - allowed):
+        raise ConfigError(f"{where}.{k}", "unknown_key", "", obj[k])
+    for k in sorted(required - set(obj)):
+        raise ConfigError(f"{where}.{k}", "missing_required", "")
+
+
 def normalize_geo_target(t: dict, where: str) -> dict:
     """Normalized geo target (UF-01-02, P1-4)."""
     from .mesh import _fields, _normalize_surface
@@ -32,13 +42,13 @@ def normalize_geo_target(t: dict, where: str) -> dict:
         raise ConfigError(f"{where}.id", "missing_required" if "id" not in t else "type_mismatch", "")
     _fields(t, GEO_FIELDS, where)
     dem, bld, reg = t["dem"], t["buildings"], t["region"]
-    if not isinstance(dem, dict) or set(dem) - {"file"} or not isinstance(dem.get("file"), str):
-        raise ConfigError(f"{where}.dem", "type_mismatch", "expected {file: str}", dem)
-    if not isinstance(bld, dict) or set(bld) - {"file", "table"} or not isinstance(bld.get("file"), str) \
-            or not isinstance(bld.get("table", ""), str):
-        raise ConfigError(f"{where}.buildings", "type_mismatch", "expected {file: str, table?: str}", bld)
-    if not isinstance(reg, dict) or set(reg) != {"center_lat_deg", "center_lon_deg", "size_m"}:
-        raise ConfigError(f"{where}.region", "type_mismatch", "expected {center_lat_deg, center_lon_deg, size_m}", reg)
+    _sub_keys(dem, f"{where}.dem", {"file"}, {"file"})
+    _sub_keys(bld, f"{where}.buildings", {"file", "table"}, {"file"})
+    _sub_keys(reg, f"{where}.region", {"center_lat_deg", "center_lon_deg", "size_m"},
+              {"center_lat_deg", "center_lon_deg", "size_m"})
+    for k, v in (("dem.file", dem["file"]), ("buildings.file", bld["file"]), ("buildings.table", bld.get("table", ""))):
+        if not isinstance(v, str):
+            raise ConfigError(f"{where}.{k}", "type_mismatch", "expected str", v)
     lat = _num(reg["center_lat_deg"], f"{where}.region.center_lat_deg")
     lon = _num(reg["center_lon_deg"], f"{where}.region.center_lon_deg")
     size = reg["size_m"]
@@ -55,8 +65,7 @@ def normalize_geo_target(t: dict, where: str) -> dict:
            "roof": _normalize_surface(t["roof"], f"{where}.roof")}
     if "height_rule" in t:
         hr = t["height_rule"]
-        if not isinstance(hr, dict) or set(hr) - {"floor_m", "default_levels"}:
-            raise ConfigError(f"{where}.height_rule", "type_mismatch", "expected {floor_m, default_levels}", hr)
+        _sub_keys(hr, f"{where}.height_rule", {"floor_m", "default_levels"}, set())
         rule = {}
         if "floor_m" in hr:
             rule["floor_m"] = _num(hr["floor_m"], f"{where}.height_rule.floor_m")

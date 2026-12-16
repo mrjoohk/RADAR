@@ -65,6 +65,37 @@ def test_geotiff_format_and_crs_errors_raise_rules(tmp_path):
         assert ei.value.violated_rule == rule, name
 
 
+
+def test_truncated_dem_and_gpkg_without_geometry_column_raise_rules(tmp_path):
+    """3-Gate 2026-12-16: a DEM whose pixel data is cut short is source_unreadable (PIL decodes pixels lazily, so the
+    error came out of np.asarray as a raw OSError), and a feature table without a gpkg_geometry_columns row is
+    unsupported_format (was a TypeError)."""
+    import sqlite3
+    data = (DATA / "dem_clip.tif").read_bytes()
+    for frac in (0.5, 0.9):
+        (tmp_path / "cut.tif").write_bytes(data[: int(len(data) * frac)])
+        with pytest.raises(ConfigError) as ei:
+            read_geotiff_dem(str(tmp_path / "cut.tif"))
+        assert ei.value.violated_rule == "source_unreadable", frac
+    g = write_gpkg(tmp_path / "b.gpkg", [{"geom": wkb_point(127.13, 37.6)}])
+    con = sqlite3.connect(g)
+    con.execute("delete from gpkg_geometry_columns")
+    con.commit()
+    con.close()
+    with pytest.raises(ConfigError) as ei:
+        read_geopackage_buildings(str(g))
+    assert ei.value.violated_rule == "unsupported_format"
+
+
+def test_polygon_without_rings_decodes_to_no_parts():
+    """3-Gate 2026-12-16: a WKB Polygon with zero rings is an empty geometry (no parts), not one part with no ring."""
+    import struct
+    from p14_support import gpkg_blob
+    from radarsim.geo.readers import decode_gpkg_geometry
+    assert decode_gpkg_geometry(gpkg_blob(struct.pack("<BII", 1, 3, 0), 4326)) == ("Polygon", [])
+    assert decode_gpkg_geometry(gpkg_blob(struct.pack(">BII", 0, 6, 1) + struct.pack(">BII", 0, 3, 0), 4326)) == \
+        ("MultiPolygon", [])
+
 def test_missing_nodata_tag_means_all_valid(tmp_path):
     """Without GDAL_NODATA every value is valid; a geographic DEM keeps degrees as post coordinates."""
     r = read_geotiff_dem(str(write_geotiff(tmp_path / "g.tif", np.ones((2, 2)), (127.0, 37.6), (0.001, 0.001), epsg=4326)))

@@ -49,6 +49,8 @@ def _pixels(grid: BPGrid):
     if not np.isscalar(grid.z_m) and np.ndim(grid.z_m) != 0:
         raise TruthMapError("geometry", "truth maps need a flat grid (scalar z_m)")
     z = float(grid.z_m)
+    if not (np.isfinite(z) and np.all(np.isfinite(grid.x_m)) and np.all(np.isfinite(grid.y_m))):
+        raise TruthMapError("geometry", "grid x_m, y_m and z_m must be finite")       # IF-12 failure mode
     X, Y = np.meshgrid(np.asarray(grid.x_m, np.float64), np.asarray(grid.y_m, np.float64))
     return np.stack([X, Y, np.full(X.shape, z)], axis=-1), z
 
@@ -124,9 +126,11 @@ def locate_terrain_points(terrain_tri, grid: BPGrid, track_origin_m, track_dir):
             for sgn in (-1.0, 1.0):
                 u = np.where(good, (-qb + sgn * sq) / (2.0 * qa), np.nan)
                 inr = good & (u >= -1e-12) & (u <= 1 + 1e-12)
+                hp = A + np.clip(np.nan_to_num(u), 0, 1)[:, None] * dw
+                inr &= side * ((hp[:, :2] - tr.o[:2]) @ tr.n[:2]) >= -1e-9   # look side only: drop the mirror root
                 if inr.any():
                     hits_pix.append(flat[sel[inr]])
-                    hits_pt.append(A[inr] + np.clip(u[inr], 0, 1)[:, None] * dw[inr])
+                    hits_pt.append(hp[inr])
     point = np.full((Ny * Nx, 3), np.nan)
     count = np.zeros(Ny * Nx, np.int16)
     if hits_pix:

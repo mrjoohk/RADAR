@@ -26,7 +26,7 @@ def _positive_float(s):
 
 def _positive_int(s):
     t = str(s).strip()
-    return int(t) if t.isdigit() and int(t) > 0 else None
+    return int(t) if t.isascii() and t.isdigit() and int(t) > 0 else None    # isascii: '²'.isdigit() is True
 
 
 def resolve_building_heights(row: GeoBuildingRow, rule: dict):
@@ -110,6 +110,12 @@ def prepare_footprints(row: GeoBuildingRow, crs: int, frame: EnuFrame, region_c,
     for k, rings in enumerate(row.parts):
         pid = base if len(row.parts) == 1 else f"{base}_{k}"
         from ..scene import _is_simple
+        if not rings or len(rings[0]) == 0:
+            out.append((pid, None, 0, "empty polygon"))
+            continue
+        if not all(np.isfinite(np.asarray(r, np.float64)).all() for r in rings):
+            out.append((pid, None, len(rings) - 1, "non-finite vertex"))  # a building reason, not a scene error
+            continue
         ring = clean_ring(ring_to_enu(np.asarray(rings[0], np.float64), crs, frame))
         simple = len(ring) >= 3 and _is_simple(ring)
         c = area_centroid(ring) if simple else ring.mean(axis=0)        # a bow-tie has no meaningful area centroid

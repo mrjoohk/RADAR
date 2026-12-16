@@ -70,7 +70,10 @@ def read_geotiff_dem(file: str, base_dir=None, key: str = "dem.file") -> GeoRast
     raster_type = "point" if keys.get(KEY_RASTER_TYPE, (0, 1))[1] == 2 else "area"
     loc, epsg = keys.get(KEY_PROJECTED, keys.get(KEY_GEOGRAPHIC, (1, None)))
     epsg = _check_crs(epsg if loc == 0 else None, key)
-    heights = np.asarray(img, dtype=np.float32)
+    try:
+        heights = np.asarray(img, dtype=np.float32)                 # pixels decode lazily: a truncated file fails here
+    except (OSError, ValueError, SyntaxError) as exc:
+        raise ConfigError(key, "source_unreadable", f"{path}: pixel data unreadable ({exc})", file) from exc
     rows, cols = heights.shape
     i, j, _k, X, Y, _Z = (float(v) for v in tie)
     dx, dy = float(scale[0]), float(scale[1])
@@ -107,7 +110,7 @@ def _read_wkb(w: memoryview, o: int):
             o += 4
             rings.append(np.frombuffer(w[o:o + 16 * m], dtype=bo + "f8").reshape(m, 2).astype(np.float64))
             o += 16 * m
-        return name, [rings], o
+        return name, ([rings] if rings else []), o            # a polygon with no rings is empty
     parts = []
     k = struct.unpack(bo + "I", w[o:o + 4])[0]
     o += 4
@@ -156,8 +159,11 @@ def read_geopackage_buildings(file: str, table: str | None = None, base_dir=None
                 table = tables[0]
             elif table not in tables:
                 raise ConfigError(f"{key}.table", "invalid_choice", f"{table!r} not in {tables}", table)
-            col, srs = con.execute("select column_name, srs_id from gpkg_geometry_columns where table_name = ?",
-                                   (table,)).fetchone()
+            gc = con.execute("select column_name, srs_id from gpkg_geometry_columns where table_name = ?",
+                             (table,)).fetchone()
+            if gc is None:
+                raise ConfigError(f"{key}.file", "unsupported_format", f"{path}: no geometry column for {table!r}", None)
+            col, srs = gc
             org = con.execute("select organization, organization_coordsys_id from gpkg_spatial_ref_sys where srs_id = ?",
                               (srs,)).fetchone()
             epsg = _check_crs(int(org[1]) if org and str(org[0]).upper() == "EPSG" else None, f"{key}.file")

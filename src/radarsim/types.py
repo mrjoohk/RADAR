@@ -595,6 +595,7 @@ class TruthMaps:
     track_origin_m: np.ndarray            # float64 [3]
     track_dir: np.ndarray                 # float64 [3]
     terrain_foldover_pixels: int
+    omitted_targets: tuple = ()           # ids of the other scene targets, which the maps leave out (IF-12)
 
     ARRAYS = ("truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material")
 
@@ -604,7 +605,8 @@ class TruthMaps:
 
     def as_metadata(self) -> dict:
         return {"legend": self.legend, "track_origin_m": [float(v) for v in self.track_origin_m],
-                "track_dir": [float(v) for v in self.track_dir], "terrain_foldover_pixels": int(self.terrain_foldover_pixels)}
+                "track_dir": [float(v) for v in self.track_dir], "terrain_foldover_pixels": int(self.terrain_foldover_pixels),
+                "omitted_targets": list(self.omitted_targets)}
 
 
 # --------------------------------------------------------------------- IF-04

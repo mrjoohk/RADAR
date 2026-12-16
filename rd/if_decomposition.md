@@ -341,7 +341,7 @@ P1-1 개정 (2026-12-10, 메시 표적이 없으면 경로 불변)
 
 P1-4 개정 (2026-12-14, geo 표적이 없으면 경로 불변, 새 UF 없음)
 
-- UF-03-05 assemble_scatterers: geo 표적을 그 자리에서 지형 메시 표적(`<geo id>:ground`, 그룹 ground)과 GeoScene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화합니다. scene_truth에 펼친 표적의 기록을 남깁니다.
+- UF-03-05 assemble_scatterers: geo 표적을 그 자리에서 지형 메시 표적(표적 id = geo id, 면 id `<geo id>:ground`, 그룹 ground)과 GeoScene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화합니다. scene_truth에 펼친 표적의 기록을 남깁니다.
 - UF-03-20 build_scene_mesh: 펼친 지형·건물을 표적 목록 순서로 SceneMesh에 넣습니다(지형 삼각형은 표본화에서 버린 점이 있어도 가림에 남음).
 - UF-03-21 sample_triangle_scatterers: 선택 인자 exclude_xy(다각형 목록)를 받아, 표본화한 뒤 수평 투영이 그 다각형 안인 점을 버립니다. 난수 소비와 남은 점의 값은 제외하지 않았을 때와 같습니다. 인자가 없으면 기존과 비트 동일합니다.
 
@@ -541,7 +541,7 @@ Output: calibrated (CalibratedImage)
 ├── UF-06-02: derive_calibration_map         [UF-05-05 재사용]
 │     Input:  validated_config (Pt, L_a, H_a, L, λ), platform_state, grid, range_gain, az_window → Output: cal_map (float64 [Ny,Nx]), cal_derivation (dict)
 │     Note: 화소별 Σ_k w_k²·(레이더 방정식 단위 σ 수신전력)·정합필터 이득·화소 면적 환산을 해석적으로 계산, 타일 단위, 결합점 보간 시 오차 ≤ 0.01 dB, 항별 수치 기록.
-│     Verification Owner: IF-acceptance — 보정 정확성은 점표적 RCS·분포면 σ⁰ ±0.5 dB 재현(REQ-007, REQ-021)으로만 판정
+│     Verification Owner: guard-rail + IF-chain — 로컬은 방어 시험(좁은 격자, 묶음 크기 불변)만 두고, 보정 정확성은 점표적 RCS·분포면 σ⁰ ±0.5 dB 재현(REQ-007, REQ-021)으로 판정(uf.md와 맞춤, 2026-12-16 3-Gate)
 │
 ├── UF-06-03: apply_radiometric_calibration  [depends on UF-06-01, UF-06-02]
 │     Input:  slc (complex64), cal_map, incidence_rad → Output: beta0_db, sigma0_db (float32 [Ny,Nx]), n_floored (int)
@@ -1047,7 +1047,7 @@ Output: truth (TruthMaps)
 │     Verification Owner: UF-local
 │
 ├── UF-12-03: rasterize_building_layover     [depends on UF-12-02]
-│     Input:  건물 각기둥 목록, 지형 메시, BPGrid, track_origin_m, track_dir, 표본 간격 float64 m(지거리 셀의 1/4 이하) → Output: layover uint8 [Ny,Nx], material_building uint8 [Ny,Nx] (0, 2 지붕, 3 벽)
+│     Input:  건물 각기둥 목록, 지형 메시, BPGrid, track_origin_m, track_dir, track 방향(표본 간격은 한 걸음이 영상에서 0.5 화소 이하가 되게 축마다 정함, 3-Gate 2026-12-16) → Output: layover uint8 [Ny,Nx], material_building uint8 [Ny,Nx] (0, 2 지붕, 3 벽)
 │     Note: 레이더를 향하는 벽·지붕(n̂·û > 0)을 간격 이하로 표본화하고, 각 점에서 레이더까지 UF-12-02로 다른 각기둥·지형 가림을 본 뒤, 보이는 점을 영 도플러·같은 거리 조건으로 화소에 떨어뜨립니다(지붕 > 벽 우선).
 │     Verification Owner: UF-local
 │

@@ -1,0 +1,1 @@
+uf.md 145 UF, if_decomposition 145 leaves, mismatches 0; {'UF-local': 122, 'guard-rail+chain': 13, 'IF-acceptance': 10}

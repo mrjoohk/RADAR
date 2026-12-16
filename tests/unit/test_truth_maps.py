@@ -71,6 +71,32 @@ def test_foldover_keeps_highest_point_and_counts():
     assert p[i, j, 2] > 0.0
 
 
+
+def test_terrain_across_the_track_keeps_look_side_points():
+    """3-Gate 2026-12-16: terrain that also lies on the far side of the track (mirror of the pixel's zero-Doppler circle)
+    adds no second point; one point per pixel on the look side and no fold-over (was n_points 2 everywhere)."""
+    near = terrain(lambda x, y: 0.0)
+    far = near.copy()
+    far[..., 1] += 10000.0                                   # y = 9940 .. 10060: the mirror side of the track y = 5000
+    g = grid(dx=8.0, dy=4.0)
+    pt, n, fold = locate_terrain_points(np.concatenate([near, far]), g, O, D)
+    assert fold == 0 and n.max() == 1 and (n == 1).all()
+    assert np.nanmax(np.abs(pt[..., 1])) < 61.0
+
+
+def test_nonfinite_grid_raises_geometry():
+    """IF-12 failure mode: a NaN in grid x, y or z raises TruthMapError(map="geometry") (was a ValueError from int())."""
+    tri = terrain(lambda x, y: 0.0)
+    for bad in (BPGrid(np.array([0.0, np.nan, 4.0]), np.arange(-4.0, 4.1, 1.0), 0.0, FR),
+                BPGrid(np.arange(-4.0, 4.1, 2.0), np.array([0.0, 1.0, np.nan]), 0.0, FR),
+                BPGrid(np.arange(-4.0, 4.1, 2.0), np.arange(-4.0, 4.1, 1.0), np.nan, FR)):
+        with pytest.raises(TruthMapError) as ei:
+            locate_terrain_points(tri, bad, O, D)
+        assert ei.value.map == "geometry"
+        with pytest.raises(TruthMapError) as ei:
+            rasterize_building_layover([BOX], tri, bad, O, D)
+        assert ei.value.map == "geometry"
+
 def test_pixels_outside_terrain_are_nan():
     """Pixels whose range circle misses the terrain are NaN with no point."""
     p, n, _f = locate_terrain_points(terrain(lambda x, y: 0.0, half=10.0), grid(), O, D)

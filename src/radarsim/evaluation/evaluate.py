@@ -232,7 +232,7 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     raise _Sk("truth_maps product required" if "truth_shadow" not in arr else "beta0_db product required")
                 metrics["truth_consistency"] = measure_truth_consistency(
                     arr["beta0_db"], arr["truth_shadow"], arr["truth_layover"], arr["truth_material"], arr["truth_building"],
-                    x, y, vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m)
+                    x, y, vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m, adir)
             except _Sk as s:
                 metrics["skipped"].append({"metric": "truth_consistency", "reason": s.reason})
     else:

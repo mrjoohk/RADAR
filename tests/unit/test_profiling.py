@@ -74,3 +74,20 @@ def test_truth_maps_stage_only_when_requested(tmp_path):
     r = tiny_geo_run(tmp_path, products=("slc",))
     md = json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))
     assert "truth_maps" not in {s.stage for s in r.stage_records} and "truth_maps" not in md and "scene_geo" in md
+
+
+def test_cleanup_removes_truth_and_subaperture_arrays(tmp_path):
+    """3-Gate 2026-12-16: a failed run removes every array product it wrote, the five truth maps and slc_subaperture
+    included, so a retry into the same folder is not refused."""
+    import numpy as np
+    from radarsim.products.metadata import ARRAY_NAMES
+    from radarsim.runner.core import _cleanup_outputs
+    for pre in (False, True):
+        out = tmp_path / f"run_{pre}"
+        out.mkdir()
+        for n in ARRAY_NAMES:
+            np.save(out / f"{n}.npy", np.zeros(2))
+        (out / "metadata.json").write_text("{}", encoding="utf-8")
+        _cleanup_outputs(out, None, pre)
+        left = sorted(p.name for p in out.iterdir()) if out.exists() else []
+        assert left == [] and out.exists() == pre, (pre, left)

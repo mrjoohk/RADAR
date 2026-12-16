@@ -46,7 +46,7 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. PRODUCT_NAMES에 truth_maps를 더합니다.
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다.
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
@@ -61,7 +61,7 @@
     - (P1-1) P1-1 키를 주지 않은 config: 정규화본의 키 집합과 값이 P1-2와 같음
     - (P1-1) surface의 미등록 하위 키, 표적 kind의 미등록 값: ConfigError(unknown_key / invalid_choice)
     - (P1-4) geo 키를 주지 않은 config: 정규화본의 키 집합과 값이 P1-1과 같음
-    - (P1-4) geo 표적의 미등록 하위 키: ConfigError(unknown_key)
+    - (P1-4) geo 표적의 미등록 하위 키(dem·buildings·region·height_rule 안 포함): ConfigError(key=그 하위 키, unknown_key), 필수 하위 키(dem.file, buildings.file, region의 세 키) 없음: missing_required, 하위 값이 매핑이 아님: type_mismatch (3-Gate 2026-12-16)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -76,6 +76,8 @@
       - tests/unit/test_config_validation.py::test_p11_keys_absent_keep_p12_normalized_keys
       - tests/unit/test_config_validation.py::test_p14_geo_target_normalized_with_defaults
       - tests/unit/test_config_validation.py::test_p14_keys_absent_keep_p11_normalized_keys
+      - tests/unit/test_config_validation.py::test_p14_geo_sub_keys_unknown_and_missing
+      - tests/unit/test_config_validation.py::test_p14_geo_field_types_height_rule_and_one_geo_target
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -296,7 +298,7 @@
       - spec: dict, {vertices_m [[x, y, z]] m, triangles [[i, j, k]] 0부터, triangle_groups [str]?} 또는 {file: str, units_m: float64 > 0, transform?: {translate_m [3] m, yaw_rad float64 rad}}
       - base_dir: Path, config 파일의 디렉터리(config가 dict면 작업 디렉터리), 상대 경로의 기준
     Output:
-      - source: MeshSource, vertices_m float64 [V, 3] m, triangles int32 [T, 3], tri_group int32 [T], 나머지는 if_list.md 공통 데이터형
+      - source: MeshSource, vertices_m float64 [V, 3] m, triangles int64 [T, 3](모든 MeshSource 공통, SceneMesh에서 int32), tri_group int32 [T], 나머지는 if_list.md 공통 데이터형 (3-Gate 2026-12-16)
       - warnings: list[tuple[str, str]], (code, detail), code ∈ {MESH_SKIPPED_STATEMENTS, MESH_NORMAL_MISMATCH}
 - Algorithm Summary:
     확장자(.obj | .stl, 대소문자 무시)로 파서를 고릅니다. OBJ는 v·f·usemtl을 읽고, f의 꼭짓점은 첫 번호만 쓰며(v, v/vt, v//vn, v/vt/vn), 음수는 그 줄까지 읽은 꼭짓점 수 기준 상대 번호입니다. 삼각형보다 큰 다각형은 첫 꼭짓점 부채꼴로 나눕니다.
@@ -381,7 +383,7 @@
     Output:
       - None; 위반이 있으면 ConfigError
 - Algorithm Summary:
-    UF-01-10 뒤에 다음 순서로 판정하고 첫 위반에서 ConfigError를 냅니다. (1) geo 표적 수 ≤ 1, (2) frame 직접 지정, (3) region 중심과 frame 원점의 수평 거리 ≤ 5 km(측지 → ENU, UF-06-04), (4) ground surface가 rough, (5) truth_maps 요청에 geo 표적이 있음.
+    다음 순서로 판정하고 첫 위반에서 ConfigError를 냅니다. (1) geo 표적 수 ≤ 1, (2) frame 직접 지정, (3) region 중심과 frame 원점의 수평 거리 ≤ 5 km(측지 → ENU, UF-06-04), (4) ground surface가 rough, (5) truth_maps 요청에 geo 표적이 있음. (1)~(3)은 파일을 읽기 전, UF-01-10보다 먼저 봅니다(IF-11이 frame으로 좌표를 옮기므로). (4)·(5)는 UF-01-10 뒤입니다 (3-Gate 2026-12-16).
     파일·CRS·nodata·DEM 범위 오류는 IF-11(UF-11-07)이 이미 ConfigError로 냈으므로 다시 보지 않습니다.
 - Edge Cases:
     - geo 표적 둘: ConfigError(key="scene.targets", violated_rule="conflicting_fields")
@@ -711,7 +713,7 @@
 - Algorithm Summary:
     부분 집합을 targets 목록 순서대로 이어 붙이고 TargetRecord slice를 오프셋만큼 옮깁니다. 패턴 이름을 pattern_id로 풀고, 결과를 읽기 전용 배열로 동결합니다.
     P1-3 개정(2026-12-05): IF-03 진입점이 표적마다 UF-03-06(3D 면) → UF-03-07 → UF-03-08 또는 UF-03-03 → UF-03-09(texture) → UF-03-10(microstructure)을 고정 순서로 호출하고, 조립 뒤 scene.epoch이 있으면 UF-03-11을 호출합니다. 3D 면에는 halfspace 패턴 `face:<id>`(FaceFrame.normal)를 자동으로 붙이고, TargetRecord 추가 필드(normal, area_true_m2, density_rule, n_points, texture, microstructure, epoch_sigma_m)를 채웁니다. P1 키를 쓰면 장면 전체 점 수 ≤ 10⁷를 검사합니다.
-    P1-2 개정(2026-12-07): polarization이 있으면 다음 순서로 합니다. (1) scattering 면마다 UF-03-12로 MaterialRecord를 만들고(같은 재질 명세는 한 번), UF-03-07 → UF-03-08(단위 σ⁰) → 텍스처 → 미세 군집을 거친 뒤 UF-03-04로 ChannelPattern을 붙입니다. (2) 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다. (3) sigma0_db 면은 HH·VV면 그대로, HV·VH면 σ = 0입니다(P1-A16). (4) 표적 조립이 끝나면 UF-03-16으로 pol_phase_rad를 붙이고, TargetRecord에 material·scattering·scattering_matrix·channel을 채웁니다. epoch 변위(UF-03-11)는 위치만 바꾸므로 순서와 무관하고 스트림도 다릅니다. polarization이 없으면 이 단계를 모두 건너뛰고 pol_phase_rad = None입니다. P1-1 개정(2026-12-10): building 표적은 UF-03-19의 다각형마다 P1-3 면 경로(UF-03-06 → 07 → 08 → 09, scattering이면 ChannelPattern)를 그대로 거치고, mesh 표적은 삼각형마다 UF-03-21을 부릅니다. smooth 면은 건너뜁니다. 메시 표적 하나의 면들은 조립 뒤 TargetRecord 하나(kind "building" | "mesh", index = 이어진 구간)로 모으고, 면별 정보는 선택 필드 faces(면마다 face_id, index, normal | None, area, sigma0_db | scattering·material)에 둡니다. UF-03-16은 이 faces의 구간도 scattering 면으로 봅니다. 메시 표적이 있으면 UF-03-20으로 SceneMesh를 만들고 tri_id를 채워 (Scatterers, SceneMesh)를 돌려줍니다. 기존 build_scene은 Scatterers만 돌려주는 껍질로 남깁니다. P1-4 개정(2026-12-14): geo 표적을 그 자리에서 지형 메시 표적(`<geo id>:ground`)과 geo_scene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화하고, 지형 표본화에 exclude_xy = footprints_xy를 넘깁니다. scene_truth에 펼친 표적의 기록을 남깁니다.
+    P1-2 개정(2026-12-07): polarization이 있으면 다음 순서로 합니다. (1) scattering 면마다 UF-03-12로 MaterialRecord를 만들고(같은 재질 명세는 한 번), UF-03-07 → UF-03-08(단위 σ⁰) → 텍스처 → 미세 군집을 거친 뒤 UF-03-04로 ChannelPattern을 붙입니다. (2) 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다. (3) sigma0_db 면은 HH·VV면 그대로, HV·VH면 σ = 0입니다(P1-A16). (4) 표적 조립이 끝나면 UF-03-16으로 pol_phase_rad를 붙이고, TargetRecord에 material·scattering·scattering_matrix·channel을 채웁니다. epoch 변위(UF-03-11)는 위치만 바꾸므로 순서와 무관하고 스트림도 다릅니다. polarization이 없으면 이 단계를 모두 건너뛰고 pol_phase_rad = None입니다. P1-1 개정(2026-12-10): building 표적은 UF-03-19의 다각형마다 P1-3 면 경로(UF-03-06 → 07 → 08 → 09, scattering이면 ChannelPattern)를 그대로 거치고, mesh 표적은 삼각형마다 UF-03-21을 부릅니다. smooth 면은 건너뜁니다. 메시 표적 하나의 면들은 조립 뒤 TargetRecord 하나(kind "building" | "mesh", index = 이어진 구간)로 모으고, 면별 정보는 선택 필드 faces(면마다 face_id, index, normal | None, area, sigma0_db | scattering·material)에 둡니다. UF-03-16은 이 faces의 구간도 scattering 면으로 봅니다. 메시 표적이 있으면 UF-03-20으로 SceneMesh를 만들고 tri_id를 채워 (Scatterers, SceneMesh)를 돌려줍니다. 기존 build_scene은 Scatterers만 돌려주는 껍질로 남깁니다. P1-4 개정(2026-12-14): geo 표적을 그 자리에서 지형 메시 표적(표적 id = geo id, 면 id `<geo id>:ground`)과 geo_scene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화하고, 지형 표본화에 exclude_xy = footprints_xy를 넘깁니다. scene_truth에 펼친 표적의 기록을 남깁니다.
 - Edge Cases:
     - 전체 N = 0: 빈 Scatterers 반환, EMPTY_SCENE 경고
     - 미정의 패턴 이름 참조: SceneError(target_id, detail="unknown pattern name")
@@ -3602,12 +3604,13 @@
     Input:
       - beta0_db: ndarray float32, dB, [Ny, Nx]
       - truth_shadow, truth_layover, truth_material: ndarray uint8, [Ny, Nx]; truth_building: ndarray int32, [Ny, Nx]
-      - grid: BPGrid (x_m [Nx] 방위, y_m [Ny] 거리 방향의 등간격 축)
+      - x_m [Nx], y_m [Ny]: BPGrid의 등간격 축(ENU)
+      - az_dir: 수평 궤적 방향 (x, y), 기본 (1, 0) = x가 방위 (3-Gate 2026-12-16)
       - ground_res_m, az_res_m: float64, m, > 0 (지거리·방위 해상도 단위)
     Output:
       - consistency: dict {shadow_mean_db float64 dB, ground_mean_db float64 dB, depth_db float64 dB = ground − shadow, n_shadow_pixels int, n_ground_pixels int}
 - Algorithm Summary:
-    그림자 마스크 = (shadow = 1) ∧ (layover = 0) ∧ (building = 0), 지면 마스크 = (material = 1) ∧ (shadow = 0) ∧ (layover = 0)입니다. 각 마스크를 거리 방향 ⌈2·ground_res_m/Δy⌉ 화소, 방위 방향 ⌈2·az_res_m/Δx⌉ 화소 반폭의 직사각 구조 요소로 침식합니다(scipy.ndimage.binary_erosion, 격자 밖은 마스크 밖으로 봄).
+    그림자 마스크 = (shadow = 1) ∧ (layover = 0) ∧ (building = 0), 지면 마스크 = (material = 1) ∧ (shadow = 0) ∧ (layover = 0)입니다. 각 마스크를 방위 2·az_res_m × 거리 2·ground_res_m 직사각형을 x·y축에 투영한 반폭(x: ⌈2·(az_res·|a_x| + ground_res·|a_y|)/Δx⌉, y: ⌈2·(az_res·|a_y| + ground_res·|a_x|)/Δy⌉ 화소, a = az_dir 단위)의 직사각 구조 요소로 침식합니다(진행 방향 0°면 x 방위, y 거리. (3-Gate 2026-12-16))(scipy.ndimage.binary_erosion, 격자 밖은 마스크 밖으로 봄).
     남은 화소의 β⁰를 선형으로 평균해 dB로 냅니다(−200 dB 하한 화소는 1e-20). IF-12 모듈을 import하지 않고 산출물 배열만 씁니다.
 - Edge Cases:
     - 침식 뒤 그림자나 지면 화소가 0개: Skipped(reason="no shadow pixels" | "no ground pixels")
@@ -3621,6 +3624,7 @@
       - tests/unit/test_truth_consistency.py::test_depth_on_synthetic_maps
       - tests/unit/test_truth_consistency.py::test_skipped_without_pixels_and_shape_mismatch
       - tests/unit/test_truth_consistency.py::test_truth_consistency_imports_no_truth_map_module
+      - tests/unit/test_truth_consistency.py::test_erosion_follows_track_heading
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3762,7 +3766,7 @@
       - result: RunResult (bundle, input_hash, backend_used, warnings, metrics_path | None, benchmark_path | None)
 - Algorithm Summary:
     trace_context 안에서 IF-01 → (IF-02 ‖ IF-03) → IF-04 → IF-05 → IF-06 → IF-07 → (IF-08) 순서로 각 단계를 profile_stage로 감싸 호출합니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트)입니다.
-    오류가 나면 .partial을 정리하고 예외를 전파합니다. GPU BackendError + allow면 CPU로 한 번 재실행합니다.
+    오류가 나면 .partial과 이미 쓴 배열 산출물(ARRAY_NAMES 전부, 정답 지도·부개구 포함 (3-Gate 2026-12-16))을 정리하고 예외를 전파합니다. GPU BackendError + allow면 CPU로 한 번 재실행합니다.
     성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04). P1-3 개정(2026-12-05): scene.seed·scene.epoch.seed를 UF-09-01에 넘기고 rng_epoch를 IF-03에 전달합니다. slc_subaperture가 요청되면 ArrayStore에 할당합니다. 촬영 쌍은 이 함수를 두 번 호출하고 UF-08-24로 평가합니다(쌍 API 없음, P1-D6). P1-2 개정(2026-12-07): radar.polarization을 UF-09-01의 channel로 넘겨 rng_pol과 채널별 rng_noise를 만들고, rng_pol을 IF-03에 전달합니다. 편파 전용 공개 API는 두지 않습니다. 채널 묶음은 `scenarios.polarimetric_channel_configs(config, channels)`(radar.polarization만 바꾼 config 목록)로 만들어 이 함수를 채널마다 부르고 UF-08-30으로 평가합니다(P12-D7). P1-1 개정(2026-12-10): 메시 표적이 있으면 scene 단계 다음에 raytracing 단계(UF-10-10)를 실행해 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03 Scatterers를 넘깁니다. input_hash는 메시 파일이 있을 때만 SHA-256(config_hash ‖ state_vectors 바이트 ‖ 파일 sha256들(표적 순서))입니다. raytracing 단계의 BackendError도 gpu_fallback 정책을 따릅니다. P1-4 개정(2026-12-14): truth_maps가 요청되면 IF-05 다음에 IF-12(UF-12-04)를 CPU에서 부르고(궤적선 = 처리 개구 중심 펄스의 위치·속도 방향) 결과를 IF-07에 넘깁니다. input_hash에 geo 파일 sha256(DEM, 건물, 표적 순서)을 넣고, profile 단계에 geo·truth_maps를 더합니다.
 - Edge Cases:
     - output_dir이 비어 있지 않음: ProductError(path, detail="output_dir not empty"), 실행 전 거부
@@ -3796,6 +3800,7 @@
       - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics
       - tests/unit/test_profiling.py::test_input_hash_includes_geo_files
       - tests/unit/test_profiling.py::test_truth_maps_stage_only_when_requested
+      - tests/unit/test_profiling.py::test_cleanup_removes_truth_and_subaperture_arrays
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -4302,6 +4307,7 @@
       - tests/unit/test_geo_input.py::test_pixel_is_area_shifts_posts_half_cell
       - tests/unit/test_geo_input.py::test_geotiff_format_and_crs_errors_raise_rules
       - tests/unit/test_geo_input.py::test_missing_nodata_tag_means_all_valid
+      - tests/unit/test_geo_input.py::test_truncated_dem_and_gpkg_without_geometry_column_raise_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4333,6 +4339,7 @@
       - tests/unit/test_geo_input.py::test_gpkg_reads_563_rows_with_attributes
       - tests/unit/test_geo_input.py::test_gpkg_two_feature_tables_need_table
       - tests/unit/test_geo_input.py::test_wkb_byte_order_multipolygon_and_other_types
+      - tests/unit/test_geo_input.py::test_polygon_without_rings_decodes_to_no_parts
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4377,7 +4384,7 @@
       - cover_xy: list[ndarray float64 [n, 2] m], 함께 덮을 다각형(ENU, 포함 건물 윤곽), 빈 목록 가능
       - frame: EnuFrame
     Output:
-      - terrain: MeshSource(kind "geo_dem", vertices_m float64 [V, 3] ENU, triangles int32 [T, 3] 위에서 반시계, tri_group 0, group_names ("ground",), sha256 = DEM sha256)
+      - terrain: MeshSource(kind "geo_dem", vertices_m float64 [V, 3] ENU, triangles int64 [T, 3] 위에서 반시계, tri_group 0, group_names ("ground",), sha256 = DEM sha256)
       - dem_index: ndarray int32, [V, 2] (원천 DEM 행, 열)
       - terrain_info: dict {n_cells, n_triangles, height_range_m [2], dem_cells_with_buildings}
 - Algorithm Summary:
@@ -4440,11 +4447,11 @@
     Input:
       - row: GeoBuildingRow; height: (height_m, height_source, levels, reason), UF-11-05 출력
       - crs: int, EPSG; frame: EnuFrame
-      - terrain: MeshSource(UF-11-04 출력, vertices_m float64 [V, 3] ENU, triangles int32 [T, 3])
+      - terrain: MeshSource(UF-11-04 출력, vertices_m float64 [V, 3] ENU, triangles int64 [T, 3])
       - region: {중심 ENU [2], size_m [2]}; dem_bounds: 정점 범위(입력 CRS)
       - geo_id: str; walls, roof: surface dict
     Output:
-      - items: list[tuple[dict | None, BuildingRecord]], 조각마다 하나(윤곽 중심이 region 밖이면 빈 목록)
+      - items: list[tuple[dict | None, BuildingRecord]], 조각마다 하나(윤곽 중심이 region 밖이면 빈 목록). 도형이 Polygon·MultiPolygon이 아니거나 비어 있는 행은 region과 무관하게 reason 항목 하나 (3-Gate 2026-12-16)
 - Algorithm Summary:
     조각마다 바깥 고리를 ENU 수평 좌표로 옮기고 넓이 중심이 region 밖이면 그 조각을 건너뜁니다. 닫는 꼭짓점과 앞 꼭짓점에서 1 cm 미만인 꼭짓점을 빼고, 부호 넓이가 음수면 뒤집어 반시계로 맞춥니다.
     꼭짓점 < 3, 자기 교차(UF-03-03과 같은 단순 다각형 판정), 입력 CRS에서 꼭짓점 하나라도 DEM 정점 범위 밖이면 included = false와 reason("invalid footprint", "footprint outside DEM")을 남깁니다. 도형이 Polygon·MultiPolygon이 아니면 reason "unsupported geometry"입니다.
@@ -4456,6 +4463,8 @@
     - 실제 fid 289(꼭짓점이 DEM보다 7.8 m 동쪽): reason "footprint outside DEM"
     - 비탈: base_z ≤ 변 위 모든 지형 높이, roof_z − base_z ≥ height_m
     - 포함 건물의 윤곽 넓이 = 입력 바깥 고리의 ENU 넓이(상대 오차 ≤ 1e-9)
+    - 고리 없는 Polygon 조각: included = false, reason "empty polygon" (3-Gate 2026-12-16)
+    - 꼭짓점에 비유한 값(NaN 등): included = false, reason "non-finite vertex"(장면 오류가 아님) (3-Gate 2026-12-16)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -4463,6 +4472,7 @@
       - tests/unit/test_geo_buildings.py::test_base_follows_terrain_along_edges
       - tests/unit/test_geo_buildings.py::test_roof_never_below_rule_height
       - tests/unit/test_geo_buildings.py::test_footprint_area_preserved
+      - tests/unit/test_geo_buildings.py::test_unusual_rows_become_reasons_not_errors
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4478,7 +4488,7 @@
     Output:
       - geo_scene: GeoScene(if_list.md 공통 데이터형)
 - Algorithm Summary:
-    UF-11-01·UF-11-02로 읽고, region만으로 UF-11-04를 한 번 불러 지형 메시를 만든 뒤 행마다 UF-11-05·UF-11-06을 부릅니다. 포함 건물 윤곽을 cover_xy로 UF-11-04를 다시 불러 지형을 확장하고, 건물 바닥·지붕은 확장한 지형으로 다시 계산합니다.
+    UF-11-01·UF-11-02로 읽고, 행마다 윤곽을 정리해(UF-11-06 앞부분) 중심이 region 안이고 단순하며 꼭짓점이 DEM 안인 윤곽을 cover_xy로 모읍니다. region과 cover_xy로 UF-11-04를 한 번 불러 지형을 만들고, 그 지형으로 행마다 UF-11-05·UF-11-06을 불러 바닥·지붕을 정합니다. region 경계에 걸친 건물도 지형이 덮습니다 (3-Gate 2026-12-16).
     records는 표 행 순서(조각마다 한 항목), buildings는 포함 건물만, footprints_xy는 포함 건물 윤곽입니다. source에 두 파일의 sha256·crs·table, region과 terrain_info를 채웁니다.
 - Edge Cases:
     - 포함 건물 0동: buildings = [], 지형만(오류 아님)
@@ -4491,6 +4501,7 @@
       - tests/unit/test_geo_buildings.py::test_geo_scene_is_deterministic
       - tests/unit/test_geo_buildings.py::test_footprints_lie_on_terrain_mesh
       - tests/unit/test_geo_buildings.py::test_no_included_building_gives_terrain_only
+      - tests/unit/test_geo_buildings.py::test_file_errors_are_reported_under_the_target_key
     Chain Verification:
       - tests/integration/test_geo_scene_integration.py::test_georeg0_terrain_and_buildings
       - tests/integration/test_geo_reference_data_integration.py::test_reference_copies_read_and_convert
@@ -4515,13 +4526,16 @@
       - foldover_pixels: int, n_points ≥ 2인 화소 수
 - Algorithm Summary:
     삼각형마다 세 꼭짓점의 (s, ρ) 범위로 후보 화소를 줄이고, 화소의 영 도플러면 {X : s(X) = s_p}로 삼각형을 잘라 선분을 얻습니다. 그 선분 위에서 ρ(X) = ρ_p인 점을 이차식으로 풀어 [0, 1] 안의 근만 남깁니다.
-    한 화소에 근이 여럿이면(지형 겹침) z가 가장 큰 점을 point에 두고 n_points에 개수를 셉니다. 같은 점이 이웃 삼각형 모서리에서 두 번 나오면(거리 차 ≤ 1e-6 m) 하나로 셉니다.
+    한 화소에 근이 여럿이면(지형 겹침) z가 가장 큰 점을 point에 두고 n_points에 개수를 셉니다. 같은 점이 이웃 삼각형 모서리에서 두 번 나오면 하나로 셉니다(좌표를 1e-6 m 격자로 반올림해 같은 값이면 같은 점). 근은 바라보는 쪽(격자 화소들의 평균 측면) 점만 남깁니다. 궤적선 반대편의 거울 근은 버립니다 (3-Gate 2026-12-16).
 - Edge Cases:
     - 평탄 지형(z = z_g): point = 화소 중심(차 ≤ 1e-9 m), n_points = 1
     - 북쪽으로 10 % 오르는 합성 DEM: point의 z가 같은 조건을 지형 메시에서 이분법으로 따로 푼 값과 0.01 m 이내
     - 지형 겹침(레이더 쪽으로 급한 비탈): 가장 높은 점, foldover_pixels에 셈
     - 화소가 지형 메시 밖: NaN, n_points = 0
     - track_dir가 단위벡터가 아님(|‖d̂‖ − 1| > 1e-9)·비유한: TruthMapError(map="geometry")
+    - track_dir에 수직 성분이 있음: 수평으로 투영해 씀(P1-A35). metadata.truth_maps.track_dir도 수평 단위벡터
+    - grid.x_m·y_m·z_m에 비유한 값: TruthMapError(map="geometry") (3-Gate 2026-12-16)
+    - 지형이 궤적선 양쪽에 걸침: 바라보는 쪽 점만, 거울 근은 세지 않음 (3-Gate 2026-12-16)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -4529,6 +4543,8 @@
       - tests/unit/test_truth_maps.py::test_tilted_plane_height_matches_bisection
       - tests/unit/test_truth_maps.py::test_foldover_keeps_highest_point_and_counts
       - tests/unit/test_truth_maps.py::test_pixels_outside_terrain_are_nan
+      - tests/unit/test_truth_maps.py::test_terrain_across_the_track_keeps_look_side_points
+      - tests/unit/test_truth_maps.py::test_nonfinite_grid_raises_geometry
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4572,19 +4588,18 @@
     Input:
       - prisms: list[(footprint, base_z, roof_z)], terrain_tri float64 [T, 3, 3]
       - grid: BPGrid; track_origin_m float64 [3]; track_dir float64 [3]
-      - spacing_m: float64, m, 0 < spacing ≤ 지거리 해상도/4
     Output:
       - layover: ndarray uint8, [Ny, Nx] ∈ {0, 1}
       - material_building: ndarray uint8, [Ny, Nx] ∈ {0, 2 지붕, 3 벽}
 - Algorithm Summary:
-    벽(변 × [base_z, roof_z])과 지붕(윤곽 다각형 @ roof_z)을 spacing 간격 격자로 표본화합니다. 점 X마다 바깥 법선 n̂와 û = unit(R(X) − X)로 n̂·û > 0인 점만 남기고, UF-12-02(skip_prism = 자기 건물, 지형 포함)로 막히지 않은 점을 고릅니다.
+    벽(변 × [base_z, roof_z])과 지붕(윤곽 다각형 @ roof_z)을 표본화합니다. 표본 간격은 면의 두 축마다, 한 걸음이 영상에서 0.5 화소 이하로 움직이도록 국부 차분으로 정합니다. 그래서 따로 받는 spacing 입력과 그 오류는 없습니다 (3-Gate 2026-12-16). 점 X마다 바깥 법선 n̂와 û = unit(R(X) − X)로 n̂·û > 0인 점만 남기고, UF-12-02(skip_prism = 자기 건물, 지형 포함)로 막히지 않은 점을 고릅니다.
     고른 점을 (s(X), ρ(X))에서 가장 가까운 화소((s, ρ) → 화소 중심의 (s_p, ρ_p) 격자 역보간)에 떨어뜨려 layover = 1로 두고, material_building은 지붕(2)이 벽(3)보다 우선입니다.
 - Edge Cases:
     - BOX0(높이 10 m, 45°): layover 구간 [y_f, y_f + h·cot θ_i]가 해석값 ±1 지거리 셀
     - 뒷벽·옆벽(n̂·û ≤ 0): 결상되지 않음
     - 앞 건물에 가린 뒷 건물의 벽 아래쪽: 표시되지 않음
     - 결상 위치가 격자 밖: 버림
-    - spacing이 해상도/4보다 큼: TruthMapError(map="layover")(구멍이 생기므로)
+    - 격자 간격이 해상도보다 거침: 표본 걸음은 0.5 화소 이하라 결상 구간에 구멍이 없음 (3-Gate 2026-12-16)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -4607,7 +4622,7 @@
       - truth: TruthMaps(if_list.md 공통 데이터형)
 - Algorithm Summary:
     UF-12-01로 지형점을 구하고, 지형점을 담는 포함 건물(수평 투영, 윤곽 안)을 찾아 building = records 순번(1부터)으로 둡니다. 윤곽 밖 지형점은 UF-12-02(skip 없음)로 shadow를 정하고, 윤곽 안 지형점의 shadow는 0입니다.
-    UF-12-03의 layover·material_building을 쓰고, material = material_building > 지면(1, 윤곽 밖 지형점이 있는 화소) > 0 순서입니다. terrain_height = 지형점 z(float32, 없으면 NaN), legend와 궤적선, foldover_pixels를 채웁니다.
+    UF-12-03의 layover·material_building을 쓰고, material = material_building > 지면(1, 윤곽 밖 지형점이 있는 화소) > 0 순서입니다. terrain_height = 지형점 z(float32, 없으면 NaN), legend와 궤적선, foldover_pixels를 채웁니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고, IF-09가 그 id를 omitted_targets에 적습니다 (3-Gate 2026-12-16).
 - Edge Cases:
     - geo_scene None: TruthMapError(map="input")
     - 지도 다섯의 크기 = [Ny, Nx](방어 시험)
@@ -4623,4 +4638,5 @@
       - tests/integration/test_truth_maps_integration.py::test_box0_truth_intervals
       - tests/integration/test_truth_maps_integration.py::test_tilted_plane_truth_heights
       - tests/integration/test_truth_maps_integration.py::test_georeg0_truth_maps_written
+      - tests/integration/test_truth_maps_integration.py::test_truth_maps_record_omitted_targets
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
