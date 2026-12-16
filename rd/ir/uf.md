@@ -1160,9 +1160,10 @@
 - Algorithm Summary:
     C(T^{n+1} − T^n)/dt = ½[A T^{n+1} + b^{n+1}] + ½[A T^n + b^n]입니다. 표면 행에는 q_s를 넣되 σT⁴는 T^n 주변에서 1차 선형화합니다.
     뒷면 행은 back 종류(단열·고정·대류·유속)를 따릅니다. 일괄 Thomas로 풀고, 얻은 T^{n+1}에서 선형화를 다시 해 Newton 1회 더 풉니다.
-    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다. 고정 온도 면은 건너뜁니다.
+    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다. 고정 온도 면은 건너뜁니다. GPU 백엔드(REQ-018, thermal/gpu.py GpuThermalStepper)는 같은 묶음·상수 소거를 호스트에서 만들고, 단계마다 묶음당 CUDA 커널 하나로 면 열마다 한 스레드가 같은 식을 같은 순서로 풉니다(--fmad=false). CPU와의 차이는 pow·합의 반올림뿐입니다(상대 1e-9 안). front_bc는 energy_balance만 받습니다.
 - Edge Cases:
-    - 풀이 결과 비유한 또는 T ≤ 0 K: ThermalError(facet_index = 첫 위반 면)
+    - 풀이 결과 비유한 또는 T ≤ 0 K: ThermalError(facet_index = 첫 위반 면, GPU도 같은 면)
+    - GPU에 dirichlet 앞면: ThermalError(unsupported_front_bc)
     - dt가 매우 큼(900 s): CN은 무조건 안정, 정확도는 시험 허용치로 관리
     - 비활성 절점: 값 유지(항등 행)
 - Verification Plan:
@@ -1172,6 +1173,9 @@
       - tests/ir/unit/test_thermal_conduction.py::test_periodic_semi_infinite_amplitude_phase
       - tests/ir/unit/test_surface_energy_balance.py::test_radiative_equilibrium_thin_plate
       - tests/ir/unit/test_surface_energy_balance.py::test_exposed_back_thin_and_thick_plate
+      - tests/ir/unit/test_thermal_gpu.py::test_gpu_stepper_matches_cpu_for_every_back_condition
+      - tests/ir/unit/test_thermal_gpu.py::test_gpu_stepper_reports_the_bad_facet
+      - tests/ir/unit/test_thermal_gpu.py::test_gpu_rejects_dirichlet_front
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1229,13 +1233,13 @@
 - Goal: (P1) 예열부터 마지막 프레임까지 열 모델을 시간 적분하고 프레임 시각 면 온도와 진단을 낸다
 - I/O Contract:
     Input:
-      - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode
+      - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode, backend: "cpu" | "gpu"(기본 cpu, 실행 백엔드를 따름)
     Output:
       - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps})
 - Algorithm Summary:
     V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(태양 변화 < 0.25°면 재사용) → UF-05-04 → UF-05-05 → UF-05-06을 합니다.
     본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림).
-    고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다.
+    고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다. backend = gpu이면 절점 상태, forcing(UF-05-04), 기온 따르기, 장면 평균 환경 온도(UF-05-06)를 장치 배열로 두고 UF-05-05의 GPU 풀이를 씁니다. 햇빛 질의 결과와 프레임 온도만 호스트를 오갑니다.
 - Edge Cases:
     - 기상 구간 미피복: UF-05-02의 ConfigError 전파
     - 프레임 시각이 단계 격자와 정확히 일치: 보간 가중 1
@@ -1245,6 +1249,7 @@
     Ownership: guard-rail+chain
     Unit Verification:
       - tests/ir/unit/test_thermal_conduction.py::test_run_thermal_simulation_guards
+      - tests/ir/unit/test_thermal_gpu.py::test_run_thermal_gpu_matches_cpu
     Chain Verification:
       - tests/ir/integration/test_thermal_solver_integration.py::test_energy_residual_and_convergence_warning
       - tests/ir/integration/test_thermal_geometry_integration.py::test_shadowed_ground_cools

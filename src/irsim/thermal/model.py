@@ -22,7 +22,8 @@ from radarsim.trace import traced
 
 from ..constants import SIGMA_SB
 from ..errors import ConfigError, IrRunLog, ThermalError
-from ..types import BackSpec, SunState, ThermalFacets, ThermalResult, resolve_air
+from ..numerics import array_module
+from ..types import AIR_BASE_K, BackSpec, SunState, ThermalFacets, ThermalResult, is_air
 
 OMEGA_DAY = 2.0 * math.pi / 86400.0
 J_LIMIT = 200
@@ -185,16 +186,20 @@ class Forcing:
 def surface_forcing(t_s: float, sun: SunState, lit: np.ndarray, v_sky: np.ndarray, weather: WeatherSeries,
                     facets: ThermalFacets, alpha_s: np.ndarray, t_env: float, convection: tuple,
                     log: IrRunLog | None = None, diag: dict | None = None) -> Forcing:
-    """Absorbed short-wave, incoming long-wave, convection coefficient and air temperature (UF-05-04)."""
+    """Absorbed short-wave, incoming long-wave, convection coefficient and air temperature (UF-05-04).
+
+    Array arguments may be CuPy arrays (GPU backend); the result then lives on the device.
+    """
+    xp = array_module(v_sky)
     w = weather.at(t_s)
-    v = np.clip(v_sky, 0.0, 1.0)
+    v = xp.clip(v_sky, 0.0, 1.0)
     dni = w["dni_wm2"]
     if sun.below_horizon:
         if dni > 0 and diag is not None:
             diag["dni_below_horizon_steps"] = diag.get("dni_below_horizon_steps", 0) + 1
-        direct = np.zeros(facets.n)
+        direct = xp.zeros(facets.n)
     else:
-        direct = dni * np.maximum(0.0, facets.normal @ np.asarray(sun.dir_enu)) * lit
+        direct = dni * xp.maximum(0.0, facets.normal @ xp.asarray(sun.dir_enu)) * lit
     q_sw = alpha_s * (direct + w["dhi_wm2"] * v)
     if weather.has_dlw:
         dlw = w["dlw_wm2"]
@@ -441,14 +446,15 @@ def env_temperature(t_surface: np.ndarray, facets: ThermalFacets, mode: str, t_a
     """Area-weighted mean of object and ground-cell facets (scene_mean) or the air temperature (UF-05-06)."""
     if mode == "air":
         return float(t_air)
+    xp = array_module(t_surface)
     sel = facets.kind != 2
     a = facets.area_m2[sel]
     if a.sum() <= 0:
         return float(t_air)
     t = t_surface[sel]
-    if np.any(~np.isfinite(t)):
+    if xp.any(~xp.isfinite(t)):
         raise ThermalError("non_finite_env", "NaN in facet temperatures")
-    return float(np.sum(a * t) / a.sum())
+    return float(xp.sum(a * t) / a.sum())
 
 
 # ------------------------------------------------------------------ UF-05-07
@@ -457,16 +463,33 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 weather: WeatherSeries, sun_at: Callable[[datetime], SunState],
                 lit_at: Callable[[SunState], np.ndarray], v_sky: np.ndarray, frame_times: Sequence[datetime],
                 dt_s: float, spinup_h: float, convection: tuple, t_env_mode: str,
-                log: IrRunLog | None = None) -> ThermalResult:
-    """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation."""
+                log: IrRunLog | None = None, backend: str = "cpu") -> ThermalResult:
+    """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation.
+
+    backend "gpu" keeps the layer states, forcing and step arithmetic on the device (thermal/gpu.py); the
+    sun visibility queries and the frame temperatures stay on the host.
+    """
     log = log if log is not None else IrRunLog()
     nf = facets.n
     mats = {m.index: m for m in materials}
     solved_rows = np.nonzero(grid.n_nodes > 0)[0]
-    fixed = facets.fixed_temperature_k
+    gpu = backend == "gpu" and solved_rows.size > 0
+    if gpu:
+        import cupy as xp
+        from types import SimpleNamespace
+
+        from .gpu import GpuThermalStepper as Stepper
+        dev = SimpleNamespace(n=nf, normal=xp.asarray(facets.normal), kind=xp.asarray(facets.kind),
+                              area_m2=xp.asarray(facets.area_m2))
+        host = lambda a: a.get()                                        # noqa: E731
+    else:
+        xp, Stepper, dev, host = np, ThermalStepper, facets, (lambda a: a)
+    fixed_h = np.asarray(facets.fixed_temperature_k, dtype=np.float64)
+    air_h = is_air(fixed_h)
+    fixed, air_mask = xp.asarray(fixed_h), xp.asarray(air_h)
 
     def fixed_at(t_air):                # REQ-027: air-following fixed facets take this step's air temperature
-        return resolve_air(fixed, t_air)
+        return xp.where(air_mask, fixed - AIR_BASE_K + float(t_air), fixed)
     alpha = np.zeros(nf)
     eps = np.zeros(nf)
     for f in solved_rows:
@@ -503,12 +526,15 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     Tp = T + 10.0 if probe_on else None
     if Tp is not None and np.any(fixed_back):
         Tp[np.nonzero(fixed_back)[0], lastn[fixed_back]] = T[np.nonzero(fixed_back)[0], lastn[fixed_back]]
-    surf = fixed_at(w0["t_air_k"])
+    surf = np.where(air_h, fixed_h - AIR_BASE_K + float(w0["t_air_k"]), fixed_h)
     surf[solved_rows] = T[:, 0]
     if back_index is not None:
         has = back_index >= 0
         surf[back_index[has]] = T[has, lastn[has]]
     t_env = env_temperature(surf, facets, t_env_mode, w0["t_air_k"])
+    surf = xp.asarray(surf)
+    rows_x = xp.asarray(solved_rows)
+    v_sky_x, alpha_x = xp.asarray(v_sky), xp.asarray(alpha)
     sun_prev, lit_prev = None, None
 
     def forcing_at(step):
@@ -518,17 +544,17 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         if sun_prev is not None and (sun.below_horizon == sun_prev.below_horizon) and                 math.degrees(math.acos(min(1.0, float(np.dot(sun.dir_enu, sun_prev.dir_enu))))) < 0.25:
             lit = lit_prev
         else:
-            lit = lit_at(sun)
+            lit = xp.asarray(lit_at(sun))
             sun_prev, lit_prev = sun, lit
-        return surface_forcing(wt(step * dt_s), sun, lit, v_sky, weather, facets, alpha, t_env,
+        return surface_forcing(wt(step * dt_s), sun, lit, v_sky_x, weather, dev, alpha_x, t_env,
                                convection, log, report)
 
-    stepper = ThermalStepper(grid, solved_rows, eps, dt_s, back_index)
+    stepper = Stepper(grid, solved_rows, eps, dt_s, back_index)
     f_n = forcing_at(0)
     t_frames = np.zeros((len(frame_times), nf), dtype=np.float32)
     env_frames = np.zeros(len(frame_times))
-    resid = np.zeros(R)
-    gross = np.zeros(R)
+    resid = xp.zeros(R)
+    gross = xp.zeros(R)
     advance = traced("irsim.thermal.thermal_step")(stepper.advance)
     state = stepper.split(T)
     probe_state = None if Tp is None else stepper.split(Tp)
@@ -539,34 +565,35 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         f_n1 = forcing_at(step + 1)
         state, q_s, q_b, stored = advance(state, f_n, f_n1)
         resid += (q_s + q_b) * dt_s - stored
-        gross += np.abs(q_s) * dt_s
+        gross += xp.abs(q_s) * dt_s
         if probe_state is not None:
             probe_state = advance(probe_state, f_n, f_n1)[0]
         surf = fixed_at(f_n1.t_air)
-        surf[solved_rows] = stepper.surface(state)
+        surf[rows_x] = stepper.surface(state)
         b_idx, b_val = stepper.back_surface(state)
         surf[b_idx] = b_val
-        env_new = env_temperature(surf, facets, t_env_mode, f_n1.t_air)
+        env_new = env_temperature(surf, dev, t_env_mode, f_n1.t_air)
         t1 = (step + 1) * dt_s
         while k_next < len(frame_times) and tf[k_next] <= t1 + 1e-9:
             w = 1.0 - (t1 - tf[k_next]) / dt_s
-            t_frames[k_next] = ((1.0 - w) * prev_surf + w * surf).astype(np.float32)
+            t_frames[k_next] = host(((1.0 - w) * prev_surf + w * surf).astype(np.float32))
             env_frames[k_next] = (1.0 - w) * prev_env + w * env_new
             if k_next == 0 and probe_state is not None:
                 probe = (1.0 - w) * prev_probe + w * stepper.surface(probe_state)
-                main = (1.0 - w) * prev_surf[solved_rows] + w * surf[solved_rows]
-                dev = np.abs(probe - main)
-                report["init_sensitivity_k"] = float(dev.max())
-                if dev.max() > 0.1:
+                main = (1.0 - w) * prev_surf[rows_x] + w * surf[rows_x]
+                diff = xp.abs(probe - main)
+                worst = float(diff.max())
+                report["init_sensitivity_k"] = worst
+                if worst > 0.1:
                     report["converged"] = False
-                    log.warn("THERMAL_NOT_CONVERGED", f"{int(np.sum(dev > 0.1))} facets, max difference "
-                                                      f"{float(dev.max()):.3f} K")
+                    log.warn("THERMAL_NOT_CONVERGED", f"{int(xp.sum(diff > 0.1))} facets, max difference "
+                                                      f"{worst:.3f} K")
                 probe_state = None
             k_next += 1
         prev_probe = None if probe_state is None else stepper.surface(probe_state)
         prev_surf, prev_env = surf.copy(), env_new
         t_env = env_new
         f_n = f_n1
-    rel = np.abs(resid) / np.maximum(gross, 1e-300)
+    rel = xp.abs(resid) / xp.maximum(gross, 1e-300)
     report["energy_residual_rel"] = float(rel.max())
     return ThermalResult(t_frames, env_frames, v_sky, report)

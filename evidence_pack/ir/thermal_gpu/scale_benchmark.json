@@ -1,0 +1,68 @@
+{
+ "machine": "RTX 5080 16 GB, 16 logical CPUs, CuPy; backend auto (GPU for shadows in both columns)",
+ "scene": "kit example_house_a (and subdivided copies) on a 12 m grid, each with example_conifer_a when ':t'; LW0, 2 frames (local 00 h, 12 h), spin-up 72 h, dt 60 s, max_facet_m 0.5, ground cell 0.5 m",
+ "triangles_per_house": {
+  "L0": 34,
+  "L3": 2112,
+  "L4": 8448,
+  "L5": 33792
+ },
+ "before_cpu_solver": {
+  "L0:1:n": {
+   "seconds": 26.7,
+   "prepare_s": 22.9,
+   "facets": 9785
+  },
+  "L3:1:n": {
+   "seconds": 28.1,
+   "prepare_s": 25.5,
+   "facets": 11671
+  },
+  "L4:1:n": {
+   "seconds": 33.1,
+   "prepare_s": 30.3,
+   "facets": 16851
+  },
+  "L0:4:t": {
+   "seconds": 71.1,
+   "prepare_s": 66.7,
+   "facets": 45969
+  },
+  "L0:16:t": {
+   "seconds": 507.0,
+   "prepare_s": 502.2,
+   "facets": 177537
+  },
+  "L4:16:t": {
+   "seconds": 806.5,
+   "prepare_s": 799.2,
+   "facets": 290593
+  },
+  "L5:1:n": {
+   "seconds": 96.3,
+   "prepare_s": 91.2,
+   "facets": 42241
+  },
+  "L0:64:t": {
+   "seconds": 1810.5,
+   "prepare_s": 1802.2,
+   "facets": 699201
+  }
+ },
+ "after_gpu_solver": {
+  "L0:16:t": {
+   "seconds": 127.9,
+   "prepare_s": 119.7,
+   "facets": 177537
+  },
+  "L0:64:t": {
+   "seconds": 256.3,
+   "prepare_s": 246.8,
+   "facets": 699201
+  }
+ },
+ "gpu_vs_cpu_backend_L0_4_t": {
+  "face_temperature_max_abs_diff_k": 0.0,
+  "brightness_temp_max_abs_diff_k": 0.0
+ }
+}

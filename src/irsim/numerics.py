@@ -4,6 +4,14 @@ from __future__ import annotations
 import numpy as np
 
 
+def array_module(a):
+    """cupy for a CuPy array, else numpy (cupy is imported only when such an array exists)."""
+    if type(a).__module__.split(".")[0] == "cupy":
+        import cupy
+        return cupy
+    return np
+
+
 def interp_knots(x: np.ndarray, xp: np.ndarray, fp: np.ndarray) -> np.ndarray:
     """np.interp, with query points that equal a knot (relative 1e-12) taking the knot value exactly."""
     out = np.interp(x, xp, fp)
