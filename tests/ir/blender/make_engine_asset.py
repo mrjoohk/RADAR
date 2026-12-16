@@ -1,11 +1,12 @@
 """Blender-side helper for tests: an OBJ part model → an FBX laid out like a Unity or Unreal source asset.
 
-    blender -b --factory-startup -P make_engine_asset.py -- MODEL.obj OUT.fbx unreal|unity [tag]
+    blender -b --factory-startup -P make_engine_asset.py -- MODEL.obj OUT.fbx unreal|unity [tag] [plate]
 
 The OBJ is z-up metres with usemtl part names. The FBX gets engine naming: static mesh SM_Model_LOD0 and a
 coarser SM_Model_LOD1, Unreal collision hull UCX_SM_Model_00, materials M_<part>, Unreal units (centimetres,
 Z-up) or Unity units (metres, Y-up). With tag, the object also gets irsim_thickness_m = 0.02 as a flat user
-property (Maya/Max style).
+property (Maya/Max style). With plate, material M_hatch gets irsim_back = exposed (a thin plate). Materials
+keep Blender's default Backface Culling (off); FBX carries no culling flag either way.
 """
 import sys
 
@@ -39,6 +40,8 @@ ucx.name = "UCX_SM_Model_00"
 ucx.scale = [(b - a) / 2 for a, b in zip(lo, hi)]
 if "tag" in args[3:]:
     lod0["irsim_thickness_m"] = 0.02        # flat user property, as Maya/Max write them into FBX
+if "plate" in args[3:]:
+    bpy.data.materials["M_hatch"]["irsim_back"] = "exposed"
 if engine == "unreal":
     bpy.context.scene.unit_settings.scale_length = 0.01            # centimetres
     for o in bpy.context.scene.objects:

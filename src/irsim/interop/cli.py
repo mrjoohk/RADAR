@@ -193,6 +193,8 @@ def _bridge_cmd(a) -> int:
                   f"extent {' x '.join(f'{e:.2f}' for e in rep['extent_m'])} m")
             for d in rep["dropped"]:
                 print(f"  dropped {d['object']} ({d['reason']})")
+            if rep.get("double_sided"):
+                print(f"  two-sided: {', '.join(rep['double_sided'])}")
             for w in rep["warnings"]:
                 print(f"  warning: {w}")
         else:

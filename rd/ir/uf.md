@@ -2592,9 +2592,9 @@
     Input:
       - src: Path(.fbx/.glb/.gltf/.usd*/.obj/.blend), out: Path(.glb, 기본 <src 이름>.irsim.glb), keep_lods: bool, keep_collision: bool, scale: float > 0, obj_up: 'Y'|'Z', blender: Path | None
     Output:
-      - .glb(m, +Y up, 소재마다 원시, extras.irsim 태그), report dict {output, dropped [{object, reason}], materials, tags, triangles, extent_m [3], bbox_min/max_m_zup, warnings} — <out>.bridge.json에도 씀
+      - .glb(m, +Y up, 소재마다 원시, extras.irsim 태그), report dict {output, dropped [{object, reason}], materials, double_sided (양면으로 쓴 소재), tags, triangles, extent_m [3], bbox_min/max_m_zup, warnings} — <out>.bridge.json에도 씀
 - Algorithm Summary:
-    blender -b --factory-startup로 blender/irsim_bridge.py to-gltf 실행: 빈 장면에 가져오기 → 이름 규칙으로 UCX_·UBX_·USP_·UCP_와 _LOD1+ 메시 삭제 → scale 적용 → 평면 속성 irsim_*·JSON 속성 irsim을 irsim 묶음 속성으로 → glTF 내보내기(extras, 수정자 적용, 그림 없음). 보고를 읽어 크기 경고를 붙임.
+    blender -b --factory-startup로 blender/irsim_bridge.py to-gltf 실행: 빈 장면에 가져오기 → 이름 규칙으로 UCX_·UBX_·USP_·UCP_와 _LOD1+ 메시 삭제 → scale 적용 → 평면 속성 irsim_*·JSON 속성 irsim을 irsim 묶음 속성으로 → FBX·OBJ(면 방향 정보 없음)는 back = exposed 소재만 양면, 나머지는 한 면(엔진 기본, glTF doubleSided false) → glTF 내보내기(extras, 수정자 적용, 그림 없음). 보고를 읽어 크기 경고를 붙임.
 - Edge Cases:
     - 지원하지 않는 확장자, 출력이 .glb 아님: ConfigError(unsupported_format)
     - 원본 없음: SceneError(mesh_unreadable); scale ≤ 0·NaN: ConfigError(out_of_range); obj_up 잘못: ConfigError(invalid_choice); 출력 = 원본: ConfigError(conflicting_fields)
@@ -2608,6 +2608,7 @@
       - tests/ir/unit/test_engine_bridge.py::test_run_bridge_without_report
     Chain Verification:
       - tests/ir/integration/test_engine_bridge_integration.py::test_engine_fbx_becomes_irsim_glb
+      - tests/ir/integration/test_engine_bridge_integration.py::test_engine_fbx_parts_are_one_sided
       - tests/ir/integration/test_engine_bridge_integration.py::test_blend_tags_and_options
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
@@ -2665,9 +2666,9 @@
     Input:
       - 소재 목록 JSON(UF-12-16), Blender 장면(메시 객체, 소재 칸), 사용자 선택(소재 id, 값, back 유형·매개변수, 대역)
     Output:
-      - 사용자 속성 irsim_material·irsim_temperature_k·irsim_thickness_m·irsim_back, 뷰포트 색(미리 보기), 점검 행 [{object, material, id, origin, status}], GLB(extras 포함, m, +Y up)
+      - 사용자 속성 irsim_material·irsim_temperature_k·irsim_thickness_m·irsim_back, 뷰포트 색(미리 보기), 점검 행 [{object, material, id, origin, status ok|untagged|unknown|double_sided}], GLB(extras 포함, m, +Y up)
 - Algorithm Summary:
-    Blender 확장(src/irsim/interop/blender/irsim_tags). 연산자가 평면 속성을 쓰고, 미리 보기는 소재의 diffuse_color를 목록 값으로 바꾸며 원래 색을 속성에 보관했다가 되돌림. 점검은 객체 태그 > 소재 태그 순으로 id를 정해 사이드바에 나열함. Tag from names는 태그 없는 소재에 목록의 이름 힌트(UF-12-18)를 씀. 내보내기는 glTF(export_extras) 호출.
+    Blender 확장(src/irsim/interop/blender/irsim_tags). 연산자가 평면 속성을 쓰고, 미리 보기는 소재의 diffuse_color를 목록 값으로 바꾸며 원래 색을 속성에 보관했다가 되돌림. 점검은 객체 태그 > 소재 태그 순으로 id를 정해 사이드바에 나열함. Backface Culling이 꺼졌고(glTF doubleSided) back = exposed도 고정 온도도 없는 부품은 double_sided로 표시함. Tag from names는 태그 없는 소재에 목록의 이름 힌트(UF-12-18)를 씀. 내보내기는 glTF(export_extras) 호출.
 - Edge Cases:
     - 목록 없음·형식 다름: 상태 줄에 오류, 미리 보기 거부
     - 목록에 없는 id 선택: Blender 열거형이 거부. 손으로 넣은 id: 점검 unknown, 미리 보기 자홍

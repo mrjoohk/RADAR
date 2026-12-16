@@ -54,7 +54,8 @@ def test_operators_write_tags_and_guard_input(driven):
 
 def test_preview_and_check(driven):
     """Preview colours equal the catalog values (magenta when untagged) and are restored; check finds the
-    untagged part and the id missing from the catalog, and the object tag wins over its material."""
+    untagged part, the id missing from the catalog and a two-sided part (Backface Culling off, not exposed, no
+    fixed temperature; the Lid has a fixed temperature), and the object tag wins over its material."""
     _, d = driven
     assert d["preview_lw"]["M_Hull"][:3] == pytest.approx([0.95] * 3, abs=1e-6)
     assert d["preview_lw"]["M_Lid"][:3] == pytest.approx([0.80] * 3, abs=1e-6)
@@ -63,10 +64,10 @@ def test_preview_and_check(driven):
     assert all(c == pytest.approx([0.2, 0.4, 0.6, 1.0]) for c in d["restored"].values())
     assert d["leftover_preview_props"] == []
     before = {r["object"]: (r["id"], r["origin"], r["status"]) for r in d["check_before"]}
-    assert before == {"Hull": ("armor_olive", "material", "ok"), "Lid": ("track", "object", "ok"),
+    assert before == {"Hull": ("armor_olive", "material", "double_sided"), "Lid": ("track", "object", "ok"),
                       "Spare": ("", "none", "untagged")}
     after = {r["object"]: r["status"] for r in d["check_after"]}
-    assert after["Spare"] == "unknown"
+    assert after["Spare"] == "unknown" and after["Hull"] == "ok"                  # culling turned on
     assert d["check_panel"]["n"] == 4 and [r["object"] for r in d["check_panel"]["bad"]] == ["Spare"]
 
 

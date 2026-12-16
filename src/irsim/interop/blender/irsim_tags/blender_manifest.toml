@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "irsim_tags"
-version = "0.1.0"
+version = "0.1.1"
 name = "irsim IR tags"
 tagline = "Tag objects and materials with irsim infrared materials"
 maintainer = "RADAR irsim"

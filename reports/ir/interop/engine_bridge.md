@@ -18,6 +18,13 @@ Unity / Unreal 프로젝트                       irsim
 
 FBX는 공개 사양이 없는 형식이라 irsim이 직접 읽지 않고, Blender를 화면 없이(`blender -b`) 불러 바꿉니다. Blender 쪽 스크립트는 `src/irsim/interop/blender/irsim_bridge.py` 하나이고, bpy와 표준 라이브러리만 씁니다.
 
+### 한 면·양면 (2026-12-16)
+
+FBX와 OBJ에는 면을 한쪽만 그릴지 정하는 값이 없고, Blender는 이 파일들을 양면으로 읽습니다. 그래서 이전에는 엔진 모델을 바꾸면 모든 부품이 glTF `doubleSided`가 되었고, irsim 열 계산에서 부품마다 `DOUBLE_SIDED_SOLVED`(양면인데 한쪽만 계산) 경고가 났습니다. Unity·Unreal의 머티리얼은 따로 정하지 않으면 한쪽만 그립니다. 이제 `convert`는 FBX·OBJ의 부품을 한 면으로 씁니다. 예외는 `irsim_back = exposed` 태그가 붙은 얇은 판이고, 이 판은 양면으로 남아 irsim이 양쪽을 다 풉니다. glTF·USD·.blend는 원본의 설정을 그대로 따릅니다. 양면으로 남은 부품은 `convert` 출력의 `two-sided:` 줄과 보고(`double_sided`)에 나옵니다.
+
+- 확인: 인계 본보기 주택의 Unity FBX를 바꾸면 `two-sided: M_Canopy`(exposed 차양)만 남습니다. irsim 열 계산(LW0, 00시·12시)에서 양면 경고가 없고, 부품별 밝기온도는 Blender GLB로 돌린 결과와 0.8 K 안에서 같습니다(차양 316.1 K와 315.3 K. 나머지는 0.2 K 안).
+- 엔진에서 일부러 양면으로 둔 머티리얼(풀 카드 등)은 FBX로 그 사실이 넘어오지 않습니다. 얇은 판이면 `irsim_back = exposed`를, 잎·풀이면 고정 온도(`air`)를 붙입니다. 고정 온도 부품은 양면이어도 경고가 없습니다.
+
 ## 설치한 도구
 
 | 도구 | 판 | 위치 | 비고 |

@@ -38,7 +38,7 @@ irsim은 3D 모델의 소재·온도·시각에 따라 LWIR·MWIR·SWIR 영상�
 |---|---|
 | Blender | 5.3.1 휴대판 `K:\01.workspace\AI_workspace\tools\blender-5.3.1-windows-x64\blender.exe` |
 | Blender 설정 | 같은 폴더의 `portable\` (Windows 사용자 폴더가 아님) |
-| irsim 태그 확장 | `irsim_tags` 0.1.0, 설치·활성화되어 있음 |
+| irsim 태그 확장 | `irsim_tags` 0.1.1, 설치·활성화되어 있음 |
 | 소재 목록 | `K:\01.workspace\AI_workspace\tools\irsim_materials.json` (확장이 읽음. 29종, 이름 힌트 42개) |
 | irsim 명령줄 | `python -m irsim.interop.cli …` (RADAR의 `src`를 PYTHONPATH에 둠) |
 | 시연 파일 | `K:\01.workspace\AI_workspace\tools\irsim_ui_demo.blend` (태그 붙은 전차 예) |
@@ -109,7 +109,7 @@ python scripts\check_asset.py example_house_a
 ### 면
 - 법선은 바깥을 향합니다. 닫힌 부피는 가능하면 manifold로 만듭니다.
 - **반대 방향 면이 겹치지 않게 합니다.** 예: 엔진 덮개 바닥이 차체 윗면에 딱 붙는 경우. 이런 면은 영상에서 깜빡이고 열 계산도 흐려집니다. 서로 붙는 부품은 덮히는 면을 지우거나 5 mm 이상 띄웁니다.
-- **모든 소재에 Backface Culling을 켭니다**(소재 속성 ▸ Settings). glTF는 이 설정을 `doubleSided`로 옮기는데, 꺼 두면 irsim은 그 면을 양면으로 보고도 한쪽만 열 계산을 해서 `DOUBLE_SIDED_SOLVED` 경고를 냅니다. 아래 얇은 판만 예외입니다.
+- **모든 소재에 Backface Culling을 켭니다**(소재 속성 ▸ Settings). glTF는 이 설정을 `doubleSided`로 옮기는데, 꺼 두면 irsim은 그 면을 양면으로 보고도 한쪽만 열 계산을 해서 `DOUBLE_SIDED_SOLVED` 경고를 냅니다. 아래 얇은 판만 예외입니다. 사이드바 ▸ Check tags도 이런 부품을 "two-sided"로 표시합니다.
 - 아주 가늘고 긴 삼각형은 피합니다. irsim이 열 계산 때 면을 0.3 ~ 1 m 단위로 다시 나누기 때문입니다.
 - 삼각형 예산(LOD0)은 차량 2만, 건물 1만, 나무 5천 이하가 기준입니다. 넘으면 보고서에 이유를 적습니다.
 

@@ -49,12 +49,13 @@ def _areas(m):
 @pytest.mark.parametrize("engine", ["unreal", "unity"])
 def test_engine_fbx_becomes_irsim_glb(blender, tmp_path, engine):
     """Given an Unreal (cm, Z-up) or Unity (m, Y-up) FBX with LOD1, UCX_ hull and a user property, When it is
-    converted, Then LOD1 and UCX_ are dropped, part areas and bounds equal the source, and the property is a
-    node tag."""
+    converted, Then LOD1 and UCX_ are dropped, part areas and bounds equal the source, the property is a
+    node tag, and only the hatch, tagged as an exposed thin plate, stays two-sided."""
     _two_part_obj(tmp_path / "m.obj")
-    _blender_script(blender, "make_engine_asset.py", tmp_path / "m.obj", tmp_path / "m.fbx", engine, "tag")
+    _blender_script(blender, "make_engine_asset.py", tmp_path / "m.obj", tmp_path / "m.fbx", engine, "tag", "plate")
     rep = import_engine_model(tmp_path / "m.fbx", blender=blender)
     assert {d["reason"] for d in rep["dropped"]} == {"lod", "collision"}
+    assert rep["double_sided"] == ["M_hatch"]
     assert rep["materials"] == ["M_hatch", "M_hull"] and rep["warnings"] == []
     out = Path(rep["output"])
     assert out.name == "m.irsim.glb" and Path(str(out) + ".bridge.json").is_file()
@@ -66,6 +67,20 @@ def test_engine_fbx_becomes_irsim_glb(blender, tmp_path, engine):
     v = g.raw.vertices[g.raw.faces[hatch]]
     assert np.all(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0])[:, 2] > 0)          # still faces up
     assert g.node_tags == {"/SM_Model_LOD0": {"thickness_m": 0.02}}
+    assert g.material_tags["M_hatch"] == {"back": {"type": "exposed"}}
+    assert {k: v for k, v in g.double_sided.items() if k.startswith("M_")} == {"M_hatch": True, "M_hull": False}
+
+
+def test_engine_fbx_parts_are_one_sided(blender, tmp_path):
+    """Given an engine FBX whose materials were left two-sided in Blender (FBX has no culling flag), When it is
+    converted, Then every part is one-sided, as Unity and Unreal draw it, so irsim gives no DOUBLE_SIDED_SOLVED
+    warning for its closed hull."""
+    _two_part_obj(tmp_path / "m.obj")
+    _blender_script(blender, "make_engine_asset.py", tmp_path / "m.obj", tmp_path / "m.fbx", "unity")
+    rep = import_engine_model(tmp_path / "m.fbx", blender=blender)
+    assert rep["double_sided"] == []
+    g = load_model(rep["output"])
+    assert g.double_sided and not any(g.double_sided.values())
 
 
 def test_blend_tags_and_options(blender, tmp_path):

@@ -13,6 +13,10 @@ comes from ``irsim-map catalog`` (irsim_materials.json), chosen in the extension
 Panels: Properties ▸ Material ▸ irsim IR, Properties ▸ Object ▸ irsim IR, 3D View ▸ Sidebar ▸ irsim.
 The sidebar previews band emissivity or solar absorptivity as viewport colours, tags untagged materials
 from their names (catalog name hints, REQ-026), checks the scene and exports a GLB for irsim.
+
+The check also flags a two-sided part: a material with Backface Culling off (glTF doubleSided) whose part is
+neither an exposed thin plate (irsim_back = exposed) nor held at a fixed temperature. irsim solves such a part on
+one side only (warning DOUBLE_SIDED_SOLVED); turn Backface Culling on, or tag the plate as exposed.
 """
 from __future__ import annotations
 
@@ -116,8 +120,24 @@ def effective_material(ob, mat) -> tuple[str | None, str]:
     return None, "none"
 
 
+def _tag_value(key: str, ob, mat):
+    """Value of a flat irsim_<key> tag on the object, else on the material (object wins), else None."""
+    for idb in (ob, mat):
+        if idb is not None and f"irsim_{key}" in idb.keys():
+            return idb[f"irsim_{key}"]
+    return None
+
+
+def one_sided_only(ob, mat) -> bool:
+    """True when faces of ob using mat are two-sided but irsim would solve them on one side only."""
+    if mat is None or mat.use_backface_culling:
+        return False
+    return "exposed" not in str(_tag_value("back", ob, mat) or "") and _tag_value("temperature_k", ob, mat) is None
+
+
 def check_scene(scene=None) -> list[dict]:
-    """One row per (mesh object, material slot): object, material, id, origin, status ok|untagged|unknown."""
+    """One row per (mesh object, material slot): object, material, id, origin,
+    status ok|untagged|unknown|double_sided."""
     scene = scene or bpy.context.scene
     rows = []
     for ob in scene.objects:
@@ -128,6 +148,8 @@ def check_scene(scene=None) -> list[dict]:
             mid, origin = effective_material(ob, mat)
             status = "untagged" if mid is None else ("ok" if mid in _state["materials"] or not _state["materials"]
                                                      else "unknown")
+            if status == "ok" and one_sided_only(ob, mat):
+                status = "double_sided"
             rows.append({"object": ob.name, "material": mat.name if mat else "", "id": mid or "",
                          "origin": origin, "status": status})
     return rows
@@ -353,7 +375,7 @@ class IRSIM_OT_check(bpy.types.Operator):
         for r in bad:
             print(f"irsim: {r['object']} / {r['material'] or '(no material)'}: {r['status']} {r['id']}")
         if bad:
-            self.report({"WARNING"}, f"{len(bad)} of {len(rows)} parts untagged or unknown (listed in the sidebar)")
+            self.report({"WARNING"}, f"{len(bad)} of {len(rows)} parts untagged, unknown or two-sided (listed in the sidebar)")
         else:
             self.report({"INFO"}, f"all {len(rows)} parts tagged")
         return {"FINISHED"}
@@ -483,9 +505,11 @@ class IRSIM_PT_sidebar(bpy.types.Panel):
             if not chk["bad"]:
                 box.label(text=f"All {chk['n']} parts tagged", icon="CHECKMARK")
             else:
-                box.label(text=f"{len(chk['bad'])} of {chk['n']} parts need a tag", icon="ERROR")
+                box.label(text=f"{len(chk['bad'])} of {chk['n']} parts need attention", icon="ERROR")
                 for r in chk["bad"][:CHECK_ROWS_SHOWN]:
-                    what = "untagged" if r["status"] == "untagged" else f"unknown id {r['id']!r}"
+                    what = {"untagged": "untagged",
+                            "double_sided": "two-sided: Backface Culling on, or back exposed"}.get(
+                                r["status"], f"unknown id {r['id']!r}")
                     box.label(text=f"{r['object']} / {r['material'] or '-'}: {what}")
                 if len(chk["bad"]) > CHECK_ROWS_SHOWN:
                     box.label(text=f"... {len(chk['bad']) - CHECK_ROWS_SHOWN} more (console)")

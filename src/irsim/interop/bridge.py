@@ -76,7 +76,9 @@ def import_engine_model(src, out=None, *, keep_lods: bool = False, keep_collisio
                         scale: float = 1.0, obj_up: str = "Z", blender=None) -> dict:
     """Convert a Unity/Unreal source asset to an irsim GLB (metres, +Y up, part = material) (UF-12-14).
 
-    Report keys: output, dropped [{object, reason}], materials, tags, triangles, extent_m, warnings.
+    Report keys: output, dropped [{object, reason}], materials, double_sided (materials written two-sided),
+    tags, triangles, extent_m, warnings. FBX and OBJ parts are written one-sided, as Unity and Unreal draw them by
+    default, unless tagged irsim_back = exposed; other formats keep their own two-sided flag.
     """
     src = Path(src)
     if src.suffix.lower() not in SOURCE_SUFFIXES:

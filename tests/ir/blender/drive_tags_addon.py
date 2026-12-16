@@ -81,6 +81,8 @@ brick = cube("Wall", 12.0, "M_Brick_Clay_Old")             # untagged, named lik
 bpy.ops.irsim.tag_from_names()
 report["named"] = irsim_tags._state["named"]
 report["named_tag"] = irsim_tags.tag_of(brick.active_material)
+for m in bpy.data.materials:                               # Blender's default is off: two-sided in glTF
+    m.use_backface_culling = True
 report["check_after"] = irsim_tags.check_scene()
 bpy.ops.irsim.check()
 report["check_panel"] = irsim_tags._state["check"]

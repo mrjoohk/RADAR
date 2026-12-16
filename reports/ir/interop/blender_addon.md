@@ -12,7 +12,7 @@ Date: 2026-12-14
 |---|---|
 | 속성 ▸ 소재 ▸ irsim IR | 활성 소재에 irsim 소재 id(검색 목록), 고정 온도, 첫 층 두께, 뒷면 조건을 붙이고 지움. 고른 소재의 ε(SW·MW·LW)와 α 표시 |
 | 속성 ▸ 객체 ▸ irsim IR | 같은 일을 객체에. 객체 태그가 그 객체 소재의 태그보다 우선 |
-| 3D 뷰 ▸ 사이드바(N) ▸ irsim | 목록 상태·다시 읽기, LWIR·MWIR·SWIR ε 또는 태양 α 색 미리 보기(회색 0 ~ 1, 자홍 = 없음)와 되돌리기, Tag from names(태그 없는 소재를 이름 힌트로 채움, REQ-026), 점검(태그 없음·목록에 없는 id를 사이드바에 나열), irsim용 GLB 내보내기 |
+| 3D 뷰 ▸ 사이드바(N) ▸ irsim | 목록 상태·다시 읽기, LWIR·MWIR·SWIR ε 또는 태양 α 색 미리 보기(회색 0 ~ 1, 자홍 = 없음)와 되돌리기, Tag from names(태그 없는 소재를 이름 힌트로 채움, REQ-026), 점검(태그 없음·목록에 없는 id, 그리고 Backface Culling이 꺼졌는데 `exposed`도 고정 온도도 없는 양면 부품을 사이드바에 나열), irsim용 GLB 내보내기 |
 
 태그는 Blender 사용자 속성(Custom Properties)일 뿐입니다. 그래서 .blend, glTF, FBX 어디로 저장해도 따라갑니다.
 
@@ -42,7 +42,7 @@ python -m irsim.interop.cli catalog -o K:\01.workspace\AI_workspace\tools\irsim_
 & "K:\01.workspace\AI_workspace\tools\blender-5.3.1-windows-x64\blender.exe" --command extension build --source-dir src\irsim\interop\blender\irsim_tags --output-dir $env:TEMP
 ```
 ```powershell
-& "K:\01.workspace\AI_workspace\tools\blender-5.3.1-windows-x64\blender.exe" --command extension install-file -r user_default -e "$env:TEMP\irsim_tags-0.1.0.zip"
+& "K:\01.workspace\AI_workspace\tools\blender-5.3.1-windows-x64\blender.exe" --command extension install-file -r user_default -e "$env:TEMP\irsim_tags-0.1.1.zip"
 ```
 
 Blender 확장은 bpy를 쓰므로 GPL 호환이어야 합니다. 그래서 이 폴더의 manifest에만 GPL-3.0-or-later를 적었습니다. 저장소의 다른 코드 라이선스에는 영향이 없습니다. 배포할 때 이 점을 확인해 주세요.
@@ -95,4 +95,5 @@ Lid는 소재 태그(armor_cover)와 객체 태그(track)를 둘 다 가집니�
 - 화면 확인은 사람이 하듯 눌러 본 것이고 자동 시험은 아닙니다. 자동 시험은 화면 없이 연산자와 속성을 확인합니다.
 - 미리 보기는 소재 단위 색입니다. 객체 태그나 텍스처 소재 맵(REQ-023) 무늬는 색으로 보이지 않습니다.
 - 소재 맵(`material_map`)은 이 도구로 붙이지 않습니다. 매핑 파일이나 config로 줍니다.
+- 양면 점검(0.1.1, 2026-12-16): Blender 소재는 기본으로 Backface Culling이 꺼져 있고, glTF 내보내기는 이를 `doubleSided`로 씁니다. irsim은 이런 부품을 한쪽만 풀며 `DOUBLE_SIDED_SOLVED` 경고를 냅니다. 점검은 이런 부품을 "two-sided"로 표시합니다. 자동으로 고치지는 않습니다.
 - Unity·Unreal 편집기 안의 태그 도구는 없습니다. 엔진에서 가져온 모델은 Blender에서 태그를 붙이거나 매핑 파일을 씁니다.

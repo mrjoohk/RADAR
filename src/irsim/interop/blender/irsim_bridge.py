@@ -11,6 +11,10 @@ engine-only helper meshes (Unreal UCX_/UBX_/USP_/UCP_ collision hulls, *_LOD1.. 
 metres, +Y up, one primitive per material, that irsim reads (UF-12-02). Flat custom properties irsim_material,
 irsim_temperature_k, irsim_thickness_m, irsim_back (a type name or JSON) or a JSON string property irsim on an
 object or material become the glTF extras.irsim tag irsim reads as node and material tags (REQ-021).
+FBX and OBJ carry no face-culling flag and Blender imports them two-sided, while Unity and Unreal materials are
+one-sided unless set otherwise; so parts from FBX and OBJ are written one-sided (glTF doubleSided false), except
+a part tagged as an exposed thin plate (irsim_back = exposed), which irsim solves on both sides. Other sources
+keep their own flag (glTF doubleSided, Blender Backface Culling). The report lists the two-sided parts.
 
 to-engine reads an irsim result GLB (UF-12-08: COLOR_0 = (T - lo) / (hi - lo), magenta = no value, and the float
 attribute _TEMPERATURE_K) and writes FBX for Unity or Unreal, or GLB. The colour stays as vertex colour (8 bit in
@@ -35,6 +39,7 @@ LOD = re.compile(r"_LOD(\d+)$", re.IGNORECASE)                         # Unreal 
 FLAT = {"irsim_material": "material", "irsim_temperature_k": "temperature_k", "irsim_thickness_m": "thickness_m",
         "irsim_back": "back"}
 IMPORT_SUFFIXES = (".fbx", ".glb", ".gltf", ".usd", ".usda", ".usdc", ".usdz", ".obj", ".blend")
+NO_CULLING_FLAG = (".fbx", ".obj")                                     # formats without a two-sided flag
 NAN_COLOR = (0.5, 0.0, 0.5)
 
 
@@ -85,6 +90,21 @@ def _tag_of(idblock) -> dict | None:
             tag[FLAT[k]] = v
             del idblock[k]
     return tag or None
+
+
+def _exposed(tag: dict | None) -> bool:
+    back = (tag or {}).get("back")
+    return isinstance(back, dict) and back.get("type") == "exposed"
+
+
+def _one_sided_by_default(meshes, tags: dict) -> None:
+    """Turn Backface Culling on (glTF doubleSided false) except for materials of exposed thin plates."""
+    keep = {m for m, t in tags["materials"].items() if _exposed(t)}
+    for ob in meshes:
+        if _exposed(tags["objects"].get(ob.name)):
+            keep |= {s.material.name for s in ob.material_slots if s.material}
+    for m in bpy.data.materials:
+        m.use_backface_culling = m.name not in keep
 
 
 def _drop(keep_lods: bool, keep_collision: bool):
@@ -147,6 +167,8 @@ def to_gltf(src: Path, out: Path, args: dict) -> dict:
     meshes = [ob for ob in bpy.context.scene.objects if ob.type == "MESH"]
     if not meshes:
         raise ValueError(f"{src.name}: no mesh objects left (dropped {len(dropped)})")
+    if src.suffix.lower() in NO_CULLING_FLAG:
+        _one_sided_by_default(meshes, tags)
     lo, hi, n_tri = _world_bbox()
     out.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.export_scene.gltf(filepath=str(out), export_format="GLB", export_extras=True, export_apply=True,
@@ -157,6 +179,8 @@ def to_gltf(src: Path, out: Path, args: dict) -> dict:
     mats = sorted({s.material.name for ob in meshes for s in ob.material_slots if s.material})
     return {"command": "to-gltf", "source": str(src), "output": str(out), "dropped": dropped,
             "mesh_objects": sorted(ob.name for ob in meshes), "materials": mats, "tags": tags,
+            "double_sided": sorted({s.material.name for ob in meshes for s in ob.material_slots
+                                    if s.material and not s.material.use_backface_culling}),
             "triangles": n_tri, "scale_applied": scale,
             "bbox_min_m_zup": lo, "bbox_max_m_zup": hi,        # Blender world = metres, +Z up
             "extent_m": [hi[i] - lo[i] for i in range(3)]}
