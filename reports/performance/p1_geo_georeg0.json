@@ -1,0 +1,1283 @@
+{
+ "backends": {
+  "cpu": {
+   "backend_used": "cpu",
+   "hardware": {
+    "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "cpu_cores": 16,
+    "ram_bytes": 66095271936,
+    "gpu_model": "NVIDIA GeForce RTX 5080",
+    "gpu_vram_mib": 16303,
+    "gpu_driver": "621.47",
+    "python": "3.14.3",
+    "numpy": "2.4.3",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "scipy": "1.17.1",
+    "evidence_complete": true
+   },
+   "code_version": "0.1.0+g4c19d80",
+   "n_pulses": 1822,
+   "n_blocks": 50,
+   "block_deg": 0.1,
+   "bvh_build_s": 0.06403709999722196,
+   "rays_by_order": {},
+   "n_equivalents": {},
+   "n_occluded_pairs": 32987105,
+   "stage_s": {
+    "scene": 4.8110116999960155,
+    "visibility": 1189.1792045999973,
+    "paths": 1.900007191579789e-06,
+    "raw": 2888.250669000001,
+    "bp": 246.8427468000009,
+    "total": 4447.050230699999,
+    "geo": 2.6404441999984556
+   },
+   "peak_host_mem_b": 2153070592,
+   "peak_device_mem_b": null,
+   "warnings": [
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b238:wall:0: 69.20 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b239:wall:0: 34.56 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b240:wall:0: 48.54 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b241:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b246:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b246:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b247:wall:1: 89.48 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b248:wall:2: 98.72 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b249:wall:1: 85.69 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b250:wall:1: 76.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b251:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b252:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b253:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b253:wall:5: 14.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b253:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b254:wall:5: 57.50 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b254:wall:7: 60.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b255:wall:2: 64.40 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b256:wall:2: 66.05 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:12: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:14: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b259:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b259:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b260:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b260:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b260:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b261:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b261:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b268:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b268:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b268:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b269:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b269:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b269:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b270:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b270:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b273:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b273:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b273:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b275:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b275:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b275:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b276:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b277:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b278:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b278:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b278:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:12: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b280:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b280:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b280:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b281:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b281:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b281:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:16: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:17: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:19: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:21: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b283:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b283:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b286:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b287:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:13: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:15: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b290:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b290:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b291:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b292:wall:4: 22.07 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b292:wall:6: 25.33 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b294:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b294:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b295:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b295:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b296:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b296:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b296:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b297:wall:1: 1.67 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b297:wall:7: 8.10 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b299:wall:1: 14.62 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b299:wall:7: 14.41 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b301:wall:5: 3.52 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b301:wall:7: 4.90 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b301:wall:9: 7.31 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b302:wall:3: 66.24 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b304:wall:1: 24.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b304:wall:12: 27.49 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b304:wall:3: 24.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b370:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b371:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b372:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b399:wall:1: 86.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b399:wall:2: 86.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b400:wall:2: 68.70 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b400:wall:4: 65.18 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b493:wall:2: 60.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b493:wall:8: 40.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b494:wall:4: 14.59 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b495:wall:4: 24.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b496:wall:4: 12.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b497:wall:4: 5.77 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b500:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b501:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b502:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b502:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b503:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b524:wall:3: 48.34 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b525:wall:3: 26.27 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b549:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b549:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "WORKERS_CAPPED",
+     "workers 8 -> 1: memory_budget_gb 8.0 with 4010486 scatterers"
+    ]
+   ],
+   "slc_sha256": "a89bd6f07a6014731858f3e828499e17f4488b24c8abe33920b94f803ce8c549",
+   "geo_s": {
+    "read": 0.009359099996800069,
+    "terrain": 0.3152142000035383,
+    "buildings": 0.1737783999997191
+   },
+   "truth_maps_s": 17.299513999998453,
+   "n_subscatterers": 4010486,
+   "n_triangles": 2345,
+   "n_buildings": 88
+  },
+  "gpu": {
+   "backend_used": "gpu",
+   "hardware": {
+    "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "cpu_cores": 16,
+    "ram_bytes": 66095271936,
+    "gpu_model": "NVIDIA GeForce RTX 5080",
+    "gpu_vram_mib": 16303,
+    "gpu_driver": "621.47",
+    "python": "3.14.3",
+    "numpy": "2.4.3",
+    "platform": "Windows-11-10.0.26200-SP0",
+    "scipy": "1.17.1",
+    "evidence_complete": true
+   },
+   "code_version": "0.1.0+g4c19d80",
+   "n_pulses": 1822,
+   "n_blocks": 50,
+   "block_deg": 0.1,
+   "bvh_build_s": 0.05421149999892805,
+   "rays_by_order": {},
+   "n_equivalents": {},
+   "n_occluded_pairs": 32987105,
+   "stage_s": {
+    "scene": 4.548381299995526,
+    "visibility": 16.206576799995673,
+    "paths": 1.2000018614344299e-06,
+    "raw": 873.0188842999996,
+    "bp": 0.5530265999987023,
+    "total": 926.2912686999989,
+    "geo": 2.4099129999958677
+   },
+   "peak_host_mem_b": 2029264896,
+   "peak_device_mem_b": 4048964096,
+   "warnings": [
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b238:wall:0: 69.20 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b239:wall:0: 34.56 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b240:wall:0: 48.54 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b241:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b246:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b246:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b247:wall:1: 89.48 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b248:wall:2: 98.72 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b249:wall:1: 85.69 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b250:wall:1: 76.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b251:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b252:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b253:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b253:wall:5: 14.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b253:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b254:wall:5: 57.50 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b254:wall:7: 60.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b255:wall:2: 64.40 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b256:wall:2: 66.05 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b257:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:12: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:14: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b258:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b259:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b259:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b260:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b260:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b260:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b261:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b261:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b268:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b268:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b268:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b269:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b269:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b269:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b270:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b270:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b271:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b272:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b273:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b273:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b273:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b275:wall:0: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b275:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b275:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b276:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b277:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b278:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b278:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b278:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:10: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:12: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b279:wall:8: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b280:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b280:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b280:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b281:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b281:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b281:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:16: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:17: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:19: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b282:wall:21: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b283:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b283:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b284:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b285:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b286:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b287:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:11: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:13: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:15: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b288:wall:9: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b290:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b290:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b291:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b292:wall:4: 22.07 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b292:wall:6: 25.33 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b294:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b294:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b295:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b295:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b296:wall:2: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b296:wall:5: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b296:wall:7: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b297:wall:1: 1.67 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b297:wall:7: 8.10 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b299:wall:1: 14.62 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b299:wall:7: 14.41 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b301:wall:5: 3.52 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b301:wall:7: 4.90 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b301:wall:9: 7.31 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b302:wall:3: 66.24 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b304:wall:1: 24.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b304:wall:12: 27.49 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b304:wall:3: 24.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b370:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b371:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b372:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b399:wall:1: 86.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b399:wall:2: 86.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b400:wall:2: 68.70 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b400:wall:4: 65.18 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b493:wall:2: 60.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b493:wall:8: 40.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b494:wall:4: 14.59 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b495:wall:4: 24.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b496:wall:4: 12.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b497:wall:4: 5.77 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b500:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b501:wall:4: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b502:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b502:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b503:wall:6: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b524:wall:3: 48.34 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b525:wall:3: 26.27 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b549:wall:1: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "MESH_FACE_GRAZING",
+     "face geo:b549:wall:3: 100.00 % of the (point, block) pairs facing the radar are above 70 deg and contribute 0"
+    ],
+    [
+     "WORKERS_CAPPED",
+     "workers 8 -> 1: memory_budget_gb 8.0 with 4010486 scatterers"
+    ]
+   ],
+   "slc_sha256": "09691c4edaca9e0d5b4f054045ab2f8d7ef67d88e2e2d6098b05844fa1a9a551",
+   "geo_s": {
+    "read": 0.011597900003835093,
+    "terrain": 0.2983189999940805,
+    "buildings": 0.16227210000215564
+   },
+   "truth_maps_s": 16.94663009999931,
+   "n_subscatterers": 4010486,
+   "n_triangles": 2345,
+   "n_buildings": 88
+  }
+ },
+ "block_vs_reference": null
+}

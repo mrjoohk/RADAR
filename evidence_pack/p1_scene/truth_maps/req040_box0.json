@@ -1,0 +1,28 @@
+{
+ "expected_m": {
+  "building": [
+   -5.0,
+   5.0
+  ],
+  "layover": [
+   5.0,
+   15.0
+  ],
+  "shadow": [
+   -15.0,
+   -5.0
+  ]
+ },
+ "ground_cell_m": 0.3533088000006387,
+ "incidence_deg": 45.0,
+ "worst_end_error_cells": {
+  "building": 0.15192602049810935,
+  "layover": 0.3480739795019027,
+  "shadow": 0.3480739795018826
+ },
+ "worst_end_error_m": {
+  "building": 0.053676799991059454,
+  "layover": 0.12297760000926417,
+  "shadow": 0.12297760000925706
+ }
+}

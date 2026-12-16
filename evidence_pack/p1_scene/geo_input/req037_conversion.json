@@ -1,0 +1,11 @@
+{
+ "enu_round_trip_max_m": 2.4376596016725087e-09,
+ "limit_m": {
+  "qgis": 0.001,
+  "round_trip": 1e-06
+ },
+ "n_vertices": 4469,
+ "utm_round_trip_max_m": 3.2927225399135964e-09,
+ "utm_vs_qgis_max_m": 5.1341664677485695e-09,
+ "utm_vs_qgis_mean_m": 3.42539482174631e-09
+}

@@ -16,6 +16,7 @@ from ..errors import BackendError, RadarSimError
 from .core import _peak_rss, code_version, hardware_spec, probe_gpu, run_scenario
 
 RESULT_NAME = "p1_raytracing_urban0.json"
+GEO_RESULT_NAME = "p1_geo_georeg0.json"          # P1-4 GEOREG0 record (REQ-042)
 
 
 def _child(job_path: str) -> None:
@@ -36,13 +37,30 @@ def _child(job_path: str) -> None:
                        "raw": wall["raw"], "bp": wall["bp"], "total": sum(wall.values())},
            "peak_host_mem_b": _peak_rss(), "peak_device_mem_b": max(dev) if dev else None,
            "warnings": [list(w) for w in res.warnings], "slc_sha256": md["products"]["slc"]["sha256"]}
+    if job.get("geo_fields"):                  # P1-4: geo stage times, sub-scatterers, triangles, truth-map time
+        gs = res_geo_timing(job["config"])
+        rec["geo_s"] = gs
+        rec["truth_maps_s"] = wall.get("truth_maps")
+        mesh = [s for s in md["scene_truth"] if s.get("kind") in ("mesh", "building")]
+        rec["n_subscatterers"] = int(sum(s["n_points"] for s in mesh))
+        rec["n_triangles"] = int(sum(s["n_triangles"] for s in mesh))
+        rec["n_buildings"] = sum(1 for b in md["scene_geo"]["buildings"] if b["included"])
+        rec["stage_s"]["geo"] = wall.get("geo")
     Path(job["result"]).write_text(json.dumps(rec, indent=1), encoding="utf-8")
 
 
-def _run(config: dict, backend: str, work: Path, name: str, options: dict) -> tuple[dict, Path]:
+def res_geo_timing(config: dict) -> dict:
+    """{read, terrain, buildings} s of the geo scene, measured by a fresh validation in this process."""
+    from ..config import validate_config
+    gs = validate_config(config).derived.geo_scene
+    return {k: float(v) for k, v in gs.timing_s.items()} if gs is not None else {}
+
+
+def _run(config: dict, backend: str, work: Path, name: str, options: dict, geo_fields: bool = False
+         ) -> tuple[dict, Path]:
     run_dir, result, job = work / name, work / f"{name}.json", work / f"{name}_job.json"
     job.write_text(json.dumps({"config": config, "backend": backend, "run_dir": str(run_dir), "result": str(result),
-                               "options": options}), encoding="utf-8")
+                               "options": options, "geo_fields": geo_fields}), encoding="utf-8")
     src = str(Path(__file__).resolve().parents[2])
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (src, os.environ.get("PYTHONPATH")) if p),
            "PYTHONIOENCODING": "utf-8"}
@@ -73,8 +91,9 @@ def slc_difference_db(a, ref) -> float:
 
 def run_raytracing_benchmark(config: dict, output_dir: Path | str, backends: tuple = ("cpu", "gpu"),
                              reference_block_deg: float | None = None, work_dir: Path | str | None = None,
-                             options: dict | None = None) -> Path:
-    """Write p1_raytracing_urban0.json with one entry per backend; returns its path.
+                             options: dict | None = None, record_name: str = RESULT_NAME, geo_fields: bool = False
+                             ) -> Path:
+    """Write the record (default p1_raytracing_urban0.json) with one entry per backend; returns its path.
 
     Args:
         config: scenario with mesh targets and the slc product (scenarios.urban0_config).
@@ -83,6 +102,9 @@ def run_raytracing_benchmark(config: dict, output_dir: Path | str, backends: tup
         reference_block_deg: also compare the configured block size with this finer block on the GPU.
         work_dir: folder of the products, <work_dir>/<backend> (default <output_dir>/raytracing_runs).
         options: extra run_scenario options, e.g. evaluate / eval_spec.
+        record_name: file name of the record (P1-4: GEO_RESULT_NAME for GEOREG0).
+        geo_fields: add geo_s {read, terrain, buildings}, truth_maps_s, n_subscatterers, n_triangles, n_buildings
+            and stage_s.geo (P1-4, REQ-042).
 
     Raises:
         RadarSimError: a run failed; nothing is written.
@@ -99,7 +121,7 @@ def run_raytracing_benchmark(config: dict, output_dir: Path | str, backends: tup
         if b == "gpu" and not gpu:
             entries[b] = {"skipped": "no CUDA device"}
             continue
-        entries[b], _ = _run(config, b, work, b, dict(options or {}))
+        entries[b], _ = _run(config, b, work, b, dict(options or {}), geo_fields)
     if reference_block_deg is not None and gpu and "gpu" in backends:
         fine = copy.deepcopy(config)
         fine["raytracing"].update({"update": "block", "block_deg": float(reference_block_deg)})
@@ -107,7 +129,7 @@ def run_raytracing_benchmark(config: dict, output_dir: Path | str, backends: tup
         diff = {"block_deg": entries["gpu"]["block_deg"], "reference_block_deg": float(reference_block_deg),
                 "diff_energy_db": slc_difference_db(_load_slc(work / "gpu"), _load_slc(fine_dir)),
                 "reference_stage_s": rec["stage_s"]}
-    path = out / RESULT_NAME
+    path = out / record_name
     data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     data.setdefault("backends", {}).update(entries)
     data["block_vs_reference"] = diff if diff is not None else data.get("block_vs_reference")

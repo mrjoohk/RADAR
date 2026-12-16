@@ -234,3 +234,18 @@ def test_mesh_vertices_checked_against_receive_window():
     with pytest.raises(ConfigError) as ei:
         recheck_geometry(np.asarray(ps.pos_m) + [0.0, 50.0, 0.0], ps.vel_mps, vc)
     assert ei.value.violated_rule == "scene_outside_window"
+
+
+def test_recheck_includes_geo_scene(tmp_path):
+    """The actual-trajectory recheck sees the expanded geo scene: a far trajectory leaves the buildings outside the
+    receive window and is refused, the nominal one passes."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p14_support import geo_config, small_geo
+    from radarsim.trajectory import recheck_geometry
+    vc = validate_config(geo_config(small_geo(tmp_path), aperture_fraction=0.25, h0=40.0))
+    ps = build_platform_state(vc, None)
+    assert recheck_geometry(ps.pos_m, ps.vel_mps, vc)
+    with pytest.raises(ConfigError):
+        recheck_geometry(ps.pos_m + np.array([0.0, 400.0, 0.0]), ps.vel_mps, vc)

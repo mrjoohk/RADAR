@@ -327,11 +327,14 @@ def _mesh_partials(t: dict, src, cell: float, rng, pol, k_rad: float, materials,
         texture = None
         tris = src.vertices_m[src.triangles[src.tri_group == gi]]
         flat = "texture" in s and flat_normal(tris) is not None      # one patch grid over a flat group (UF-03-21)
+        excl = [(np.asarray(q).min(axis=0), np.asarray(q).max(axis=0), np.asarray(q)) for q in t.get("exclude_xy", ())]
         for local, xyz in enumerate(tris):
             p, sg, f = sample_triangle(xyz, s.get("sigma0_db"), s["density"], cell, rng, fid)
             frame = ss.face_frame(xyz, fid)
             if "texture" in s and not flat:
                 sg, texture = ss.apply_texture(sg, p, frame, s["texture"], rng)
+            if excl:                     # P1-4 (UF-03-21): drop points under building footprints; the stream is unchanged
+                p, sg, f = _drop_inside(p, sg, f, xyz, excl)
             area_sum += frame.area_m2
             idx = next((i for n0, i in known if np.all(np.abs(n0 - frame.normal) <= SAME_NORMAL_TOL)), None)
             if idx is None:
@@ -347,19 +350,34 @@ def _mesh_partials(t: dict, src, cell: float, rng, pol, k_rad: float, materials,
             pid.append(np.full(len(p), idx, np.int32))
             tid.append(np.full(len(p), tri_map[fid][local], np.int32))
         pos, sig = np.concatenate(pos), np.concatenate(sig)
+        if not len(pos):                 # every point under a footprint (P1-4)
+            pos = np.zeros((0, 3))
         if flat:
             frame = ss.face_frame(tris[0], fid)
             corners = frame.to_uv(tris.reshape(-1, 3))
             sig, texture = ss.apply_texture(sig, pos, dataclasses.replace(frame, uv_m=corners), s["texture"], rng)
         if pol in ("HV", "VH") and sc is None:
             sig = sig * 0.0
-        rec = TargetRecord(fid, "surface", slice(0, len(pos)), pos.mean(axis=0), sigma0_db=s.get("sigma0_db"),
+        rec = TargetRecord(fid, "surface", slice(0, len(pos)), pos.mean(axis=0) if len(pos) else tris.reshape(-1, 3).mean(axis=0),
+                           sigma0_db=s.get("sigma0_db"),
                            normal=known[0][0].copy() if len(known) == 1 else None, area_true_m2=area_sum,
                            density_rule="slant_cell", n_points=len(pos), texture=texture, material=mat, scattering=sc,
                            channel=pol)
         parts.append(Scatterers(pos, sig, np.concatenate(ph), np.concatenate(pid), (), (rec,)))
         tri_ids.append(np.concatenate(tid))
     return parts, patterns, tri_ids
+
+
+def _drop_inside(p, sg, f, xyz, excl):
+    """Points of one triangle whose horizontal position is outside every exclusion polygon (bounding boxes first)."""
+    from .geo.terrain import point_in_polygon
+    lo, hi = xyz[:, :2].min(axis=0), xyz[:, :2].max(axis=0)
+    keep = np.ones(len(p), bool)
+    for qlo, qhi, q in excl:
+        if np.any(qhi < lo) or np.any(qlo > hi):
+            continue
+        keep &= ~point_in_polygon(p[:, :2], q)
+    return p[keep], sg[keep], f[keep]
 
 
 def _planned_mesh_points(t: dict, derived) -> int:
@@ -432,8 +450,9 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
     for name in name_to_id:
         if isinstance(name, str) and name.startswith("face:"):
             raise SceneError("reserved pattern name", name)
+    from .config.geo import scene_targets
     from .config.mesh import is_mesh
-    all_targets = vc["scene.targets"]
+    all_targets = scene_targets(vc)                    # P1-4: a geo target is expanded into terrain + buildings
     has_mesh = any(is_mesh(t) for t in all_targets)
     targets = []
     for t in all_targets:

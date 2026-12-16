@@ -16,7 +16,7 @@
   "compute_capability": "120",
   "cupy": "14.2.0",
   "device": "NVIDIA GeForce RTX 5080",
-  "driver": 13010,
+  "driver": 13050,
   "runtime": 13020
  },
  "hashes": {
@@ -72,18 +72,18 @@
    "slc_subaperture": "99a4c362c33b66b52041e0c6a7b7abd4841a4e85547caba71f5fa8037989ec71"
   }
  },
- "recorded": "2026-12-08",
+ "recorded": "2026-12-16",
  "seconds": {
   "P0/C_surface_taylor": 0.3,
-  "P0/L_point_noise": 17.3,
-  "P0/X_point_fast": 0.7,
-  "P0/X_point_truth": 1.6,
-  "P0/X_surface_noise": 0.6,
-  "P13/REQ014_tilted_faces": 23.3,
-  "P13/REQ015_subaperture_overlap": 5.1,
-  "P13/REQ016_texture_nu4_seed3": 81.1,
+  "P0/L_point_noise": 0.4,
+  "P0/X_point_fast": 0.3,
+  "P0/X_point_truth": 2.2,
+  "P0/X_surface_noise": 0.5,
+  "P13/REQ014_tilted_faces": 19.0,
+  "P13/REQ015_subaperture_overlap": 4.1,
+  "P13/REQ016_texture_nu4_seed3": 76.1,
   "P13/REQ017_baseline_110m_pass_b": 2.5,
-  "P13/REQ018_temporal_1p65mm_pass_b": 2.4,
-  "P13/REQ019_isolated_clusters_D1m": 1.9
+  "P13/REQ018_temporal_1p65mm_pass_b": 2.5,
+  "P13/REQ019_isolated_clusters_D1m": 2.0
  }
 }

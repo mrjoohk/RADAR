@@ -89,6 +89,8 @@ class DerivedQuantities:
     meshes: dict = field(default_factory=dict)
     raytracing_block_deg: float | None = None
     mesh_face_incidence_rad: dict = field(default_factory=dict)
+    # P1-4 (2026-12-14): the GeoScene of a geo target (IF-11), None without one
+    geo_scene: object | None = None
 
 
 @dataclass(frozen=True)
@@ -513,6 +515,96 @@ class TracedScene:
     blocks: BlockPlan
     equivalents: EquivalentScatterers
     summary: RaytracingSummary
+
+
+# --------------------------------------------------------------------- IF-11 / IF-12 (P1-4, 2026-12-14)
+@dataclass(frozen=True)
+class GeoRaster:
+    """IF-11 (UF-11-01): single-band DEM with post coordinates (UTM m or EPSG 4326 deg)."""
+    heights: np.ndarray                   # float32 [rows, cols], m
+    post_x: np.ndarray                    # float64 [cols]
+    post_y: np.ndarray                    # float64 [rows]
+    crs: int
+    nodata: float | None
+    raster_type: str                      # point | area
+    file: str
+    sha256: str
+
+
+@dataclass(frozen=True)
+class GeoBuildingRow:
+    """IF-11 (UF-11-02): one row of a GeoPackage building table; attributes as stored."""
+    fid: int
+    osm_id: str | None
+    building: str | None
+    height_raw: str | None
+    levels_raw: str | None
+    geom_type: str
+    parts: list                           # [[outer float64 [n, 2], inner ...], ...] in the input CRS
+
+
+@dataclass(frozen=True)
+class BuildingRecord:
+    """IF-11 (UF-11-06): what was made of one building part, written to metadata.scene_geo.buildings."""
+    id: str
+    osm_id: str | None
+    building: str | None
+    height_m: float | None
+    height_source: str | None             # osm_height | levels | default
+    levels: int | None
+    base_z_m: float | None
+    roof_z_m: float | None
+    holes: int
+    included: bool
+    reason: str | None
+
+    def as_dict(self) -> dict:
+        return {k: getattr(self, k) for k in ("id", "osm_id", "building", "height_m", "height_source", "levels", "base_z_m",
+                                              "roof_z_m", "holes", "included", "reason")}
+
+
+@dataclass(frozen=True)
+class GeoScene:
+    """IF-11 (UF-11-07): terrain mesh and LOD1 buildings of a geo target in the local ENU of the frame."""
+    geo_id: str
+    terrain: MeshSource                   # kind geo_dem, group ground
+    terrain_dem_index: np.ndarray         # int32 [V, 2], source DEM (row, col) of each vertex
+    buildings: tuple                      # building target dicts (REQ-031 form), included buildings only
+    footprints_xy: tuple                  # float64 [n, 2] per included building
+    records: tuple                        # BuildingRecord per table row part, table order
+    source: dict                          # {dem: {file, sha256, crs}, buildings: {file, sha256, crs, table}}
+    region: dict                          # {center_lat_deg, center_lon_deg, size_m}
+    terrain_info: dict                    # {n_cells, n_triangles, height_range_m, dem_cells_with_buildings}
+    timing_s: dict = field(default_factory=dict, compare=False)   # {read, terrain, buildings}; not in metadata
+
+    def as_metadata(self, frame) -> dict:
+        return {"source": self.source, "origin": {"lat0_deg": frame.lat0_deg, "lon0_deg": frame.lon0_deg,
+                                                  "h0_m": frame.h0_m},
+                "region": self.region, "terrain": self.terrain_info, "buildings": [r.as_dict() for r in self.records]}
+
+
+@dataclass(frozen=True)
+class TruthMaps:
+    """IF-12 (UF-12-04): truth maps on the SLC grid."""
+    terrain_height_m: np.ndarray          # float32 [Ny, Nx], NaN = no terrain point
+    building: np.ndarray                  # int32 [Ny, Nx], 0 or 1-based index into GeoScene.records
+    shadow: np.ndarray                    # uint8 [Ny, Nx]
+    layover: np.ndarray                   # uint8 [Ny, Nx]
+    material: np.ndarray                  # uint8 [Ny, Nx], 0 none, 1 ground, 2 roof, 3 wall
+    legend: dict
+    track_origin_m: np.ndarray            # float64 [3]
+    track_dir: np.ndarray                 # float64 [3]
+    terrain_foldover_pixels: int
+
+    ARRAYS = ("truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material")
+
+    def arrays(self) -> dict:
+        return {"truth_terrain_height_m": self.terrain_height_m, "truth_building": self.building,
+                "truth_shadow": self.shadow, "truth_layover": self.layover, "truth_material": self.material}
+
+    def as_metadata(self) -> dict:
+        return {"legend": self.legend, "track_origin_m": [float(v) for v in self.track_origin_m],
+                "track_dir": [float(v) for v in self.track_dir], "terrain_foldover_pixels": int(self.terrain_foldover_pixels)}
 
 
 # --------------------------------------------------------------------- IF-04

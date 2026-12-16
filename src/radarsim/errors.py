@@ -115,6 +115,14 @@ class RaytracingError(RadarSimError):
         return self if self.block_index is not None else RaytracingError(self._plain[0], block_index, self._plain[1])
 
 
+class TruthMapError(RadarSimError):
+    """IF-12 (P1-4 2026-12-14): internal invariant of the truth maps."""
+
+    def __init__(self, map: str, detail: str, code: str = "truth_map_error") -> None:  # noqa: A002
+        self.map = map
+        super().__init__(code, None, f"{map}: {detail}")
+
+
 @dataclass
 class RunLog:
     """Collects (code, detail) warnings in emission order."""

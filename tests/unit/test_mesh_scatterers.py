@@ -194,3 +194,56 @@ def test_face_sampling_unchanged_with_triangle_index():
     b = _sample_polygon_points(poly, 500, r2, with_triangle=True)
     assert np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]) and r1.random() == r2.random()
     assert b[2].min() >= 0 and b[2].max() == 2
+
+
+# ---------------------------------------------------------------- P1-4 (2026-12-14)
+def _geo_scene(tmp_path, **kw):
+    from p14_support import geo_config, small_geo
+    cfg = geo_config(small_geo(tmp_path, **kw), aperture_fraction=0.25, h0=40.0)
+    return cfg, scene_of(cfg)
+
+
+def test_geo_target_expands_into_ground_and_buildings(tmp_path):
+    """The geo target becomes the terrain mesh target g (face g:ground) and building g:b1; no terrain point lies under the
+    building footprint."""
+    _cfg, (sc, mesh) = _geo_scene(tmp_path)
+    assert [r.id for r in sc.targets] == ["g", "g:b1"] and sc.targets[0].kind == "mesh"
+    assert sc.targets[1].kind == "building" and [f.id for f in sc.targets[0].faces] == ["g:ground"]
+    ground = sc.pos_m[sc.targets[0].index]
+    inside = (np.abs(ground[:, 0]) < 10.0) & (np.abs(ground[:, 1]) < 5.0)
+    assert ground.shape[0] > 1000 and not inside.any()
+    assert {f.face_id for f in mesh.faces} >= {"g:ground", "g:b1:roof", "g:b1:wall:0"}
+
+
+def test_geo_terrain_triangles_stay_in_scene_mesh(tmp_path):
+    """Terrain triangles under the building stay in the scene mesh (they occlude), and terrain points keep tri_id."""
+    _cfg, (sc, mesh) = _geo_scene(tmp_path)
+    g = [i for i, f in enumerate(mesh.faces) if f.face_id == "g:ground"][0]
+    tri = mesh.vertices_m[mesh.triangles[mesh.tri_face == g]]
+    c = tri.mean(axis=1)
+    assert np.any((np.abs(c[:, 0]) < 15) & (np.abs(c[:, 1]) < 15))
+    t_ground = sc.tri_id[sc.targets[0].index]
+    assert t_ground.min() >= 0 and np.all(mesh.tri_face[t_ground] == g)
+
+
+def test_exclude_xy_drops_points_and_keeps_stream(tmp_path):
+    """Dropping points under the footprints leaves the other points and the random stream as without the exclusion."""
+    import radarsim.config.geo as cg
+    cfg, (sc, _m) = _geo_scene(tmp_path)
+    real = cg.expand_targets
+
+    def no_exclusion(targets, geo_scene):
+        out = real(targets, geo_scene)
+        for t in out:
+            t.pop("exclude_xy", None)
+        return out
+    cg.expand_targets = no_exclusion
+    try:
+        full, _m2 = scene_of(cfg)
+    finally:
+        cg.expand_targets = real
+    a, b = sc.pos_m[sc.targets[0].index], full.pos_m[full.targets[0].index]
+    keep = ~((np.abs(b[:, 0]) < 10.0) & (np.abs(b[:, 1]) < 5.0))
+    assert np.array_equal(a, b[keep]) and np.array_equal(sc.phase0_rad[sc.targets[0].index], full.phase0_rad[full.targets[0].index][keep])
+    nb = sc.targets[1].index
+    assert np.array_equal(sc.pos_m[nb], full.pos_m[full.targets[1].index])          # buildings after the terrain unchanged

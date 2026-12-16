@@ -247,6 +247,12 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     prof = bool(opts.get("profile", False))
     cpu = BackendHandle("cpu", np)
     vc, _ = profile_stage("config", lambda: validate_config(config, backend=backend_req), cpu, prof, records)
+    _gs = getattr(vc.derived, "geo_scene", None)
+    if prof and _gs is not None and records and records[-1].stage == "config":   # P1-4: IF-11 time as its own stage
+        g = float(sum(_gs.timing_s.values()))
+        c = records.pop()
+        records.append(dataclasses.replace(c, wall_s=max(c.wall_s - g, 0.0)))
+        records.append(dataclasses.replace(c, stage="geo", wall_s=g))
     log = run_log_from(vc)
     fallback = opts.get("gpu_fallback", vc["run.gpu_fallback"])
     synth = lookup_synthesizer(vc["synthesis.method"]) if vc["run.mode"] == "truth" else None
@@ -278,25 +284,42 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
                                 backend, prof, records)
         products = set(vc["output.products"])
         slc = cal = None
-        if products & {"slc", "beta0_db", "sigma0_db"} or opts.get("evaluate"):
+        if products & {"slc", "beta0_db", "sigma0_db", "truth_maps"} or opts.get("evaluate"):
             slc, _ = profile_stage("bp", lambda: form_slc(echo, ps, vc, backend, store, log), backend, prof, records)
         if products & {"beta0_db", "sigma0_db"} or opts.get("evaluate"):
             cal, _ = profile_stage("calibration", lambda: calibrate_slc(slc, ps, vc, store, log, backend), backend,
                                    prof, records)
+        truth = None
+        gs = getattr(vc.derived, "geo_scene", None)
+        if "truth_maps" in products:                       # P1-4: IF-12 on the CPU after imaging (P14-D4)
+            from ..truth import assemble_truth_maps
+            k = ps.pos_m.shape[0] // 2
+            v = np.asarray(ps.vel_mps[k], np.float64)
+            truth, _ = profile_stage("truth_maps", lambda: assemble_truth_maps(gs, slc.grid, ps.pos_m[k],
+                                                                                v / np.linalg.norm(v)), cpu, prof, records)
         tr = current_trace()
+        if gs is not None:
+            set_flag("geo", {"floor_m": gs_rule(vc)["floor_m"], "default_levels": gs_rule(vc)["default_levels"],
+                             "truth_maps": truth is not None})
         if slc is None and tr is not None:
             tr.flags.setdefault("processing_delay_model", "not imaged")
             tr.flags.setdefault("range_window", range_window_spec(vc.values).as_dict())
             tr.flags.setdefault("range_compression", "matched_filter")
-        ih = input_hash(vc.config_hash, state_vectors,
-                        tuple(m.sha256 for m in vc.derived.meshes.values() if m.sha256 is not None))
+        ext = tuple(m.sha256 for m in vc.derived.meshes.values() if m.sha256 is not None)
+        if gs is not None:                                 # P1-4: the buildings file (the DEM is the terrain mesh's sha256)
+            ext = ext + (gs.source["buildings"]["sha256"],)
+        ih = input_hash(vc.config_hash, state_vectors, ext)
         run_info = {"config_hash": vc.config_hash, "input_hash": ih, "seed": vc["run.seed"], "backend_used": used,
                     "code_version": code_version(), "warnings": list(log.entries)}
         if rt_summary is not None:
             run_info["raytracing"] = rt_summary.as_dict()
+        if gs is not None:
+            run_info["scene_geo"] = gs.as_metadata(ps.frame)
+        if truth is not None:
+            run_info["truth_maps"] = truth.as_metadata()
         # release memmap views so ArrayStore.finalize can rename (Windows); metadata needs shapes only
         prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc", "slc_subaperture"),
-                 "calibrated": _shape_only(cal, "beta0_db", "sigma0_db")}
+                 "calibrated": _shape_only(cal, "beta0_db", "sigma0_db"), "truth_maps": truth}
         del echo, slc, cal
         gc.collect()
         bundle, _ = profile_stage("products", lambda: write_products(
@@ -315,6 +338,15 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         store.discard_all()
         raise
     return RunResult(bundle, ih, used, list(log.entries), metrics_path, None, tuple(records))
+
+
+def gs_rule(vc) -> dict:
+    """Height rule actually used for the geo target (defaults filled)."""
+    from ..geo.buildings import DEFAULT_RULE
+    t = next(t for t in vc["scene.targets"] if t.get("kind") == "geo")
+    hr = t.get("height_rule") or {}
+    return {"floor_m": hr.get("floor_m", DEFAULT_RULE["floor_m"]),
+            "default_levels": {**DEFAULT_RULE["default_levels"], **hr.get("default_levels", {})}}
 
 
 def run_scenario(config, state_vectors: StateVectors | None = None, output_dir: Path | str = "run_output",

@@ -1,0 +1,27 @@
+{
+ "REQ031_box0_building": {
+  "backend_used": "cpu",
+  "config_hash": "85cf3f6c199fa5d4b1415f43dcb473dd679c39e9be517d3b0a22d57224a27e58",
+  "seconds": 2.8
+ },
+ "REQ032_box0_shadow": {
+  "backend_used": "cpu",
+  "config_hash": "2cc77c3240589d2abef83cf897289abdc06fe72697e2b542660bb4f7efac9f77",
+  "seconds": 24.6
+ },
+ "REQ033_canonical_HH": {
+  "backend_used": "cpu",
+  "config_hash": "edf56fd07e274136dd8d53189a92d8303ff8e7cbfd3561f7deb406572a7112ac",
+  "seconds": 6.5
+ },
+ "REQ034_box1_HH": {
+  "backend_used": "cpu",
+  "config_hash": "7efa0f55f35f2760256ffd31e0ad8cbe159643131bfd1598dc4e78af504102a4",
+  "seconds": 248.5
+ },
+ "REQ035_box1_block_0p8": {
+  "backend_used": "cpu",
+  "config_hash": "6a9323dae0b2bb352087b3fb94dd23446ff682269896f571b1f250f0ad524767",
+  "seconds": 529.4
+ }
+}

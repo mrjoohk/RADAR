@@ -52,3 +52,23 @@ def test_slc_difference_in_db():
     ref = np.ones((3, 4), np.complex64)
     assert rb.slc_difference_db(ref, ref) == -400.0
     assert abs(rb.slc_difference_db(ref * 1.1, ref) + 20.0) < 1e-4
+
+
+def test_geo_record_name_and_fields(tmp_path):
+    """P1-4: record_name and geo_fields write p1_geo_georeg0.json with the geo stage times, the sub-scatterer and
+    triangle counts and the truth-map time; the URBAN0 record name is unchanged by default."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p14_support import geo_config, small_geo
+    from radarsim.scenarios import grid_cells_for
+    (tmp_path / "in").mkdir()
+    cfg = geo_config(small_geo(tmp_path / "in", size=(40.0, 40.0)), aperture_fraction=0.25, h0=40.0,
+                     products=("slc", "truth_maps"), grid_cells=grid_cells_for(25.0, 25.0, 0.25))
+    path = rb.run_raytracing_benchmark(cfg, tmp_path, ("cpu",), work_dir=tmp_path / "w", record_name=rb.GEO_RESULT_NAME,
+                                       geo_fields=True)
+    assert path.name == "p1_geo_georeg0.json" and not (tmp_path / rb.RESULT_NAME).exists()
+    cpu = json.loads(path.read_text(encoding="utf-8"))["backends"]["cpu"]
+    assert set(cpu["geo_s"]) == {"read", "terrain", "buildings"} and all(v >= 0 for v in cpu["geo_s"].values())
+    assert cpu["truth_maps_s"] > 0 and cpu["stage_s"]["geo"] > 0 and cpu["n_buildings"] == 1
+    assert cpu["n_subscatterers"] > 0 and cpu["n_triangles"] > 0 and cpu["peak_host_mem_b"] > 0

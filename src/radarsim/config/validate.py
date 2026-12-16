@@ -6,6 +6,7 @@ UF-01-04 check_config_rules      UF-01-05 compute_config_hash  UF-01-06 validate
 from __future__ import annotations
 
 import copy
+import dataclasses
 import hashlib
 import json
 import math
@@ -21,7 +22,7 @@ from ..errors import ConfigError, RunLog
 from ..trace import traced
 from ..types import ConfigValue, DerivedQuantities, SubapertureSpec, ValidatedConfig, WindowSpec
 from .. import windows as win
-from . import mesh
+from . import geo, mesh
 from .schema import (CORRELATIONS, DEFAULT_SCHEMA, EPOCH_FIELDS, MATERIAL_FIELDS, MATERIAL_NAMES,
                      MICROSTRUCTURE_FIELDS, PATTERN_FIELDS, PRODUCT_NAMES, SCATTERING_FIELDS, SCATTERING_MODELS,
                      SOIL_FIELDS, SUBAPERTURE_FIELDS, TARGET_FIELDS, TEXTURE_FIELDS, WATER_FIELDS, ConfigSchema,
@@ -204,6 +205,9 @@ def _normalize_targets(targets: list) -> list:
             raise ConfigError(f"{where}.kind", "invalid_choice", f"{kind!r}", kind)
         if kind in mesh.MESH_KINDS:
             out.append(mesh.normalize_mesh_target(t, where))
+            continue
+        if kind == "geo":                                  # P1-4 (REQ-037)
+            out.append(geo.normalize_geo_target(t, where))
             continue
         _check_fields(t, TARGET_FIELDS[kind], where)
         tt = copy.deepcopy(t)
@@ -1069,10 +1073,17 @@ def validate_config(config: dict | Path | str, schema: ConfigSchema = DEFAULT_SC
     normalized = normalize_config(raw, schema)
     base_dir = Path(config).parent if isinstance(config, (str, Path)) else None
     meshes, mesh_warnings = mesh.load_mesh_sources(normalized["scene.targets"].value, base_dir)     # P1-1, UF-01-09
-    mesh.check_mesh_structure(normalized, meshes)                                                   # UF-01-10
-    derived = compute_derived_quantities(normalized, meshes)
-    warnings = check_config_rules(normalized, derived, backend)
-    mesh.check_mesh_rules(normalized, derived)
+    geo_scene = geo.build_geo_scene(normalized, base_dir)                                           # P1-4, IF-11
+    if geo_scene is not None:
+        meshes = {**meshes, geo_scene.geo_id: geo_scene.terrain}
+    W = geo.expanded_values(normalized, geo_scene)      # the scene as consumers see it; config_hash stays on `normalized`
+    mesh.check_mesh_structure(W, meshes)                                                            # UF-01-10
+    derived = compute_derived_quantities(W, meshes)
+    if geo_scene is not None:
+        derived = dataclasses.replace(derived, geo_scene=geo_scene)
+    warnings = check_config_rules(W, derived, backend)
+    mesh.check_mesh_rules(W, derived)
+    geo.check_geo_rules(normalized, derived)                                                        # UF-01-11
     warnings = list(warnings) + mesh_warnings
     return ValidatedConfig(values=normalized, derived=derived, config_hash=compute_config_hash(normalized),
                            warnings=tuple(warnings))

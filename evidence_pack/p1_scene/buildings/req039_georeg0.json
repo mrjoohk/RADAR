@@ -1,0 +1,29 @@
+{
+ "excluded": [
+  {
+   "base_z_m": null,
+   "building": "apartments",
+   "height_m": null,
+   "height_source": null,
+   "holes": 0,
+   "id": "geo:b289",
+   "included": false,
+   "levels": null,
+   "osm_id": "1120136794",
+   "reason": "footprint outside DEM",
+   "roof_z_m": null
+  }
+ ],
+ "height_m_range": [
+  5.6,
+  72.0
+ ],
+ "height_source": {
+  "default": 50,
+  "levels": 0,
+  "osm_height": 38
+ },
+ "n_included": 88,
+ "n_rows": 89,
+ "roof_minus_base_minus_rule_m_max": 4.23182117239476
+}

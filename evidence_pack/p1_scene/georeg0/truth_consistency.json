@@ -1,0 +1,16 @@
+{
+ "cpu": {
+  "depth_db": 18.419718264134676,
+  "ground_mean_db": -16.668039786452322,
+  "n_ground_pixels": 192855,
+  "n_shadow_pixels": 11858,
+  "shadow_mean_db": -35.087758050587
+ },
+ "gpu": {
+  "depth_db": 18.419718267948436,
+  "ground_mean_db": -16.668039785863403,
+  "n_ground_pixels": 192855,
+  "n_shadow_pixels": 11858,
+  "shadow_mean_db": -35.08775805381184
+ }
+}

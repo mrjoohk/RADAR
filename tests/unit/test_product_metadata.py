@@ -351,3 +351,67 @@ def test_schema_accepts_optional_raytracing(tmp_path):
     assert validate_metadata({k: v for k, v in md.items() if k != "raytracing"})
     with pytest.raises(ProductError):
         validate_metadata({**md, "raytracing": {**md["raytracing"], "max_order": 7}})
+
+
+# ---------------------------------------------------------------- P1-4 (2026-12-14)
+@pytest.fixture(scope="module")
+def geo_run(tmp_path_factory):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p14_support import tiny_geo_run
+    r = tiny_geo_run(tmp_path_factory.mktemp("geo"))
+    return r, json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))
+
+
+def test_p14_assumptions_from_flags():
+    """The geo flag gives the P1-A30 ~ P1-A35 sentences; without it the assumptions have no geo key."""
+    from radarsim.products.metadata import _p1_assumptions
+    a = _p1_assumptions({"geo": {"floor_m": 2.8, "default_levels": {"house": 2, "other": 3}, "truth_maps": True}})
+    assert {"geo_dem", "geo_heights", "geo_building_height", "geo_lod1", "geo_ground", "geo_truth_maps"} <= set(a)
+    assert "2.8 m" in a["geo_building_height"] and "house 2" in a["geo_building_height"]
+    assert not any(k.startswith("geo") for k in _p1_assumptions({}))
+    b = _p1_assumptions({"geo": {"floor_m": 3.0, "default_levels": {"other": 3}, "truth_maps": False}})
+    assert "geo_truth_maps" not in b
+
+
+def test_scene_geo_and_truth_maps_metadata(geo_run):
+    """metadata.scene_geo has the sources, origin = frame, region, terrain and building records; truth_maps the legend
+    and the track."""
+    _r, md = geo_run
+    sg = md["scene_geo"]
+    assert sg["source"]["dem"]["crs"] == 32652 and len(sg["source"]["buildings"]["sha256"]) == 64
+    assert sg["origin"]["lat0_deg"] == pytest.approx(37.60795474, abs=1e-12)
+    assert sg["buildings"][0]["id"] == "g:b1" and sg["buildings"][0]["height_source"] == "osm_height"
+    assert sg["terrain"]["n_triangles"] == 2 * sg["terrain"]["n_cells"]
+    tm = md["truth_maps"]
+    assert tm["legend"]["2"] == "roof" and len(tm["track_origin_m"]) == 3 and tm["terrain_foldover_pixels"] >= 0
+    assert any(k.startswith("geo_") for k in md["model_assumptions"])
+
+
+def test_schema_accepts_scene_geo_and_truth_maps(geo_run):
+    """The schema accepts the geo keys, rejects a malformed one and still accepts metadata without them."""
+    import copy
+    from radarsim.errors import ProductError
+    from radarsim.products.metadata import validate_metadata
+    _r, md = geo_run
+    assert validate_metadata(md)
+    bad = copy.deepcopy(md)
+    del bad["truth_maps"]["legend"]
+    with pytest.raises(ProductError):
+        validate_metadata(bad)
+    plain = copy.deepcopy(md)
+    for k in ("scene_geo", "truth_maps"):
+        del plain[k]
+    assert validate_metadata(plain)
+
+
+def test_truth_map_arrays_written_with_dtypes(geo_run):
+    """Five arrays of the SLC shape with float32, int32 and uint8 dtypes, each with a sha256."""
+    _r, md = geo_run
+    p = md["products"]
+    shape = p["slc"]["shape"]
+    want = {"truth_terrain_height_m": "float32", "truth_building": "int32", "truth_shadow": "uint8",
+            "truth_layover": "uint8", "truth_material": "uint8"}
+    for k, dt in want.items():
+        assert p[k]["shape"] == shape and p[k]["dtype"] == dt and len(p[k]["sha256"]) == 64

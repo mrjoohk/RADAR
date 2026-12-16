@@ -74,8 +74,8 @@
       - tests/unit/test_config_validation.py::test_p12_keys_absent_keep_p13_normalized_keys
       - tests/unit/test_config_validation.py::test_p11_keys_normalized_with_defaults
       - tests/unit/test_config_validation.py::test_p11_keys_absent_keep_p12_normalized_keys
-      - tests/unit/test_config_validation.py::test_p14_geo_target_normalized_with_defaults  (PLANNED P1-4)
-      - tests/unit/test_config_validation.py::test_p14_keys_absent_keep_p11_normalized_keys  (PLANNED P1-4)
+      - tests/unit/test_config_validation.py::test_p14_geo_target_normalized_with_defaults
+      - tests/unit/test_config_validation.py::test_p14_keys_absent_keep_p11_normalized_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -117,7 +117,7 @@
       - tests/unit/test_config_validation.py::test_derived_face_incidence_range_on_nominal_track
       - tests/unit/test_config_validation.py::test_default_block_deg_not_above_processed_aperture
       - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce
-      - tests/unit/test_config_validation.py::test_geo_scene_extents_enter_receive_window  (PLANNED P1-4)
+      - tests/unit/test_config_validation.py::test_geo_scene_extents_enter_receive_window
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -362,7 +362,7 @@
       - tests/unit/test_mesh_input.py::test_footprint_winding_and_self_intersection
       - tests/unit/test_mesh_input.py::test_block_deg_boundary_at_processed_aperture
       - tests/unit/test_mesh_input.py::test_config_without_mesh_skips_mesh_rules
-      - tests/unit/test_mesh_input.py::test_geo_target_counts_as_mesh_target  (PLANNED P1-4)
+      - tests/unit/test_mesh_input.py::test_geo_target_counts_as_mesh_target
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -393,10 +393,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_input.py::test_geo_rules_reject_two_geo_targets_and_smooth_ground  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_geo_rules_need_frame_and_region_within_5_km  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_truth_maps_product_needs_geo_target  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_config_without_geo_skips_geo_rules  (PLANNED P1-4)
+      - tests/unit/test_geo_input.py::test_geo_rules_reject_two_geo_targets_and_smooth_ground
+      - tests/unit/test_geo_input.py::test_geo_rules_need_frame_and_region_within_5_km
+      - tests/unit/test_geo_input.py::test_truth_maps_product_needs_geo_target
+      - tests/unit/test_geo_input.py::test_config_without_geo_skips_geo_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -542,7 +542,7 @@
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_detects_prf_violation
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_face_incidence_validity_on_real_track
       - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window
-      - tests/unit/test_platform_trajectory.py::test_recheck_includes_geo_scene  (PLANNED P1-4)
+      - tests/unit/test_platform_trajectory.py::test_recheck_includes_geo_scene
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -741,7 +741,7 @@
       - tests/unit/test_scattering_matrix.py::test_assemble_applies_gain_and_phase_after_microstructure
       - tests/unit/test_mesh_scatterers.py::test_building_scatterers_equal_p13_faces
       - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle
-      - tests/unit/test_mesh_scatterers.py::test_geo_target_expands_into_ground_and_buildings  (PLANNED P1-4)
+      - tests/unit/test_mesh_scatterers.py::test_geo_target_expands_into_ground_and_buildings
     Chain Verification:
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
@@ -1236,7 +1236,7 @@
       - tests/unit/test_mesh_scatterers.py::test_poly_tri_map_matches_ear_clip_sampling
       - tests/unit/test_mesh_scatterers.py::test_flat_ground_is_included_as_reflector_when_material_given
       - tests/unit/test_mesh_scatterers.py::test_sigma0_face_is_not_reflector
-      - tests/unit/test_mesh_scatterers.py::test_geo_terrain_triangles_stay_in_scene_mesh  (PLANNED P1-4)
+      - tests/unit/test_mesh_scatterers.py::test_geo_terrain_triangles_stay_in_scene_mesh
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1272,7 +1272,7 @@
       - tests/unit/test_mesh_scatterers.py::test_triangle_sigma_sum_equals_sigma0_area
       - tests/unit/test_mesh_scatterers.py::test_triangle_count_follows_slant_cell_rule
       - tests/unit/test_mesh_scatterers.py::test_texture_of_a_flat_group_spans_its_triangles
-      - tests/unit/test_mesh_scatterers.py::test_exclude_xy_drops_points_and_keeps_stream  (PLANNED P1-4)
+      - tests/unit/test_mesh_scatterers.py::test_exclude_xy_drops_points_and_keeps_stream
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2347,7 +2347,7 @@
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p1_flags
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p12_flags
       - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags
-      - tests/unit/test_product_metadata.py::test_p14_assumptions_from_flags  (PLANNED P1-4)
+      - tests/unit/test_product_metadata.py::test_p14_assumptions_from_flags
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2385,7 +2385,7 @@
       - tests/unit/test_product_metadata.py::test_metadata_records_polarization_and_material
       - tests/unit/test_product_metadata.py::test_metadata_config_values_complex_as_re_im
       - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded
-      - tests/unit/test_product_metadata.py::test_scene_geo_and_truth_maps_metadata  (PLANNED P1-4)
+      - tests/unit/test_product_metadata.py::test_scene_geo_and_truth_maps_metadata
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
@@ -2419,7 +2419,7 @@
       - tests/unit/test_product_metadata.py::test_schema_reports_type_range_and_pattern_violations
       - tests/unit/test_product_metadata.py::test_schema_accepts_polarization_and_rejects_bad_channel
       - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing
-      - tests/unit/test_product_metadata.py::test_schema_accepts_scene_geo_and_truth_maps  (PLANNED P1-4)
+      - tests/unit/test_product_metadata.py::test_schema_accepts_scene_geo_and_truth_maps
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2462,7 +2462,7 @@
       - tests/integration/test_hdf5_output_integration.py::test_hdf5_run_matches_npy_run_and_records_datasets
       - tests/integration/test_hdf5_output_integration.py::test_hdf5_run_with_evaluation_writes_metrics
       - tests/unit/test_product_metadata.py::test_write_arrays_accepts_slc_subaperture
-      - tests/unit/test_product_metadata.py::test_truth_map_arrays_written_with_dtypes  (PLANNED P1-4)
+      - tests/unit/test_product_metadata.py::test_truth_map_arrays_written_with_dtypes
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2833,7 +2833,7 @@
       - tests/integration/test_building_shadow_integration.py::test_box0_shadow_edges_and_depth
       - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction
       - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions
-      - tests/unit/test_truth_consistency.py::test_evaluate_run_records_or_skips_truth_consistency  (PLANNED P1-4)
+      - tests/unit/test_truth_consistency.py::test_evaluate_run_records_or_skips_truth_consistency
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -3617,10 +3617,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_truth_consistency.py::test_masks_are_eroded_by_resolution_cells_per_direction  (PLANNED P1-4)
-      - tests/unit/test_truth_consistency.py::test_depth_on_synthetic_maps  (PLANNED P1-4)
-      - tests/unit/test_truth_consistency.py::test_skipped_without_pixels_and_shape_mismatch  (PLANNED P1-4)
-      - tests/unit/test_truth_consistency.py::test_truth_consistency_imports_no_truth_map_module  (PLANNED P1-4)
+      - tests/unit/test_truth_consistency.py::test_masks_are_eroded_by_resolution_cells_per_direction
+      - tests/unit/test_truth_consistency.py::test_depth_on_synthetic_maps
+      - tests/unit/test_truth_consistency.py::test_skipped_without_pixels_and_shape_mismatch
+      - tests/unit/test_truth_consistency.py::test_truth_consistency_imports_no_truth_map_module
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3794,8 +3794,8 @@
       - tests/integration/test_polarimetric_coherence_integration.py::test_hv_vh_bit_identical_without_noise_decorrelated_with_noise
       - tests/integration/test_mesh_face_equivalence_integration.py::test_building_run_equals_p13_faces_run
       - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics
-      - tests/unit/test_profiling.py::test_input_hash_includes_geo_files  (PLANNED P1-4)
-      - tests/unit/test_profiling.py::test_truth_maps_stage_only_when_requested  (PLANNED P1-4)
+      - tests/unit/test_profiling.py::test_input_hash_includes_geo_files
+      - tests/unit/test_profiling.py::test_truth_maps_stage_only_when_requested
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -3884,8 +3884,8 @@
       - tests/integration/test_raytracing_benchmark_integration.py::test_slc_difference_in_db
       - tests/e2e/test_urban_scene_e2e.py::test_urban_scene_cpu_gpu_performance_and_metrics
       - tests/e2e/test_urban_scene_e2e.py::test_back_row_shadow_without_multibounce
-      - tests/integration/test_raytracing_benchmark_integration.py::test_geo_record_name_and_fields  (PLANNED P1-4)
-      - tests/e2e/test_geo_scene_e2e.py::test_georeg0_cpu_gpu_record_and_equivalence  (PLANNED P1-4)
+      - tests/integration/test_raytracing_benchmark_integration.py::test_geo_record_name_and_fields
+      - tests/e2e/test_geo_scene_e2e.py::test_georeg0_cpu_gpu_record_and_equivalence
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-10 — 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
@@ -4298,10 +4298,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_input.py::test_dem_clip_reads_posts_crs_and_statistics  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_pixel_is_area_shifts_posts_half_cell  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_geotiff_format_and_crs_errors_raise_rules  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_missing_nodata_tag_means_all_valid  (PLANNED P1-4)
+      - tests/unit/test_geo_input.py::test_dem_clip_reads_posts_crs_and_statistics
+      - tests/unit/test_geo_input.py::test_pixel_is_area_shifts_posts_half_cell
+      - tests/unit/test_geo_input.py::test_geotiff_format_and_crs_errors_raise_rules
+      - tests/unit/test_geo_input.py::test_missing_nodata_tag_means_all_valid
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4330,9 +4330,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_input.py::test_gpkg_reads_563_rows_with_attributes  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_gpkg_two_feature_tables_need_table  (PLANNED P1-4)
-      - tests/unit/test_geo_input.py::test_wkb_byte_order_multipolygon_and_other_types  (PLANNED P1-4)
+      - tests/unit/test_geo_input.py::test_gpkg_reads_563_rows_with_attributes
+      - tests/unit/test_geo_input.py::test_gpkg_two_feature_tables_need_table
+      - tests/unit/test_geo_input.py::test_wkb_byte_order_multipolygon_and_other_types
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4358,10 +4358,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_coordinates.py::test_utm_round_trip_within_1e6_m  (PLANNED P1-4)
-      - tests/unit/test_geo_coordinates.py::test_central_meridian_scale_and_false_easting  (PLANNED P1-4)
-      - tests/unit/test_geo_coordinates.py::test_southern_hemisphere_false_northing  (PLANNED P1-4)
-      - tests/unit/test_geo_coordinates.py::test_geodetic_enu_round_trip_with_uf_06_04  (PLANNED P1-4)
+      - tests/unit/test_geo_coordinates.py::test_utm_round_trip_within_1e6_m
+      - tests/unit/test_geo_coordinates.py::test_central_meridian_scale_and_false_easting
+      - tests/unit/test_geo_coordinates.py::test_southern_hemisphere_false_northing
+      - tests/unit/test_geo_coordinates.py::test_geodetic_enu_round_trip_with_uf_06_04
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4392,11 +4392,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_terrain.py::test_flat_dem_normals_within_1e4_rad_and_region_covered  (PLANNED P1-4)
-      - tests/unit/test_geo_terrain.py::test_tilted_dem_normal_rotated_by_convergence  (PLANNED P1-4)
-      - tests/unit/test_geo_terrain.py::test_cells_cover_region_and_building_footprints  (PLANNED P1-4)
-      - tests/unit/test_geo_terrain.py::test_nodata_and_region_outside_dem_raise  (PLANNED P1-4)
-      - tests/unit/test_geo_terrain.py::test_vertex_dem_values_bit_identical_and_enu_exact  (PLANNED P1-4)
+      - tests/unit/test_geo_terrain.py::test_flat_dem_normals_within_1e4_rad_and_region_covered
+      - tests/unit/test_geo_terrain.py::test_tilted_dem_normal_rotated_by_convergence
+      - tests/unit/test_geo_terrain.py::test_cells_cover_region_and_building_footprints
+      - tests/unit/test_geo_terrain.py::test_nodata_and_region_outside_dem_raise
+      - tests/unit/test_geo_terrain.py::test_vertex_dem_values_bit_identical_and_enu_exact
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4426,8 +4426,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_buildings.py::test_height_rule_order_and_reasons  (PLANNED P1-4)
-      - tests/unit/test_geo_buildings.py::test_default_levels_per_building_type  (PLANNED P1-4)
+      - tests/unit/test_geo_buildings.py::test_height_rule_order_and_reasons
+      - tests/unit/test_geo_buildings.py::test_default_levels_per_building_type
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4459,10 +4459,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geo_buildings.py::test_footprint_cleanup_and_exclusions  (PLANNED P1-4)
-      - tests/unit/test_geo_buildings.py::test_base_follows_terrain_along_edges  (PLANNED P1-4)
-      - tests/unit/test_geo_buildings.py::test_roof_never_below_rule_height  (PLANNED P1-4)
-      - tests/unit/test_geo_buildings.py::test_footprint_area_preserved  (PLANNED P1-4)
+      - tests/unit/test_geo_buildings.py::test_footprint_cleanup_and_exclusions
+      - tests/unit/test_geo_buildings.py::test_base_follows_terrain_along_edges
+      - tests/unit/test_geo_buildings.py::test_roof_never_below_rule_height
+      - tests/unit/test_geo_buildings.py::test_footprint_area_preserved
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4488,12 +4488,12 @@
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_geo_buildings.py::test_geo_scene_is_deterministic  (PLANNED P1-4)
-      - tests/unit/test_geo_buildings.py::test_footprints_lie_on_terrain_mesh  (PLANNED P1-4)
-      - tests/unit/test_geo_buildings.py::test_no_included_building_gives_terrain_only  (PLANNED P1-4)
+      - tests/unit/test_geo_buildings.py::test_geo_scene_is_deterministic
+      - tests/unit/test_geo_buildings.py::test_footprints_lie_on_terrain_mesh
+      - tests/unit/test_geo_buildings.py::test_no_included_building_gives_terrain_only
     Chain Verification:
-      - tests/integration/test_geo_scene_integration.py::test_georeg0_terrain_and_buildings  (PLANNED P1-4)
-      - tests/integration/test_geo_reference_data_integration.py::test_reference_copies_read_and_convert  (PLANNED P1-4)
+      - tests/integration/test_geo_scene_integration.py::test_georeg0_terrain_and_buildings
+      - tests/integration/test_geo_reference_data_integration.py::test_reference_copies_read_and_convert
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-12 — 장면 정답 지도 (2026-12-14)
@@ -4525,10 +4525,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_truth_maps.py::test_flat_terrain_points_lie_under_pixels  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_tilted_plane_height_matches_bisection  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_foldover_keeps_highest_point_and_counts  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_pixels_outside_terrain_are_nan  (PLANNED P1-4)
+      - tests/unit/test_truth_maps.py::test_flat_terrain_points_lie_under_pixels
+      - tests/unit/test_truth_maps.py::test_tilted_plane_height_matches_bisection
+      - tests/unit/test_truth_maps.py::test_foldover_keeps_highest_point_and_counts
+      - tests/unit/test_truth_maps.py::test_pixels_outside_terrain_are_nan
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4557,9 +4557,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_truth_maps.py::test_segment_blocked_by_box_prism_walls_and_roof  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_segment_blocked_by_terrain_ridge  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_skip_prism_and_start_on_terrain  (PLANNED P1-4)
+      - tests/unit/test_truth_maps.py::test_segment_blocked_by_box_prism_walls_and_roof
+      - tests/unit/test_truth_maps.py::test_segment_blocked_by_terrain_ridge
+      - tests/unit/test_truth_maps.py::test_skip_prism_and_start_on_terrain
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4588,9 +4588,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_truth_maps.py::test_box_layover_interval_and_roof_priority  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_back_and_side_walls_not_imaged  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_occluded_wall_points_not_marked  (PLANNED P1-4)
+      - tests/unit/test_truth_maps.py::test_box_layover_interval_and_roof_priority
+      - tests/unit/test_truth_maps.py::test_back_and_side_walls_not_imaged
+      - tests/unit/test_truth_maps.py::test_occluded_wall_points_not_marked
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4616,11 +4616,11 @@
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_truth_maps.py::test_truth_maps_shapes_and_building_shadow_exclusive  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_truth_maps_deterministic  (PLANNED P1-4)
-      - tests/unit/test_truth_maps.py::test_missing_geo_scene_raises  (PLANNED P1-4)
+      - tests/unit/test_truth_maps.py::test_truth_maps_shapes_and_building_shadow_exclusive
+      - tests/unit/test_truth_maps.py::test_truth_maps_deterministic
+      - tests/unit/test_truth_maps.py::test_missing_geo_scene_raises
     Chain Verification:
-      - tests/integration/test_truth_maps_integration.py::test_box0_truth_intervals  (PLANNED P1-4)
-      - tests/integration/test_truth_maps_integration.py::test_tilted_plane_truth_heights  (PLANNED P1-4)
-      - tests/integration/test_truth_maps_integration.py::test_georeg0_truth_maps_written  (PLANNED P1-4)
+      - tests/integration/test_truth_maps_integration.py::test_box0_truth_intervals
+      - tests/integration/test_truth_maps_integration.py::test_tilted_plane_truth_heights
+      - tests/integration/test_truth_maps_integration.py::test_georeg0_truth_maps_written
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

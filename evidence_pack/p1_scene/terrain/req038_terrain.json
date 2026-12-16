@@ -1,0 +1,31 @@
+{
+ "east_10pct": {
+  "max_angle_to_zenith_rad": 0.09970207077497058,
+  "n_triangles": 648,
+  "spread_of_normals_rad": 5.673862064595035e-05
+ },
+ "flat_40m": {
+  "max_angle_to_zenith_rad": 5.659846093062619e-05,
+  "n_triangles": 648,
+  "spread_of_normals_rad": 5.659843150694676e-05
+ },
+ "georeg0": {
+  "dem_cells_with_buildings": 151,
+  "height_range_m": [
+   30.03472900390625,
+   97.14623260498047
+  ],
+  "n_cells": 308,
+  "n_scene_points": 4010486,
+  "n_terrain_subscatterers": 1781931,
+  "n_triangles": 616,
+  "outside_area_m2": 251158.23710207082,
+  "sigma_ratio_minus_1": 0.00011704262806344623,
+  "sigma_sum_m2": 251187.63332220103,
+  "timing_s": {
+   "buildings": 0.16290019999723881,
+   "read": 0.004341699997894466,
+   "terrain": 0.3049252999917371
+  }
+ }
+}

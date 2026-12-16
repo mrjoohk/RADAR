@@ -1044,8 +1044,8 @@
     When  P1-4 구현으로 CPU 실행하면,
     Then  산출물 sha256이 P1-4 코드 변경 전 CPU 기록과 모두 같다.
 - Tests:
-    Unit:        tests/unit/test_geo_input.py, tests/unit/test_geo_coordinates.py  (PLANNED P1-4)
-    Integration: tests/integration/test_geo_reference_data_integration.py  (PLANNED P1-4)
+    Unit:        tests/unit/test_geo_input.py, tests/unit/test_geo_coordinates.py
+    Integration: tests/integration/test_geo_reference_data_integration.py
     E2E:         N/A — 자료 읽기와 변환은 장면 구성 전 단계라 REQ-041 E2E가 전 사슬을 확인함
 - Evidence:
     evidence_pack/p1_scene/geo_input/
@@ -1075,8 +1075,8 @@
     When  지형 메시와 부산란체를 만들면,
     Then  삼각형 수가 겹치는 셀 수 × 2이고, 각 꼭짓점의 원래 DEM 정점 값이 파일 값과 비트 동일하며, 포함된 건물 윤곽 안의 지형 부산란체가 0개이고, 지형 부산란체의 σ 합이 윤곽 밖 지형의 3D 삼각형 넓이 합 × σ⁰(SPM 면은 단위 σ⁰ = 1)와 1 % 이내이다(윤곽 경계 셀의 표본 수 변동).
 - Tests:
-    Unit:        tests/unit/test_geo_terrain.py  (PLANNED P1-4)
-    Integration: tests/integration/test_geo_scene_integration.py  (PLANNED P1-4)
+    Unit:        tests/unit/test_geo_terrain.py
+    Integration: tests/integration/test_geo_scene_integration.py
     E2E:         N/A — REQ-041 E2E가 지형이 든 장면 전 사슬을 확인함
 - Evidence:
     evidence_pack/p1_scene/terrain/
@@ -1105,8 +1105,8 @@
     When  건물을 만들면,
     Then  윤곽 중심이 영역 안인 89행이 모두 metadata.scene_geo.buildings에 있고, fid 289(OSM 높이 62 m, 꼭짓점 하나가 DEM보다 7.8 m 동쪽)가 reason "footprint outside DEM"으로 빠지며, 포함된 88동의 height_source가 osm_height 38동·default 50동이고(levels 0동), osm_height 건물의 규칙 높이가 OSM 값과 같으며, 모든 포함 건물에서 base_z_m ≤ 윤곽 변 위 지형 높이이고 roof_z_m − base_z_m ≥ 규칙 높이이다.
 - Tests:
-    Unit:        tests/unit/test_geo_buildings.py  (PLANNED P1-4)
-    Integration: tests/integration/test_geo_scene_integration.py  (PLANNED P1-4)
+    Unit:        tests/unit/test_geo_buildings.py
+    Integration: tests/integration/test_geo_scene_integration.py
     E2E:         N/A — REQ-041 E2E가 건물이 든 장면 전 사슬을 확인함
 - Evidence:
     evidence_pack/p1_scene/buildings/
@@ -1141,8 +1141,8 @@
     When  output.products에 truth_maps를 넣어 실행하면,
     Then  다섯 지도가 SLC와 같은 [Ny, Nx]로 기록되고, metadata.truth_maps에 legend와 계산에 쓴 궤적선(track_origin_m, track_dir)이 있으며, products의 sha256 목록에 다섯 파일이 있다.
 - Tests:
-    Unit:        tests/unit/test_truth_maps.py  (PLANNED P1-4)
-    Integration: tests/integration/test_truth_maps_integration.py  (PLANNED P1-4)
+    Unit:        tests/unit/test_truth_maps.py
+    Integration: tests/integration/test_truth_maps_integration.py
     E2E:         N/A — 실제 장면의 정답 지도와 영상의 일치는 REQ-041 E2E가 확인함
 - Evidence:
     evidence_pack/p1_scene/truth_maps/
@@ -1155,7 +1155,7 @@
 - Context: 지리 자료 장면이 실제로 영상까지 이어지고, 정답 지도가 그 영상을 설명하는지를 한 번에 확인합니다. 장면 크기는 산란체 상한과 메모리 8 GB 안입니다(Q-39).
 - Inputs:
     GEOREG0 geo 표적: buildings.table "buildings", ground rough SOIL0 SPM(s = 1 mm, l = 10 mm, gaussian, density 10), walls rough concrete SPM(같은 거칠기, density 10), roof rough sigma0_db −15 dB(density 10). frame = GEOREG0 중심과 DEM 높이 38.145 m
-    X 대역 GEOM0, aperture_fraction 0.1(제안값, 장면 산란체 ≤ 10⁷을 위한 값. IF 설계에서 산란체 수 추정으로 확정), HH, raytracing {max_order 2, shadow true, 그 밖 기본값}, output.products {slc, beta0_db, sigma0_db, truth_maps}. 그림자 대조는 같은 장면의 max_order 1 실행으로 합니다(Q-37과 같은 이유: 이중 반사 선의 거리 사이드로브가 같은 방위의 그림자를 덮을 수 있음)
+    X 대역 GEOM0, aperture_fraction 0.1(제안값, 장면 산란체 ≤ 10⁷을 위한 값. IF 설계에서 산란체 수 추정으로 확정), HH, raytracing {max_order 1, shadow true, 그 밖 기본값}, output.products {slc, beta0_db, sigma0_db, truth_maps}. max_order 1인 이유: 이 영역은 블록이 50개라 max_order 2면 최대 호스트 메모리가 8 GB를 넘습니다(Q-46). 이중 반사는 REQ-034·REQ-036에서 확인합니다
 - Outputs:
     산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 다섯, metadata.scene_geo·truth_maps), metrics.json의 truth_consistency: {shadow_mean_db, ground_mean_db, depth_db, n_shadow_pixels, n_ground_pixels}
 - Constraints:
@@ -1164,16 +1164,16 @@
     Given 위 config,
     When  CPU에서 실행하면,
     Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체가 10⁷개 이하이며, 다섯 정답 지도와 metadata.scene_geo가 기록된다.
-    Given 같은 장면의 max_order 1 실행,
+    Given 위 CPU 실행 결과,
     When  정답 지도로 평가하면,
     Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균보다 10 dB 이상 낮고, 그림자 화소와 지면 화소가 각각 10³개 이상이다.
-    Given max_order 1에서 raytracing.shadow = false로 바꾼 같은 장면,
+    Given raytracing.shadow = false로 바꾼 같은 장면,
     When  실행하고 같은 화소로 평가하면,
     Then  그림자 화소 β⁰ 평균이 지면 화소 β⁰ 평균의 ±3 dB 안이다(어두움이 그림자 경로에서 나옴을 확인).
 - Tests:
     Unit:        N/A — 장면 전체에서만 의미가 있음
     Integration: N/A — E2E가 자료 → 장면 → raw → SLC → 정답 대조 전 사슬을 실행함
-    E2E:         tests/e2e/test_geo_scene_e2e.py  (PLANNED P1-4)
+    E2E:         tests/e2e/test_geo_scene_e2e.py
 - Evidence:
     evidence_pack/p1_scene/georeg0/
 
@@ -1402,7 +1402,7 @@
 - Title: GEOREG0 장면의 단계별 시간·메모리를 CPU와 GPU에서 측정해 기록하고, 두 백엔드 결과의 등가를 확인한다
 - Context: 실제 지역 장면은 지금까지 가장 큰 메시 장면입니다. 사용자는 시간 상한 대신 기록을 요구했고(Q-34와 같은 방침), 메모리는 기준 하드웨어 8 GB(REQ-024)를 넘으면 안 됩니다.
 - Inputs:
-    REQ-041의 GEOREG0 config, run.backend ∈ {cpu, gpu}
+    REQ-041의 GEOREG0 config(max_order 1, Q-46), run.backend ∈ {cpu, gpu}
 - Outputs:
     reports/performance/p1_geo_georeg0.json: {backend, 측정 환경, 자료 읽기·지형·건물·정답 지도 시간 s, 부산란체 수, 삼각형 수, 등가 산란체 수, 단계별 시간 s(장면·가시성·경로·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B}
 - Constraints:
@@ -1417,7 +1417,7 @@
 - Tests:
     Unit:        N/A — 성능·등가는 장면 전체에서만 의미가 있음
     Integration: N/A — E2E가 전 사슬을 실행함
-    E2E:         tests/e2e/test_geo_scene_e2e.py  (PLANNED P1-4)
+    E2E:         tests/e2e/test_geo_scene_e2e.py
 - Evidence:
     reports/performance/
     evidence_pack/p1_scene/georeg0/

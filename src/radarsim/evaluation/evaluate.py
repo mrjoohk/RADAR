@@ -223,6 +223,18 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
         if rt_want:   # P1-1 (2026-12-10): optional keys shadow / double_bounce / mesh_rcs
             from .raytracing_eval import raytracing_metrics
             raytracing_metrics(rt_want, md, arr, scatterers, platform_state, vc, eval_spec, (x, y, z), metrics)
+        if "truth_consistency" in want:   # P1-4 (2026-12-14, UF-08-38)
+            from .metrics import Skipped as _Sk
+            from .truth_eval import measure_truth_consistency
+            need = ("beta0_db", "truth_shadow", "truth_layover", "truth_material", "truth_building")
+            try:
+                if any(k not in arr for k in need):
+                    raise _Sk("truth_maps product required" if "truth_shadow" not in arr else "beta0_db product required")
+                metrics["truth_consistency"] = measure_truth_consistency(
+                    arr["beta0_db"], arr["truth_shadow"], arr["truth_layover"], arr["truth_material"], arr["truth_building"],
+                    x, y, vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m)
+            except _Sk as s:
+                metrics["skipped"].append({"metric": "truth_consistency", "reason": s.reason})
     else:
         metrics["skipped"].append({"metric": "image", "reason": "no slc product"})
     if "delay_budget" in want:

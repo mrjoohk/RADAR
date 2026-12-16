@@ -162,7 +162,7 @@ _SPECS = [
 
 DEFAULT_SCHEMA = ConfigSchema({s.key: s for s in _SPECS})
 
-PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture")
+PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "truth_maps")    # truth_maps: P1-4
 
 # Per-kind target field schema: field -> (type, unit, required)
 TARGET_FIELDS = {
@@ -183,6 +183,8 @@ TARGET_FIELDS = {
                 "scattering": ("dict", "m", False), "material": ("dict", "1", False)},
     # P1-1 (REQ-031): field rules in config/mesh.py (normalize_mesh_target)
     "building": {}, "mesh": {},
+    # P1-4 (REQ-037): field rules in config/geo.py (normalize_geo_target)
+    "geo": {},
 }
 # P1-3 sub-fields (2026-12-05): field -> (type, unit, required)
 TEXTURE_FIELDS = {"model": ("str", "1", False), "nu": ("float", "1", True), "patch_m": ("float", "m", True)}

@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 import yaml
 
@@ -736,3 +737,57 @@ def test_flat_face_upper_incidence_limit_unchanged():
     cfg = geom0_config("X", targets=[face])
     cfg["radar"]["polarization"] = "HH"
     assert _rule(cfg)[1] == "model_out_of_validity"
+
+
+# ---------------------------------------------------------------- P1-4 (2026-12-14)
+def _p14(tmp_path, **kw):
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p14_support import geo_config, small_geo
+    return geo_config(small_geo(tmp_path), aperture_fraction=0.25, h0=40.0, **kw)
+
+
+def test_p14_geo_target_normalized_with_defaults(tmp_path):
+    """The geo target is normalized with surface densities and keeps its own form in the values (not expanded)."""
+    vc = validate_config(_p14(tmp_path))
+    t = vc["scene.targets"][0]
+    assert t["kind"] == "geo" and t["ground"]["density"] == 10 and t["walls"]["density"] == 10
+    assert t["region"]["size_m"] == [100.0, 100.0] and t["buildings"]["table"] == "buildings"
+    gs = vc.derived.geo_scene
+    assert gs is not None and [b["id"] for b in gs.buildings] == ["g:b1"]
+    bad = _p14(tmp_path)
+    bad["scene"]["targets"][0]["region"]["size_m"] = [100.0, 0.0]
+    assert _rule(bad)[1] == "out_of_range"
+    bad = _p14(tmp_path)
+    bad["scene"]["targets"][0]["colour"] = 1
+    assert _rule(bad)[1] == "unknown_key"
+
+
+def test_p14_keys_absent_keep_p11_normalized_keys():
+    """Without a geo target the P0 configs keep their recorded hashes and no geo scene is built."""
+    for name, cfg in _p0_configs().items():
+        vc = validate_config(cfg)
+        assert vc.derived.geo_scene is None and vc.config_hash == _BASE_HASHES[name], name
+
+
+def _p0_configs():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evidence_pack" / "p1_speckle"))
+    from record_p0_regression_hashes import P0_REGRESSION_CONFIGS
+    return {k: make() for k, make in P0_REGRESSION_CONFIGS.items()}
+
+
+def test_geo_scene_extents_enter_receive_window(tmp_path):
+    """The receive window covers every terrain vertex and building corner of the geo scene."""
+    from radarsim.config.validate import nominal_positions
+    vc = validate_config(_p14(tmp_path))
+    d, gs = vc.derived, vc.derived.geo_scene
+    pos, _t, _t0 = nominal_positions(vc.values, d.n_pulses)
+    pts = [gs.terrain.vertices_m]
+    for b in gs.buildings:
+        fp = np.asarray(b["footprint_m"])
+        for z in (b["base_z_m"], b["base_z_m"] + b["height_m"]):
+            pts.append(np.column_stack([fp, np.full(len(fp), z)]))
+    p = np.concatenate(pts)
+    r = np.linalg.norm(pos[:, None, :] - p[None], axis=2)
+    assert d.r_min_m <= r.min() and d.r_max_m >= r.max()

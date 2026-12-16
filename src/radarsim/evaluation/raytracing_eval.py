@@ -125,7 +125,8 @@ def building_geometry(vc, pos, vel) -> list:
     out = []
     a = _ground_axis(pos, vel)
     centre = np.asarray(pos)[len(pos) // 2]
-    for t in vc["scene.targets"]:
+    from ..config.geo import scene_targets
+    for t in scene_targets(vc):                        # P1-4: geo buildings are box buildings too
         if t["kind"] != "building":
             continue
         fp = np.asarray(t["footprint_m"], float)

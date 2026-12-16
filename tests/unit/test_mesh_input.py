@@ -271,3 +271,14 @@ def test_mesh_file_syntax_errors_name_the_line(tmp_path, name, text):
     with pytest.raises(ConfigError, match="line") as ei:
         load_mesh_source(_file_spec(tmp_path / name))
     assert ei.value.violated_rule == "parse_error"
+
+
+def test_geo_target_counts_as_mesh_target(tmp_path):
+    """A geo target needs raytracing.max_order like a mesh target and may use raytracing."""
+    from p14_support import geo_config, small_geo
+    cfg = geo_config(small_geo(tmp_path), aperture_fraction=0.25, h0=40.0)
+    del cfg["raytracing"]
+    assert _rule(cfg) == "missing_required"
+    ok = validate_config(geo_config(small_geo(tmp_path), raytracing={"max_order": 1, "shadow": False},
+                                    aperture_fraction=0.25, h0=40.0))
+    assert ok["raytracing.shadow"] is False

@@ -114,11 +114,13 @@ def recheck_geometry(pos_m: np.ndarray, vel_mps: np.ndarray, validated_config: V
     b_d = 2.0 * vmax * d.theta_az_3db_rad / d.wavelength_m
     if prf < 1.2 * b_d * (1 - 1e-12):
         raise ConfigError("radar.prf_hz", "prf_below_doppler_bandwidth", f"PRF={prf} < 1.2 B_D={1.2 * b_d}", prf)
-    pts, regions = scene_regions(vc.values, vc.derived.meshes)
+    from .config.geo import expanded_values
+    W = expanded_values(vc.values, getattr(vc.derived, "geo_scene", None))       # P1-4: geo terrain and buildings
+    pts, regions = scene_regions(W, vc.derived.meshes)
     cell = C0 / (2.0 * vc["radar.bandwidth_hz"])
     t_end = d.t_win_s + d.n_fast / vc["radar.f_s_hz"]
     rmin, rmax = range_extent_per_pulse(np.asarray(pos_m, dtype=np.float64), pts, regions)
-    rmax = rmax + multibounce_range_margin(vc.values, pts, regions)          # P1-1, P11-D11
+    rmax = rmax + multibounce_range_margin(W, pts, regions)          # P1-1, P11-D11
     pri_bad = 2.0 * (rmax + 16 * cell) / C0 + tp > 1.0 / prf * (1 + 1e-12)
     if np.any(pri_bad):
         raise ConfigError("radar.prf_hz", "echo_exceeds_pri", f"pulse {int(np.argmax(pri_bad))}", prf)
@@ -151,8 +153,10 @@ def _recheck_face_incidence(pos_m: np.ndarray, vc: ValidatedConfig) -> None:
                               f"deg outside [{lo}, {hi}] on the actual trajectory", rng)
     if vc.derived.meshes or vc.derived.mesh_face_incidence_rad:      # P1-1: mesh faces, lower limit only
         from .config.mesh import mesh_face_incidence, mesh_surfaces, is_mesh
-        ranges = mesh_face_incidence(vc["scene.targets"], vc.derived.meshes, pos_m)
-        for i, t in enumerate(vc["scene.targets"]):
+        from .config.geo import scene_targets
+        targets = scene_targets(vc)
+        ranges = mesh_face_incidence(targets, vc.derived.meshes, pos_m)
+        for i, t in enumerate(targets):
             for suffix, fid, s in mesh_surfaces(t) if is_mesh(t) else ():
                 rng = ranges.get(fid)
                 if rng is not None and "scattering" in s \

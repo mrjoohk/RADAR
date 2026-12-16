@@ -23,7 +23,9 @@ SCHEMA_PATH = Path(__file__).resolve().parent.parent / "schemas" / "metadata.sch
 SCHEMA_VERSION = "1.0"
 REQUIRED_FLAGS = ("mode", "noise_enabled", "range_window", "range_compression", "receiver_filter",
                   "synthesis_method", "synthesis_engine", "processing_delay_model")
-ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "platform_state")
+ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "platform_state",
+               # P1-4 truth_maps product (P14-D6)
+               "truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material")
 H5_NAME = "products.h5"
 H5_BLOCK_BYTES = 64 << 20  # ArrayStore arrays are copied into HDF5 in row blocks of about this size
 
@@ -109,6 +111,9 @@ def _p1_assumptions(fl: dict) -> dict:
     rt = fl.get("raytracing")
     if rt:
         out.update(_raytracing_assumptions(rt))
+    geo = fl.get("geo")
+    if geo:
+        out.update(_geo_assumptions(geo))
     sm = fl.get("surface_models")
     if sm:
         out["surface_scattering"] = "surface scattering: " + "; ".join(
@@ -141,6 +146,25 @@ def _raytracing_assumptions(rt: dict) -> dict:
         out["raytracing_mixed_paths"] = ("reflector + rough sub-scatterer paths with reciprocal pairs (P1-A23); SPM faces "
                                          "scatter bistatically, Oh and sigma0 faces use the backscatter value at the "
                                          "incoming angle (P1-A22)")
+    return out
+
+
+def _geo_assumptions(geo: dict) -> dict:
+    """P1-4 (2026-12-14): sentences of P1-A30 ~ P1-A35 from the geo flag."""
+    lv = ", ".join(f"{k} {v}" for k, v in sorted(geo["default_levels"].items()))
+    out = {"geo_dem": ("the DEM is used as terrain height as given; Copernicus GLO-30 is partly a surface model, so terrain "
+                       "under buildings may be raised (P1-A30)"),
+           "geo_heights": ("DEM orthometric heights are used as ellipsoidal heights in the ENU conversion; the geoid "
+                           "change over the region is ignored (P1-A31)"),
+           "geo_building_height": (f"building height = OSM height, else levels x {_num(geo['floor_m'])} m, else default "
+                                   f"levels ({lv}) x {_num(geo['floor_m'])} m; the source is recorded per building "
+                                   "(P1-A32)"),
+           "geo_lod1": "buildings are flat-roofed LOD1 prisms on the terrain, no roof shape, overhang or opening (P1-A33)",
+           "geo_ground": "the terrain is one surface; roads, water and vegetation are not distinguished (P1-A34)"}
+    if geo.get("truth_maps"):
+        out["geo_truth_maps"] = ("truth maps use each point's zero-Doppler position on the straight track through the "
+                                 "processed-aperture centre pulse; the change of view across the aperture is ignored "
+                                 "(P1-A35)")
     return out
 
 
@@ -231,6 +255,9 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
         md["subapertures"] = [s.as_dict() for s in d.subapertures]
     if vc.get("radar.polarization") is not None:          # P1-2: omitted for polarization-free runs
         md["polarization"] = {"channel": vc.get("radar.polarization"), "basis": "BSA"}
+    for key in ("scene_geo", "truth_maps"):                     # P1-4: geo scene record and truth-map record
+        if run_info.get(key) is not None:
+            md[key] = run_info[key]
     if run_info.get("raytracing") is not None:                # P1-1: RaytracingSummary of a scene with mesh targets
         md["raytracing"] = run_info["raytracing"]
     if echo.synthesis is not None:
@@ -469,6 +496,12 @@ def write_products(products: dict, execution_trace: ExecutionTrace, run_info: di
         raise ProductError("internal invariant: raw in fast mode", str(out_dir))
     arrays: dict = {}
     for name in requested:
+        if name == "truth_maps":                                # P1-4: one product name, five arrays (P14-D6)
+            tm = products.get("truth_maps")
+            if tm is None:
+                raise ProductError("requested product 'truth_maps' not available", str(out_dir))
+            arrays.update(tm.arrays())
+            continue
         in_store = array_store is not None and name in array_store
         src = {"raw": echo if echo is not None and echo.kind == "raw" else None,
                "rc": echo if echo is not None and (echo.kind == "rc" or in_store) else None,
