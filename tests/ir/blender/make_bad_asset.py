@@ -4,7 +4,8 @@
 
 Writes ASSETS_DIR/bad_a/{source/bad_a.blend, export/bad_a.glb, asset.json} with one fault per object:
 two cubes whose faces touch back to back, an inside-out cube, a sliver face, an untagged part, a mirrored
-cube, water without a temperature, and asset.json dimensions that do not match. Also writes bad_b, a
+cube, water without a temperature, an open plate left double-sided (Backface Culling off) without
+irsim_back = exposed, and asset.json dimensions that do not match. Also writes bad_b, a
 valid cube next to water without a temperature (irsim-map check passes it as no_thermal; the kit must not).
 """
 import json
@@ -17,8 +18,9 @@ import bpy
 ROOT = Path(sys.argv[sys.argv.index("--") + 1])
 
 
-def mat(name, irsim_material=None):
+def mat(name, irsim_material=None, culling=True):
     m = bpy.data.materials.new(name)
+    m.use_backface_culling = culling
     if irsim_material:
         m["irsim_material"] = irsim_material
     return m
@@ -72,6 +74,10 @@ bm.faces.new(vs)
 obj("Sliver", bm, mat("M_Sliver", "concrete_wall"))
 obj("Untagged", cube((-3.0, 0.0, 0.5)), mat("M_Untagged"))
 obj("Mirror", cube((0.0, -3.0, 0.5)), mat("M_Mirror", "concrete_wall"), scale=(-1.0, 1.0, 1.0))
+bm = bmesh.new()
+vs = [bm.verts.new(p) for p in ((1.0, 1.0, 0.0), (2.0, 1.0, 0.0), (2.0, 1.0, 1.0), (1.0, 1.0, 1.0))]
+bm.faces.new(vs)
+obj("Plate", bm, mat("M_Plate", "steel_galvanized", culling=False))
 pond()
 save("bad_a", {"x": 20.0, "y": 7.0, "z": 2.0})
 

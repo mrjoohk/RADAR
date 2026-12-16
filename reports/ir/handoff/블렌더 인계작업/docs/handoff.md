@@ -78,6 +78,7 @@ python scripts\check_asset.py example_house_a
   scripts/build_<asset_id>.py    ← 모델을 처음부터 만드는 bpy 스크립트(권장)
   scripts/check_asset.py         ← 완료 기준 검사(8장)
   scripts/check_mesh.py          ← 태그·치수·면 검사(check_asset이 Blender에서 부름)
+  scripts/render_ir.py           ← 자산을 맨땅에 놓고 irsim 열 계산으로 LWIR 영상 만들기(기준 3)
   templates/asset.json           ← 메타데이터 양식
   assets/<asset_id>/
     source/<asset_id>.blend      ← 원본(태그 포함)
@@ -90,6 +91,7 @@ python scripts\check_asset.py example_house_a
     check/<asset_id>_lw.glb      ← irsim-map preview 결과(LWIR ε 색)
     check/<asset_id>.png         ← 확인용 렌더 한 장(선택)
     asset.json                   ← 6장 메타데이터
+  check/ir_<asset_id…>_LW0.png    ← render_ir 영상(00시·12시)과 같은 이름의 .json(부품별 밝기온도)
   reports/handoff_<날짜>.md      ← 작업 보고(11장)
   reports/material_requests.md   ← 소재 요청 목록(9장)
 ```
@@ -107,12 +109,13 @@ python scripts\check_asset.py example_house_a
 ### 면
 - 법선은 바깥을 향합니다. 닫힌 부피는 가능하면 manifold로 만듭니다.
 - **반대 방향 면이 겹치지 않게 합니다.** 예: 엔진 덮개 바닥이 차체 윗면에 딱 붙는 경우. 이런 면은 영상에서 깜빡이고 열 계산도 흐려집니다. 서로 붙는 부품은 덮히는 면을 지우거나 5 mm 이상 띄웁니다.
+- **모든 소재에 Backface Culling을 켭니다**(소재 속성 ▸ Settings). glTF는 이 설정을 `doubleSided`로 옮기는데, 꺼 두면 irsim은 그 면을 양면으로 보고도 한쪽만 열 계산을 해서 `DOUBLE_SIDED_SOLVED` 경고를 냅니다. 아래 얇은 판만 예외입니다.
 - 아주 가늘고 긴 삼각형은 피합니다. irsim이 열 계산 때 면을 0.3 ~ 1 m 단위로 다시 나누기 때문입니다.
 - 삼각형 예산(LOD0)은 차량 2만, 건물 1만, 나무 5천 이하가 기준입니다. 넘으면 보고서에 이유를 적습니다.
 
 ### 두께와 판
 - 장갑판·벽처럼 두꺼운 것은 닫힌 부피로 만듭니다. 두께는 소재 값을 쓰고, 다르면 태그로 덮어씁니다(`irsim_thickness_m`).
-- 덮개·측면 스커트·지붕 기와처럼 **양쪽이 다 바깥에 드러난 얇은 판**은 한 겹 면으로 만들고 `irsim_back = exposed`를 붙입니다. 두께는 `irsim_thickness_m`으로 줍니다.
+- 덮개·측면 스커트·지붕 기와처럼 **양쪽이 다 바깥에 드러난 얇은 판**은 한 겹 면으로 만들고 `irsim_back = exposed`를 붙입니다. 두께는 `irsim_thickness_m`으로 줍니다. 이 판의 소재는 Backface Culling을 꺼 둡니다(양쪽에서 보이고, irsim이 양쪽을 다 풉니다).
 
 ### 부품과 소재 이름
 - **열적으로 다른 부분마다 소재(material) 슬롯을 따로 둡니다.** 소재 슬롯 이름이 irsim의 부품 이름이 됩니다.
@@ -234,9 +237,9 @@ python scripts\check_asset.py house_concrete_a
 |---|---|---|---|
 | 1 | 태그 누락 없음 | check_mesh(.blend). Blender 안에서는 사이드바 ▸ Check tags | 모든 부품에 `irsim_material` |
 | 2 | irsim이 읽음·소재 해석 | `irsim-map check` | 끝에 `OK`, 종료 코드 0, `no_thermal` 부품 없음 |
-| 3 | 소재 눈 확인 | `irsim-map preview --quantity lw` 결과(`check/<id>_lw.glb`)를 Blender에서 열기 | 자홍(값 없음) 면이 없고, 금속·유리처럼 ε가 낮은 부품만 어두움. **사람이 봄(MANUAL)** |
+| 3 | 소재·열 영상 눈 확인 | ① `irsim-map preview --quantity lw` 결과(`check/<id>_lw.glb`)를 Blender에서 열기 ② `render_ir.py`로 만든 LWIR 영상 보기(아래) | ① 자홍(값 없음) 면이 없고, 금속·유리처럼 ε가 낮은 부품만 어두움 ② 모든 부품이 보이고 온도가 그럴듯함. **사람이 봄(MANUAL)** |
 | 4 | 크기 | check_mesh: 경계 상자와 asset.json `dimensions_m` 비교 | 축마다 1 % 안 |
-| 5 | 면 품질 | check_mesh | 음수 배율(거울) 없음, 1 mm² 미만 면 없음, 닫힌 메시의 법선이 바깥, 5 mm 안에 마주 보는 반대 방향 면 없음 |
+| 5 | 면 품질 | check_mesh | 음수 배율(거울) 없음, 1 mm² 미만 면 없음, 닫힌 메시의 법선이 바깥, 5 mm 안에 마주 보는 반대 방향 면 없음, Backface Culling이 꺼진 부품은 `irsim_back = exposed`이거나 고정 온도가 있음 |
 | 6 | 엔진용(만든 경우) | `export/<id>_unity.fbx`, `_unreal.fbx`를 `irsim-map convert`로 다시 GLB로 만들어 2·4 검사 | 2·4와 같은 결과. FBX가 없으면 N/A |
 
 경고(WARN)는 실패가 아니지만 보고서에 이유를 적습니다: 배율 미적용, 원점이 바닥 가운데가 아님, 삼각형 수가 asset.json과 다름 또는 예산 초과.
@@ -254,7 +257,21 @@ python -m irsim.interop.cli preview assets\house_concrete_a\export\house_concret
 
 `irsim-map check`의 상태 `no_thermal`은 열 자료가 없는 소재에 고정 온도가 없다는 뜻입니다. `irsim-map check`는 이것을 통과로 치지만, 그대로 두면 열 계산 실행 때 오류가 나므로 `check_asset.py`는 FAIL로 봅니다. `irsim_temperature_k`(숫자 또는 `air`)를 붙여 `ok`로 만듭니다.
 
-열 계산이 들어간 실제 영상 확인(P1 실행)은 RADAR 쪽에서 합니다. 이 프로젝트는 위 1 ~ 6까지 하고 넘깁니다.
+### 실제 IR 영상 확인 (기준 3의 ②)
+
+`render_ir.py`는 자산을 맨땅(`soil_dry`) 위에 x 방향으로 3 m 간격으로 세우고, irsim의 열 계산 전체(P1)를 돌려 현지 00시와 12시의 LWIR 영상을 만듭니다. 날씨는 RADAR에 있는 실측 여름날(NASA POWER, 북위 36° 동경 127°, 2026-06-12)이고, 남쪽 45° 위에서 봅니다. 한 번에 1분쯤 걸립니다.
+
+```powershell
+python scripts\render_ir.py house_concrete_a
+python scripts\render_ir.py house_concrete_a conifer_a --view-from n
+```
+
+- 결과: `check/ir_<asset_id…>_LW0.png`(두 시각 나란히)와 `.json`(자산·소재별 평균 밝기온도와 화소 수, irsim 경고).
+- 볼 것: 12시에 지붕·맨 금속판이 기온보다 뜨겁고, 00시에 지붕·얇은 판이 기온보다 차가운지. 잎·풀(`air`)은 기온과 거의 같아야 합니다. 부품 하나만 유난히 튀면 소재나 태그를 다시 봅니다.
+- 반대편 면의 부품(예: 북쪽 벽의 창)은 `--view-from n`(또는 `e`, `w`)으로 봅니다.
+- 경고 `THERMAL_NOT_CONVERGED`(차이 0.5 K 안팎)는 예열 시간이 짧아서이며 이 확인에는 문제가 없습니다. 더 줄이려면 `--spinup-h 168`.
+- 영상에 자산이 아예 없으면 FAIL(종료 코드 1)입니다. 그 밖의 판단은 사람이 합니다.
+- 이것은 겉모양 확인이지 예측값이 아닙니다. 정식 시나리오 실행은 RADAR 쪽에서 합니다.
 
 ## 9. 처음 만들 자산 (제안, 사용자 확정 필요)
 

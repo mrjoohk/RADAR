@@ -9,6 +9,7 @@ Copy it as scripts/build_<asset>.py and change the geometry. It shows the handof
   - a closed wall/roof volume with the window and door as faces of that volume (no overlapping faces);
   - a thin plate (porch canopy) as one face with irsim_back = exposed and its thickness;
   - foliage with irsim_temperature_k = "air" (no thermal data for vegetation);
+  - Backface Culling on for every material except the thin plate (glTF doubleSided follows it);
   - origin at the bottom centre, metres, Z up, transforms applied.
 
 --addon-dir DIR loads irsim_tags from DIR (the folder that contains irsim_tags) instead of the installed
@@ -41,6 +42,8 @@ def reset():
 def material(name, irsim_material, **tags):
     m = bpy.data.materials.new(name)
     m["irsim_material"] = irsim_material
+    # glTF doubleSided = Backface Culling off. Only a thin plate solved on both sides stays double-sided.
+    m.use_backface_culling = tags.get("back") != "exposed"
     for k, v in tags.items():
         m["irsim_" + k] = v
     return m

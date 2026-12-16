@@ -12,7 +12,9 @@ as irsim-map convert does.
 FAIL (exit code 1):
   tags      a mesh part (material slot used by faces) without irsim_material on the object, mesh or material
   faces     mirrored object (negative scale); faces with area < 1 mm^2; inconsistent normals on a closed
-            mesh; a closed mesh that is inside out; opposite-facing faces closer than 5 mm (touching parts)
+            mesh; a closed mesh that is inside out; opposite-facing faces closer than 5 mm (touching parts);
+            a part whose material has Backface Culling off (glTF doubleSided) without irsim_back = exposed
+            or a fixed irsim_temperature_k (irsim would solve it on one side only: DOUBLE_SIDED_SOLVED)
   size      a bounding-box size more than 1 % from asset.json dimensions_m
 WARN (exit code 0): scale not applied, origin not at the bottom centre, triangle count different from
 asset.json or above the budget of its category.
@@ -64,6 +66,31 @@ def tagged(*ids):
     return any(i is not None and any(k in i for k in TAG_KEYS) for i in ids)
 
 
+def tag_text(key, *ids):
+    """First value of irsim_<key> (or the key inside an 'irsim' JSON tag) on object, mesh or material."""
+    for i in ids:
+        if i is None:
+            continue
+        if f"irsim_{key}" in i:
+            return str(i[f"irsim_{key}"])
+        if "irsim" in i:
+            try:
+                v = json.loads(str(i["irsim"])).get(key)
+            except (ValueError, AttributeError):
+                v = None
+            if v is not None:
+                return json.dumps(v)
+    return None
+
+
+def one_sided_only(ob, mat):
+    """True when the part is double-sided but irsim would solve only one side of it."""
+    if mat is None or mat.use_backface_culling:
+        return False
+    back = tag_text("back", ob, ob.data, mat) or ""
+    return "exposed" not in back and tag_text("temperature_k", ob, ob.data, mat) is None
+
+
 def check(asset):
     fails, warns = {"tags": [], "faces": [], "size": []}, []
     deps = bpy.context.evaluated_depsgraph_get()
@@ -86,13 +113,15 @@ def check(asset):
         if not bm.faces:
             warns.append(f"{ob.name}: no faces")
         slots = [s.material for s in ob.material_slots]
-        missing = set()
+        missing, double = set(), set()
         small = 0
         for f in bm.faces:
             tris += len(f.verts) - 2
             mat = slots[f.material_index] if f.material_index < len(slots) else None
             if not tagged(ob, ob.data, mat):
                 missing.add(mat.name if mat else "(no material)")
+            if one_sided_only(ob, mat):
+                double.add(mat.name)
             if f.calc_area() < AREA_MIN:
                 small += 1
             base = len(verts)
@@ -108,6 +137,9 @@ def check(asset):
             fails["tags"].append(f"{ob.name}: part '{m}' has no irsim_material")
         if small:
             fails["faces"].append(f"{ob.name}: {small} face(s) with area < 1 mm^2")
+        for m in sorted(double):
+            fails["faces"].append(f"{ob.name}: part '{m}' is double-sided (Backface Culling off) without "
+                                  "irsim_back = exposed; turn Backface Culling on, or tag it as a thin plate")
         closed = bool(bm.edges) and all(e.is_manifold for e in bm.edges)
         flipped_edges = sum(1 for e in bm.edges if e.is_manifold and not e.is_contiguous)
         if flipped_edges:
