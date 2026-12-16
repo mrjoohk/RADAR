@@ -1,0 +1,24 @@
+# Village from the Blender handoff kit's example assets (REQ-028). assets_root is the kit project folder;
+# village.py passes it on the command line.
+assets_root: KIT_ROOT
+place:
+  - {asset: example_house_a, id: house_w, at_m: [-14.0, 6.0], yaw_deg: 0}
+  - {asset: example_house_a, id: house_c, at_m: [-2.0, 6.0], yaw_deg: 0}
+  - {asset: example_house_a, id: house_e, at_m: [10.0, 6.0], yaw_deg: 15}
+  - {asset: example_house_a, id: house_s, at_m: [16.0, -10.0], yaw_deg: 90}
+  - asset: example_conifer_a
+    id: grove
+    scatter:
+      polygon_m: [[-22, -22], [8, -22], [8, -4], [-22, -4]]
+      count: 14
+      seed: 3
+      min_gap_m: 0.5
+      yaw_deg: random
+  - asset: example_conifer_a
+    id: hedge
+    scatter:
+      polygon_m: [[-22, 12], [22, 12], [22, 19], [-22, 19]]
+      count: 6
+      seed: 11
+      min_gap_m: 1.0
+      yaw_deg: random

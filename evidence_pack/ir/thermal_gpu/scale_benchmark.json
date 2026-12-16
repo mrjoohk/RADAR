@@ -64,5 +64,59 @@
  "gpu_vs_cpu_backend_L0_4_t": {
   "face_temperature_max_abs_diff_k": 0.0,
   "brightness_temp_max_abs_diff_k": 0.0
- }
+ },
+ "after_gpu_solver_and_point_major_shadows": {
+  "L0:4:t": {
+   "seconds": 20.5,
+   "prepare_s": 16.3,
+   "facets": 45969
+  },
+  "L0:16:t": {
+   "seconds": 31.5,
+   "prepare_s": 27.2,
+   "facets": 177537
+  },
+  "L0:64:t": {
+   "seconds": 125.4,
+   "prepare_s": 120.3,
+   "facets": 699201
+  }
+ },
+ "shadow_query_exactness": {
+  "scene": "L0:4:t",
+  "directions": 27,
+  "incl_near_horizon": 3,
+  "facets": 38705,
+  "gpu_vs_cpu_mismatching_values": 0,
+  "partially_lit_values": 18016
+ },
+ "shadow_query_in_run_L0_16_t_s": {
+  "before": 63.6,
+  "after": 16.2,
+  "calls": 1764
+ },
+ "final_idle_gpu": {
+  "L0:4:t": {
+   "seconds": 14.0,
+   "prepare_s": 10.7,
+   "facets": 45969
+  },
+  "L0:16:t": {
+   "seconds": 19.1,
+   "prepare_s": 15.8,
+   "facets": 177537
+  },
+  "L0:64:t": {
+   "seconds": 55.3,
+   "prepare_s": 51.0,
+   "facets": 699201
+  }
+ },
+ "lit_reuse_across_days_L0_4_t": {
+  "lit_queries": 638,
+  "face_temperature_max_abs_change_k": 0.0023,
+  "brightness_temp_max_abs_change_k": 0.004,
+  "brightness_temp_mean_abs_change_k": 0.00012
+ },
+ "note": "Another session ran a GPU test suite from 12:17 local until about 13:2x. before_cpu_solver (10:06, 11:01) and after_gpu_solver (11:24) were measured before it; after_gpu_solver_and_point_major_shadows (12:43) may include that load; final_idle_gpu was measured with the GPU otherwise idle."
 }

@@ -1,7 +1,7 @@
 """IF-04 sensor-view rendering.
 
 UF-04-04 sample_grid_rays     UF-04-05 ground_intersections   UF-04-06 resolve_visibility
-UF-04-09 truth_layers         UF-04-12 render_view
+UF-04-09 truth_layers         UF-04-12 render_view            UF-04-13 glass_layer
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from radarsim.trace import traced
 from ..constants import MAX_SAMPLE_GRID
 from ..errors import ConfigError, RenderError
 from ..geometry.camera import pixel_rays
-from ..types import CameraPose, GroundModel, SampleField, SceneMesh, SunState, TruthGeom
+from ..types import CameraPose, GlassLayer, GroundModel, SampleField, SceneMesh, SunState, TruthGeom
 from .raster import clip_near_plane, rasterize
 from .shadow import build_shadow_map, lit_by_shadow_map
 
@@ -182,18 +182,57 @@ def truth_layers(sample: SampleField, mesh: SceneMesh, ground: GroundModel, s: i
                      sunlit=centre(sample.sunlit, s, margin, ny, nx).astype(np.uint8))
 
 
+# ------------------------------------------------------------------ UF-04-13
+@traced("irsim.render.glass_layer", assumptions=("A19",))
+def glass_layer(tri_id_g: np.ndarray, src_g: np.ndarray, behind: SampleField, mesh: SceneMesh, origin,
+                dirs: np.ndarray) -> tuple[GlassLayer, int]:
+    """Nearest transmissive face in front of the opaque hit, as a masked 1-D SampleField (UF-04-13).
+
+    Reuses the exact ray–triangle step of UF-04-06 with the opaque range standing in for the
+    ground distance, so a pane counts only where it is strictly closer than what lies behind it.
+    Panes behind the first one are not seen (A19).
+    """
+    front, n_fail = resolve_visibility(tri_id_g, src_g, behind.range_m, behind.point_m, behind.region_idx, mesh,
+                                       origin, dirs, behind.offaxis_cos)
+    mask = front.hit_kind == 0
+    sub = SampleField(hit_kind=np.zeros(int(mask.sum()), dtype=np.int8), face_idx=front.face_idx[mask],
+                      region_idx=np.full(int(mask.sum()), -1, dtype=np.int16), point_m=front.point_m[mask],
+                      range_m=front.range_m[mask], normal_eff=front.normal_eff[mask], cos_view=front.cos_view[mask],
+                      view_zenith_rad=front.view_zenith_rad[mask], sunlit=np.zeros(int(mask.sum()), dtype=np.uint8),
+                      offaxis_cos=front.offaxis_cos[mask])
+    return GlassLayer(mask, sub), n_fail
+
+
+def _sun_through_glass(mesh: SceneMesh, tau_face: np.ndarray, sun_dir, corners, texel_m: float, backend_kind: str,
+                       pts: np.ndarray, nrm: np.ndarray) -> np.ndarray:
+    """Product of τ over the pane groups (one shadow map per distinct τ) that block the sun at each point."""
+    factor = np.ones(pts.shape[0])
+    for tau in np.unique(tau_face[tau_face > 0]):
+        smap = build_shadow_map(mesh, sun_dir, corners, texel_m, backend_kind, faces=tau_face == tau)
+        lit, _ = lit_by_shadow_map(smap, pts, nrm, sun_dir)
+        factor = np.where(lit == 0, factor * tau, factor)
+    return factor
+
+
 # ------------------------------------------------------------------ UF-04-12
 @dataclass(frozen=True)
 class RenderResult:
     sample: SampleField
     truth: TruthGeom
     diag: dict = field(default_factory=dict)
+    glass: GlassLayer | None = None
 
 
 @traced("irsim.render.render_view", assumptions=("A1",))
 def render_view(mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: SunState, s: int, margin: int,
-                texel_m: float, engine: str = "builtin", backend_kind: str = "cpu") -> RenderResult:
-    """Rays → near clip → raster → visibility → shadows → truth for one frame (UF-04-12)."""
+                texel_m: float, engine: str = "builtin", backend_kind: str = "cpu",
+                tau_face: np.ndarray | None = None) -> RenderResult:
+    """Rays → near clip → raster → visibility → shadows → truth for one frame (UF-04-12).
+
+    tau_face (float [F], the band transmittance of each face's material) marks panes: they are left
+    out of the opaque pass, rendered as a glass layer in front of it (UF-04-13), and pass τ of the
+    direct sun to whatever lies behind them. Without panes the result is the same as before.
+    """
     if engine not in ENGINES:
         raise ConfigError("render.engine", "unknown_engine", f"{engine!r} not in {list(ENGINES)}", engine)
     dirs, offaxis = sample_grid_rays(pose, s, margin)
@@ -207,22 +246,73 @@ def render_view(mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: Sun
     x = (k * clipped[..., 0] / zc + (pose.nx - 1) / 2.0 + margin) * s + s // 2
     y = (k * clipped[..., 1] / zc + (pose.ny - 1) / 2.0 + margin) * s + s // 2
     tris = np.stack([x, y, 1.0 / zc], axis=-1) if clipped.size else np.empty((0, 3, 3))
-    _, tri_id = rasterize(tris, ws, hs, backend_kind)
+    pane = None
+    if tau_face is not None and mesh.n_faces:
+        tau_face = np.asarray(tau_face, dtype=np.float64).reshape(-1)
+        if tau_face.size != mesh.n_faces:
+            raise RenderError("bad_tau_face", f"{tau_face.size} values for {mesh.n_faces} faces")
+        pane = tau_face > 0
+        if not pane.any():
+            pane = None
+    keep = np.ones(src.size, dtype=bool) if pane is None else ~pane[src]
+    _, tri_id = rasterize(tris[keep], ws, hs, backend_kind)
     t_g, p_g, region = ground_intersections(pose.origin_m, dirs, ground)
-    sample, n_fail = resolve_visibility(tri_id, src, t_g, p_g, region, mesh, pose.origin_m, dirs, offaxis)
+    sample, n_fail = resolve_visibility(tri_id, src[keep], t_g, p_g, region, mesh, pose.origin_m, dirs, offaxis)
     diag = {"exact_hit_failures": n_fail, "n_clipped_tris": int(clipped.shape[0])}
+    glass = None
+    if pane is not None:
+        _, tri_g = rasterize(tris[~keep], ws, hs, backend_kind)
+        glass, g_fail = glass_layer(tri_g, src[~keep], sample, mesh, pose.origin_m, dirs)
+        diag.update({"glass_samples": int(glass.mask.sum()), "glass_exact_hit_failures": g_fail})
     if sun.below_horizon:
         sunlit = np.zeros((hs, ws), dtype=np.uint8)
+        g_lit = None if glass is None else np.zeros(glass.sample.shape, dtype=np.uint8)
+        factor = g_factor = None
     else:
         pts = sample.point_m.reshape(-1, 3)
         box = np.array([[pts[:, 0].min(), pts[:, 1].min(), pts[:, 2].min()],
                         [pts[:, 0].max(), pts[:, 1].max(), pts[:, 2].max()]])
         corners = np.array([[box[i, 0], box[j, 1], box[l, 2]] for i in (0, 1) for j in (0, 1) for l in (0, 1)])
-        smap = build_shadow_map(mesh, sun.dir_enu, corners, texel_m, backend_kind)
-        lit, n_out = lit_by_shadow_map(smap, pts, sample.normal_eff.reshape(-1, 3), sun.dir_enu)
+        smap = build_shadow_map(mesh, sun.dir_enu, corners, texel_m, backend_kind,
+                                faces=None if pane is None else ~pane)
+        nrm = sample.normal_eff.reshape(-1, 3)
+        lit, n_out = lit_by_shadow_map(smap, pts, nrm, sun.dir_enu)
         sunlit = lit.reshape(hs, ws)
         diag.update({"shadow_texel_m": smap.texel_m, "shadow_texel_enlarged": smap.texel_enlarged,
                      "shadow_points_outside": n_out})
-    sample = dataclasses.replace(sample, sunlit=sunlit, sunlit_set=True)
+        factor = g_factor = g_lit = None
+        if pane is not None:
+            factor = _sun_through_glass(mesh, tau_face, sun.dir_enu, corners, texel_m, backend_kind, pts,
+                                        nrm).reshape(hs, ws)
+            gs = glass.sample
+            g_lit, _ = lit_by_shadow_map(smap, gs.point_m, gs.normal_eff, sun.dir_enu)
+            g_factor = _sun_through_glass(mesh, tau_face, sun.dir_enu, corners, texel_m, backend_kind, gs.point_m,
+                                          gs.normal_eff)
+    sample = dataclasses.replace(sample, sunlit=sunlit, sunlit_set=True, sun_factor=factor)
     truth = truth_layers(sample, mesh, ground, s, margin, pose.ny, pose.nx)
-    return RenderResult(sample, truth, diag)
+    if glass is not None:
+        glass = GlassLayer(glass.mask, dataclasses.replace(glass.sample, sunlit=g_lit, sunlit_set=True,
+                                                           sun_factor=g_factor))
+        truth = _glass_truth(truth, glass, mesh, s, margin, pose.ny, pose.nx)
+    return RenderResult(sample, truth, diag, glass)
+
+
+def _glass_truth(truth: TruthGeom, glass: GlassLayer, mesh: SceneMesh, s: int, margin: int, ny: int,
+                 nx: int) -> TruthGeom:
+    """Truth layers describe the first surface on the ray, so a pane replaces what is behind it."""
+    where = np.full(glass.mask.shape, -1, dtype=np.int64)
+    where[glass.mask] = np.arange(int(glass.mask.sum()))
+    c = centre(where, s, margin, ny, nx)
+    on = c >= 0
+    if not np.any(on):
+        return truth
+    g = glass.sample
+    i = c[on]
+    mat, obj = truth.material_id.copy(), truth.object_id.copy()
+    rng, vz, lit = truth.range_m.copy(), truth.view_zenith_deg.copy(), truth.sunlit.copy()
+    mat[on] = mesh.sample_material(g.face_idx[i], g.point_m[i])
+    obj[on] = mesh.object_idx[g.face_idx[i]]
+    rng[on] = g.range_m[i]
+    vz[on] = np.degrees(g.view_zenith_rad[i])
+    lit[on] = g.sunlit[i]
+    return TruthGeom(material_id=mat, object_id=obj, range_m=rng, view_zenith_deg=vz, sunlit=lit)

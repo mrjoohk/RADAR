@@ -359,13 +359,14 @@
       - infrared: dict, model ∈ {band_gray, spectral, spectral_directional, nk}
       - band: str ∈ {SW, MW, LW}, grid: SpectralGrid
     Output:
-      - emis: EmissivityModel(kind, emissivity(cos_theta: float64 [N]) → float64 [N, L] ∈ [0, 1], clamp_count(cos_theta [N]) → int, is_gray_isotropic: bool) — 상태 없는 순수 함수
+      - emis: EmissivityModel(kind, emissivity(cos_theta: float64 [N]) → float64 [N, L] ∈ [0, 1], clamp_count(cos_theta [N]) → int, is_gray_isotropic: bool, tau_value: float ∈ [0, 1](REQ-029 대역 투과율, 없으면 0)) — 상태 없는 순수 함수
 - Algorithm Summary:
-    band_gray는 band 키 값의 상수입니다. spectral(ε 또는 R 표, ε = 1 − R)은 λ 선형 보간이고 θ 무관입니다.
+    band_gray는 band 키 값의 상수이고, 선택 transmittance {sw, mw, lw}의 band 값이 tau_value입니다(REQ-029). spectral(ε 또는 R 표, ε = 1 − R)은 λ 선형 보간이고 θ 무관입니다.
     spectral_directional은 (θ, λ) 이중 선형 보간이고, θ > θ_max면 θ_max 값을 씁니다. 그런 표본 수는 clamp_count가 돌려주고, 경고 EMISSIVITY_ANGLE_CLAMPED는 IF-07(UF-07-05)이 실행당 1회 남깁니다.
     nk는 ε_c = (n − jk)²로 R_h·R_v(RADAR REQ-026 식)를 구하고 ε(θ) = 1 − (|R_h|² + |R_v|²)/2입니다. θ 격자 0.1° 표로 만든 뒤 cos θ로 보간합니다.
 - Edge Cases:
     - band 값 없음(band_gray): ConfigError(key="materials.<id>.infrared.<band>", violated_rule="missing_band_value")
+    - transmittance: ε + τ > 1 또는 τ ∉ [0, 1] → out_of_range, 모르는 대역 키 → unknown_key, 매핑 아님·수 아님 → type_mismatch, band_gray 아닌 모델 → conflicting_fields
     - 값 ∉ [0, 1](ε 또는 R), n < 1, k < 0: ConfigError("out_of_range")
     - 표 λ가 격자를 덮지 않음: ConfigError("table_coverage")
     - 표 λ·θ 비증가, 형상 불일치: ConfigError("shape_mismatch")
@@ -377,6 +378,8 @@
       - tests/ir/unit/test_spectral_emissivity.py::test_reflectance_table_to_emissivity
       - tests/ir/unit/test_spectral_emissivity.py::test_nk_normal_incidence_and_brewster
       - tests/ir/unit/test_spectral_emissivity.py::test_directional_table_clamp_warning
+      - tests/ir/unit/test_glass_transmission.py::test_band_transmittance_is_read_per_band_and_reduces_reflectance
+      - tests/ir/unit/test_glass_transmission.py::test_bad_transmittance_is_rejected
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -418,20 +421,22 @@
 - Goal: (P1) 소재 레코드의 thermal 절에서 열 물성·층 구성·뒷면 경계조건을 만든다
 - I/O Contract:
     Input:
-      - thermal: dict, solar_absorptivity ∈ [0, 1], emissivity_lw ∈ [0, 1], layers: list[{thickness_m ≥ 1e-4, k_wmk > 0, rho_kgm3 > 0, cp_jkgk > 0}] 길이 1 ~ 50, back{type ∈ {adiabatic, exposed, fixed_temp, convective, heat_flux}, t_k | h_wm2k·t_k | q_wm2}, source
+      - thermal: dict, solar_absorptivity ∈ [0, 1], solar_transmittance ∈ [0, 1](선택, REQ-030), emissivity_lw ∈ [0, 1], layers: list[{thickness_m ≥ 1e-4, k_wmk > 0, rho_kgm3 > 0, cp_jkgk > 0}] 길이 1 ~ 50, back{type ∈ {adiabatic, exposed, fixed_temp, convective, heat_flux}, t_k | h_wm2k·t_k | q_wm2}, source
     Output:
-      - tm: ThermalMaterial(alpha_s, eps_lw, layers float64 [J_l, 4], back: BackSpec, source)
+      - tm: ThermalMaterial(alpha_s, eps_lw, layers float64 [J_l, 4], back: BackSpec, source, tau_s)
 - Algorithm Summary:
     필드 존재·범위를 검사하고 배열로 묶습니다. 뒷면 종류별 필수 값을 확인합니다.
 - Edge Cases:
     - thermal 절 없는 소재를 열 계산 면이 씀: ConfigError(key="materials.<id>.thermal", violated_rule="missing_required")
     - 층 0개 또는 51개: ConfigError("out_of_range")
     - fixed_temp인데 t_k 없음, convective인데 h 없음: ConfigError("missing_required")
+    - solar_absorptivity + solar_transmittance > 1 또는 τ_s ∉ [0, 1]: ConfigError("out_of_range")
     - 비유한 값: ConfigError("non_finite")
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_material_db.py::test_thermal_material_parsing_and_errors
+      - tests/ir/unit/test_pane_visibility.py::test_solar_transmittance_field
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -997,19 +1002,23 @@
 - Goal: (P1) 한 시각의 열 면별 일사 비율(표본점 중 일사 비율)을 계산한다
 - I/O Contract:
     Input:
-      - facets: ThermalFacets, points: float64 [N_f,S,3], sun: SunState, smap: ShadowMap | None
+      - facets: ThermalFacets, points: float64 [N_f,S,3], mesh: SceneMesh, sun: SunState, visibility: FacetVisibility | None(실행 동안 점·메시를 장치에 두는 공용 질의)
     Output:
       - lit: float32 [N_f] ∈ [0, 1]
 - Algorithm Summary:
-    태양이 수평선 아래면 0입니다. 아니면 UF-04-08을 표본점 전체에 적용해 면별 평균을 냅니다. far_ground 면은 1입니다.
+    태양이 수평선 아래면 0입니다. 아니면 표본점마다 태양 쪽에 메시 삼각형이 있는지 본 뒤(태양 방향에 수직인 평면에서 점이 삼각형 안이고 깊이 차 > 1e-6 m, 지도 해상도 없음), 면별로 비추는 점의 비율을 냅니다. far_ground 면은 1입니다.
+    CPU는 삼각형마다 격자에 담은 점을 훑고, GPU는 점 하나에 스레드 하나로 그 칸에 담은 삼각형만 봅니다. 점·삼각형 판정 식이 같고 가림은 어느 삼각형이든 하나면 되므로 두 백엔드 결과가 비트 단위로 같습니다.
 - Edge Cases:
-    - smap 없음(태양 아래): lit 전부 0
+    - 태양이 수평선 아래: lit 전부 0
+    - 메시 삼각형이 없음: 가림 없음
     - S = 1: 0 또는 1
     - 면이 태양을 등짐(n·w ≤ 0): 0
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_thermal_facets.py::test_lit_fraction_pole_shadow_cells
+      - tests/ir/unit/test_thermal_occlusion_curved.py::test_gpu_visibility_is_identical_to_cpu
+      - tests/ir/unit/test_thermal_occlusion_curved.py::test_gpu_visibility_identical_when_bins_coarsen
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1020,13 +1029,15 @@
 - Goal: 한 프레임의 센서 시점 렌더링(광선 → 클리핑 → 래스터 → 가시성 → 그림자 → 진실 레이어)을 조립한다
 - I/O Contract:
     Input:
-      - mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: SunState, s, M, texel_m, engine: str, backend: BackendHandle
+      - mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: SunState, s, M, texel_m, engine: str, backend: BackendHandle, tau_face: float64 [F] | None(REQ-029)
     Output:
-      - sample: SampleField(sunlit 포함), truth: TruthGeom
+      - sample: SampleField(sunlit 포함, 판이 있으면 sun_factor float64 [Hs,Ws]), truth: TruthGeom(판 화소는 판), glass: GlassLayer | None
 - Algorithm Summary:
     UF-04-04 → 면을 카메라 좌표로 변환 → UF-04-03 → 원근 투영(x = f·x_r/(z p)·s + 중심, q = 1/z) → UF-04-01 또는 02 → UF-04-05 → UF-04-06 순서입니다.
     태양이 떠 있으면 UF-04-07(범위 = 표본 교점 경계 + 메시 경계) → UF-04-08로 sunlit을 채우고, 마지막으로 UF-04-09를 합니다.
+    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다.
 - Edge Cases:
+    - tau_face 길이 ≠ 면 수: RenderError("bad_tau_face"); 모든 τ가 0: 판 없음과 같은 경로(결과 동일)
     - 등록되지 않은 엔진 이름: ConfigError(key="render.engine", violated_rule="unknown_engine")
     - GPU 엔진 실패: 예외 전파(IF-11이 전체 CPU 재실행)
     - 태양 아래: sunlit 전부 0, 그림자 지도 생략
@@ -1038,6 +1049,59 @@
       - tests/ir/integration/test_render_truth_integration.py::test_plate_projected_area_within_0p5pct
       - tests/ir/integration/test_render_truth_integration.py::test_pole_shadow_in_rendered_view
       - tests/ir/integration/test_render_truth_integration.py::test_cpu_gpu_render_equivalence
+      - tests/ir/integration/test_glass_integration.py::test_sun_passes_through_pane_with_tau
+      - tests/ir/integration/test_glass_integration.py::test_band_without_transmittance_keeps_pane_opaque
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-04-13
+- Parent IF: IF-04
+- Goal: 불투명 면보다 카메라에 가까운 판(τ > 0 면)을 표본마다 찾아 판 층을 만든다
+- I/O Contract:
+    Input:
+      - tri_id_g: int32 [Hs,Ws](판만 래스터한 결과), src_g: int32(잘린 판 삼각형 → 면), behind: SampleField(불투명 패스), mesh, origin: float64 [3], dirs: float64 [Hs,Ws,3]
+    Output:
+      - glass: GlassLayer(mask bool [Hs,Ws], sample: SampleField [n], n = mask 수, hit_kind 0), n_fail: int(정확 교차 실패 수)
+- Algorithm Summary:
+    UF-04-06에 판 래스터 결과를 넣고 땅 거리 자리에 behind.range_m을 줍니다. 그래서 판이 불투명 면보다 엄밀히 가까운 표본만 hit_kind 0이 되고, 그 표본을 1-D로 뽑습니다.
+    첫 판만 남기고 그 뒤의 판은 보지 않습니다(A19). sunlit·sun_factor는 UF-04-12가 채웁니다.
+- Edge Cases:
+    - 판이 불투명 면 뒤: mask false(판이 보이지 않음)
+    - 판 표본 0개: 빈 GlassLayer(합성 생략)
+    - 공유 모서리 정확 교차 실패: UF-04-06과 같은 허용 오차로 다시 시험하고 남은 수를 진단 glass_exact_hit_failures로
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/ir/unit/test_rasterizer.py::test_glass_layer_only_where_pane_is_in_front
+    Chain Verification:
+      - tests/ir/integration/test_glass_integration.py::test_night_pane_shows_what_is_behind
+      - tests/ir/integration/test_glass_integration.py::test_glass_layer_cpu_gpu_identical
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-04-14
+- Parent IF: IF-04
+- Goal: (P1) 판(τ_s > 0 면)을 지나는 빛의 몫을 열 면마다 방향별로 계산한다
+- I/O Contract:
+    Input:
+      - facets: ThermalFacets, points: float64 [N_f,S,3], mesh: SceneMesh, tau_face: float64 [F] ∈ [0, 1](면 소재의 τ_s), backend, full: FacetVisibility | None(모든 면이 가리는 기존 질의 재사용)
+    Output:
+      - PaneVisibility.fraction(w: float64 [3]) → float64 [N_f] ∈ [0, 1](UF-04-10·11이 FacetVisibility 대신 받음)
+- Algorithm Summary:
+    서로 다른 τ마다 판 무리 g_k를 만들고, 불투명 면만(V_0) → g_1 추가(V_1) → … → 모두(V_K)가 가리는 FacetVisibility를 둡니다.
+    fraction = V_K + Σ_k τ_k·(V_{k−1} − V_k)입니다. 각 표본점은 처음 가린 무리의 τ 하나만 받습니다(A19).
+- Edge Cases:
+    - tau_face 길이 ≠ 면 수 또는 τ ∉ [0, 1]: RenderError("bad_tau_face")
+    - 모든 면이 판: V_0은 가림 없음(1)
+    - 판 하나가 다른 판 뒤: 두 τ를 곱하지 않고 하나만(A19)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_pane_visibility.py::test_lit_fraction_through_panes_matches_geometry
+      - tests/ir/unit/test_pane_visibility.py::test_sky_view_through_panes_lies_between_opaque_and_open
+      - tests/ir/unit/test_pane_visibility.py::test_pane_visibility_rejects_bad_tau
+      - tests/ir/unit/test_pane_visibility.py::test_pane_visibility_gpu_identical
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---
@@ -1129,11 +1193,11 @@
 - Goal: (P1) 한 시각의 면별 흡수 단파·입사 장파·대류 계수·기온을 계산한다
 - I/O Contract:
     Input:
-      - t_s: float, sun: SunState, lit: float32 [N_f], v_sky: float64 [N_f], weather: WeatherSeries, facets, alpha_s·eps_lw float64 [N_f], T_env: float K, convection{a, b}
+      - t_s: float, sun: SunState, lit: float32 [N_f], v_sky: float64 [N_f], weather: WeatherSeries, facets, alpha_s·eps_lw float64 [N_f], T_env: float K, convection{a, b}, v_sky_sw: float64 [N_f] | None(REQ-030, 없으면 v_sky)
     Output:
       - forcing: Forcing(q_sw float64 [N_f] W/m², lw_in float64 [N_f] W/m², h_c float64 W/(m²·K), t_air float64 K)
 - Algorithm Summary:
-    q_sw = α_s·(DNI·max(0, n·ŝ)·lit + DHI·V_sky)이고, 태양이 수평선 아래면 DNI 항은 0입니다. lw_in = dlw·V_sky + (1 − V_sky)·σT_env⁴입니다.
+    q_sw = α_s·(DNI·max(0, n·ŝ)·lit + DHI·V_sky,sw)이고(V_sky,sw: 판을 τ_s만큼 지나는 하늘 조망, 판 없으면 V_sky), 태양이 수평선 아래면 DNI 항은 0입니다. lw_in = dlw·V_sky + (1 − V_sky)·σT_env⁴입니다.
     dlw가 없으면 5.31e-13·T_air⁶(Swinbank)를 쓰고 경고 SKY_LW_ESTIMATED를 실행당 1회 남깁니다. h_c = a + b·wind입니다.
 - Edge Cases:
     - V_sky ∉ [0, 1](수치 오차 ±1e-12): [0, 1]로 자름
@@ -1235,9 +1299,9 @@
     Input:
       - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode, backend: "cpu" | "gpu"(기본 cpu, 실행 백엔드를 따름)
     Output:
-      - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps})
+      - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps, lit_queries(태양이 떠 있을 때 새로 푼 일사 질의 수)})
 - Algorithm Summary:
-    V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(태양 변화 < 0.25°면 재사용) → UF-05-04 → UF-05-05 → UF-05-06을 합니다.
+    V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(지금 쓰는 방향, 없으면 이미 푼 어느 방향이든 0.25° 안이면 재사용: 예열 날마다 같은 길을 되밟는 태양. 512 MiB까지 보관) → UF-05-04 → UF-05-05 → UF-05-06을 합니다.
     본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림).
     고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다. backend = gpu이면 절점 상태, forcing(UF-05-04), 기온 따르기, 장면 평균 환경 온도(UF-05-06)를 장치 배열로 두고 UF-05-05의 GPU 풀이를 씁니다. 햇빛 질의 결과와 프레임 온도만 호스트를 오갑니다.
 - Edge Cases:
@@ -1250,6 +1314,7 @@
     Unit Verification:
       - tests/ir/unit/test_thermal_conduction.py::test_run_thermal_simulation_guards
       - tests/ir/unit/test_thermal_gpu.py::test_run_thermal_gpu_matches_cpu
+      - tests/ir/unit/test_thermal_conduction.py::test_sunlit_fractions_reused_across_spinup_days
     Chain Verification:
       - tests/ir/integration/test_thermal_solver_integration.py::test_energy_residual_and_convergence_warning
       - tests/ir/integration/test_thermal_geometry_integration.py::test_shadowed_ground_cools
@@ -1474,7 +1539,7 @@
     Output:
       - rad: SampleRadiance(l_band, l_det float64 [Hs,Ws], temperature_k = T)
 - Algorithm Summary:
-    표본 묶음마다 [n, L] 배열을 만듭니다. L = τ_v(θ_v)·[ε·B(T) + (1 − ε)/π·(E_sun·τ_s·cos_i + E_sky)] + L_path(θ_v)이고, cos_i = max(0, n_eff·ŝ)·sunlit입니다(태양 아래면 0).
+    표본 묶음마다 [n, L] 배열을 만듭니다. L = τ_v(θ_v)·[ε·B(T) + (1 − ε − τ)/π·(E_sun·τ_s·cos_i + E_sky)] + L_path(θ_v)이고, cos_i = max(0, n_eff·ŝ)·sunlit·sun_factor입니다(태양 아래면 0, τ·sun_factor는 REQ-029, 판 없으면 0·1).
     l_band = Σ_j L_j·(w_j R_j), l_det = Σ_j L_j·(w_j R_j D_j)를 j = 0 … L − 1 순서의 고정 누적 루프로 줄입니다(행렬곱·BLAS를 쓰지 않아 합 순서가 정해짐).
 - Edge Cases:
     - 음수 L(표 값 오류 등): RadiometryError("negative_radiance")
@@ -1546,11 +1611,12 @@
 - Goal: 한 프레임의 복사 계산(온도 조회 → P0/P1 분광 적분 → 화소 평균·밝기온도 → 진실 온도)을 조립한다
 - I/O Contract:
     Input:
-      - sample, mesh, ground, materials, (P1) thermal·facets, k, sun, solar, atm, grid, detector_kind, mode ∈ {p0, p1}, backend
+      - sample, mesh, ground, materials, (P1) thermal·facets, k, sun, solar, atm, grid, detector_kind, mode ∈ {p0, p1}, backend, glass: GlassLayer | None(REQ-029)
     Output:
       - rad: SampleRadiance, radiance_ap, brightness_temp_k, truth_temperature_k float32 [ny,nx], truth_v_sky float32 [ny,nx] | None
 - Algorithm Summary:
     UF-07-03 → mode가 p0이면 UF-07-04, p1이면 UF-07-05 → UF-07-06 순서이고, 진실 온도·V_sky는 중심 표본에서 뽑습니다. mode는 IF-11이 정합니다(thermal 절이 없고 모든 소재가 band_gray·lambert이면 p0).
+    판 층이 있으면 그 1-D 표본에 UF-07-03 → 04/05를 같은 mode로 돌리고 UF-07-08로 합성한 뒤 UF-07-06을 합니다. 판 화소의 온도·V_sky는 판의 값입니다.
 - Edge Cases:
     - mode = p0인데 비회색 소재: RadiometryError("mode_mismatch")
     - 하위 UF 예외: 전파
@@ -1563,6 +1629,34 @@
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_isothermal_blackbody_through_chain
       - tests/ir/integration/test_brdf_radiometry_integration.py::test_glint_appears_at_mirror_geometry
       - tests/ir/integration/test_thermal_radiometry_integration.py::test_thermal_map_equals_p0_temperature_map
+      - tests/ir/integration/test_glass_integration.py::test_run_scenario_sees_through_pane_in_swir
+      - tests/ir/integration/test_glass_integration.py::test_hollow_house_seen_through_glass_roof_warns
+      - tests/ir/integration/test_glass_integration.py::test_glass_radiometry_cpu_gpu_agree
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-07-08
+- Parent IF: IF-07
+- Goal: 판 층과 그 뒤 표면의 대역 복사휘도를 판 투과율로 합성한다
+- I/O Contract:
+    Input:
+      - behind: SampleRadiance [Hs,Ws], front: SampleRadiance [n], mask: bool [Hs,Ws](n개 true), tau: float64 [n] ∈ [0, 1], view_zenith_rad: float64 [n], atm: AtmosphereState, grid, detector_kind
+    Output:
+      - SampleRadiance [Hs,Ws](mask 밖은 behind 그대로, temperature_k는 mask에서 판의 값)
+- Algorithm Summary:
+    l = l_front + τ·(l_behind − Σ_j L_path,j·c_j)를 l_band(응답 가중)와 l_det(검출기 가중)에 각각 적용합니다.
+    두 층이 한 광선 위라 τ_v·L_path가 같고 τ가 대역 안에서 회색이므로, 분광 합성 τ_v·(L_g + τ·L_b) + L_path의 대역 적분과 같습니다.
+- Edge Cases:
+    - mask 수·tau·front 길이 불일치: RadiometryError("glass_shape_mismatch")
+    - τ ∉ [0, 1]: RadiometryError("bad_transmittance")
+    - τ = 0: 판 자신의 복사휘도만(불투명 판과 같음)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_glass_transmission.py::test_composite_equals_spectral_formula
+      - tests/ir/unit/test_glass_transmission.py::test_composite_rejects_bad_inputs
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---
@@ -2712,4 +2806,33 @@
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-12-19
+- Parent IF: IF-12
+- Goal: 배치 파일대로 인계 자산을 놓고 겹침을 검사해 실행 config를 만든다
+- I/O Contract:
+    Input:
+      - layout: dict | Path(YAML·JSON) {assets_root: str, place: [{asset, id?, at_m: [x, y] m, yaw_deg? °} | {asset, id?, scatter: {polygon_m: [[x, y]] ≥ 3, count ≥ 1, seed ≥ 0, min_gap_m ≥ 0 (기본 0), yaw_deg: float | "random"}}]}
+      - base: dict | Path | None(기본 config), fit_ground: bool
+    Output:
+      - (config dict: scene.objects += [{id, mesh_path 절대 경로 str, position_m [x, y, 0.0], yaw_deg}], report {placed: [{id, asset, at_m, yaw_deg, footprint_m [4, 2]}], scatter_tries {id: n}, warnings [code: detail]})
+- Algorithm Summary:
+    자산마다 assets_root/assets/<id>/asset.json의 dimensions_m x·y로 발자국 직사각형(원점 = 바닥 가운데)을 yaw만큼 돌림. 고정 배치를 먼저 놓고, 흩뿌리기는 default_rng(seed)로 다각형 경계 상자 안 균등 위치·yaw를 뽑아 네 꼭짓점이 다각형 안이고 다각형 변과 만나지 않으며 놓인 모든 발자국과 겹치지 않으면 받음(count × 200번까지).
+    겹침은 두 직사각형을 각각 min_gap_m/2만큼 넓혀 분리축 검사(SAT)로 판정(모서리 근처는 최대 √2배까지 보수적). 고정 배치끼리는 넓히지 않음.
+    기본 config의 thermal.ground_extent_m [x0, x1, y0, y1] 밖으로 나간 발자국은 경고 LAYOUT_OUTSIDE_GROUND, fit_ground면 모든 발자국 + 5 m를 덮도록 넓힘.
+- Edge Cases:
+    - 자산 GLB·asset.json 없음: ConfigError(source_unreadable); dimensions_m 없음·0 이하: ConfigError(missing_required / out_of_range)
+    - 고정 배치 겹침, id가 기본 config·배치에서 겹침: ConfigError(conflicting_fields, 두 id)
+    - 흩뿌리기를 다 놓지 못함: ConfigError(out_of_range, 놓은 수 / count); 다각형 꼭짓점 < 3: ConfigError(invalid_polygon)
+    - 모르는 키: ConfigError(unknown_key); at_m과 scatter 둘 다 또는 둘 다 없음: ConfigError(conflicting_fields / missing_required)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_layout.py::test_fixed_and_scattered_placement_is_deterministic_and_clear
+      - tests/ir/unit/test_layout.py::test_layout_errors
+      - tests/ir/unit/test_layout.py::test_ground_extent_warning_and_fit
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local (P1 실행까지는 tests/ir/integration/test_layout_integration.py::test_layout_config_runs)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

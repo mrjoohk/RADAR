@@ -1,6 +1,6 @@
 """IF-04 P1 thermal-geometry queries.
 
-UF-04-10 sky_view_factors   UF-04-11 lit_fraction
+UF-04-10 sky_view_factors   UF-04-11 lit_fraction   UF-04-14 PaneVisibility
 
 Both ask whether mesh triangles lie ahead of facet sample points along one direction. The
 triangles are rasterized at the sample points themselves rather than on a texel grid (an
@@ -122,54 +122,99 @@ def occluded_along(mesh: SceneMesh, points, w) -> np.ndarray:
 
 
 _KERNEL_SRC = r"""
+// GPU form of occluded_along: the same point-in-triangle and depth tests, point-major. The triangles are
+// binned on a grid in the plane perpendicular to w; each sample point tests the triangles of its cell and
+// stops at the first one ahead of it. A point is dark if any triangle is ahead, so the order of the tests
+// cannot change the answer.
 extern "C" __global__
-void occlude(const double* __restrict__ tu, const double* __restrict__ tv, const double* __restrict__ tq,
-             const int* __restrict__ start, const double* __restrict__ pu, const double* __restrict__ pv,
-             const double* __restrict__ pq, double u0, double v0, double cell, int nu, int nv, int nf, double tol,
-             unsigned char* __restrict__ hit)
+void tri_prep(const double* __restrict__ tu, const double* __restrict__ tv, const double* __restrict__ tq,
+              int nf, double u0, double v0, double cell, int nu, int nv,
+              double* __restrict__ T, double* __restrict__ a2o, double* __restrict__ qmo, int* __restrict__ box)
 {
-    int f = blockIdx.x;
+    int f = blockDim.x * blockIdx.x + threadIdx.x;
     if (f >= nf) return;
     double x0 = tu[f], x1 = tu[f + nf], x2 = tu[f + 2 * nf];
     double y0 = tv[f], y1 = tv[f + nf], y2 = tv[f + 2 * nf];
     double q0 = tq[f], q1 = tq[f + nf], q2 = tq[f + 2 * nf];
     double a2 = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0);
-    if (a2 == 0.0) return;
+    if (a2 == 0.0) { box[4 * f] = 1; box[4 * f + 1] = 0; box[4 * f + 2] = 1; box[4 * f + 3] = 0; return; }
     if (a2 < 0.0) {
         double s;
         s = x1; x1 = x2; x2 = s;  s = y1; y1 = y2; y2 = s;  s = q1; q1 = q2; q2 = s;
         a2 = -a2;
     }
-    double qm = fmax(q0, fmax(q1, q2));
+    T[9 * f] = x0; T[9 * f + 1] = x1; T[9 * f + 2] = x2;
+    T[9 * f + 3] = y0; T[9 * f + 4] = y1; T[9 * f + 5] = y2;
+    T[9 * f + 6] = q0; T[9 * f + 7] = q1; T[9 * f + 8] = q2;
+    a2o[f] = a2;
+    qmo[f] = fmax(q0, fmax(q1, q2));
     int j0 = (int)((fmin(x0, fmin(x1, x2)) - u0) / cell), j1 = (int)((fmax(x0, fmax(x1, x2)) - u0) / cell);
     int i0 = (int)((fmin(y0, fmin(y1, y2)) - v0) / cell), i1 = (int)((fmax(y0, fmax(y1, y2)) - v0) / cell);
-    j0 = max(0, min(j0, nu - 1)); j1 = max(0, min(j1, nu - 1));
-    i0 = max(0, min(i0, nv - 1)); i1 = max(0, min(i1, nv - 1));
-    double d12x = x2 - x1, d12y = y2 - y1, d20x = x0 - x2, d20y = y0 - y2, d01x = x1 - x0, d01y = y1 - y0;
-    for (int i = i0; i <= i1; ++i) {
-        int b = start[(long long)i * nu + j1 + 1];
-        for (int p = start[(long long)i * nu + j0] + threadIdx.x; p < b; p += blockDim.x) {
-            if (hit[p] || !(qm > pq[p] + tol)) continue;
-            double x = pu[p], y = pv[p];
-            double e0 = d12x * (y - y1) - d12y * (x - x1);
-            if (!(e0 >= 0.0)) continue;
-            double e1 = d20x * (y - y2) - d20y * (x - x2);
-            if (!(e1 >= 0.0)) continue;
-            double e2 = d01x * (y - y0) - d01y * (x - x0);
-            if (!(e2 >= 0.0)) continue;
-            if ((e0 * q0 + e1 * q1 + e2 * q2) / a2 > pq[p] + tol) hit[p] = 1;
+    box[4 * f] = max(0, min(j0, nu - 1)); box[4 * f + 1] = max(0, min(j1, nu - 1));
+    box[4 * f + 2] = max(0, min(i0, nv - 1)); box[4 * f + 3] = max(0, min(i1, nv - 1));
+}
+
+extern "C" __global__
+void occlude_facets(const double* __restrict__ px, const double* __restrict__ py, const double* __restrict__ pz,
+                    const unsigned char* __restrict__ front, int nfac, int ns,
+                    double au0, double au1, double au2, double av0, double av1, double av2,
+                    double aw0, double aw1, double aw2, double u0, double u1, double v0, double v1, double qall,
+                    const double* __restrict__ T, const double* __restrict__ a2o, const double* __restrict__ qmo,
+                    const int* __restrict__ cstart, const int* __restrict__ ctri, double cell, int nu, int nv,
+                    double tol, int* __restrict__ dark)
+{
+    // one thread per sample point; points are stored sample-major ([S][N_f]) so neighbouring threads read
+    // neighbours; a dark point adds one to its facet
+    long long p = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    if (p >= (long long)nfac * ns) return;
+    int f = (int)(p % nfac);
+    if (!front[f]) return;
+    {
+        {
+            double X = px[p], Y = py[p], Z = pz[p];
+            double x = X * au0 + Y * au1 + Z * au2;      // the same sums as _dot on the host
+            double y = X * av0 + Y * av1 + Z * av2;
+            double q = X * aw0 + Y * aw1 + Z * aw2;
+            if (!(x >= u0 && x <= u1 && y >= v0 && y <= v1 && q < qall)) return;
+            double z = q + tol;
+            int j = max(0, min((int)((x - u0) / cell), nu - 1));
+            int i = max(0, min((int)((y - v0) / cell), nv - 1));
+            long long c = (long long)i * nu + j;
+            for (int e = cstart[c]; e < cstart[c + 1]; ++e) {
+                int t = ctri[e];
+                if (!(qmo[t] > z)) continue;
+                const double* g = T + 9 * (long long)t;
+                double x0 = g[0], x1 = g[1], x2 = g[2], y0 = g[3], y1 = g[4], y2 = g[5];
+                double e0 = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
+                if (!(e0 >= 0.0)) continue;
+                double e1 = (x0 - x2) * (y - y2) - (y0 - y2) * (x - x2);
+                if (!(e1 >= 0.0)) continue;
+                double e2 = (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0);
+                if (!(e2 >= 0.0)) continue;
+                if ((e0 * g[6] + e1 * g[7] + e2 * g[8]) / a2o[t] > z) { atomicAdd(dark + f, 1); return; }
+            }
         }
     }
 }
 """
-_KERNEL = None
+_MODULE = None
+_MAX_ENTRIES = 1 << 26        # (triangle, cell) pairs; the grid coarsens until they fit or is one cell
 
 
-def _kernel(cp):
-    global _KERNEL
-    if _KERNEL is None:
-        _KERNEL = cp.RawKernel(_KERNEL_SRC, "occlude", options=("--fmad=false",))
-    return _KERNEL
+def _kernels(cp):
+    global _MODULE
+    if _MODULE is None:
+        _MODULE = cp.RawModule(code=_KERNEL_SRC, options=("--fmad=false",))
+    return _MODULE.get_function("tri_prep"), _MODULE.get_function("occlude_facets")
+
+
+class _FaceSet:
+    """The occluding part of a mesh: its vertices and a subset of its faces."""
+
+    def __init__(self, mesh: SceneMesh, faces: np.ndarray):
+        self.vertices = mesh.vertices
+        self.faces = mesh.faces[np.asarray(faces, dtype=bool)]
+        self.n_faces = int(self.faces.shape[0])
 
 
 class FacetVisibility:
@@ -177,14 +222,19 @@ class FacetVisibility:
 
     Build once per run: the GPU backend keeps the points and the mesh on the device. Both
     backends evaluate the same expressions in the same order and return identical fractions.
+    faces (bool [F]) limits the occluders to those mesh faces.
     """
 
-    def __init__(self, facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh, backend_kind: str = "cpu"):
+    def __init__(self, facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh, backend_kind: str = "cpu",
+                 faces: np.ndarray | None = None):
+        if faces is not None:
+            mesh = _FaceSet(mesh, faces)
         self.facets, self.points, self.mesh = facets, np.asarray(points, dtype=np.float64), mesh
         self.gpu = backend_kind == "gpu" and mesh.n_faces > 0
         if self.gpu:
             import cupy as cp
-            self._p = cp.asarray(self.points.reshape(-1, 3))
+            pts = self.points.reshape(facets.n, -1, 3)                       # [N_f, S, 3] -> 3 x [S, N_f]
+            self._px, self._py, self._pz = (cp.asarray(np.ascontiguousarray(pts[:, :, k].T)) for k in range(3))
             self._v = cp.asarray(mesh.vertices)
             self._f = cp.asarray(np.asarray(mesh.faces, dtype=np.int64).T)
 
@@ -207,38 +257,80 @@ class FacetVisibility:
         import cupy as cp
         try:
             au, av, w = shadow_axes(w)
-            pu, pv, pq = _dot(self._p, au), _dot(self._p, av), _dot(self._p, w)
             tu, tv, tq = (cp.ascontiguousarray(_dot(self._v, x)[self._f]) for x in (au, av, w))
             u0, u1, v0, v1, qm = (float(x) for x in cp.stack([tu.min(), tu.max(), tv.min(), tv.max(), tq.max()]).get())
             s = self.points.shape[1]
-            ok = cp.repeat(cp.asarray(front), s)
-            sel = cp.nonzero(ok & (pu >= u0) & (pu <= u1) & (pv >= v0) & (pv <= v1) & (pq < qm))[0]
-            if sel.size == 0:
-                return np.zeros(front.size)
-            cell = _cell_size(u1 - u0, v1 - v0, int(sel.size))
-            nu, nv = int((u1 - u0) / cell) + 1, int((v1 - v0) / cell) + 1
-            code = (cp.clip(((pv[sel] - v0) / cell).astype(cp.int64), 0, nv - 1) * nu
-                    + cp.clip(((pu[sel] - u0) / cell).astype(cp.int64), 0, nu - 1))
-            start = cp.concatenate([cp.zeros(1, dtype=cp.int32),
-                                    cp.cumsum(cp.bincount(code, minlength=nu * nv)).astype(cp.int32)])
-            sel = sel[cp.argsort(code)]
-            hit = cp.zeros(sel.size, dtype=cp.uint8)
+            nfac = int(front.size)
             nf = int(self._f.shape[1])
-            _kernel(cp)((nf,), (32,), (tu, tv, tq, start, pu[sel], pv[sel], pq[sel], np.float64(u0), np.float64(v0),
-                                       np.float64(cell), np.int32(nu), np.int32(nv), np.int32(nf),
-                                       np.float64(AHEAD_TOL_M), hit))
-            dark = cp.zeros(front.size * s, dtype=cp.uint8)
-            dark[sel] = hit
-            return dark.reshape(front.size, s).sum(axis=1).get().astype(np.float64)
+            prep, occlude = _kernels(cp)
+            tri = cp.empty(9 * nf)
+            a2, qmax = cp.empty(nf), cp.empty(nf)
+            box = cp.empty(4 * nf, dtype=cp.int32)
+            cell = _cell_size(u1 - u0, v1 - v0, nf)
+            while True:                                   # bin the triangles; coarsen if the bins overflow
+                nu, nv = int((u1 - u0) / cell) + 1, int((v1 - v0) / cell) + 1
+                prep(((nf + 127) // 128,), (128,), (tu, tv, tq, np.int32(nf), np.float64(u0), np.float64(v0),
+                                                    np.float64(cell), np.int32(nu), np.int32(nv), tri, a2, qmax, box))
+                b = box.reshape(nf, 4).astype(cp.int64)
+                wide, high = cp.maximum(b[:, 1] - b[:, 0] + 1, 0), cp.maximum(b[:, 3] - b[:, 2] + 1, 0)
+                count = wide * high
+                total = int(count.sum())
+                if total <= _MAX_ENTRIES or (nu == 1 and nv == 1):  # one cell: every triangle once
+                    break
+                cell *= 2.0
+            ids = cp.repeat(cp.arange(nf, dtype=cp.int64), count)
+            local = cp.arange(total, dtype=cp.int64) - cp.repeat(cp.cumsum(count) - count, count)
+            wd = cp.maximum(wide[ids], 1)
+            code = (b[ids, 2] + local // wd) * nu + b[ids, 0] + local % wd
+            order = cp.argsort(code)
+            ctri = ids[order].astype(cp.int32)
+            cstart = cp.searchsorted(code[order], cp.arange(nu * nv + 1, dtype=cp.int64)).astype(cp.int32)
+            dark = cp.zeros(nfac, dtype=cp.int32)
+            f64 = np.float64
+            occlude(((nfac * s + 255) // 256,), (256,),
+                    (self._px, self._py, self._pz, cp.asarray(front.astype(np.uint8)), np.int32(nfac), np.int32(s),
+                     *(f64(c) for c in (*au, *av, *w)), f64(u0), f64(u1), f64(v0), f64(v1), f64(qm),
+                     tri, a2, qmax, cstart, ctri, f64(cell), np.int32(nu), np.int32(nv), f64(AHEAD_TOL_M), dark))
+            return dark.get().astype(np.float64)
         except cp.cuda.memory.OutOfMemoryError as exc:             # pragma: no cover - device dependent
             raise RenderError("gpu_oom", str(exc)) from exc
         except Exception as exc:                                   # pragma: no cover - device dependent
             raise BackendError("gpu", "gpu", f"occlusion kernel failed: {exc}") from exc
 
 
+class PaneVisibility:
+    """Visibility through panes (UF-04-14): opaque faces block, a pane passes τ of the light (REQ-030).
+
+    With the pane groups g_1 … g_K (one per distinct τ) and V_k the free share when the opaque faces and
+    g_1 … g_k block (V_0: opaque only, V_K: all faces), the result is V_K + Σ_k τ_k·(V_{k−1} − V_k). A
+    point behind a pane counts once, with the τ of the first group in that order that covers it (A19).
+    """
+
+    def __init__(self, facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh, tau_face: np.ndarray,
+                 backend_kind: str = "cpu", full: FacetVisibility | None = None):
+        tau_face = np.asarray(tau_face, dtype=np.float64).reshape(-1)
+        if tau_face.size != mesh.n_faces or np.any(tau_face < 0) or np.any(tau_face > 1):
+            raise RenderError("bad_tau_face", f"{tau_face.size} values in [0, 1] expected for {mesh.n_faces} faces")
+        self.taus = [float(t) for t in np.unique(tau_face[tau_face > 0])]
+        blocking = tau_face == 0
+        self.levels = [FacetVisibility(facets, points, mesh, backend_kind, faces=blocking.copy())]
+        for k, tau in enumerate(self.taus):
+            blocking = blocking | (tau_face == tau)
+            last = k == len(self.taus) - 1
+            self.levels.append(full if (last and full is not None)
+                               else FacetVisibility(facets, points, mesh, backend_kind, faces=blocking.copy()))
+
+    def fraction(self, w) -> np.ndarray:
+        v = [lv.fraction(w) for lv in self.levels]
+        out = v[-1].copy()
+        for k, tau in enumerate(self.taus):
+            out += tau * (v[k] - v[k + 1])
+        return out
+
+
 @traced("irsim.render.sky_view_factors", assumptions=("A12",))
 def sky_view_factors(facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh, n_dirs: int,
-                     visibility: FacetVisibility | None = None) -> np.ndarray:
+                     visibility: FacetVisibility | PaneVisibility | None = None) -> np.ndarray:
     """V = (1/π)·Σ_d vis̄_d·max(0, n·ω_d)·2π/D per facet; far-ground facets are 1 (UF-04-10)."""
     if n_dirs < 64:
         raise ConfigError("thermal.svf_directions", "out_of_range", f"{n_dirs} < 64", n_dirs)
@@ -253,7 +345,7 @@ def sky_view_factors(facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh,
 
 @traced("irsim.render.lit_fraction")
 def lit_fraction(facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh, sun: SunState,
-                 visibility: FacetVisibility | None = None) -> np.ndarray:
+                 visibility: FacetVisibility | PaneVisibility | None = None) -> np.ndarray:
     """Fraction of a facet's sample points that see the sun (0 below the horizon; far ground 1) (UF-04-11)."""
     if sun.below_horizon:
         return np.zeros(facets.n, dtype=np.float32)

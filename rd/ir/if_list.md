@@ -41,9 +41,10 @@
     - `DEGENERATE_FACES_REMOVED`, `EMPTY_SCENE`
     - `ATMOSPHERE_ALTITUDE_MISMATCH`, `SUPERSAMPLING_LOW`, `PIXELS_SATURATED`, `GPU_FALLBACK`
     - `EMISSIVITY_ANGLE_CLAMPED`(IF-07이 소재 모델의 클램프 개수를 받아 실행당 1회 기록), `SKY_LW_ESTIMATED`, `THERMAL_NOT_CONVERGED`, `THERMAL_DEPTH_SHALLOW`
-    - `FACES_SEEN_FROM_BEHIND`(P1, IF-11이 객체마다 실행당 1회 기록. 온도를 푸는 면이 뒤쪽에서 보이면 렌더링은 양면이지만 열 모델은 반시계 쪽만 풀어 그 면의 온도가 반대쪽 값임을 알림)
+    - `FACES_SEEN_FROM_BEHIND`(P1, IF-11이 객체마다 실행당 1회 기록. 온도를 푸는 면이 뒤쪽에서 보이면 렌더링은 양면이지만 열 모델은 반시계 쪽만 풀어 그 면의 온도가 반대쪽 값임을 알림. 판 너머로 보인 표본은 세지 않음)
+    - `BACK_FACES_THROUGH_GLASS`(P1, REQ-029. 판 너머로 온도를 푸는 면의 안쪽이 보이면 객체마다 실행당 1회. 내부 면이 모델링되지 않아 바깥면 온도가 보임을 알림)
     - `UNVALIDATED_MATERIAL`
-    - `MATERIAL_FROM_ALIAS`, `MAPPING_MODEL_CHANGED`, `UNMAPPED_PARTS_DEFAULTED`, `DOUBLE_SIDED_SOLVED`(IF-12, REQ-021)
+    - `MATERIAL_FROM_ALIAS`, `MAPPING_MODEL_CHANGED`, `UNMAPPED_PARTS_DEFAULTED`, `DOUBLE_SIDED_SOLVED`(IF-12, REQ-021), `LAYOUT_OUTSIDE_GROUND`(IF-12, REQ-028)
 - **난수:** 모든 난수는 IF-11이 만듭니다. `SeedSequence(run.seed).spawn(2)` → (noise_root, fpn)입니다. 프레임 k의 잡음 생성기는 `Generator(PCG64(noise_root.spawn(K)[k]))`입니다. 열 면 표본점은 `SeedSequence(thermal.sample_seed, spawn_key=(7,))`에서 뽑습니다(기본 0, run.seed와 독립이라 seed만 다른 실행의 signal_ideal이 같음). 장치 난수는 없습니다(REQ-018).
 - **백엔드:**
   - `radarsim.runner.core.select_backend`와 `radarsim.types.BackendHandle(kind, xp)`를 재사용합니다.
@@ -122,12 +123,14 @@
     P1에서 고정 온도가 없는 면은 소재의 thermal 절이 필요합니다.
     P1 메시 세분은 최대 변이 max_facet_m 이하가 될 때까지 가장 긴 변의 중점으로 이분합니다. 세분해도 면적 합과 법선은 보존됩니다.
     소재 모델 객체는 순수 함수(상태 없음)이고, CPU/GPU 배열 모두 받습니다(xp 인자).
+    (REQ-030) thermal 절은 선택 필드 solar_transmittance(광대역 태양 투과율 τ_s)를 가질 수 있고, ThermalMaterial.tau_s가 됩니다. α_s + τ_s > 1이면 out_of_range입니다.
+    (REQ-029) band_gray 소재는 선택 필드 transmittance {sw, mw, lw}를 가질 수 있습니다. MaterialRecord.ir.tau가 이번 대역의 τ(없으면 0)이고, ρ_DHR = 1 − ε − τ입니다. ε + τ > 1이면 out_of_range, band_gray가 아니면 conflicting_fields입니다.
 - Failure Modes:
     - 메시 읽기 실패·색인 범위 밖·빈 메시 → SceneError(mesh_unreadable / mesh_index_out_of_range / mesh_empty)
     - usemtl 매핑 없음, 없는 소재, temperature_map 길이 불일치, P0 고정 온도 누락 → ConfigError(unmapped_part / unknown_material / temperature_map_shape / missing_temperature)
     - 소재 DB의 출처 누락·범위 밖·중복 id·요청 대역 값 없음·분광 표 범위 부족 → ConfigError(missing_source / out_of_range / duplicate_material / missing_band_value / table_coverage)
     - 퇴화 삼각형 → 제거 + 경고 DEGENERATE_FACES_REMOVED, 객체 0개 → 경고 EMPTY_SCENE
-- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027
+- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027, REQ-029, REQ-030
 
 ---
 
@@ -168,7 +171,8 @@
     mesh, ground, pose, sun, s ∈ [1, 16], margin_px M, shadow_texel_m > 0, backend: BackendHandle
     (P1) facets: ThermalFacets, directions: float64 [D,3](상반구 Fibonacci 격자, 균등 입체각 2π/D; 코사인 가중은 V 합에서 max(0, n̂·ω)로 넣음), 표본점 float64 [N_f, S, 3]
 - Output Contract:
-    render_view(pose, sun) → (SampleField, TruthGeom: material_id, object_id, range_m, view_zenith_deg, sunlit)
+    render_view(pose, sun, tau_face?) → (SampleField, TruthGeom: material_id, object_id, range_m, view_zenith_deg, sunlit, GlassLayer | None)
+    (REQ-029) tau_face float64 [F](면 소재의 대역 τ)가 있으면 τ > 0인 면(판)은 불투명 패스에서 빠지고, 그 앞에 있는 판이 GlassLayer(mask bool [Hs,Ws], 가려진 표본만의 1-D SampleField)가 됩니다. SampleField.sun_factor float64 [Hs,Ws](판을 지나는 직달 햇빛 비, 판 없으면 None)를 더합니다. 진실 레이어는 첫 면(판)을 적습니다.
     shadow_query(sun, points_m [N,3], normals [N,3]) → uint8 [N] {1 = 일사}
     sky_view_factor(facets, directions) → float64 [N_f] ∈ [0, 1]
     lit_fraction(facets, sun, samples) → float32 [N_f] ∈ [0, 1]
@@ -177,11 +181,13 @@
     근평면은 1 m입니다. 근평면 뒤 삼각형은 버리고, 걸친 삼각형은 잘라 다각형을 삼각분할합니다.
     지면은 해석 평면 교차이고, 객체 깊이와 비교해 가까운 쪽을 고릅니다(D-IR2).
     그림자 지도 범위는 렌더링된 표본 점들의 경계 상자 + 객체 경계 상자입니다. 텍셀 수가 8192²를 넘으면 텍셀을 키우고 실제 값을 metadata에 기록합니다.
+    (REQ-030) 열 질의: τ_s > 0 면을 판으로 보는 PaneVisibility(fraction(w) = V_K + Σ τ_k·(V_{k−1} − V_k))가 lit_fraction과 단파 하늘 조망에 쓰입니다. 장파 하늘 조망은 모든 면이 가립니다.
+    (REQ-029) 판은 그림자 지도에서 빠지고, 서로 다른 τ마다 판만 그린 그림자 지도를 하나씩 더 만들어 그 지도가 가리는 점의 sun_factor에 τ를 곱합니다. 판은 첫 장만 봅니다(A19). 판이 없으면 결과가 이전과 같습니다.
 - Failure Modes:
     - 래스터 엔진 실패·메모리 부족 → RenderError(detail), GPU면 IF-11의 fallback 규칙
     - 투영 결과 NaN/Inf → RenderError("non_finite_projection")
     - 엔진 이름이 등록되지 않음 → ConfigError(key="render.engine", violated_rule="unknown_engine")
-- Linked REQs: REQ-006, REQ-014
+- Linked REQs: REQ-006, REQ-014, REQ-029, REQ-030
 
 ---
 
@@ -201,12 +207,13 @@
     T_env(scene_mean)는 직전 단계의 객체·지면 셀 면적 가중 평균입니다.
     기상은 시간 선형 보간이고 외삽하지 않습니다.
     lit_fraction은 시간 단계마다 IF-04에 질의합니다. 태양 방향 변화가 0.25° 미만이면 직전 결과를 다시 씁니다.
+    (REQ-030) 판이 있으면 산란 단파는 V_sky,sw(판 τ_s만큼 통과)로, 장파는 V_sky(판 불투명)로 가중합니다. 판이 없으면 둘이 같습니다.
 - Failure Modes:
     - 기상 범위 부족·열 누락·비단조 시각 → ConfigError(weather_coverage / missing_required / parse_error)
     - 격자 셀 수 > 4×10⁶ → ConfigError(thermal_grid_too_large), 열 상태(N_f·J_max·8 B × 8) > 4 GB 또는 프레임 온도(K·N_f·4 B) > 1 GB → ConfigError(thermal_memory_too_large)(층 격자 구성 직후, 시간 적분 전)
     - 풀이 중 비유한 온도·음의 온도 → ThermalError(facet_index)
     - 예열 미수렴 → 경고 THERMAL_NOT_CONVERGED, dlw 없음 → 경고 SKY_LW_ESTIMATED, 얕은 지면층 → 경고 THERMAL_DEPTH_SHALLOW
-- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027
+- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030
 
 ---
 
@@ -249,11 +256,12 @@
     분광 적분은 표본 묶음(기본 2¹⁶ 표본 × L) 단위입니다. λ 축 합은 j = 0 … L − 1 순서의 고정 누적 루프이고 행렬곱(BLAS)을 쓰지 않습니다. 그래서 같은 백엔드에서 묶음 크기만 다른 두 호출의 결과가 비트 동일합니다. CPU·GPU 사이는 REQ-018 허용 오차를 따릅니다.
     밝기온도 역산은 대역 플랑크 표(T 100 ~ 3000 K, 1 K 간격, 실행당 1회)의 단조 보간 + 해석 미분 Newton 3회입니다.
     소재 모델의 방향 방사율 클램프 개수(clamp_count)를 모아, 0보다 크면 실행당 한 번 경고 EMISSIVITY_ANGLE_CLAMPED(개수)를 남깁니다.
+    (REQ-029) 반사 항의 ρ는 1 − ε − τ입니다. 직달 햇빛의 cos_i에 sun_factor를 곱합니다. GlassLayer가 있으면 판 표본의 복사휘도를 따로 계산해 L = L_g + τ·(L_b − L_path) 로 대역 공간에서 합성합니다(같은 광선이라 τ_v·L_path가 같고 τ가 대역 안 회색이라 분광 합성과 같음). 판 화소의 진실 온도·V_sky는 판의 값입니다.
 - Failure Modes:
     - 온도가 없거나 비유한 표본 → RadiometryError("missing_temperature")
     - 음의 복사휘도 → RadiometryError("negative_radiance")
     - 밝기온도 역산 범위 밖(대역량이 표 범위 밖) → 해당 화소 NaN + metadata 집계(오류 아님)
-- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027
+- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027, REQ-029
 
 ---
 
@@ -353,7 +361,7 @@
 ## IF-12 — 3D 모델 교환 (USD·glTF 적재, 계수 매핑, 결과 내보내기)
 - IF-ID: IF-12
 - Title: USD·glTF 모델을 RawMesh로 읽고 면마다 소재·부품 조건을 정하며, 면 온도를 원본 모델로 돌려준다
-- Producer: 모델 파일(.usd/.usda/.usdc/.gltf/.glb), 매핑 파일(.yaml), 소재 DB 별칭, 실행 산출물, 게임 엔진 원본 자산(.fbx 등, Blender로 .glb로 바꿈)
+- Producer: 모델 파일(.usd/.usda/.usdc/.gltf/.glb), 매핑 파일(.yaml), 소재 DB 별칭, 실행 산출물, 게임 엔진 원본 자산(.fbx 등, Blender로 .glb로 바꿈), 배치 파일과 인계 자산 폴더(assets/<id>/export/<id>.glb + asset.json)
 - Consumer: IF-02(RawMesh·부품 표), IF-09(face_temperature_k, metadata.mapping), 사용자(내보낸 USD·glTF, Unity·Unreal용 FBX·GLB, Blender 태그 도구용 소재 목록)
 - Input Contract:
     mesh_path, mapping_path(선택), config parts(선택), 소재 DB 별칭, (내보내기) run_dir·원본 모델
@@ -361,6 +369,7 @@
     ImportedMesh = RawMesh + part_key str[F] + node_path str[F] + tags {part_key|node_path → 부품 조건} + double_sided {part_key → bool}
     PartTable {part_key → {material, temperature_k?, thickness_m?, back?, origin}}, 해석 보고
     내보낸 파일(USD 층, glTF, 엔진용 FBX·GLB + .irsim.json)
+    배치한 config(scene.objects에 자산 GLB·위치·회전) + 배치 보고(REQ-028)
 - Constraints:
     정점은 m·z-up 오른손으로 바꿔 냅니다. 이후 IF-02의 transform_vertices는 axes = z_up으로 부릅니다.
     태그에는 소재 id와 부품 조건만 둡니다. 방사율·열물성 수치는 받지 않습니다(소재 DB가 정본).
@@ -370,8 +379,9 @@
     - 매핑 없음·모호·모르는 소재·axes 충돌 → ConfigError(unmapped_part / ambiguous_mapping / unknown_material / conflicting_fields)
     - 모델이 바뀐 뒤 내보내기 → ProductError(model_changed)
     - 엔진 자산 변환에 쓰는 Blender 없음·실패 → SceneError(tool_missing / tool_failed)
-    - 경고: MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED
-- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024, REQ-025, REQ-026
+    - 배치: 자산·asset.json 없음 → ConfigError(source_unreadable / missing_required), 발자국 겹침·id 겹침 → ConfigError(conflicting_fields), 흩뿌리기 실패 → ConfigError(out_of_range)
+    - 경고: MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED, LAYOUT_OUTSIDE_GROUND
+- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024, REQ-025, REQ-026, REQ-028
 
 ---
 
@@ -406,6 +416,9 @@
 | REQ-025 | IF-12 | COVERED |
 | REQ-026 | IF-12, IF-02 | COVERED |
 | REQ-027 | IF-01, IF-02, IF-05, IF-07 | COVERED |
+| REQ-028 | IF-12 | COVERED |
+| REQ-029 | IF-02, IF-04, IF-07 | COVERED |
+| REQ-030 | IF-02, IF-04, IF-05 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

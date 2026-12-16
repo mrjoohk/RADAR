@@ -884,6 +884,122 @@
 
 ---
 
+### REQ-028 — 인계 자산으로 장면 배치
+- ID: REQ-028
+- Title: 인계 자산 폴더(assets/<id>/export/<id>.glb + asset.json)의 자산을 배치 파일대로 놓고(고정 위치·회전, 다각형 안 무작위 흩뿌리기) 실행 config를 만든다
+- Context: Blender 인계 자산은 하나씩 만들어집니다. config의 scene.objects로 여러 자산을 놓을 수는 있지만, 손으로 위치를 적으면 자산끼리 겹치는지 알 수 없고 나무 수십 그루를 흩뿌릴 방법이 없었습니다.
+- Inputs:
+    배치 파일(YAML·JSON): assets_root(인계 프로젝트 폴더, 배치 파일 기준 상대 경로 가능), place: [{asset, id?, at_m: [x, y], yaw_deg?}] 또는 [{asset, id?, scatter: {polygon_m, count, seed, min_gap_m?, yaw_deg?: 수 | "random"}}]
+    기본 config(YAML·JSON, 선택): 장면·센서·날씨 등. 배치한 자산을 scene.objects 뒤에 붙임
+    자산 asset.json의 dimensions_m {x, y, z}(원점 = 바닥 가운데, 인계 규칙)
+- Outputs:
+    config dict(·YAML 파일): scene.objects에 {id, mesh_path(절대 경로), position_m [x, y, 0], yaw_deg}
+    배치 보고: 자산별 위치·회전·발자국 꼭짓점, 흩뿌리기 시도 수, 경고
+- Constraints:
+    발자국은 dimensions_m의 x·y 직사각형을 yaw만큼 돌린 것입니다. 두 발자국이 min_gap_m(기본 0) 안으로 가까우면 겹침입니다.
+    흩뿌리기는 seed로 정해지는 거부 표집(numpy default_rng)입니다. 발자국 전체가 다각형 안이고 다른 모든 발자국과 겹치지 않아야 하며, count × 200번 안에 다 놓지 못하면 오류입니다.
+    고정 배치끼리 겹치면 오류입니다(흩뿌리기는 고정 배치를 피합니다). id는 config 전체에서 하나여야 합니다.
+    기본 config에 thermal.ground_extent_m가 있고 발자국이 그 밖으로 나가면 경고 LAYOUT_OUTSIDE_GROUND를 남기고, --fit-ground를 주면 모든 발자국 + 5 m를 덮도록 넓힙니다.
+    지형 높이는 다루지 않습니다(z = 0, 평평한 땅).
+- Acceptance Criteria:
+    Given 고정 주택 2채와 다각형 안 침엽수 10그루 흩뿌리기(seed 7, 간격 0.5 m),
+    When  배치를 두 번 만들면,
+    Then  두 결과가 같고, 모든 나무 발자국이 다각형 안이며, 어떤 두 발자국도 0.5 m 안으로 가깝지 않고(고정 주택끼리는 0 m), 만든 config가 검증을 통과한다.
+    Given 발자국이 겹치는 고정 주택 2채,
+    When  배치를 만들면,
+    Then  ConfigError(conflicting_fields)가 두 id를 적어 난다.
+    Given 다각형에 다 들어갈 수 없는 수의 흩뿌리기, 없는 자산, dimensions_m이 없는 asset.json, 겹치는 id,
+    When  배치를 만들면,
+    Then  각각 ConfigError(out_of_range / source_unreadable / missing_required / conflicting_fields)가 난다.
+    Given 발자국이 기본 config의 땅 범위를 벗어나는 배치,
+    When  배치를 만들면,
+    Then  경고 LAYOUT_OUTSIDE_GROUND가 나고, --fit-ground면 땅 범위가 모든 발자국 + 5 m를 덮는다.
+- Tests:
+    Unit:        tests/ir/unit/test_layout.py
+    Integration: tests/ir/integration/test_layout_integration.py (배치 → P1 실행)
+    E2E:         evidence_pack/ir/layout/village.py (시연, 자동 시험 아님)
+- Evidence:
+    evidence_pack/ir/layout/
+    reports/ir/interop/layout.md
+
+---
+
+### REQ-029 — 창유리 투과(SWIR·MWIR)
+- ID: REQ-029
+- Title: 소재에 대역 투과율 τ를 주면 그 면을 판으로 보고, 판 뒤의 장면을 τ만큼 비춰 보이며 햇빛도 τ만큼 통과시킨다
+- Context: 유리는 0.3 ~ 2.7 µm 빛을 통과시킵니다. 지금까지 irsim은 모든 면을 불투명으로 다뤄 SWIR 영상의 창(차량 앞유리, 집 창)이 안을 비추지 않았고, 인계 문서 세 곳에 한계로 적혀 있었습니다.
+- Inputs:
+    소재 DB band_gray 기록의 transmittance: {sw?, mw?, lw?} ∈ [0, 1](없는 대역은 0). 이때 sw·mw·lw는 흡수율이고 ε + τ ≤ 1
+    장면 면마다 소재(면 소재가 이번 실행 대역에서 τ > 0이면 판)
+- Outputs:
+    화소 복사휘도: 판 앞면 L_g + τ·(판 뒤 표면의 복사휘도), 같은 광선의 대기 τ_v·L_path 한 번
+    진실 레이어: 판 화소는 판(소재·객체·거리·온도·sunlit)
+    실행 진단 glass_samples, 경고 BACK_FACES_THROUGH_GLASS
+- Constraints:
+    반사율은 ρ = 1 − ε − τ입니다(투과 없는 소재는 τ = 0으로 이전과 같음). band_gray가 아닌 소재에 transmittance가 있으면 ConfigError(conflicting_fields)입니다.
+    판 뒤 표면이 받는 직달 햇빛은 태양 쪽에서 그 점을 가리는 판 소재의 τ를 곱한 값입니다. 판은 불투명 그림자를 만들지 않습니다.
+    판 하나만 봅니다(A19). 열 모델은 바꾸지 않습니다: 판은 일사 가림·하늘 조망에서 여전히 불투명합니다.
+    투과하는 소재가 없으면 렌더링·복사 결과가 이전과 같습니다.
+- Acceptance Criteria:
+    Given MW에서 ε 0.25·τ 0.5인 300 K 판이 ε 0.9인 350 K 판을 덮은 밤 장면(대기 없음),
+    When  렌더링하고 복사휘도를 계산하면,
+    Then  판 안 표본의 복사휘도가 ε_g·B̄(300) + τ·ε_b·B̄(350)과 상대 1e-9 안에서 같고, 그 화소의 진실 소재·객체·온도가 판이다.
+    Given 같은 장면의 SW 정오,
+    When  렌더링하면,
+    Then  판 아래 판 표본 모두 sunlit = 1이고, 태양 쪽 광선이 판을 지나는 표본의 햇빛 계수가 τ(0.7), 나머지는 1이며(경계 어긋남 ≤ 2 %), 중앙 표본이 해석식과 상대 1e-9 안에서 같다.
+    Given 대역 투과와 표본 복사휘도가 τ_v·L_path가 있는 대기를 지날 때,
+    When  두 층을 합성하면,
+    Then  결과가 분광식 τ_v·(L_g + τ·L_b) + L_path의 대역 적분과 상대 1e-12 안에서 같다.
+    Given 유리 지붕을 단 속 빈 콘크리트 상자를 P1·SW로 실행하면,
+    When  카메라가 지붕 너머 내부를 보면,
+    Then  경고 BACK_FACES_THROUGH_GLASS가 나고 FACES_SEEN_FROM_BEHIND는 나지 않는다.
+    Given ε + τ > 1, 음수 τ, 모르는 대역 키, band_gray 아닌 모델의 transmittance,
+    When  소재를 만들면,
+    Then  각각 ConfigError(out_of_range / out_of_range / unknown_key / conflicting_fields)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_glass_transmission.py
+    Integration: tests/ir/integration/test_glass_integration.py (밤·낮 해석 대조, 실행 전체, CPU·GPU 같음, 속 빈 집 경고)
+    E2E:         evidence_pack/ir/glass/ (6 mm 유리 대역 값 계산)
+- Evidence:
+    evidence_pack/ir/glass/glass_bands.py, glass_bands.json
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
+### REQ-030 — 유리를 지난 햇빛의 열 효과(P1)
+- ID: REQ-030
+- Title: 소재 thermal 절의 태양 투과율 τ_s만큼 햇빛이 판을 지나 그 뒤의 면을 데운다
+- Context: REQ-029로 영상에서는 유리 너머가 보이지만, 열 모델에서는 유리가 햇빛을 완전히 막아 유리 안의 면(차 안, 온실 바닥)이 햇빛을 받지 않은 온도였습니다.
+- Inputs:
+    소재 thermal 절의 solar_transmittance ∈ [0, 1](없으면 0), solar_absorptivity + solar_transmittance ≤ 1
+    glass_window: 0.775(LBNL CLEAR 6MM 태양광 투과율)
+- Outputs:
+    면별 일사 비율 lit [N_f]: 판이 가린 표본점은 τ_s만큼 셈
+    단파 하늘 조망 V_sky,sw [N_f]: 산란 햇빛(DHI)의 가중, 판은 τ_s만큼 통과
+    장파 하늘 조망 V_sky는 그대로(유리는 장파에 불투명)
+- Constraints:
+    τ_s가 서로 다른 판 무리 g_1 … g_K와 불투명 면만 가릴 때의 비율 V_0, 무리를 차례로 더한 V_k로 lit = V_K + Σ τ_k·(V_{k−1} − V_k)입니다. 한 점은 한 번만 τ를 받습니다(A19).
+    판이 없으면 열 계산 결과가 이전과 같습니다. 판 안의 공기는 풀지 않습니다(A19).
+- Acceptance Criteria:
+    Given 불투명 띠가 일부를 덮은 두 판(τ 0.8, 0.5)과 그 아래 지면 셀, 천정의 태양,
+    When  판을 지나는 일사 비율을 구하면,
+    Then  각 셀이 표본점마다 0(불투명 아래)·τ(판만 위)·1(열림)의 평균과 1e-6 안에서 같고, CPU·GPU가 같다.
+    Given 콘크리트 판 위 6 × 6 × 3 m 유리 상자를 정오에 P1로 실행할 때,
+    When  유리가 햇빛을 통과시키는 경우(0.775)와 막는 경우를 비교하면,
+    Then  유리 안 콘크리트가 5 K 이상 따뜻하고 유리 지붕 온도는 1 K 안에서 같다.
+    Given solar_absorptivity + solar_transmittance > 1 또는 음수,
+    When  소재를 만들면,
+    Then  ConfigError(out_of_range)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_pane_visibility.py
+    Integration: tests/ir/integration/test_glass_integration.py::test_sun_through_glass_warms_the_floor_inside
+    E2E:         evidence_pack/ir/glass/greenhouse_thermal.py (하루 시연)
+- Evidence:
+    evidence_pack/ir/glass/greenhouse_thermal.json
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

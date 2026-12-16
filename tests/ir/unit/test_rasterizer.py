@@ -206,3 +206,30 @@ def test_render_view_rejects_unknown_engine():
     with pytest.raises(ConfigError) as ei:
         render_view(_square_mesh(), GroundModel((), 0, 300.0), _pose(), sun, 1, 4, 0.1, engine="raytrace")
     assert (ei.value.key, ei.value.violated_rule) == ("render.engine", "unknown_engine")
+
+
+def _two_squares(z_opaque, z_pane, half=50.0):
+    a, b = _square_mesh(z_opaque, half), _square_mesh(z_pane, half)
+    return SceneMesh(vertices=np.concatenate([a.vertices, b.vertices]), faces=np.concatenate([a.faces, b.faces + 4]),
+                     normal=np.concatenate([a.normal, b.normal]), area_m2=np.concatenate([a.area_m2, b.area_m2]),
+                     material_idx=np.array([5, 5, 6, 6], np.int16), object_idx=np.zeros(4, np.int16),
+                     part_idx=np.zeros(4, np.int16), fixed_temperature_k=np.full(4, 300.0), object_ids=("sq",))
+
+
+def test_glass_layer_only_where_pane_is_in_front():
+    """UF-04-13 guard rail: a pane above the opaque square covers every sample, one below it none; panes never
+    enter the opaque pass, and a tau_face of the wrong length is refused."""
+    night = SunState(2.0, 1.0, np.array([0.0, 0.0, -1.0]), 1.0, True)
+    tau = np.array([0.0, 0.0, 0.6, 0.6])
+    ground = GroundModel((), 0, 300.0)
+    above = render_view(_two_squares(10.0, 15.0), ground, _pose(), night, 1, 4, 0.1, tau_face=tau)
+    assert above.glass.mask.all() and set(np.unique(above.glass.sample.face_idx).tolist()) <= {2, 3}
+    assert set(np.unique(above.sample.face_idx).tolist()) <= {0, 1}
+    assert np.allclose(above.glass.sample.point_m[:, 2], 15.0) and np.allclose(above.sample.point_m[..., 2], 10.0)
+    assert above.truth.material_id.min() == 6                              # truth names the pane
+    below = render_view(_two_squares(10.0, 5.0), ground, _pose(), night, 1, 4, 0.1, tau_face=tau)
+    assert not below.glass.mask.any() and below.diag["glass_samples"] == 0
+    assert below.truth.material_id.max() == 5
+    with pytest.raises(RenderError) as ei:
+        render_view(_two_squares(10.0, 15.0), ground, _pose(), night, 1, 4, 0.1, tau_face=tau[:3])
+    assert ei.value.code == "bad_tau_face"

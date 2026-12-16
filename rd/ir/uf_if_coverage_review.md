@@ -97,6 +97,9 @@
 | IF-12 | Blender 태그 도구·소재 목록·평면 태그 키(REQ-025) | UF-12-16, 12-17, 12-02 | PASS |
 | IF-12 | 엔진 장면 소재(DB 자료)·이름 힌트(REQ-026) | UF-12-18, UF-02-04(소재 읽기), 12-10 | PASS |
 | IF-01, 05, 07 | 기온을 따르는 고정 온도(REQ-027) | UF-01-08, UF-05-07, UF-07-03 | PASS |
+| IF-12 | 인계 자산 배치·흩뿌리기·겹침 검사·땅 범위(REQ-028) | UF-12-19 | PASS |
+| IF-02, 04, 07 | 판 투과율·판 층·햇빛 투과·대역 합성·첫 면 진실(REQ-029) | UF-02-05, UF-04-12, 04-13, UF-07-04, 07-07, 07-08 | PASS |
+| IF-02, 04, 05 | 태양 투과율·판 너머 일사와 산란 단파(REQ-030) | UF-02-07, UF-04-14, UF-04-11, UF-04-10, UF-05-04 | PASS |
 
 ## 2. 경고 코드 → 발생 UF
 
@@ -113,6 +116,7 @@
 | THERMAL_NOT_CONVERGED | UF-05-07 |
 | THERMAL_DEPTH_SHALLOW | UF-05-03 |
 | UNVALIDATED_MATERIAL | UF-09-03 |
+| BACK_FACES_THROUGH_GLASS(REQ-029) | UF-11-04(실행 조립, 판 층 mask로 FACES_SEEN_FROM_BEHIND와 나눠 셈) |
 
 if_list 공통 규약의 경고 코드 11개가 모두 발생 UF를 가집니다.
 

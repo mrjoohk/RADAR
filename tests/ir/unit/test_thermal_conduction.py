@@ -147,3 +147,43 @@ def test_run_thermal_simulation_guards():
         thermal_step(T, g2, np.array([0, 1]), Forcing(np.full(2, np.nan), np.zeros(2), 5.0, 290.0),
                      Forcing(np.full(2, np.nan), np.zeros(2), 5.0, 290.0), np.full(2, 0.9), 600.0)
     assert ei.value.facet_index == 0
+
+
+def test_sunlit_fractions_reused_across_spinup_days():
+    """Given a sun that retraces the same path every day, When run_thermal spins up for three days, Then the
+    sunlit fraction is queried with the sun up only about one day's worth (later days reuse a direction within
+    0.25 deg), never twice for the same direction, and the report counts those daytime queries."""
+    from datetime import datetime, timedelta, timezone
+
+    from irsim.thermal.model import WeatherSeries
+    t0 = datetime(2026, 6, 20, tzinfo=timezone.utc)
+    hrs = np.arange(0.0, 5 * 86400.0 + 1, 3600.0)
+    day = np.clip(np.sin((hrs / 86400.0 - 0.25) * 2 * np.pi), 0.0, None)
+    weather = WeatherSeries(t0, hrs, {"t_air_k": 290.0 + 6.0 * day, "wind_mps": np.full(hrs.size, 2.0),
+                                      "dni_wm2": 800.0 * day, "dhi_wm2": 120.0 * day,
+                                      "dlw_wm2": np.full(hrs.size, 330.0)})
+
+    def sun_at(t):                                   # same direction at the same time of day, every day
+        h = (t - t0).total_seconds() / 86400.0 % 1.0
+        el = math.sin((h - 0.25) * 2 * math.pi)
+        az = 2 * math.pi * h
+        d = np.array([math.cos(az) * math.sqrt(1 - el * el), math.sin(az) * math.sqrt(1 - el * el), el])
+        return SunState(math.degrees(math.asin(el)), math.degrees(az), d, 1.0, el <= 0)
+
+    calls = []
+
+    def lit_at(sun):
+        calls.append((*np.round(sun.dir_enu, 12), sun.below_horizon))
+        return np.where(np.arange(3) == 0, 0.25, 1.0).astype(np.float32)
+
+    fac = _facets(n_obj=1, n_cells=1)
+    mats = [_mat([[0.3, 1.0, 2e6, 1.0]])]
+    frames = [t0 + timedelta(days=3, hours=h) for h in (6, 12)]
+    r = run_thermal(fac, np.zeros((3, 4, 3)), build_layer_grid(fac, mats, 2), mats, weather, sun_at, lit_at,
+                    np.ones(3), frames, 300.0, 72.0, (5.7, 3.8), "scene_mean")
+    per_day = 86400 / 300 / 2                        # steps with the sun up in one day
+    up = [c for c in calls if not c[3]]
+    assert r.report["lit_queries"] == len(up)
+    assert 0.3 * per_day < len(up) <= 1.1 * per_day + 2
+    assert len(set(up)) == len(up)                   # never the same direction twice
+    assert np.all(np.isfinite(r.t_frames_k))

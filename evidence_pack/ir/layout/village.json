@@ -1,0 +1,308 @@
+{
+ "placed": [
+  {
+   "id": "house_w",
+   "asset": "example_house_a",
+   "at_m": [
+    -14.0,
+    6.0
+   ],
+   "yaw_deg": 0.0
+  },
+  {
+   "id": "house_c",
+   "asset": "example_house_a",
+   "at_m": [
+    -2.0,
+    6.0
+   ],
+   "yaw_deg": 0.0
+  },
+  {
+   "id": "house_e",
+   "asset": "example_house_a",
+   "at_m": [
+    10.0,
+    6.0
+   ],
+   "yaw_deg": 15.0
+  },
+  {
+   "id": "house_s",
+   "asset": "example_house_a",
+   "at_m": [
+    16.0,
+    -10.0
+   ],
+   "yaw_deg": 90.0
+  },
+  {
+   "id": "grove_1",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -19.43052498569127,
+    -17.737410881270208
+   ],
+   "yaw_deg": 288.4588074743029
+  },
+  {
+   "id": "grove_2",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -7.628461055774979,
+    -19.124699536532585
+   ],
+   "yaw_deg": 264.4477745073172
+  },
+  {
+   "id": "grove_3",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -9.081159387574665,
+    -11.437625714113466
+   ],
+   "yaw_deg": 265.6216034251777
+  },
+  {
+   "id": "grove_4",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -1.1135200998953358,
+    -16.73102651777523
+   ],
+   "yaw_deg": 0.5364300631810215
+  },
+  {
+   "id": "grove_5",
+   "asset": "example_conifer_a",
+   "at_m": [
+    4.751332113354714,
+    -11.467067081963656
+   ],
+   "yaw_deg": 169.6714794654593
+  },
+  {
+   "id": "grove_6",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -13.055107280277257,
+    -8.648379758752053
+   ],
+   "yaw_deg": 259.9793309311623
+  },
+  {
+   "id": "grove_7",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -1.516032764189493,
+    -7.23863649693037
+   ],
+   "yaw_deg": 154.2862455474463
+  },
+  {
+   "id": "grove_8",
+   "asset": "example_conifer_a",
+   "at_m": [
+    3.493050123984613,
+    -14.909308012617966
+   ],
+   "yaw_deg": 172.686212464419
+  },
+  {
+   "id": "grove_9",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -17.609962907254044,
+    -9.428325790952316
+   ],
+   "yaw_deg": 105.11230175562636
+  },
+  {
+   "id": "grove_10",
+   "asset": "example_conifer_a",
+   "at_m": [
+    3.5270337377495444,
+    -18.958228396112446
+   ],
+   "yaw_deg": 347.1687795219407
+  },
+  {
+   "id": "grove_11",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -3.2892181568154477,
+    -11.076091815819735
+   ],
+   "yaw_deg": 349.40115472774454
+  },
+  {
+   "id": "grove_12",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -13.097266948316516,
+    -13.128754379362013
+   ],
+   "yaw_deg": 305.80574802823327
+  },
+  {
+   "id": "grove_13",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -18.237715820642407,
+    -13.34655396533084
+   ],
+   "yaw_deg": 193.04817320513214
+  },
+  {
+   "id": "grove_14",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -10.21088668134373,
+    -15.72067161127198
+   ],
+   "yaw_deg": 125.28710472897221
+  },
+  {
+   "id": "hedge_1",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -16.34291107815522,
+    15.494945037080804
+   ],
+   "yaw_deg": 216.5394087444087
+  },
+  {
+   "id": "hedge_2",
+   "asset": "example_conifer_a",
+   "at_m": [
+    5.362878083040844,
+    14.582951866108537
+   ],
+   "yaw_deg": 184.10040784917456
+  },
+  {
+   "id": "hedge_3",
+   "asset": "example_conifer_a",
+   "at_m": [
+    12.673742158175642,
+    16.692524088717384
+   ],
+   "yaw_deg": 184.45763285393775
+  },
+  {
+   "id": "hedge_4",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -6.455906377340284,
+    16.141167127643303
+   ],
+   "yaw_deg": 84.708443400329
+  },
+  {
+   "id": "hedge_5",
+   "asset": "example_conifer_a",
+   "at_m": [
+    17.919225555298887,
+    16.901708404492023
+   ],
+   "yaw_deg": 24.0302687924359
+  },
+  {
+   "id": "hedge_6",
+   "asset": "example_conifer_a",
+   "at_m": [
+    -11.448023038570076,
+    16.35797241482854
+   ],
+   "yaw_deg": 128.6110503195035
+  }
+ ],
+ "scatter_tries": {
+  "place[4]": 38,
+  "place[5]": 53
+ },
+ "layout_warnings": [],
+ "ground_extent_m": [
+  -26.328286,
+  24.90005,
+  -25.762792,
+  23.882533
+ ],
+ "run_seconds": 72.9,
+ "backend": "gpu",
+ "materials": {
+  "steel_galvanized": {
+   "00h": {
+    "bt_mean_k": 283.56,
+    "pixels": 659
+   },
+   "12h": {
+    "bt_mean_k": 314.7,
+    "pixels": 659
+   }
+  },
+  "concrete_wall": {
+   "00h": {
+    "bt_mean_k": 289.31,
+    "pixels": 12027
+   },
+   "12h": {
+    "bt_mean_k": 299.99,
+    "pixels": 12027
+   }
+  },
+  "roof_tile_clay": {
+   "00h": {
+    "bt_mean_k": 285.46,
+    "pixels": 24650
+   },
+   "12h": {
+    "bt_mean_k": 313.4,
+    "pixels": 24650
+   }
+  },
+  "wood_pine": {
+   "00h": {
+    "bt_mean_k": 286.8,
+    "pixels": 653
+   },
+   "12h": {
+    "bt_mean_k": 300.96,
+    "pixels": 653
+   }
+  },
+  "foliage_conifer": {
+   "00h": {
+    "bt_mean_k": 288.54,
+    "pixels": 29671
+   },
+   "12h": {
+    "bt_mean_k": 298.84,
+    "pixels": 29671
+   }
+  },
+  "asphalt": {
+   "00h": {
+    "bt_mean_k": 289.6,
+    "pixels": 15338
+   },
+   "12h": {
+    "bt_mean_k": 314.48,
+    "pixels": 15338
+   }
+  },
+  "soil_dry": {
+   "00h": {
+    "bt_mean_k": 286.66,
+    "pixels": 224202
+   },
+   "12h": {
+    "bt_mean_k": 318.12,
+    "pixels": 224202
+   }
+  }
+ },
+ "warnings": [
+  "THERMAL_NOT_CONVERGED: 10302 facets, max difference 0.278 K"
+ ]
+}

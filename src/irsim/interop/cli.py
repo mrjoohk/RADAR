@@ -6,6 +6,7 @@
     python -m irsim.interop.cli convert MODEL.fbx [-o OUT.glb] [--keep-lods] [--keep-collision] [--scale S]
     python -m irsim.interop.cli export RUN_DIR -o OUT.fbx --engine {unity,unreal} [--frame K] [--object ID]
     python -m irsim.interop.cli catalog [-o irsim_materials.json]      (material list for the Blender add-on)
+    python -m irsim.interop.cli layout LAYOUT.yaml [--base CONFIG] [-o OUT.yaml] [--fit-ground]   (UF-12-19)
 
 convert and export run Blender in the background (UF-12-14, UF-12-15); see bridge.py for how it is found.
 
@@ -207,6 +208,24 @@ def _bridge_cmd(a) -> int:
     return 0
 
 
+def _layout_cmd(a) -> int:
+    from .layout import place_assets, write_config
+    try:
+        cfg, rep = place_assets(a.layout, a.base, a.fit_ground)
+    except IrSimError as exc:
+        print(f"error: {exc}")
+        return 1
+    width = max([len(p["id"]) for p in rep["placed"]] + [2])
+    print(f"{'id':<{width}}  {'asset':<24} {'x m':>8} {'y m':>8} {'yaw':>7}")
+    for p in rep["placed"]:
+        print(f"{p['id']:<{width}}  {p['asset']:<24} {p['at_m'][0]:8.2f} {p['at_m'][1]:8.2f} {p['yaw_deg']:7.1f}")
+    for w in rep["warnings"]:
+        print(f"warning: {w}")
+    if a.out:
+        print(write_config(cfg, a.out))
+    return 0
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="irsim-map", description="irsim 3D model mapping tools")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -241,7 +260,14 @@ def main(argv=None) -> int:
     p = sub.add_parser("catalog", help="material DB → JSON list for the Blender tagging add-on")
     p.add_argument("-o", "--out", default="irsim_materials.json")
     p.add_argument("--materials-db", action="append")
+    p = sub.add_parser("layout", help="place handoff assets from a layout file → run config")
+    p.add_argument("layout")
+    p.add_argument("--base", help="base run config (YAML/JSON) to append the assets to")
+    p.add_argument("-o", "--out", help="config to write (.yaml or .json); default: print the placements only")
+    p.add_argument("--fit-ground", action="store_true", help="widen thermal.ground_extent_m to cover the footprints")
     a = ap.parse_args(argv)
+    if a.cmd == "layout":
+        return _layout_cmd(a)
     if a.cmd == "catalog":
         try:
             print(export_material_catalog(a.out, tuple(a.materials_db or DEFAULT_DB)))

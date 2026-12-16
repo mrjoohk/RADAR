@@ -1,7 +1,7 @@
 """IF-07 radiance at the sensor aperture (P0).
 
 UF-07-03 resolve_material_temperature   UF-07-04 p0_sample_radiance
-UF-07-07 compute_radiometry (frame assembly; P1 path UF-07-05 is not implemented yet)
+UF-07-07 compute_radiometry (frame assembly)   UF-07-08 composite_glass
 """
 from __future__ import annotations
 
@@ -14,8 +14,8 @@ import numpy as np
 from radarsim.trace import traced
 
 from ..errors import RadiometryError
-from ..types import (AtmosphereState, GroundModel, SampleField, SampleRadiance, SceneMesh, SpectralGrid, SunState,
-                     is_air)
+from ..types import (AtmosphereState, GlassLayer, GroundModel, SampleField, SampleRadiance, SceneMesh, SpectralGrid,
+                     SunState, is_air)
 from .band import BrightnessInverter, band_coefficients, pixel_average_radiance
 from .planck import planck_radiance
 
@@ -59,6 +59,10 @@ def resolve_material_temperature(sample: SampleField, mesh: SceneMesh, ground: G
     return mat, temp, v_sky
 
 
+def _sun_factor(sample: SampleField) -> np.ndarray | float:
+    return 1.0 if sample.sun_factor is None else np.asarray(sample.sun_factor, dtype=np.float64).reshape(-1)
+
+
 # ------------------------------------------------------------------ UF-07-04
 def _reduce(lam_rows, c, xp=np):
     """Σ_j L[:, j]·c_j in fixed j order (no BLAS), so the sum order is defined."""
@@ -71,10 +75,12 @@ def _reduce(lam_rows, c, xp=np):
 @traced("irsim.radiometry.p0_sample_radiance", assumptions=("A4", "A5", "A12"))
 def p0_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndarray, eps_band: np.ndarray,
                        sun: SunState, e_sun: np.ndarray, atm: AtmosphereState, grid: SpectralGrid,
-                       detector_kind: str, chunk: int = DEFAULT_CHUNK, xp=np) -> SampleRadiance:
-    """L = τ_v·[ε·B(T) + (1 − ε)/π·(E_sun·τ_s·cos_i + E_sky)] + L_path, band-integrated (UF-07-04).
+                       detector_kind: str, chunk: int = DEFAULT_CHUNK, xp=np,
+                       tau_band: np.ndarray | None = None) -> SampleRadiance:
+    """L = τ_v·[ε·B(T) + (1 − ε − τ)/π·(E_sun·τ_s·cos_i + E_sky)] + L_path, band-integrated (UF-07-04).
 
-    cos_i = max(0, n_eff·ŝ)·sunlit, 0 below the horizon. B is evaluated once per distinct
+    cos_i = max(0, n_eff·ŝ)·sunlit·f_sun, 0 below the horizon (f_sun: sun transmission through
+    panes, 1 without). τ is the material's band transmittance (0 when tau_band is None). B is evaluated once per distinct
     temperature and gathered per sample (same values as a per-sample evaluation). With a CuPy
     module the spectral arrays live on the device; results come back as host arrays.
     """
@@ -83,6 +89,7 @@ def p0_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
     c_band = band_coefficients(grid, "resp")
     c_det = band_coefficients(grid, "det", detector_kind)
     eps = np.asarray(eps_band, dtype=np.float64)[mat_idx.reshape(-1)]
+    rho = 1.0 - eps - (0.0 if tau_band is None else np.asarray(tau_band, dtype=np.float64)[mat_idx.reshape(-1)])
     t = np.asarray(temp_k, dtype=np.float64).reshape(-1)
     th = sample.view_zenith_rad.reshape(-1)
     if sun.below_horizon:
@@ -90,7 +97,7 @@ def p0_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
         sun_term = np.zeros(grid.n)
     else:
         nrm = sample.normal_eff.reshape(-1, 3)
-        cos_i = np.maximum(0.0, nrm @ np.asarray(sun.dir_enu)) * sample.sunlit.reshape(-1)
+        cos_i = np.maximum(0.0, nrm @ np.asarray(sun.dir_enu)) * sample.sunlit.reshape(-1) * _sun_factor(sample)
         sun_term = np.asarray(e_sun) * atm.tau_s
     l_band = np.empty(n)
     l_det = np.empty(n)
@@ -105,7 +112,7 @@ def p0_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
         d_eps = xp.asarray(eps[e])
         b = b_u[xp.asarray(inv.reshape(-1)[e])]
         d_th = xp.asarray(th[e])
-        refl = ((1.0 - d_eps) / math.pi)[:, None] * (xp.asarray(cos_i[e])[:, None] * d_sun[None, :] + d_sky[None, :])
+        refl = (xp.asarray(rho[e]) / math.pi)[:, None] * (xp.asarray(cos_i[e])[:, None] * d_sun[None, :] + d_sky[None, :])
         rad = atm.tau_v(d_th, xp=xp) * (d_eps[:, None] * b + refl) + atm.l_path(d_th, xp=xp)
         if bool(xp.any(rad < 0)):
             raise RadiometryError("negative_radiance", "negative spectral radiance")
@@ -123,6 +130,8 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
                        atm: AtmosphereState, grid: SpectralGrid, detector_kind: str, origin_m,
                        chunk: int = DEFAULT_CHUNK, xp=np) -> tuple[SampleRadiance, int]:
     """L = τ_v·[ε(θ_r)·B(T) + f_r·E_sun·τ_s·cos_i + ρ_DHR(θ_r)·(E_sky/π·V + (1 − V)·B(T_env))] + L_path (UF-07-05).
+
+    ρ_DHR = 1 − ε − τ (τ: band transmittance of a pane material, else 0); cos_i carries f_sun as in P0.
 
     Returns (radiance, number of samples whose view angle exceeded a directional table's θ_max).
     V = 1 when no thermal result is given. With a CuPy module, gray-lambert samples are computed
@@ -144,7 +153,7 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
     o = np.asarray(origin_m, dtype=np.float64).reshape(3)
     up = not sun.below_horizon
     s_dir = np.asarray(sun.dir_enu, dtype=np.float64)
-    cos_i = np.maximum(0.0, nrm @ s_dir) * sample.sunlit.reshape(-1) if up else np.zeros(n)
+    cos_i = np.maximum(0.0, nrm @ s_dir) * sample.sunlit.reshape(-1) * _sun_factor(sample) if up else np.zeros(n)
     sun_term = np.asarray(e_sun) * atm.tau_s if up else np.zeros(lam.size)
     e_sky = np.asarray(atm.e_sky)
     b_env = planck_radiance(lam, np.array([t_env_k]))[0] if (t_env_k is not None and v_sky is not None) else np.zeros(lam.size)
@@ -174,7 +183,7 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
                     wr = o[None, :] - pts[e][rows]
                     wr = wr / np.linalg.norm(wr, axis=1, keepdims=True)
                     f_r[rows] = model.brdf_eval(np.repeat(s_dir[None, :], rows.size, 0), wr, nrm[e][rows])
-        rho = 1.0 - eps
+        rho = 1.0 - eps - np.array([mats[int(m)].ir.tau for m in m_c])[:, None]
         b = b_u[inv[e]]
         refl = f_r * (cos_i[e, None] * sun_term[None, :]) + rho * (e_sky[None, :] / math.pi * v[e, None]
                                                                    + (1.0 - v[e, None]) * b_env[None, :])
@@ -193,6 +202,7 @@ def _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_te
     gray = {k: (m.ir.emis.is_gray_isotropic and m.ir.brdf_kind == "lambert") for k, m in mats.items()}
     eps_scalar = np.array([mats[k].ir.emis.band_value if k in mats and gray.get(k) else np.nan
                            for k in range(max(mats) + 1)]) if mats else np.zeros(0)
+    tau_scalar = np.array([mats[k].ir.tau if k in mats else 0.0 for k in range(max(mats) + 1)]) if mats else np.zeros(0)
     t_u, inv = np.unique(t, return_inverse=True)
     inv = inv.reshape(-1)
     b_u = planck_radiance(lam, t_u, xp)
@@ -214,7 +224,7 @@ def _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_te
         if np.any(g_mask):
             gi = xp.asarray(np.nonzero(g_mask)[0])
             eps = xp.asarray(es[g_mask])[:, None]
-            rho = 1.0 - eps
+            rho = 1.0 - eps - xp.asarray(tau_scalar[m_c][g_mask])[:, None]
             refl = rho * (d_ci[gi] * d_sun[None, :] / math.pi + d_sky[None, :] / math.pi * d_v[gi]
                           + (1.0 - d_v[gi]) * d_benv[None, :])
             rad[gi] = eps * b[gi] + refl
@@ -247,6 +257,37 @@ def _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_te
     return SampleRadiance(l_band.reshape(shape), l_det.reshape(shape), np.asarray(temp_k).reshape(shape)), clamped
 
 
+# ------------------------------------------------------------------ UF-07-08
+@traced("irsim.radiometry.composite_glass", assumptions=("A19",))
+def composite_glass(behind: SampleRadiance, front: SampleRadiance, mask: np.ndarray, tau: np.ndarray,
+                    view_zenith_rad: np.ndarray, atm: AtmosphereState, grid: SpectralGrid,
+                    detector_kind: str) -> SampleRadiance:
+    """L = L_front + τ·(L_behind − L_path) at the masked samples, band-integrated (UF-07-08).
+
+    Both layers lie on one ray, so they share τ_v(θ) and L_path(θ); with τ gray in the band the
+    spectral composite τ_v·(L_g + τ·L_b) + L_path reduces exactly to this band-space form.
+    The temperature of the masked samples becomes the pane's (the first surface on the ray).
+    """
+    tau = np.asarray(tau, dtype=np.float64).reshape(-1)
+    if mask.sum() != tau.size or front.l_band.size != tau.size:
+        raise RadiometryError("glass_shape_mismatch", f"mask {int(mask.sum())}, tau {tau.size}, "
+                                                      f"front {front.l_band.size}")
+    if np.any(tau < 0) or np.any(tau > 1):
+        raise RadiometryError("bad_transmittance", "pane transmittance outside [0, 1]")
+    lp = np.asarray(atm.l_path(np.asarray(view_zenith_rad, dtype=np.float64).reshape(-1)), dtype=np.float64)
+    out = []
+    for arr, kind in ((behind.l_band, None), (behind.l_det, detector_kind)):
+        c = band_coefficients(grid, "resp") if kind is None else band_coefficients(grid, "det", kind)
+        full = np.array(arr, dtype=np.float64, copy=True)
+        lp_b = _reduce(lp, c)
+        f = front.l_band if kind is None else front.l_det
+        full[mask] = np.asarray(f, dtype=np.float64).reshape(-1) + tau * (full[mask] - lp_b)
+        out.append(full)
+    temp = np.array(behind.temperature_k, dtype=np.float64, copy=True)
+    temp[mask] = np.asarray(front.temperature_k, dtype=np.float64).reshape(-1)
+    return SampleRadiance(out[0], out[1], temp)
+
+
 # ------------------------------------------------------------------ UF-07-07
 @dataclass(frozen=True)
 class FrameRadiometry:
@@ -269,8 +310,9 @@ def compute_radiometry(sample: SampleField, mesh: SceneMesh, ground: GroundModel
                        sun: SunState, e_sun: np.ndarray, atm: AtmosphereState, grid: SpectralGrid,
                        detector_kind: str, s: int, margin: int, ny: int, nx: int, mode: str = "p0",
                        inverter: BrightnessInverter | None = None, thermal=None, facets=None, k: int = 0,
-                       chunk: int = DEFAULT_CHUNK, xp=np, origin_m=None) -> FrameRadiometry:
-    """Temperatures → P0 or P1 radiance → pixel average and brightness temperature → truth (UF-07-07)."""
+                       chunk: int = DEFAULT_CHUNK, xp=np, origin_m=None, glass: GlassLayer | None = None
+                       ) -> FrameRadiometry:
+    """Temperatures → P0 or P1 radiance → glass composite → pixel average, brightness temperature, truth (UF-07-07)."""
     if mode == "p0":
         bad = [m.id for m in materials if not (m.ir.emis.is_gray_isotropic and m.ir.brdf_kind == "lambert")]
         if bad:
@@ -280,17 +322,31 @@ def compute_radiometry(sample: SampleField, mesh: SceneMesh, ground: GroundModel
             raise RadiometryError("mode_mismatch", "p1 needs the camera origin for BRDF view directions")
     else:
         raise RadiometryError("mode_mismatch", f"unknown mode {mode!r}")
-    mat, temp, v_sky = resolve_material_temperature(sample, mesh, ground, thermal, facets, k)
     inv = inverter if inverter is not None else BrightnessInverter(grid)
-    clamped = 0
-    if mode == "p0":
-        eps_band = np.array([m.ir.emis.band_value for m in materials], dtype=np.float64)
-        rad = p0_sample_radiance(sample, mat, temp, eps_band, sun, e_sun, atm, grid, detector_kind,
-                                 chunk if xp is np else GPU_CHUNK, xp)
-    else:
+    tau_of = np.array([getattr(m.ir, "tau", 0.0) for m in materials], dtype=np.float64)   # material-index order
+
+    def layer(smp):
+        mat_l, temp_l, v_l = resolve_material_temperature(smp, mesh, ground, thermal, facets, k)
+        if mode == "p0":
+            eps_band = np.array([m.ir.emis.band_value for m in materials], dtype=np.float64)
+            r = p0_sample_radiance(smp, mat_l, temp_l, eps_band, sun, e_sun, atm, grid, detector_kind,
+                                   chunk if xp is np else GPU_CHUNK, xp, tau_band=tau_of)
+            return mat_l, temp_l, v_l, r, 0
         t_env = None if thermal is None else float(thermal.t_env_k[k])
-        rad, clamped = p1_sample_radiance(sample, mat, temp, v_sky, t_env, materials, sun, e_sun, atm, grid,
-                                          detector_kind, origin_m, chunk, xp)
+        r, c = p1_sample_radiance(smp, mat_l, temp_l, v_l, t_env, materials, sun, e_sun, atm, grid,
+                                  detector_kind, origin_m, chunk, xp)
+        return mat_l, temp_l, v_l, r, c
+
+    mat, temp, v_sky, rad, clamped = layer(sample)
+    if glass is not None and np.any(glass.mask):
+        g_mat, g_temp, g_v, g_rad, g_cl = layer(glass.sample)
+        clamped += g_cl
+        rad = composite_glass(rad, g_rad, glass.mask, tau_of[g_mat], glass.sample.view_zenith_rad, atm, grid,
+                              detector_kind)
+        temp = rad.temperature_k
+        if v_sky is not None:
+            v_sky = np.array(v_sky, dtype=np.float64, copy=True)
+            v_sky[glass.mask] = g_v
     ap, tb = pixel_average_radiance(rad.l_band, s, margin, ny, nx, inv, xp)
     truth_t = centre_samples(temp, s, margin, ny, nx).astype(np.float32)
     truth_v = None if v_sky is None else centre_samples(v_sky, s, margin, ny, nx).astype(np.float32)

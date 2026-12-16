@@ -1,0 +1,35 @@
+{
+  "clear": {
+    "seconds": 15.8,
+    "glass_samples": 18997,
+    "warnings": [
+      "SUPERSAMPLING_LOW",
+      "PIXELS_SATURATED",
+      "UNVALIDATED_MATERIAL"
+    ],
+    "mean_radiance_w_m2_sr": {
+      "glass_window": 22.9992,
+      "marble": 66.4908,
+      "armor_olive": 9.0623,
+      "rubber_black": 8.547,
+      "soil_dry": 35.1799
+    }
+  },
+  "opaque": {
+    "seconds": 14.9,
+    "glass_samples": 0,
+    "warnings": [
+      "SUPERSAMPLING_LOW",
+      "PIXELS_SATURATED",
+      "UNVALIDATED_MATERIAL"
+    ],
+    "mean_radiance_w_m2_sr": {
+      "glass_window_opaque": 6.9757,
+      "marble": 66.4908,
+      "armor_olive": 9.0623,
+      "rubber_black": 8.547,
+      "soil_dry": 35.1496
+    }
+  },
+  "note": "material truth names the first surface, so pixels over the glass house count as glass; the open copies give the unglazed values of marble, armor_olive and rubber_black"
+}

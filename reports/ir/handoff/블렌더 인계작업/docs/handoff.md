@@ -176,7 +176,7 @@ skirt_mat["irsim_material"] = "armor_cover"; skirt_mat["irsim_back"] = "exposed"
 | `copper_oxidized` | 0.97 | 0.88 | 0.78 | 0.79 | 예 |
 | `foliage_conifer` | 0.99 | 0.99 | 0.60 | - | 아니오 → `temperature_k` 필요 |
 | `foliage_deciduous` | 0.98 | 0.98 | 0.54 | - | 아니오 → `temperature_k` 필요 |
-| `glass_window` | 0.83 | 0.97 | 0.92 | 0.15 | 예 |
+| `glass_window` | 0.83 | 0.906 (투과 0.06) | 0.239 (투과 0.698) | 0.15 | 예 |
 | `grass_dry` | 0.94 | 0.77 | 0.37 | - | 아니오 → `temperature_k` 필요 |
 | `grass_green` | 0.98 | 0.99 | 0.56 | - | 아니오 → `temperature_k` 필요 |
 | `marble` | 0.93 | 0.96 | 0.15 | 0.25 | 예 |
@@ -207,7 +207,7 @@ skirt_mat["irsim_material"] = "armor_cover"; skirt_mat["irsim_back"] = "exposed"
   "dimensions_m": {"x": 8.0, "y": 6.0, "z": 4.6},
   "triangles_lod0": 412,
   "parts": [{"material_slot": "M_Walls", "irsim_material": "concrete_wall", "note": ""},
-            {"material_slot": "M_Window", "irsim_material": "glass_window", "note": "SWIR에서 투과 무시(irsim 한계)"}],
+            {"material_slot": "M_Window", "irsim_material": "glass_window", "note": "SWIR 투과 0.70: 창 안쪽이 보이므로 실내 면을 모델링"}],
   "hot_parts": [],
   "assumptions": ["지붕 기와 아래는 통풍된다고 보고 exposed"],
   "made_by": "scripts/build_house_concrete_a.py",
@@ -304,7 +304,8 @@ RADAR 쪽은 이 보고와 `assets/*/export/*.glb`를 받아 irsim P1 실행으�
 
 ## 부록: 알아 둘 irsim의 한계
 
-- 모든 면을 불투명으로 다룹니다. 유리창은 SWIR에서 실제처럼 안이 비치지 않습니다(LWIR은 맞음).
+- 유리(`glass_window`)는 SWIR에서 70 %, MWIR에서 6 %를 통과시킵니다(LWIR은 불투명). 창 너머가 보이므로, SWIR로 볼 차량·건물은 창 안쪽(좌석, 실내 벽·바닥)을 면으로 만들어야 합니다. 실내가 비어 있으면 바깥 벽의 안쪽 면이 보이고 경고 `BACK_FACES_THROUGH_GLASS`가 납니다.
+- 유리는 첫 장만 봅니다. 앞유리 너머의 뒷유리처럼 두 번째 판은 감쇠 없이 지나갑니다. 열 계산에서는 유리를 지난 햇빛(77.5 %)이 실내 면을 데웁니다. 다만 실내 공기는 풀지 않아, 닫힌 차 안은 실제보다 덜 뜨겁게 나옵니다.
 - 물·눈·풀·잎은 열 계산이 없습니다. `air`(기온 따라가기)는 1차 대용입니다. 햇빛 아래 잎은 실제로 기온보다 몇 K 높습니다.
 - 한 부품 = 한 소재입니다. 한 면 안의 무늬는 소재 맵(UV + 그림)으로만 됩니다. 소재 맵이 필요하면 요청 목록에 적습니다.
 - 소재 값은 실험실 시료 기준이고 status가 unvalidated입니다. 실제 표면은 오염·풍화로 다릅니다.

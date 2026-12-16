@@ -223,10 +223,23 @@ class SampleField:
     sunlit: np.ndarray           # uint8
     offaxis_cos: np.ndarray      # float64
     sunlit_set: bool = False     # True once UF-04-12 has filled sunlit
+    sun_factor: np.ndarray | None = None   # float64, direct-sun transmission through glass (None = 1)
 
     @property
     def shape(self) -> tuple[int, int]:
         return tuple(self.hit_kind.shape)
+
+
+@dataclass(frozen=True)
+class GlassLayer:
+    """Nearest transmissive surface in front of the visible opaque one (IR:REQ-029, UF-04-13).
+
+    ``sample`` holds only the masked samples (1-D, hit_kind 0); the full-grid SampleField keeps
+    the opaque surface seen through the pane.
+    """
+
+    mask: np.ndarray             # bool [Hs,Ws]
+    sample: SampleField          # [n] with n = mask.sum()
 
 
 @dataclass(frozen=True)
@@ -327,6 +340,7 @@ class ThermalMaterial:
     layers: np.ndarray           # float64 [J_l, 4]: thickness_m, k_wmk, rho_kgm3, cp_jkgk
     back: BackSpec
     source: Any
+    tau_s: float = 0.0           # broadband solar transmittance of a pane (REQ-030), 0 = opaque
 
 
 @dataclass(frozen=True)

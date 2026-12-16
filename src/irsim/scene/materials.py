@@ -2,7 +2,8 @@
 
 UF-02-04 load_material_records   UF-02-05 build_emissivity_model   UF-02-06 build_brdf_model
 
-ρ_DHR = 1 − ε (Kirchhoff, opaque surfaces, A4). The lobe BRDF is the project-defined
+ρ_DHR = 1 − ε − τ (Kirchhoff; τ = 0 for opaque surfaces, A4). A band_gray material may carry a
+band transmittance τ (thin pane such as window glass, IR:REQ-029); ε is then its absorptance. The lobe BRDF is the project-defined
 normalized model of IR:REQ-013 (A15): its directional-hemispherical reflectance equals
 ρ_DHR by construction up to the precomputed normalization table.
 """
@@ -129,6 +130,7 @@ class EmissivityModel:
     table: np.ndarray | None = None         # [T, L]
     theta_max_deg: float = 90.0
     band_value: float | None = None         # band_gray scalar
+    tau_value: float = 0.0                  # band transmittance (band_gray only), 0 = opaque
 
     @property
     def is_gray_isotropic(self) -> bool:
@@ -156,6 +158,26 @@ def nk_emissivity(n: float, k: float, theta_rad) -> np.ndarray:
     return 1.0 - 0.5 * (np.abs(rh) ** 2 + np.abs(rv) ** 2)
 
 
+def _band_transmittance(key: str, spec, bk: str, eps: float) -> float:
+    """Band transmittance of a band_gray material: mapping {sw, mw, lw} → τ, missing bands 0."""
+    if spec is None:
+        return 0.0
+    if not isinstance(spec, dict):
+        raise ConfigError(f"{key}.transmittance", "type_mismatch", "expected a mapping {sw, mw, lw}")
+    for name, v in spec.items():
+        if name not in BAND_KEYS.values():
+            raise ConfigError(f"{key}.transmittance.{name}", "unknown_key", "")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+            raise ConfigError(f"{key}.transmittance.{name}", "type_mismatch", repr(v), v)
+        if not 0.0 <= v <= 1.0:
+            raise ConfigError(f"{key}.transmittance.{name}", "out_of_range", f"{v} not in [0, 1]", v)
+    tau = float(spec.get(bk, 0.0))
+    if eps + tau > 1.0 + UNIT_TOL:
+        raise ConfigError(f"{key}.transmittance.{bk}", "out_of_range", f"emissivity {eps} + transmittance {tau} > 1",
+                          tau)
+    return tau
+
+
 _NK_THETA_DEG = np.round(np.arange(0.0, 90.0, 0.1), 10)       # 0 … 89.9
 
 
@@ -166,6 +188,8 @@ def build_emissivity_model(material_id: str, infrared: dict, band: str, grid: Sp
     model = infrared.get("model", "band_gray")
     lam = grid.lam_m
     L = lam.size
+    if "transmittance" in infrared and model != "band_gray":
+        raise ConfigError(f"{key}.transmittance", "conflicting_fields", f"transmittance needs model band_gray, not {model!r}")
     if model == "band_gray":
         bk = BAND_KEYS[band]
         for name in BAND_KEYS.values():
@@ -178,7 +202,8 @@ def build_emissivity_model(material_id: str, infrared: dict, band: str, grid: Sp
         if bk not in infrared:
             raise ConfigError(f"{key}.{bk}", "missing_band_value", f"{band} sensor needs '{bk}'")
         e = float(infrared[bk])
-        return EmissivityModel("band_gray", lam, eps_const=ro(np.full(L, e)), band_value=e)
+        tau = _band_transmittance(key, infrared.get("transmittance"), bk, e)
+        return EmissivityModel("band_gray", lam, eps_const=ro(np.full(L, e)), band_value=e, tau_value=tau)
     if model == "spectral":
         lt = _lam_table(key, infrared, grid)
         if ("emissivity" in infrared) == ("reflectance" in infrared):
@@ -257,7 +282,7 @@ class BrdfModel:
     fallback_lambert: np.ndarray | None = None   # bool [900], N ≤ 0 rows (not expected in range)
 
     def rho_dhr(self, cos_theta) -> np.ndarray:
-        return 1.0 - self.emis.emissivity(cos_theta)
+        return 1.0 - self.emis.emissivity(cos_theta) - self.emis.tau_value
 
     def brdf_eval(self, wi, wr, n) -> np.ndarray:
         """f_r [N, L] sr⁻¹ for unit directions wi (to source), wr (to viewer), n (normal)."""
@@ -334,6 +359,11 @@ class IrMaterialModel:
 
     def emissivity(self, cos_theta) -> np.ndarray:
         return self.emis.emissivity(cos_theta)
+
+    @property
+    def tau(self) -> float:
+        """Band transmittance (0 for opaque materials)."""
+        return self.emis.tau_value
 
     def brdf_eval(self, wi, wr, n) -> np.ndarray:
         return self.brdf.brdf_eval(wi, wr, n)

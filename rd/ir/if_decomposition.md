@@ -173,7 +173,7 @@ Output: frames (FrameSet), solar (SolarSpectrum), sun_at, project, pixel_ray
 Input:  mesh, ground, pose, sun, s, M, backend
 Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 
-[→ sequential] UF-04-04 → UF-04-03 → UF-04-01/02 → UF-04-05 → UF-04-06 → UF-04-07(범위가 렌더 표본점에 의존) → UF-04-08 → UF-04-09 → UF-04-12
+[→ sequential] UF-04-04 → UF-04-03 → UF-04-01/02 → UF-04-05 → UF-04-06 → (판이 있으면 UF-04-13) → UF-04-07(범위가 렌더 표본점에 의존) → UF-04-08 → UF-04-09 → UF-04-12
 
 ├── UF-04-01: raster_triangles_cpu
 │     Input:  tris float64 [F,3,3] (화면 x, y, q), W, H → Output: key float32 [H,W](빈 −inf), tri_id int32 [H,W](빈 −1)
@@ -230,10 +230,20 @@ Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 │     Note: UF-04-08을 표본점에 적용해 평균
 │     Verification Owner: UF-local
 │
-└── UF-04-12: render_view                  [depends on UF-04-03 ~ 09]
-      Input:  mesh, ground, pose, sun, s, M, backend → Output: (SampleField, TruthGeom)
-      Note: 조립, 엔진 선택
-      Verification Owner: guard-rail + IF-chain
+├── UF-04-12: render_view                  [depends on UF-04-03 ~ 09, 13]
+│     Input:  mesh, ground, pose, sun, s, M, backend, tau_face? → Output: (SampleField, TruthGeom, GlassLayer | None)
+│     Note: 조립, 엔진 선택, 판은 불투명 패스에서 빼고 판별 그림자 지도로 sun_factor(REQ-029)
+│     Verification Owner: guard-rail + IF-chain
+│
+├── UF-04-13: glass_layer                  [depends on UF-04-01/02, UF-04-06]  (REQ-029)
+│     Input:  판만 래스터한 tri_id, 불투명 SampleField, mesh → Output: GlassLayer(mask [Hs,Ws], 1-D SampleField)
+│     Note: UF-04-06의 정확 교차를 불투명 거리를 땅 거리 대신 넣어 재사용, 더 가까운 판만 남김
+│     Verification Owner: guard-rail + IF-chain
+│
+└── UF-04-14: pane_visibility              (P1, REQ-030)
+      Input:  facets, 표본점, mesh, tau_s_face [F] → Output: fraction(w) float64 [N_f]
+      Note: 불투명 면 + 판 무리를 차례로 더한 FacetVisibility들로 V_K + Σ τ_k·(V_{k−1} − V_k)
+      Verification Owner: UF-local
 
 ---
 
@@ -325,7 +335,7 @@ Output: AtmosphereModel
 Input:  SampleField, materials, temperatures, sun, e_sun, atm, SpectralGrid, detector_kind
 Output: SampleRadiance, radiance_ap, brightness_temp_k, truth temperature
 
-[→ sequential] UF-07-03 → (UF-07-04 | UF-07-05) → UF-07-06 → UF-07-07
+[→ sequential] UF-07-03 → (UF-07-04 | UF-07-05) → (판이 있으면 UF-07-08) → UF-07-06 → UF-07-07
 
 ├── UF-07-01: planck_spectral_radiance
 │     Input:  lam_m [L], T [N] → Output: B [N, L] W/(m²·sr·m)
@@ -357,9 +367,14 @@ Output: SampleRadiance, radiance_ap, brightness_temp_k, truth temperature
 │     Note: 여유 제외, 화소 영역 평균(홀수 s는 s × s 블록, 짝수 s는 (s + 1)² 사다리꼴 가중)
 │     Verification Owner: UF-local
 │
-└── UF-07-07: compute_radiometry           [depends on UF-07-03 ~ 06]
-      Input:  frame 입력 → Output: (SampleRadiance, radiance_ap, brightness_temp_k, truth temperature/v_sky)
-      Note: phase 분기, backend 전달
+├── UF-07-08: composite_glass              [depends on UF-07-04/05]  (REQ-029)
+│     Input:  뒤 SampleRadiance [Hs,Ws], 판 SampleRadiance [n], mask, τ [n], θ_v [n], atm → Output: SampleRadiance
+│     Note: L = L_g + τ·(L_b − L_path) 대역 공간 합성, 판 화소 온도는 판
+│     Verification Owner: UF-local
+│
+└── UF-07-07: compute_radiometry           [depends on UF-07-03 ~ 06, 08]
+      Input:  frame 입력, GlassLayer? → Output: (SampleRadiance, radiance_ap, brightness_temp_k, truth temperature/v_sky)
+      Note: phase 분기, backend 전달, 판 층을 같은 경로로 계산해 UF-07-08로 합성
       Verification Owner: guard-rail + IF-chain
 
 ---
@@ -627,8 +642,12 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 │     Input:  소재 목록, Blender 장면 → Output: 사용자 속성 irsim_*, 미리 보기 색, 점검 표, GLB
 │     Verification Owner: guard-rail + IF-chain
 │
-└── UF-12-18: suggest_material_from_name    [UF-12-10 init, UF-12-16, UF-12-17이 씀]
-      Input:  이름, DB name_hints → Output: 소재 id | None
+├── UF-12-18: suggest_material_from_name    [UF-12-10 init, UF-12-16, UF-12-17이 씀]
+│     Input:  이름, DB name_hints → Output: 소재 id | None
+│     Verification Owner: UF-local
+│
+└── UF-12-19: place_assets                  [만든 config는 UF-01-01·02-11이 읽음]
+      Input:  배치 파일, 인계 자산 폴더, 기본 config → Output: config(scene.objects), 배치 보고
       Verification Owner: UF-local
 
 (UF-02-01은 확장자별 로더 등록 구조로 UF-12-01·02를 부르고, UF-02-08은 PartTable을 받습니다.)
@@ -678,6 +697,8 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-04-10 | IF-04 | compute_sky_view_factor | facets, directions | float64 [N_f] |
 | UF-04-11 | IF-04 | compute_lit_fraction | facets, sun | float32 [N_f] |
 | UF-04-12 | IF-04 | render_view | mesh, pose, sun | SampleField, TruthGeom |
+| UF-04-13 | IF-04 | glass_layer | 판 tri_id, SampleField | GlassLayer |
+| UF-04-14 | IF-04 | pane_visibility | facets, mesh, τ_s | float64 [N_f] |
 | UF-05-01 | IF-05 | build_thermal_facets | mesh, ground | ThermalFacets |
 | UF-05-02 | IF-05 | load_weather_series | Path | WeatherSeries |
 | UF-05-03 | IF-05 | build_layer_grids | facets, materials | LayerGrid |
@@ -698,6 +719,7 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-07-05 | IF-07 | compute_sample_radiance_p1 | SampleField, T, models | SampleRadiance |
 | UF-07-06 | IF-07 | aggregate_pixel_radiance | l_band | radiance_ap, T_b |
 | UF-07-07 | IF-07 | compute_radiometry | frame 입력 | 복사 결과 |
+| UF-07-08 | IF-07 | composite_glass | 두 층 복사휘도, τ | SampleRadiance |
 | UF-08-01 | IF-08 | compute_focal_plane_irradiance | l_det | e_fp |
 | UF-08-02 | IF-08 | build_system_mtf | optics, fpa | SystemMtf |
 | UF-08-03 | IF-08 | apply_mtf_and_sample | e_fp, MTF | irr_px |
@@ -746,5 +768,6 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-16 | IF-12 | export_material_catalog | 소재 DB | .json |
 | UF-12-17 | IF-12 | tag_in_blender | 소재 목록, Blender 장면 | 사용자 속성, .glb |
 | UF-12-18 | IF-12 | suggest_material_from_name | 이름, 힌트 | 소재 id |
+| UF-12-19 | IF-12 | place_assets | 배치 파일, 자산 폴더, config | config, 보고 |
 
-UF 후보 106개. 검증 책임: UF-local 86, guard-rail + IF-chain 18, IF-acceptance 2.
+UF 후보 110개. 검증 책임: UF-local 89, guard-rail + IF-chain 19, IF-acceptance 2.

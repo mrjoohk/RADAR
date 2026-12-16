@@ -114,3 +114,22 @@ def test_gpu_visibility_is_identical_to_cpu(concave):
         assert np.array_equal(a, gpu.fraction(w)), w
         seen |= set(np.unique(a).tolist())
     assert len(seen) == 17                       # every possible share k/16 occurs, so partial shading is covered
+
+
+@pytest.mark.gpu
+@pytest.mark.parametrize("cap", [2.0, 0.25], ids=["coarser", "one_cell"])
+def test_gpu_visibility_identical_when_bins_coarsen(monkeypatch, cap):
+    """Given a cap on (triangle, cell) pairs below what the first grid needs (2 per triangle, or fewer than the
+    triangles so only a single cell is left), When the GPU coarsens its triangle bins, Then it stops and the
+    fractions still equal the CPU's."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CUDA device")
+    import irsim.render.thermal_geometry as tg
+    mesh = _surface(14, True)
+    fac, pts = build_thermal_facets(mesh, GroundModel((), 0, 300.0), 0.5, (-6.0, 6.0, -6.0, 6.0), 16,
+                                    np.random.default_rng(2))
+    cpu, gpu = FacetVisibility(fac, pts, mesh), FacetVisibility(fac, pts, mesh, "gpu")
+    monkeypatch.setattr(tg, "_MAX_ENTRIES", int(cap * mesh.n_faces))
+    for w in fibonacci_hemisphere(16):
+        assert np.array_equal(cpu.fraction(w), gpu.fraction(w)), w

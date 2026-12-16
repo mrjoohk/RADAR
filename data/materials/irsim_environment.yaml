@@ -11,12 +11,14 @@
 #   [CZ]   CSN 73 0540-3 / Raznjevic values reproduced in tzb-info.cz table 58 (Laboutka & Suchanek 2001);
 #          read by a research agent, not rechecked (grade B)
 #   [IN]   inside air 20 C and h = 7.7 W/m2K (1/0.13, the usual inside surface resistance; assumed)
+#   [RUB]  M. Rubin, Sol. Energy Mater. 12, 275-288 (1985), clear soda-lime window glass n, k as tabulated on
+#          refractiveindex.info; 6 mm pane at normal incidence, band means in evidence_pack/ir/glass/glass_bands.json
 #
 # Water, snow, grass and foliage have no thermal section: their temperature is set by evaporation,
 # transpiration, melting or mixing, which the conduction model does not represent. Give them a fixed
 # temperature (part condition temperature_k).
-# Glass transmits from about 0.3 to 2.7 um. ECOSTRESS 1 - R there is absorption plus transmission; irsim
-# treats every surface as opaque, so window glass in SWIR shows its own emission and reflection only.
+# Glass transmits from about 0.3 to 2.7 um and a little at 3.7-4.5 um. glass_window carries a band
+# transmittance (REQ-029): its sw/mw values are then absorptances and reflectance is 1 - eps - tau.
 materials:
   - id: concrete_wall
     infrared:
@@ -64,17 +66,19 @@ materials:
   - id: glass_window
     infrared:
       model: band_gray
-      sw: 0.92
-      mw: 0.97
+      sw: 0.239
+      mw: 0.906
       lw: 0.83
-      source: "[ECO] plate window glass (1 - R; in SW that is absorption plus transmission, see header); [LBNL] IR 0.84"
+      transmittance: {sw: 0.698, mw: 0.06}
+      source: "[RUB] 6 mm pane: SW tau 0.698 (0.648-0.783), R 0.063; MW tau 0.060 (0-0.126), R 0.035; [ECO] LW 1 - R of plate window glass (LW opaque); [LBNL] IR 0.84"
     thermal:
       solar_absorptivity: 0.154
+      solar_transmittance: 0.775
       emissivity_lw: 0.84
       layers:
         - {thickness_m: 0.006, k_wmk: 0.9, rho_kgm3: 2528.0, cp_jkgk: 880.0}
       back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
-      source: "[LBNL] CLEAR 6MM: solar absorptance 1 - 0.775 - 0.071, IR 0.84, k 0.9; [ASH] F09 glass density and cp; [IN] inside"
+      source: "[LBNL] CLEAR 6MM: solar transmittance 0.775, absorptance 1 - 0.775 - 0.071, IR 0.84, k 0.9; [ASH] F09 glass density and cp; [IN] inside"
   - id: wood_pine
     infrared:
       model: band_gray

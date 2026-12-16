@@ -6,7 +6,7 @@
  "triangles_lod0": 412,
  "parts": [
   {"material_slot": "M_Walls", "irsim_material": "concrete_wall", "note": ""},
-  {"material_slot": "M_Window", "irsim_material": "glass_window", "note": "SWIR에서 투과 무시(irsim 한계)"}
+  {"material_slot": "M_Window", "irsim_material": "glass_window", "note": "SWIR 투과 0.70: 창 안쪽이 보이므로 실내 면을 모델링"}
  ],
  "hot_parts": [],
  "assumptions": ["지붕은 닫힌 부피의 윗면으로 만듦(처마 없음)"],

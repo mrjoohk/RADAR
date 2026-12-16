@@ -1,0 +1,106 @@
+"""REQ-030 sunlight through panes in the thermal geometry (UF-04-14) and the solar transmittance field (UF-02-07)."""
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+from irsim.errors import ConfigError, RenderError
+from irsim.render.thermal_geometry import FacetVisibility, PaneVisibility, lit_fraction, sky_view_factors
+from irsim.scene.thermal_scene import build_thermal_material
+from irsim.thermal.facets import build_thermal_facets
+from irsim.types import GroundModel, SceneMesh, SunState
+
+TAU = np.array([0.8, 0.8, 0.5, 0.5, 0.0, 0.0])          # pane A, pane B, opaque strip (two triangles each)
+
+
+def _quad(x0, x1, y0, y1, z):
+    return [(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)]
+
+
+def _mesh() -> SceneMesh:
+    """Pane A over x ∈ [−2, 0], pane B over x ∈ [0, 2] (z = 3), an opaque strip over x ∈ [−1, 1] (z = 3.5)."""
+    v = np.array(_quad(-2, 0, -2, 2, 3.0) + _quad(0, 2, -2, 2, 3.0) + _quad(-1, 1, -2, 2, 3.5), dtype=float)
+    f = np.array([[q, q + 1, q + 2] if k == 0 else [q, q + 2, q + 3] for q in (0, 4, 8) for k in (0, 1)], np.int32)
+    n = np.tile([0.0, 0.0, 1.0], (6, 1))
+    k = np.zeros(6, np.int16)
+    return SceneMesh(v, f, n, np.full(6, 4.0), k, k, k, np.full(6, 300.0), ("m",))
+
+
+def _setup():
+    mesh = _mesh()
+    fac, pts = build_thermal_facets(mesh, GroundModel((), 0, 300.0), 0.5, (-3.0, 3.0, -3.0, 3.0), 16,
+                                    np.random.default_rng(4))
+    return mesh, fac, pts
+
+
+def _expected(pts):
+    """Zenith sun: 0 under the opaque strip, τ_A or τ_B under a pane alone, 1 in the open (per sample point)."""
+    x, y = pts[..., 0], pts[..., 1]
+    inside = np.abs(y) < 2
+    e = np.ones(x.shape)
+    e[inside & (x > -2) & (x < 0)] = 0.8
+    e[inside & (x > 0) & (x < 2)] = 0.5
+    e[inside & (np.abs(x) < 1)] = 0.0
+    return e.mean(axis=-1)
+
+
+def test_lit_fraction_through_panes_matches_geometry():
+    """Given two panes (τ 0.8, 0.5) partly under an opaque strip, When the zenith sun's lit fraction of the ground
+    cells is taken through panes, Then each cell equals the mean over its sample points of 0 (opaque above), the
+    pane's τ, or 1 (1e-12), and with panes opaque it is the plain visible share."""
+    mesh, fac, pts = _setup()
+    sun = SunState(0.0, 0.0, np.array([0.0, 0.0, 1.0]), 1.0, False)
+    ground = fac.kind == 1
+    gp = pts[ground]
+    lit = lit_fraction(fac, pts, mesh, sun, PaneVisibility(fac, pts, mesh, TAU))
+    assert np.allclose(lit[ground], _expected(gp), rtol=0, atol=1e-6)    # float32 output
+    plain = lit_fraction(fac, pts, mesh, sun, FacetVisibility(fac, pts, mesh))
+    covered = (np.abs(gp[..., 1]) < 2) & (np.abs(gp[..., 0]) < 2)
+    assert np.allclose(plain[ground], 1.0 - covered.mean(axis=-1), atol=1e-6)
+    assert lit[ground].min() == 0.0 and np.any(np.isclose(lit[ground], 0.8)) and np.any(np.isclose(lit[ground], 0.5))
+
+
+def test_sky_view_through_panes_lies_between_opaque_and_open():
+    mesh, fac, pts = _setup()
+    full = FacetVisibility(fac, pts, mesh)
+    v_lw = sky_view_factors(fac, pts, mesh, 64, full)
+    v_sw = sky_view_factors(fac, pts, mesh, 64, PaneVisibility(fac, pts, mesh, TAU, full=full))
+    v_open = sky_view_factors(fac, pts, mesh, 64, FacetVisibility(fac, pts, mesh, faces=TAU == 0))
+    assert np.all(v_sw >= v_lw - 1e-12) and np.all(v_sw <= v_open + 1e-12)
+    assert np.any(v_sw > v_lw + 0.05)
+
+
+def test_pane_visibility_rejects_bad_tau():
+    mesh, fac, pts = _setup()
+    with pytest.raises(RenderError, match="bad_tau_face"):
+        PaneVisibility(fac, pts, mesh, TAU[:5])
+    with pytest.raises(RenderError, match="bad_tau_face"):
+        PaneVisibility(fac, pts, mesh, np.where(TAU > 0, 1.5, 0.0))
+
+
+@pytest.mark.gpu
+def test_pane_visibility_gpu_identical():
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CUDA device")
+    mesh, fac, pts = _setup()
+    cpu, gpu = PaneVisibility(fac, pts, mesh, TAU), PaneVisibility(fac, pts, mesh, TAU, "gpu")
+    for w in ([0.0, 0.0, 1.0], [0.3, 0.1, 0.95], [-0.5, 0.2, 0.84]):
+        w = np.asarray(w) / np.linalg.norm(w)
+        assert np.array_equal(cpu.fraction(w), gpu.fraction(w))
+
+
+def _thermal(**over):
+    t = {"solar_absorptivity": 0.154, "emissivity_lw": 0.84, "layers": [{"thickness_m": 0.006, "k_wmk": 0.9,
+         "rho_kgm3": 2528.0, "cp_jkgk": 880.0}], "source": "t"}
+    t.update(over)
+    return t
+
+
+def test_solar_transmittance_field():
+    assert build_thermal_material("g", _thermal(solar_transmittance=0.775)).tau_s == 0.775
+    assert build_thermal_material("g", _thermal()).tau_s == 0.0
+    for bad in (0.9, -0.1):                                   # 0.154 + 0.9 > 1; negative
+        with pytest.raises(ConfigError) as exc:
+            build_thermal_material("g", _thermal(solar_transmittance=bad))
+        assert exc.value.violated_rule == "out_of_range"

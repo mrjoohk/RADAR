@@ -27,6 +27,8 @@ from ..types import AIR_BASE_K, BackSpec, SunState, ThermalFacets, ThermalResult
 
 OMEGA_DAY = 2.0 * math.pi / 86400.0
 J_LIMIT = 200
+LIT_REUSE_DEG = 0.25           # sun-direction change within which a sunlit fraction is reused (UF-05-07)
+LIT_CACHE_BYTES = 512 * 1024 ** 2
 MEM_STATE_B = 4 * 1024 ** 3
 MEM_FRAMES_B = 1 * 1024 ** 3
 SWINBANK = 5.31e-13
@@ -185,8 +187,11 @@ class Forcing:
 @traced("irsim.thermal.surface_forcing", assumptions=("A14",))
 def surface_forcing(t_s: float, sun: SunState, lit: np.ndarray, v_sky: np.ndarray, weather: WeatherSeries,
                     facets: ThermalFacets, alpha_s: np.ndarray, t_env: float, convection: tuple,
-                    log: IrRunLog | None = None, diag: dict | None = None) -> Forcing:
+                    log: IrRunLog | None = None, diag: dict | None = None, v_sky_sw=None) -> Forcing:
     """Absorbed short-wave, incoming long-wave, convection coefficient and air temperature (UF-05-04).
+
+    v_sky_sw (sky view through panes, REQ-030) weights the diffuse short-wave; v_sky (panes opaque,
+    as glass is in the long-wave) weights the sky long-wave. Without panes both are v_sky.
 
     Array arguments may be CuPy arrays (GPU backend); the result then lives on the device.
     """
@@ -200,7 +205,8 @@ def surface_forcing(t_s: float, sun: SunState, lit: np.ndarray, v_sky: np.ndarra
         direct = xp.zeros(facets.n)
     else:
         direct = dni * xp.maximum(0.0, facets.normal @ xp.asarray(sun.dir_enu)) * lit
-    q_sw = alpha_s * (direct + w["dhi_wm2"] * v)
+    v_sw = v if v_sky_sw is None else xp.clip(v_sky_sw, 0.0, 1.0)
+    q_sw = alpha_s * (direct + w["dhi_wm2"] * v_sw)
     if weather.has_dlw:
         dlw = w["dlw_wm2"]
     else:
@@ -463,7 +469,8 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 weather: WeatherSeries, sun_at: Callable[[datetime], SunState],
                 lit_at: Callable[[SunState], np.ndarray], v_sky: np.ndarray, frame_times: Sequence[datetime],
                 dt_s: float, spinup_h: float, convection: tuple, t_env_mode: str,
-                log: IrRunLog | None = None, backend: str = "cpu") -> ThermalResult:
+                log: IrRunLog | None = None, backend: str = "cpu", v_sky_sw: np.ndarray | None = None
+                ) -> ThermalResult:
     """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation.
 
     backend "gpu" keeps the layer states, forcing and step arithmetic on the device (thermal/gpu.py); the
@@ -535,19 +542,39 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     surf = xp.asarray(surf)
     rows_x = xp.asarray(solved_rows)
     v_sky_x, alpha_x = xp.asarray(v_sky), xp.asarray(alpha)
-    sun_prev, lit_prev = None, None
+    v_sw_x = None if v_sky_sw is None else xp.asarray(v_sky_sw)
+    # Sunlit fractions are reused while the sun stays within LIT_REUSE_DEG of a direction already solved: first the
+    # one in use, then any earlier one (the sun retraces its path each spin-up day). Kept up to LIT_CACHE_BYTES.
+    cur = {"key": None, "dir": None, "lit": None}
+    seen_dirs = np.empty((0, 3))
+    seen_lit: list = []
+    cache_left = LIT_CACHE_BYTES
+
+    def _close(a, b):
+        return math.degrees(math.acos(min(1.0, float(np.dot(a, b))))) < LIT_REUSE_DEG
 
     def forcing_at(step):
-        nonlocal sun_prev, lit_prev
+        nonlocal seen_dirs, cache_left
         t_utc = t_start + timedelta(seconds=step * dt_s)
         sun = sun_at(t_utc)
-        if sun_prev is not None and (sun.below_horizon == sun_prev.below_horizon) and                 math.degrees(math.acos(min(1.0, float(np.dot(sun.dir_enu, sun_prev.dir_enu))))) < 0.25:
-            lit = lit_prev
-        else:
-            lit = xp.asarray(lit_at(sun))
-            sun_prev, lit_prev = sun, lit
-        return surface_forcing(wt(step * dt_s), sun, lit, v_sky_x, weather, dev, alpha_x, t_env,
-                               convection, log, report)
+        if sun.below_horizon:
+            if cur["key"] != "night":
+                cur.update(key="night", dir=None, lit=xp.asarray(lit_at(sun)))
+        elif not (cur["dir"] is not None and _close(sun.dir_enu, cur["dir"])):
+            d = np.asarray(sun.dir_enu, dtype=np.float64)
+            k = int(np.argmax(seen_dirs @ d)) if len(seen_lit) else -1
+            if k >= 0 and _close(d, seen_dirs[k]):
+                cur.update(key=k, dir=seen_dirs[k], lit=xp.asarray(seen_lit[k]))
+            else:
+                lit = np.asarray(lit_at(sun))
+                report["lit_queries"] = report.get("lit_queries", 0) + 1
+                if lit.nbytes <= cache_left:
+                    seen_dirs = np.vstack([seen_dirs, d])
+                    seen_lit.append(lit)
+                    cache_left -= lit.nbytes
+                cur.update(key=("new", step), dir=d, lit=xp.asarray(lit))
+        return surface_forcing(wt(step * dt_s), sun, cur["lit"], v_sky_x, weather, dev, alpha_x, t_env,
+                               convection, log, report, v_sw_x)
 
     stepper = Stepper(grid, solved_rows, eps, dt_s, back_index)
     f_n = forcing_at(0)

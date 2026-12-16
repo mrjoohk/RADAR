@@ -104,13 +104,16 @@ def input_hash_and_version(config_hash: str, state_vectors: StateVectors | None)
     return ih, f"irsim {irsim.__version__}" + (f"+g{sha}" if sha else "")
 
 
-def _count_back_faces(sample, mesh, acc: dict, back_of=None) -> None:
+def _count_back_faces(sample, mesh, acc: dict, back_of=None, only=None) -> None:
     """Add this frame's object samples whose face is seen from behind and has a solved temperature.
 
     Rendering is two-sided but the thermal model heats the counter-clockwise side only, so such a
     face shows the temperature of its other side (usually a reversed vertex order in the OBJ).
+    only (bool [Hs,Ws]) restricts the count to those samples.
     """
     hit = sample.hit_kind == 0
+    if only is not None:
+        hit &= only
     face = sample.face_idx[hit]
     behind = np.einsum("ij,ij->i", sample.normal_eff[hit], mesh.normal[face]) < 0.0
     behind &= np.isnan(mesh.fixed_temperature_k[face])
@@ -148,6 +151,15 @@ class RunContext:
     facets: Any = None
 
 
+def pane_transmittance(ctx: "RunContext") -> np.ndarray | None:
+    """Band transmittance of each face's material, or None when no material transmits (IR:REQ-029)."""
+    tau = {m.index: m.ir.tau for m in ctx.materials}
+    if not any(v > 0 for v in tau.values()) or not ctx.mesh.n_faces:
+        return None
+    lut = np.array([tau.get(i, 0.0) for i in range(max(tau) + 1)])
+    return lut[np.asarray(ctx.mesh.material_idx, dtype=np.int64)]
+
+
 @traced("irsim.runner.run_frame")
 def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generator, log: IrRunLog,
               timing: dict | None = None, diag: dict | None = None) -> FrameProducts:
@@ -155,7 +167,7 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     t0 = time.perf_counter()
     pose, sun = ctx.frames.poses[k], ctx.frames.suns[k]
     rr = render_view(ctx.mesh, ctx.ground, pose, sun, ctx.s, ctx.margin, ctx.texel_m,
-                     ctx.validated.get("render.engine", "builtin"), backend_kind)
+                     ctx.validated.get("render.engine", "builtin"), backend_kind, pane_transmittance(ctx))
     t1 = time.perf_counter()
     xp = np
     if backend_kind == "gpu":                                   # pragma: no cover - device dependent
@@ -164,7 +176,7 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     e_sun = ctx.solar.e_sun(sun.earth_sun_au)
     fr = compute_radiometry(rr.sample, ctx.mesh, ctx.ground, ctx.materials, sun, e_sun, state, ctx.grid,
                             ctx.sensor["kind"], ctx.s, ctx.margin, ctx.sensor["ny"], ctx.sensor["nx"], ctx.mode,
-                            ctx.inverter, ctx.thermal, ctx.facets, k, xp=xp, origin_m=pose.origin_m)
+                            ctx.inverter, ctx.thermal, ctx.facets, k, xp=xp, origin_m=pose.origin_m, glass=rr.glass)
     t2 = time.perf_counter()
     focal, det = run_sensor(fr.rad, rr.sample.offaxis_cos, ctx.sensor, ctx.grid, ctx.s, ctx.margin, ctx.mtf,
                             ctx.fpn, ctx.dead, ctx.ref, rng, log, xp)
@@ -174,7 +186,12 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
             timing[name] = timing.get(name, 0.0) + dt
     if diag is not None:
         if ctx.thermal is not None:
-            _count_back_faces(rr.sample, ctx.mesh, diag.setdefault("back_face_samples", {}), ctx.facets.back_of)
+            through = None if rr.glass is None else rr.glass.mask
+            _count_back_faces(rr.sample, ctx.mesh, diag.setdefault("back_face_samples", {}), ctx.facets.back_of,
+                              None if through is None else ~through)
+            if through is not None:
+                _count_back_faces(rr.sample, ctx.mesh, diag.setdefault("glass_back_face_samples", {}),
+                                  ctx.facets.back_of, through)
         if fr.clamped:
             diag["emissivity_angle_clamped"] = diag.get("emissivity_angle_clamped", 0) + fr.clamped
         for key, val in {**rr.diag, **det.diag}.items():
@@ -196,7 +213,7 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     from datetime import timedelta
 
     from ..geometry.solar import solar_position
-    from ..render.thermal_geometry import FacetVisibility, lit_fraction, sky_view_factors
+    from ..render.thermal_geometry import FacetVisibility, PaneVisibility, lit_fraction, sky_view_factors
     from ..thermal.facets import add_back_facets, build_thermal_facets
     from ..thermal.model import build_layer_grid, load_weather, run_thermal
 
@@ -216,6 +233,13 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     weather = load_weather(g("thermal.weather_path"), t0, frames.t_utc[-1])
     visibility = FacetVisibility(facets, points, mesh, backend_kind)
     v_sky = sky_view_factors(facets, points, mesh, g("thermal.svf_directions"), visibility)
+    tau_s = np.array([by_index[i].thermal.tau_s if by_index[i].thermal is not None else 0.0
+                      for i in range(len(mats))])
+    v_sky_sw, sun_vis = None, visibility
+    if mesh.n_faces and np.any(tau_s > 0):                   # REQ-030: panes pass sunlight to what is behind them
+        sun_vis = PaneVisibility(facets, points, mesh, tau_s[np.asarray(mesh.material_idx, dtype=np.int64)],
+                                 backend_kind, full=visibility)
+        v_sky_sw = sky_view_factors(facets, points, mesh, g("thermal.svf_directions"), sun_vis)
     lat, lon = g("scene.origin.lat_deg"), g("scene.origin.lon_deg")
     p_hpa, t_c, enabled = g("solar.pressure_hpa"), g("solar.temp_c"), bool(g("solar.enabled", True))
 
@@ -224,11 +248,11 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
         return sun if enabled else _dc.replace(sun, below_horizon=True)
 
     def lit_at(sun):
-        return lit_fraction(facets, points, mesh, sun, visibility)
+        return lit_fraction(facets, points, mesh, sun, sun_vis)
 
     result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
-                         g("thermal.t_env_mode"), log, backend_kind)
+                         g("thermal.t_env_mode"), log, backend_kind, v_sky_sw)
     return facets, result
 
 
@@ -327,6 +351,11 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
             if behind > ctx.s ** 2 * ctx.frames.k and behind > BACK_FACE_FRACTION * seen:
                 log.warn("FACES_SEEN_FROM_BEHIND", f"object {obj_id!r}: {behind / seen:.2%} of its samples see the back "
                          "of a solved face; the temperature there is that of the other side (check OBJ vertex order)")
+        for obj_id, (behind, seen) in diag.get("glass_back_face_samples", {}).items():
+            if behind > ctx.s ** 2 * ctx.frames.k:
+                log.warn("BACK_FACES_THROUGH_GLASS", f"object {obj_id!r}: {behind} samples seen through glass show "
+                         "the inner side of a solved face, which takes the outer side's temperature (no interior "
+                         "surfaces modelled)")
         if sat:
             total = ctx.frames.k * ctx.sensor["ny"] * ctx.sensor["nx"]
             log.warn("PIXELS_SATURATED", f"{sat} pixel-frames ({sat / total:.3%})")
