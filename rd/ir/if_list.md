@@ -97,6 +97,7 @@
     preset 값은 개별 키가 없을 때만 채우고 defaulted = true, source = "preset:<이름>"으로 표시합니다(IrConfigValue).
     시야 검사(view_above_horizon)는 IF-03의 자세·광선 식을 독립 구현하지 않고 그대로 부릅니다. 수식의 정본은 uf.md UF-03-04(자세)와 UF-03-06(광선)입니다. 검사는 모든 프레임의 플랫폼 위치·자세에서 합니다(UF-03-07로 위치 계산).
     분광 격자 기본 L = 201(홀수)입니다.
+    (REQ-031) thermal.enclosures는 항목 목록(object 필수, air_changes_per_hour 필수 [0, 100], h_inside_wm2k 기본 2.5 (0, 50])이고 기본은 빈 목록입니다. 물체 이름의 존재는 장면을 읽은 뒤 IF-05가 검사합니다.
     메모리 사전 검사: 초표본 격자 Hs·Ws ≤ 6×10⁷, Hs, Ws ≤ 16384입니다. (P1) 열 상태 메모리는 메시를 읽어야 면 수를 알 수 있어 IF-05가 열 면을 만든 직후 검사합니다.
 - Failure Modes:
     - 미등록 키·누락·형식·범위·키 조합 위반 → ConfigError(key, violated_rule)
@@ -104,7 +105,7 @@
     - 응답이 BANDS 두 범위에 걸침 → ConfigError("band_out_of_range")
     - 초표본 격자 메모리 추정 초과 → ConfigError("sample_grid_too_large")
     - 궤적 범위 밖·상태벡터가 프레임 시각을 덮지 않음·응시 퇴화 → GeometryError(t_s) 또는 ConfigError(radarsim 궤적 검사에서 옮김)
-- Linked REQs: REQ-001, REQ-027
+- Linked REQs: REQ-001, REQ-027, REQ-031
 
 ---
 
@@ -197,7 +198,7 @@
 - Producer: SceneMesh·GroundModel·MaterialRecord.thermal(IF-02), sun_at(IF-03), IF-04 질의, 기상 CSV
 - Consumer: IF-07(면 온도·V_sky·T_env), IF-09(진실 레이어·ThermalReport)
 - Input Contract:
-    thermal 절(dt_s, spinup_h, ground_cell_m, ground_extent_m, svf_directions, sun_samples_per_facet, convection{a, b}, t_env_mode, weather_path), frames.t_utc [K]
+    thermal 절(dt_s, spinup_h, ground_cell_m, ground_extent_m, svf_directions, sun_samples_per_facet, convection{a, b}, t_env_mode, weather_path, enclosures[{object, air_changes_per_hour, h_inside_wm2k}]), frames.t_utc [K]
     weather: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2[, dlw_wm2]), 오름차순, [t_first − spinup, t_last]를 덮음
 - Output Contract:
     facets: ThermalFacets, result: ThermalResult
@@ -208,12 +209,14 @@
     기상은 시간 선형 보간이고 외삽하지 않습니다.
     lit_fraction은 시간 단계마다 IF-04에 질의합니다. 태양 방향 변화가 0.25° 미만이면 직전 결과를 다시 씁니다.
     (REQ-030) 판이 있으면 산란 단파는 V_sky,sw(판 τ_s만큼 통과)로, 장파는 V_sky(판 불투명)로 가중합니다. 판이 없으면 둘이 같습니다.
+    (REQ-031) enclosures의 물체마다 공기 노드 T_a 하나를 둡니다. 앞면이 안에 있는 면은 h_inside·T_a로, 안을 향한 convective 뒷면은 t_k 대신 T_a로 대류합니다. 안쪽 앞면의 하늘 아닌 장파는 T_env 대신 공간을 마주한 면의 면적 가중 평균 온도 T_mrt로 셉니다. T_a·T_mrt는 면 적분 뒤 진행하고(T_a는 후진 오일러, 면은 한 걸음 전 값), 프레임 공기 온도는 ThermalReport.enclosures에 남깁니다. 비어 있으면 결과가 이전과 같습니다.
 - Failure Modes:
     - 기상 범위 부족·열 누락·비단조 시각 → ConfigError(weather_coverage / missing_required / parse_error)
+    - enclosures의 물체가 장면에 없음·두 번 적음·부피 ≤ 0 → ConfigError(unknown_object / duplicate_enclosure / enclosure_not_closed)
     - 격자 셀 수 > 4×10⁶ → ConfigError(thermal_grid_too_large), 열 상태(N_f·J_max·8 B × 8) > 4 GB 또는 프레임 온도(K·N_f·4 B) > 1 GB → ConfigError(thermal_memory_too_large)(층 격자 구성 직후, 시간 적분 전)
     - 풀이 중 비유한 온도·음의 온도 → ThermalError(facet_index)
     - 예열 미수렴 → 경고 THERMAL_NOT_CONVERGED, dlw 없음 → 경고 SKY_LW_ESTIMATED, 얕은 지면층 → 경고 THERMAL_DEPTH_SHALLOW
-- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030
+- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030, REQ-031
 
 ---
 
@@ -419,6 +422,7 @@
 | REQ-028 | IF-12 | COVERED |
 | REQ-029 | IF-02, IF-04, IF-07 | COVERED |
 | REQ-030 | IF-02, IF-04, IF-05 | COVERED |
+| REQ-031 | IF-01, IF-05 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

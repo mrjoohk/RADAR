@@ -1000,6 +1000,44 @@
 
 ---
 
+### REQ-031 — 닫힌 공간의 공기(P1)
+- ID: REQ-031
+- Title: thermal.enclosures에 적은 물체 안의 공기를 하나의 온도로 풀어, 안쪽 면이 그 공기와 열을 주고받는다
+- Context: REQ-030으로 유리를 지난 햇빛이 실내 면을 데우지만, 실내 면은 바깥 기온과 바람으로 식었습니다. 닫힌 온실이나 차 안처럼 데워진 공기가 갇히는 효과가 없었습니다.
+- Inputs:
+    thermal.enclosures: [{object: <scene.objects id>, air_changes_per_hour ≥ 0 (필수), h_inside_wm2k ∈ (0, 50] (기본 2.5, ISO 6946 수평 대류)}], 기본 []
+    물체 메시: 바깥을 향한 면, 바닥이 없으면 땅(z = 0)이 닫음
+- Outputs:
+    안쪽 면의 대류: 앞면이 안에 있는 면은 h_inside와 공기 온도 T_a(바람 무관), 뒷면이 convective이고 안을 향하면 뒤쪽 온도 t_k 대신 T_a
+    메타데이터 thermal.enclosures.<id>: volume_m3, air_changes_per_hour, inside_fronts, inward_backs, air_k [K]
+- Constraints:
+    안 = 점에서 위로 쏜 선이 물체 삼각형과 홀수 번 만남. 부피 V = Σ z̄ n_z A (> 0, 아니면 ConfigError enclosure_not_closed).
+    공기 노드: ρc V dT_a/dt = Σ hA (T_s − T_a) + ρc V (ACH/3600)(T_out − T_a), ρc = 1.2 × 1005 J/(m³·K), 면 온도를 새 값으로 둔 후진 오일러. 면은 한 걸음 전의 T_a를 씁니다(A20).
+    여러 공간 안에 있는 면은 가장 작은 공간에 속합니다. 안쪽 앞면의 하늘 아닌 장파는 공간을 마주한 면의 면적 가중 평균 온도 T_mrt(한 걸음 전)와 주고받습니다(A20).
+    enclosures가 비면 열 계산 결과가 이전과 같습니다.
+- Acceptance Criteria:
+    Given 땅 위의 바닥 없는 6 × 6 × 3 m 상자 껍질과 0.5 m 지면 격자,
+    When  공간을 찾으면,
+    Then  지붕 아래 지면 셀 144개가 안쪽 앞면이고, 껍질의 앞면은 바깥, 뒷면은 안이며, 부피가 108 m³이다.
+    Given 100 m³ 공간, 320 K로 고정한 면(ΣhA 200 W/K), 시간당 0.5회, 바깥 300 K,
+    When  공기를 계속 진행하면,
+    Then  (200·320 + G_v·300)/(200 + G_v)에 1e-9 안에서 수렴한다.
+    Given 콘크리트 판 위 6 × 6 × 3 m 유리 껍질을 정오에 P1로 실행할 때,
+    When  유리 껍질을 공간(시간당 1회)으로 둔 경우와 두지 않은 경우를 비교하면,
+    Then  공기가 바깥보다 3 K 이상 따뜻하고, 콘크리트는 3 K, 유리 지붕은 1 K 이상 따뜻하며, CPU·GPU 면 온도가 1e-4 K 안에서 같다.
+    Given 장면에 없는 물체, 두 번 적은 물체, 안쪽을 향한 껍질, air_changes_per_hour 누락,
+    When  실행하면,
+    Then  ConfigError(unknown_object, duplicate_enclosure, enclosure_not_closed, missing_required)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_enclosure.py
+    Integration: tests/ir/integration/test_enclosure_integration.py
+    E2E:         evidence_pack/ir/glass/greenhouse_air.py (하루 시연)
+- Evidence:
+    evidence_pack/ir/glass/greenhouse_air.json
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

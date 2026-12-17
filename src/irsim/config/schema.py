@@ -211,6 +211,11 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "b": K("float", 3.8, lo=0.0),
         }),
         "t_env_mode": K("choice", "scene_mean", choices=("scene_mean", "air")),
+        "enclosures": ObjList({                              # REQ-031 enclosed air
+            "object": K("str", REQUIRED),
+            "air_changes_per_hour": K("float", REQUIRED, lo=0.0, hi=100.0),          # guard
+            "h_inside_wm2k": K("float", 2.5, lo=0.0, lo_open=True, hi=50.0),         # guard
+        }, default=()),
     }, conditional=True),
 })
 

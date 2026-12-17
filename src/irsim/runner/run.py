@@ -250,9 +250,15 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     def lit_at(sun):
         return lit_fraction(facets, points, mesh, sun, sun_vis)
 
+    enclosures = None
+    if g("thermal.enclosures", ()):                            # REQ-031: closed objects hold their own air
+        from ..thermal.enclosure import locate_enclosures
+        back_conv = np.array([k == 0 and n > 0 and b.type == "convective"
+                              for k, n, b in zip(facets.kind, grid.n_nodes, grid.back)], dtype=bool)
+        enclosures = locate_enclosures(facets, mesh, g("thermal.enclosures"), back_conv)
     result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
-                         g("thermal.t_env_mode"), log, backend_kind, v_sky_sw)
+                         g("thermal.t_env_mode"), log, backend_kind, v_sky_sw, enclosures)
     return facets, result
 
 

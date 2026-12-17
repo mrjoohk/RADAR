@@ -182,6 +182,17 @@ class Forcing:
     lw_in: np.ndarray
     h_c: float
     t_air: float
+    h_c_f: np.ndarray | None = None      # per-facet overrides (REQ-031 enclosed air): convection coefficient,
+    t_air_f: np.ndarray | None = None    # air temperature at the front and
+    t_back: np.ndarray | None = None     # temperature behind convective backs; None = h_c, t_air, material t_k
+
+
+def _hc(f: Forcing, idx):
+    return f.h_c if f.h_c_f is None else f.h_c_f[idx]
+
+
+def _ta(f: Forcing, idx):
+    return f.t_air if f.t_air_f is None else f.t_air_f[idx]
 
 
 @traced("irsim.thermal.surface_forcing", assumptions=("A14",))
@@ -326,6 +337,13 @@ class ThermalStepper:
         qb = 0.5 * (sb_n + (s0b - s1b * y[-1]))
         return y, qs, qb, g.C @ (y - x)
 
+    def last_node(self, xs: list[np.ndarray]) -> np.ndarray:
+        """Deepest-node temperature of every row [R] (the back surface of a convective back)."""
+        out = np.empty(self.R)
+        for g, x in zip(self.groups, xs):
+            out[g.pos] = x[-1]
+        return out
+
     def back_surface(self, xs: list[np.ndarray]) -> tuple[np.ndarray, np.ndarray]:
         """(back facet indices, back-node temperatures) of the exposed rows."""
         idx, val = [], []
@@ -372,11 +390,13 @@ class ThermalStepper:
             rhs[0] += 0.5 * s_n
             bt, bh, bq = g.back.t_k, g.back.h_wm2k, g.back.q_wm2
             qb_n = 0.0
+            bt_n = bt if f_n.t_back is None else f_n.t_back[rows]
+            bt_1 = bt if f_n1.t_back is None else f_n1.t_back[rows]
             if g.back.type == "heat_flux":
                 rhs[-1] += bq
             elif g.back.type == "convective":
-                qb_n = bh * (bt - x[-1])
-                rhs[-1] += 0.5 * qb_n + 0.5 * bh * bt
+                qb_n = bh * (bt_n - x[-1])
+                rhs[-1] += 0.5 * qb_n + 0.5 * bh * bt_1
             elif g.fixed:
                 qb_n = g.G[-1] * (x[-1] - x[-2])
                 rhs[-1] = bt
@@ -387,10 +407,11 @@ class ThermalStepper:
                 s0 = s1 = None
             else:
                 t_star = x[0]
+                hc1, ta1 = _hc(f_n1, rows), _ta(f_n1, rows)
                 for _ in range(2):                                  # linearize, then one Newton re-solve
-                    s1 = 4.0 * eps * SIGMA_SB * t_star ** 3 + f_n1.h_c
+                    s1 = 4.0 * eps * SIGMA_SB * t_star ** 3 + hc1
                     s0 = (f_n1.q_sw[rows] + eps * f_n1.lw_in[rows] + 3.0 * eps * SIGMA_SB * t_star ** 4
-                          + f_n1.h_c * f_n1.t_air)
+                          + hc1 * ta1)
                     t_star = (rhs[0] + 0.5 * s0) / (g.be[0] + 0.5 * s1)
                 t0_new = t_star
             y = np.empty_like(x)
@@ -404,7 +425,7 @@ class ThermalStepper:
             if g.back.type == "heat_flux":
                 qb = np.full(pos.size, bq)
             elif g.back.type == "convective":
-                qb = 0.5 * (qb_n + bh * (bt - y[-1]))
+                qb = 0.5 * (qb_n + bh * (bt_1 - y[-1]))
             elif g.fixed:
                 qb = 0.5 * (qb_n + g.G[-1] * (y[-1] - y[-2]))
             else:
@@ -423,13 +444,15 @@ class ThermalStepper:
 
 def _linearized(t_star, forcing: Forcing, eps, idx):
     """s(T) ≈ s0 − s1·T around t_star (absorbed short-wave + long-wave in − emission + convection)."""
-    s1 = 4.0 * eps * SIGMA_SB * t_star ** 3 + forcing.h_c
-    s0 = forcing.q_sw[idx] + eps * forcing.lw_in[idx] + 3.0 * eps * SIGMA_SB * t_star ** 4 + forcing.h_c * forcing.t_air
+    hc, ta = _hc(forcing, idx), _ta(forcing, idx)
+    s1 = 4.0 * eps * SIGMA_SB * t_star ** 3 + hc
+    s0 = forcing.q_sw[idx] + eps * forcing.lw_in[idx] + 3.0 * eps * SIGMA_SB * t_star ** 4 + hc * ta
     return s0, s1
 
 
 def _surface_flux(t0, forcing: Forcing, eps, rows):
-    return forcing.q_sw[rows] + eps * forcing.lw_in[rows] - eps * SIGMA_SB * t0 ** 4 + forcing.h_c * (forcing.t_air - t0)
+    hc, ta = _hc(forcing, rows), _ta(forcing, rows)
+    return forcing.q_sw[rows] + eps * forcing.lw_in[rows] - eps * SIGMA_SB * t0 ** 4 + hc * (ta - t0)
 
 
 @traced("irsim.thermal.thermal_step")
@@ -469,12 +492,14 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 weather: WeatherSeries, sun_at: Callable[[datetime], SunState],
                 lit_at: Callable[[SunState], np.ndarray], v_sky: np.ndarray, frame_times: Sequence[datetime],
                 dt_s: float, spinup_h: float, convection: tuple, t_env_mode: str,
-                log: IrRunLog | None = None, backend: str = "cpu", v_sky_sw: np.ndarray | None = None
-                ) -> ThermalResult:
+                log: IrRunLog | None = None, backend: str = "cpu", v_sky_sw: np.ndarray | None = None,
+                enclosures=None) -> ThermalResult:
     """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation.
 
     backend "gpu" keeps the layer states, forcing and step arithmetic on the device (thermal/gpu.py); the
     sun visibility queries and the frame temperatures stay on the host.
+    enclosures (thermal/enclosure.py, REQ-031): each enclosure's air is one node, stepped after the facets
+    with their new temperatures; the facets see the node's value from the step before.
     """
     log = log if log is not None else IrRunLog()
     nf = facets.n
@@ -576,8 +601,13 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         return surface_forcing(wt(step * dt_s), sun, cur["lit"], v_sky_x, weather, dev, alpha_x, t_env,
                                convection, log, report, v_sw_x)
 
+    enc = _EnclosureAir(enclosures, facets, grid, solved_rows, w0["t_air_k"], dt_s, xp, v_sky_x)
+
+    def forcing_with_air(step):
+        return enc.apply(forcing_at(step), t_env)
+
     stepper = Stepper(grid, solved_rows, eps, dt_s, back_index)
-    f_n = forcing_at(0)
+    f_n = forcing_with_air(0)
     t_frames = np.zeros((len(frame_times), nf), dtype=np.float32)
     env_frames = np.zeros(len(frame_times))
     resid = xp.zeros(R)
@@ -588,8 +618,10 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     k_next = 0
     prev_surf, prev_env = surf.copy(), t_env
     prev_probe = None if probe_state is None else stepper.surface(probe_state)
+    prev_air = enc.t_air.copy()
+    air_frames = np.zeros((len(frame_times), enc.n))
     for step in range(n_steps):
-        f_n1 = forcing_at(step + 1)
+        f_n1 = forcing_with_air(step + 1)
         state, q_s, q_b, stored = advance(state, f_n, f_n1)
         resid += (q_s + q_b) * dt_s - stored
         gross += xp.abs(q_s) * dt_s
@@ -600,11 +632,14 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         b_idx, b_val = stepper.back_surface(state)
         surf[b_idx] = b_val
         env_new = env_temperature(surf, dev, t_env_mode, f_n1.t_air)
+        if enc.n:
+            enc.advance(surf, stepper.last_node(state), f_n1.t_air)
         t1 = (step + 1) * dt_s
         while k_next < len(frame_times) and tf[k_next] <= t1 + 1e-9:
             w = 1.0 - (t1 - tf[k_next]) / dt_s
             t_frames[k_next] = host(((1.0 - w) * prev_surf + w * surf).astype(np.float32))
             env_frames[k_next] = (1.0 - w) * prev_env + w * env_new
+            air_frames[k_next] = (1.0 - w) * prev_air + w * enc.t_air
             if k_next == 0 and probe_state is not None:
                 probe = (1.0 - w) * prev_probe + w * stepper.surface(probe_state)
                 main = (1.0 - w) * prev_surf[rows_x] + w * surf[rows_x]
@@ -619,8 +654,83 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
             k_next += 1
         prev_probe = None if probe_state is None else stepper.surface(probe_state)
         prev_surf, prev_env = surf.copy(), env_new
+        prev_air = enc.t_air.copy()
         t_env = env_new
         f_n = f_n1
     rel = xp.abs(resid) / xp.maximum(gross, 1e-300)
     report["energy_residual_rel"] = float(rel.max())
+    if enc.n:
+        report["enclosures"] = enc.report(air_frames)
     return ThermalResult(t_frames, env_frames, v_sky, report)
+
+
+class _EnclosureAir:
+    """Air nodes of the enclosures inside run_thermal: per-facet forcing overrides and the node step."""
+
+    def __init__(self, enclosures, facets: ThermalFacets, grid: LayerGrid, solved_rows: np.ndarray, t0: float,
+                 dt: float, xp, v_sky=None):
+        self.n = 0 if enclosures is None else enclosures.n
+        self.t_air = np.full(self.n, float(t0))
+        self.t_mrt = self.t_air.copy()                  # area-weighted mean of the surfaces facing the air
+        if not self.n:
+            return
+        from .enclosure import step_enclosure_air
+        self._step = step_enclosure_air
+        self.e, self.dt, self.xp, self.nf = enclosures, dt, xp, facets.n
+        area = np.asarray(facets.area_m2)
+        fi = np.nonzero((enclosures.front >= 0) & (area > 0))[0]
+        pos_of = np.full(facets.n, -1, dtype=np.int64)
+        pos_of[solved_rows] = np.arange(solved_rows.size)
+        bi = np.nonzero((enclosures.back >= 0) & (pos_of >= 0))[0]
+        bi = bi[[grid.back[r].type == "convective" for r in bi]] if bi.size else bi
+        self.fe, self.be = enclosures.front[fi], enclosures.back[bi]
+        self.fw = enclosures.h_inside[self.fe] * area[fi]                   # W/K per inside front
+        bh = np.array([grid.back[r].h_wm2k for r in bi], dtype=np.float64)
+        self.bw = bh * area[bi]                                             # W/K per inward back
+        self.ha = (np.bincount(self.fe, self.fw, self.n) + np.bincount(self.be, self.bw, self.n))
+        self.fa, self.ba = area[fi], area[bi]
+        self.a_e = np.bincount(self.fe, self.fa, self.n) + np.bincount(self.be, self.ba, self.n)
+        self.not_sky = 1.0 - xp.clip(xp.asarray(v_sky)[xp.asarray(fi)], 0.0, 1.0)
+        tb = np.zeros(facets.n)
+        for r in solved_rows:
+            if grid.back[r].type == "convective":
+                tb[r] = grid.back[r].t_k
+        self.fi, self.bi_pos = xp.asarray(fi), xp.asarray(pos_of[bi])
+        self.fi_h, self.bi = fi, xp.asarray(bi)
+        self.h_front = xp.asarray(enclosures.h_inside[self.fe])
+        self.tb_base = xp.asarray(tb)
+        self.n_front = np.bincount(self.fe, minlength=self.n)
+        self.n_back = np.bincount(self.be, minlength=self.n)
+
+    def apply(self, f: Forcing, t_env: float) -> Forcing:
+        """Inside fronts: h_inside and the air node; their non-sky long-wave comes from the enclosure's surfaces
+        (mean temperature) instead of the scene environment. Inward convective backs: the air node."""
+        if not self.n:
+            return f
+        xp = self.xp
+        lw = f.lw_in.copy()
+        mrt = xp.asarray(self.t_mrt[self.fe])
+        lw[self.fi] = lw[self.fi] + self.not_sky * SIGMA_SB * (mrt ** 4 - float(t_env) ** 4)
+        hc = xp.full(self.nf, float(f.h_c))
+        ta = xp.full(self.nf, float(f.t_air))
+        hc[self.fi] = self.h_front
+        ta[self.fi] = xp.asarray(self.t_air[self.fe])
+        tb = self.tb_base.copy()
+        tb[self.bi] = xp.asarray(self.t_air[self.be])
+        return Forcing(f.q_sw, lw, f.h_c, f.t_air, hc, ta, tb)
+
+    def advance(self, surf, last_node, t_out: float) -> None:
+        xp = self.xp
+        ts = surf[self.fi]
+        tbk = last_node[self.bi_pos]
+        ts, tbk = (ts.get(), tbk.get()) if xp is not np else (ts, tbk)
+        hat = np.bincount(self.fe, self.fw * ts, self.n) + np.bincount(self.be, self.bw * tbk, self.n)
+        at = np.bincount(self.fe, self.fa * ts, self.n) + np.bincount(self.be, self.ba * tbk, self.n)
+        self.t_mrt = np.where(self.a_e > 0, at / np.maximum(self.a_e, 1e-300), self.t_mrt)
+        self.t_air = self._step(self.t_air, float(t_out), self.dt, self.e.volume_m3, self.e.ach_per_h, self.ha, hat)
+
+    def report(self, air_frames: np.ndarray) -> dict:
+        return {name: {"volume_m3": float(self.e.volume_m3[i]), "air_changes_per_hour": float(self.e.ach_per_h[i]),
+                       "inside_fronts": int(self.n_front[i]), "inward_backs": int(self.n_back[i]),
+                       "air_k": [float(v) for v in air_frames[:, i]]}
+                for i, name in enumerate(self.e.names)}

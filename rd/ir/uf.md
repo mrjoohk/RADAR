@@ -20,7 +20,7 @@
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)) |
 | atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
-| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean) |
+| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5)}] ([], REQ-031) |
 
 ---
 
@@ -77,6 +77,7 @@
     Unit Verification:
       - tests/ir/unit/test_ir_config_validation.py::test_normalize_units_defaults_and_preset
       - tests/ir/unit/test_ir_config_validation.py::test_normalize_rejects_each_violation
+      - tests/ir/unit/test_enclosure.py::test_enclosures_config_key
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1195,7 +1196,7 @@
     Input:
       - t_s: float, sun: SunState, lit: float32 [N_f], v_sky: float64 [N_f], weather: WeatherSeries, facets, alpha_s·eps_lw float64 [N_f], T_env: float K, convection{a, b}, v_sky_sw: float64 [N_f] | None(REQ-030, 없으면 v_sky)
     Output:
-      - forcing: Forcing(q_sw float64 [N_f] W/m², lw_in float64 [N_f] W/m², h_c float64 W/(m²·K), t_air float64 K)
+      - forcing: Forcing(q_sw float64 [N_f] W/m², lw_in float64 [N_f] W/m², h_c float64 W/(m²·K), t_air float64 K; 선택 h_c_f·t_air_f·t_back float64 [N_f](REQ-031, UF-05-07이 공간 안 면에만 바꿔 채움, 없으면 None))
 - Algorithm Summary:
     q_sw = α_s·(DNI·max(0, n·ŝ)·lit + DHI·V_sky,sw)이고(V_sky,sw: 판을 τ_s만큼 지나는 하늘 조망, 판 없으면 V_sky), 태양이 수평선 아래면 DNI 항은 0입니다. lw_in = dlw·V_sky + (1 − V_sky)·σT_env⁴입니다.
     dlw가 없으면 5.31e-13·T_air⁶(Swinbank)를 쓰고 경고 SKY_LW_ESTIMATED를 실행당 1회 남깁니다. h_c = a + b·wind입니다.
@@ -1224,7 +1225,7 @@
 - Algorithm Summary:
     C(T^{n+1} − T^n)/dt = ½[A T^{n+1} + b^{n+1}] + ½[A T^n + b^n]입니다. 표면 행에는 q_s를 넣되 σT⁴는 T^n 주변에서 1차 선형화합니다.
     뒷면 행은 back 종류(단열·고정·대류·유속)를 따릅니다. 일괄 Thomas로 풀고, 얻은 T^{n+1}에서 선형화를 다시 해 Newton 1회 더 풉니다.
-    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다. 고정 온도 면은 건너뜁니다. GPU 백엔드(REQ-018, thermal/gpu.py GpuThermalStepper)는 같은 묶음·상수 소거를 호스트에서 만들고, 단계마다 묶음당 CUDA 커널 하나로 면 열마다 한 스레드가 같은 식을 같은 순서로 풉니다(--fmad=false). CPU와의 차이는 pow·합의 반올림뿐입니다(상대 1e-9 안). front_bc는 energy_balance만 받습니다.
+    back = exposed 묶음은 뒷면 행에도 뒷면 열 면(UF-05-08)의 forcing으로 같은 선형화 표면 유속을 넣습니다. 행렬이 단계마다 바뀌므로 그 묶음만 매 단계 Thomas 소거를 다시 하고, 두 표면을 함께 Newton 1회 더 풉니다. q_back_mean은 뒷면 표면 순유속입니다. 고정 온도 면은 건너뜁니다. forcing에 면별 h_c_f·t_air_f·t_back(REQ-031)이 있으면 스칼라 h_c·t_air와 convective 뒷면의 재질 t_k 대신 그 면의 값을 씁니다. GPU 백엔드(REQ-018, thermal/gpu.py GpuThermalStepper)는 같은 묶음·상수 소거를 호스트에서 만들고, 단계마다 묶음당 CUDA 커널 하나로 면 열마다 한 스레드가 같은 식을 같은 순서로 풉니다(--fmad=false). CPU와의 차이는 pow·합의 반올림뿐입니다(상대 1e-9 안). front_bc는 energy_balance만 받습니다.
 - Edge Cases:
     - 풀이 결과 비유한 또는 T ≤ 0 K: ThermalError(facet_index = 첫 위반 면, GPU도 같은 면)
     - GPU에 dirichlet 앞면: ThermalError(unsupported_front_bc)
@@ -1240,6 +1241,8 @@
       - tests/ir/unit/test_thermal_gpu.py::test_gpu_stepper_matches_cpu_for_every_back_condition
       - tests/ir/unit/test_thermal_gpu.py::test_gpu_stepper_reports_the_bad_facet
       - tests/ir/unit/test_thermal_gpu.py::test_gpu_rejects_dirichlet_front
+      - tests/ir/unit/test_enclosure.py::test_per_facet_overrides_equal_scalars_and_move_only_their_rows
+      - tests/ir/unit/test_enclosure.py::test_per_facet_overrides_gpu_matches_cpu
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1297,11 +1300,11 @@
 - Goal: (P1) 예열부터 마지막 프레임까지 열 모델을 시간 적분하고 프레임 시각 면 온도와 진단을 낸다
 - I/O Contract:
     Input:
-      - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode, backend: "cpu" | "gpu"(기본 cpu, 실행 백엔드를 따름)
+      - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode, backend: "cpu" | "gpu"(기본 cpu, 실행 백엔드를 따름), enclosures: Enclosures | None(UF-05-09, REQ-031)
     Output:
-      - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps, lit_queries(태양이 떠 있을 때 새로 푼 일사 질의 수)})
+      - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps, lit_queries(태양이 떠 있을 때 새로 푼 일사 질의 수), enclosures(있을 때만: <id> → volume_m3, air_changes_per_hour, inside_fronts, inward_backs, air_k [K])})
 - Algorithm Summary:
-    V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(지금 쓰는 방향, 없으면 이미 푼 어느 방향이든 0.25° 안이면 재사용: 예열 날마다 같은 길을 되밟는 태양. 512 MiB까지 보관) → UF-05-04 → UF-05-05 → UF-05-06을 합니다.
+    V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(지금 쓰는 방향, 없으면 이미 푼 어느 방향이든 0.25° 안이면 재사용: 예열 날마다 같은 길을 되밟는 태양. 512 MiB까지 보관) → UF-05-04 → UF-05-05 → UF-05-06 → (공간이 있으면) UF-05-10을 합니다. 공간 안 면의 forcing은 한 걸음 전 공기 온도로, 안쪽 앞면의 하늘 아닌 장파는 공간을 마주한 면의 면적 가중 평균 온도로 덮어씁니다(REQ-031).
     본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림).
     고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다. backend = gpu이면 절점 상태, forcing(UF-05-04), 기온 따르기, 장면 평균 환경 온도(UF-05-06)를 장치 배열로 두고 UF-05-05의 GPU 풀이를 씁니다. 햇빛 질의 결과와 프레임 온도만 호스트를 오갑니다.
 - Edge Cases:
@@ -1315,9 +1318,63 @@
       - tests/ir/unit/test_thermal_conduction.py::test_run_thermal_simulation_guards
       - tests/ir/unit/test_thermal_gpu.py::test_run_thermal_gpu_matches_cpu
       - tests/ir/unit/test_thermal_conduction.py::test_sunlit_fractions_reused_across_spinup_days
+      - tests/ir/unit/test_enclosure.py::test_enclosure_air_overrides_inside_forcing_and_tracks_surface_means
     Chain Verification:
       - tests/ir/integration/test_thermal_solver_integration.py::test_energy_residual_and_convergence_warning
       - tests/ir/integration/test_thermal_geometry_integration.py::test_shadowed_ground_cools
+      - tests/ir/integration/test_enclosure_integration.py::test_enclosed_air_warms_the_glasshouse
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-05-09
+- Parent IF: IF-05
+- Goal: (P1) thermal.enclosures 물체의 부피와 그 공기를 마주한 면의 앞·뒤를 찾는다(REQ-031)
+- I/O Contract:
+    Input:
+      - facets: ThermalFacets, mesh: SceneMesh, specs: tuple[{object: str, air_changes_per_hour: float ≥ 0, h_inside_wm2k: float > 0}], back_convective: bool [N_f](뒷면 경계가 convective인 풀이 객체 면)
+    Output:
+      - Enclosures(names tuple[str], volume_m3 float64 [E] > 0, ach_per_h [E], h_inside [E] W/(m²·K), front int64 [N_f], back int64 [N_f](공간 색인, 없으면 −1))
+- Algorithm Summary:
+    물체 삼각형으로 V = Σ z̄ n_z A를 구합니다(바닥 없는 껍질은 땅 z = 0이 닫음). 면 중심 ± 1e-3 m·n의 점에서 위로 쏜 선이 물체 삼각형과 홀수 번 만나면 안입니다(앞: far 아닌 모든 면, 뒤: back_convective 면).
+    여러 공간 안의 점은 부피가 가장 작은 공간에 둡니다. 공유 모서리는 질의점을 수 μm 옮겨 피합니다.
+- Edge Cases:
+    - specs 빈 목록: E = 0, front·back 모두 −1
+    - 물체가 장면에 없음 / 두 번 적음: ConfigError(unknown_object / duplicate_enclosure, key thermal.enclosures[i].object)
+    - V ≤ 1e-6 m³(안쪽을 향한 면, 평면): ConfigError(enclosure_not_closed)
+    - 수직 삼각형(투영 면적 0): 만남 판정에서 뺌
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_enclosure.py::test_inside_open_shell_is_closed_by_the_ground
+      - tests/ir/unit/test_enclosure.py::test_inside_raised_closed_box_excludes_the_space_below
+      - tests/ir/unit/test_enclosure.py::test_shell_volume_open_and_closed
+      - tests/ir/unit/test_enclosure.py::test_locate_enclosures_marks_inside_fronts_and_inward_backs
+      - tests/ir/unit/test_enclosure.py::test_locate_enclosures_smallest_wins_and_errors
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-05-10
+- Parent IF: IF-05
+- Goal: (P1) 공간마다 공기 온도를 한 시간 단계 진행한다(REQ-031)
+- I/O Contract:
+    Input:
+      - t_air: float64 [E] K, t_out: float K, dt: float s > 0, volume_m3 [E], ach_per_h [E], ha_e: float64 [E] W/K(Σ hA ≥ 0), hat_e: float64 [E] W(Σ hA·T_s)
+    Output:
+      - t_air': float64 [E] K
+- Algorithm Summary:
+    후진 오일러 T' = (ρcV/dt·T + Σ hA T_s + G_v T_out)/(ρcV/dt + Σ hA + G_v), G_v = ρcV·ACH/3600, ρc = 1.2 × 1005 J/(m³·K).
+- Edge Cases:
+    - dt ≤ 0 또는 t_out 비유한: ValueError
+    - hat_e 비유한 또는 ha_e < 0: ValueError
+    - ACH = 0이고 마주한 면 없음: 공기 온도 유지
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/ir/unit/test_enclosure.py::test_step_enclosure_air_steady_state_and_ventilation
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---

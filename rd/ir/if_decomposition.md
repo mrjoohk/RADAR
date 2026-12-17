@@ -252,7 +252,7 @@ Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 Input:  mesh, ground, materials, sun_at, IF-04 질의, weather, frames
 Output: facets (ThermalFacets), result (ThermalResult)
 
-[→ sequential] UF-05-01 → (UF-05-02 ‖ UF-05-03) → UF-05-07[UF-05-04 → UF-05-05 → UF-05-06 반복]
+[→ sequential] UF-05-01 → (UF-05-02 ‖ UF-05-03) → (enclosures가 있으면 UF-05-09) → UF-05-07[UF-05-04 → UF-05-05 → UF-05-06 → (UF-05-10) 반복]
 
 ├── UF-05-01: build_thermal_facets
 │     Input:  mesh(세분), ground, thermal{ground_cell_m, ground_extent_m}, sun_samples_per_facet, rng → Output: ThermalFacets, 표본점 [N_f,S,3]
@@ -276,7 +276,7 @@ Output: facets (ThermalFacets), result (ThermalResult)
 │
 ├── UF-05-05: step_conduction_cn           [depends on UF-05-03, UF-05-04]
 │     Input:  T [N_f, J], LayerGrid, forcing, dt → Output: T_next [N_f, J]
-│     Note: Crank–Nicolson 일괄 삼중대각(Thomas), 표면 T⁴ 선형화 + Newton 1회, 고정 온도 면 건너뜀
+│     Note: Crank–Nicolson 일괄 삼중대각(Thomas), 표면 T⁴ 선형화 + Newton 1회, 고정 온도 면 건너뜀, (REQ-031) 면별 h_c·t_air·뒤쪽 온도 덮어쓰기
 │     Verification Owner: UF-local
 │
 ├── UF-05-06: compute_env_temperature
@@ -284,14 +284,24 @@ Output: facets (ThermalFacets), result (ThermalResult)
 │     Note: 객체·지면 셀 면적 가중 평균 또는 t_air
 │     Verification Owner: UF-local
 │
-├── UF-05-07: run_thermal_simulation       [depends on UF-05-01 ~ 06, 08]
+├── UF-05-07: run_thermal_simulation       [depends on UF-05-01 ~ 06, 08, 10]
 │     Input:  facets, layer grids, weather, sun_at, IF-04 질의, frames, dt, spinup → Output: ThermalResult
 │     Note: 시간 루프, 일사 질의 재사용(태양 변화 < 0.25°), 수렴 판정, 프레임 보간, 에너지 잔차
 │     Verification Owner: guard-rail + IF-chain
 │
-└── UF-05-08: add_back_facets              [depends on UF-05-01]
-      Input:  ThermalFacets, points, exposed → Output: ThermalFacets(뒷면 열 면 kind 3, back_of)
-      Note: (P1) back = exposed 객체 면마다 법선이 반대인 뒷면 열 면
+├── UF-05-08: add_back_facets              [depends on UF-05-01]
+│     Input:  ThermalFacets, points, exposed → Output: ThermalFacets(뒷면 열 면 kind 3, back_of)
+│     Note: (P1) back = exposed 객체 면마다 법선이 반대인 뒷면 열 면
+│     Verification Owner: UF-local
+│
+├── UF-05-09: locate_enclosures            [depends on UF-05-01, UF-05-08]
+│     Input:  ThermalFacets, SceneMesh, thermal.enclosures, back_convective [N_f] → Output: Enclosures(부피, front·back 소속 [N_f])
+│     Note: (REQ-031) 위로 쏜 선의 홀짝, 부피 Σ z̄ n_z A, 겹치면 가장 작은 공간
+│     Verification Owner: UF-local
+│
+└── UF-05-10: step_enclosure_air
+      Input:  T_a [E], T_out, dt, V, ACH, ΣhA [E], ΣhA·T_s [E] → Output: T_a' [E]
+      Note: (REQ-031) 공기 노드 후진 오일러
       Verification Owner: UF-local
 
 ---
@@ -707,6 +717,8 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-05-06 | IF-05 | compute_env_temperature | T_surface | float |
 | UF-05-07 | IF-05 | run_thermal_simulation | facets, weather | ThermalResult |
 | UF-05-08 | IF-05 | add_back_facets | ThermalFacets, exposed | ThermalFacets |
+| UF-05-09 | IF-05 | locate_enclosures | facets, mesh, enclosures | Enclosures |
+| UF-05-10 | IF-05 | step_enclosure_air | T_a, ΣhA, ΣhA·T_s | T_a' |
 | UF-06-01 | IF-06 | load_atmosphere_table | Path | AtmTable |
 | UF-06-02 | IF-06 | resample_table_spectral | AtmTable, grid | AtmTable |
 | UF-06-03 | IF-06 | homogeneous_frame_state | 매개변수, sun | AtmosphereState |
@@ -770,4 +782,4 @@ Output: ImportedMesh, PartTable(→ IF-02) / 내보낸 USD·glTF
 | UF-12-18 | IF-12 | suggest_material_from_name | 이름, 힌트 | 소재 id |
 | UF-12-19 | IF-12 | place_assets | 배치 파일, 자산 폴더, config | config, 보고 |
 
-UF 후보 110개. 검증 책임: UF-local 89, guard-rail + IF-chain 19, IF-acceptance 2.
+UF 후보 112개. 검증 책임: UF-local 91, guard-rail + IF-chain 19, IF-acceptance 2.
