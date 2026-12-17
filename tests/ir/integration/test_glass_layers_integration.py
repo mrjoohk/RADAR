@@ -351,3 +351,24 @@ def test_mapped_glass_on_an_opaque_face_is_drawn_opaque(tmp_path):
     f_sun = rr.sample.sun_factor.reshape(-1)[i]
     expected = _band(grid, [(T_A, 0.2)]) + 0.8 * sun_band * f_sun
     assert fr.rad.l_band.reshape(-1)[i] == pytest.approx(expected, rel=1e-9)
+
+
+def test_inner_pane_of_close_double_glazing_gets_the_outer_tau():
+    """Review D1-I-N01: Given one pane (τ 0.7, z 3, 4 × 4 m) and points on its own plane, 6 mm below it and
+    0.5 m below it, with a 4 cm texel and a 15° sun (slope bias would be ~1.6 cm), When the sun factor is taken,
+    Then points on the pane's plane keep 1 (their own or a flush surface) and both points below get 0.7."""
+    from irsim.render.view import _sun_through_glass
+    from irsim.types import SceneMesh
+    v = np.array([(-2.0, -2.0, 3.0), (2.0, -2.0, 3.0), (2.0, 2.0, 3.0), (-2.0, 2.0, 3.0)])
+    f = np.array([[0, 1, 2], [0, 2, 3]], np.int32)
+    k = np.zeros(2, np.int16)
+    mesh = SceneMesh(v, f, np.tile([0.0, 0.0, 1.0], (2, 1)), np.full(2, 8.0), k, k, k, np.full(2, 300.0), ("p",))
+    w = np.array([np.sin(np.radians(15.0)), 0.0, np.cos(np.radians(15.0))])
+    rng = np.random.default_rng(5)
+    xy = rng.uniform(-1.2, 1.2, (200, 2))
+    pts = np.concatenate([np.column_stack([xy, np.full(200, z)]) for z in (3.0, 2.994, 2.5)])
+    nrm = np.tile([0.0, 0.0, 1.0], (600, 1))
+    corners = np.array([[x, y, z] for x in (-3, 3) for y in (-3, 3) for z in (0, 4)], dtype=float)
+    (fac,), _ = _sun_through_glass(mesh, np.full(2, 0.7), w, corners, 0.04, "cpu", 4, [(pts, nrm)])
+    assert np.all(fac[:200] == 1.0)
+    assert np.all(fac[200:] == 0.7)

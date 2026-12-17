@@ -206,6 +206,35 @@ def glass_layer(tri_id_g: np.ndarray, src_g: np.ndarray, behind: SampleField, me
 PEEL_MIN_M = 1e-3      # a deeper pane must lie at least this much farther along the ray (REQ-032)
 PEEL_MIN_REL = 2.0 ** -20   # or this share of the range, where 1 mm is below the float32 key resolution
 SUN_PEEL_M = 1e-3      # the same 1 mm toward the sun
+PANE_AHEAD_M = 5e-4    # a pane plane dims a point when it lies this much ahead of it toward the sun
+
+
+def _dimmed_by(smap, face_of_tri: np.ndarray, mesh: SceneMesh, pts: np.ndarray, w: np.ndarray) -> np.ndarray:
+    """True where the pane found in the point's texel lies ahead of the point along w (bool [n]).
+
+    The depth is measured exactly to the pane's plane from the point, not read from the texel centre, so a
+    pane a few millimetres in front of another surface dims it while the point's own plane (its own pane,
+    or a coplanar neighbour or a flush wall) never does; no slope bias is needed (REQ-032, review D1-I-N01).
+    """
+    p = np.asarray(pts, dtype=np.float64).reshape(-1, 3)
+    hm, wm = smap.key.shape
+    j = np.floor((p @ smap.u_axis - smap.origin_uv[0]) / smap.texel_m).astype(np.int64)
+    i = np.floor((p @ smap.v_axis - smap.origin_uv[1]) / smap.texel_m).astype(np.int64)
+    inside = (i >= 0) & (i < hm) & (j >= 0) & (j < wm)
+    tid = np.full(p.shape[0], -1, dtype=np.int64)
+    tid[inside] = smap.tri_id[i[inside], j[inside]]
+    hit = tid >= 0
+    out = np.zeros(p.shape[0], dtype=bool)
+    if not hit.any():
+        return out
+    g = face_of_tri[tid[hit]]
+    n = mesh.normal[g]
+    d = np.einsum("ij,ij->i", n, mesh.vertices[mesh.faces[g, 0]])
+    nw = n @ w
+    ok = np.abs(nw) > 1e-9
+    t = np.where(ok, (d - np.einsum("ij,ij->i", n, p[hit])) / np.where(ok, nw, 1.0), 0.0)
+    out[np.flatnonzero(hit)] = ok & (t > PANE_AHEAD_M)
+    return out
 
 
 def _peel_below(key: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -221,7 +250,7 @@ def _sun_through_glass(mesh: SceneMesh, tau_face: np.ndarray, sun_dir, corners, 
 
     point_sets: [(points [n,3], normals [n,3])]. For each τ the pane shadow map is peeled away from the sun one
     layer at a time (SUN_PEEL_M apart), applied to every point set and dropped, so one map is held at a time.
-    Points facing away from the sun keep 1. Returns (factors, points a layer beyond max_layers would still dim).
+    A layer dims a point when its pane plane lies ahead of the point (_dimmed_by). Points facing away keep 1. Returns (factors, points a layer beyond max_layers would still dim).
     """
     w = np.asarray(sun_dir, dtype=np.float64)
     factors = [np.ones(p.shape[0]) for p, _ in point_sets]
@@ -229,13 +258,14 @@ def _sun_through_glass(mesh: SceneMesh, tau_face: np.ndarray, sun_dir, corners, 
     truncated = 0
     for tau in np.unique(tau_face[tau_face > 0]):
         below = None
+        group = tau_face == tau
+        face_of_tri = np.flatnonzero(group)
         for depth in range(max_layers + 1):
-            smap = build_shadow_map(mesh, w, corners, texel_m, backend_kind, faces=tau_face == tau, below=below)
+            smap = build_shadow_map(mesh, w, corners, texel_m, backend_kind, faces=group, below=below)
             if not np.any(np.isfinite(smap.key)):
                 break
             for i, (p, n) in enumerate(point_sets):
-                lit, _ = lit_by_shadow_map(smap, p, n, w)
-                dim = (lit == 0) & facing[i]
+                dim = _dimmed_by(smap, face_of_tri, mesh, p, w) & facing[i]
                 if depth == max_layers:
                     truncated += int(np.count_nonzero(dim))
                 else:

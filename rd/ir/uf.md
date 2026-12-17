@@ -1039,7 +1039,7 @@
 - Algorithm Summary:
     UF-04-04 → 면을 카메라 좌표로 변환 → UF-04-03 → 원근 투영(x = f·x_r/(z p)·s + 중심, q = 1/z) → UF-04-01 또는 02 → UF-04-05 → UF-04-06 순서입니다.
     태양이 떠 있으면 UF-04-07(범위 = 표본 교점 경계 + 메시 경계) → UF-04-08로 sunlit을 채우고, 마지막으로 UF-04-09를 합니다.
-    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다. 판 층(시선 max(1 mm, z·2⁻²⁰) 간격)과 판 그림자 지도(1 mm, 한 장씩 만들고 버림)는 below로 max_glass_layers장까지 벗기고(REQ-032), 더 깊은 판에 걸린 표본 수를 glass_layers_truncated·glass_sun_layers_truncated로 남깁니다. 태양을 등진 점은 계수 1입니다.
+    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다. 판 층(시선 max(1 mm, z·2⁻²⁰) 간격)과 판 그림자 지도(1 mm, 한 장씩 만들고 버림, 판정은 텍셀의 판 평면까지 점에서 잰 거리 > 0.5 mm)는 below로 max_glass_layers장까지 벗기고(REQ-032), 더 깊은 판에 걸린 표본 수를 glass_layers_truncated·glass_sun_layers_truncated로 남깁니다. 태양을 등진 점은 계수 1입니다.
 - Edge Cases:
     - tau_face 길이 ≠ 면 수: RenderError("bad_tau_face"); 모든 τ가 0: 판 없음과 같은 경로(결과 동일)
     - 등록되지 않은 엔진 이름: ConfigError(key="render.engine", violated_rule="unknown_engine")
@@ -1060,6 +1060,7 @@
       - tests/ir/integration/test_glass_layers_integration.py::test_panes_a_centimetre_apart_peel_in_view_and_sun
       - tests/ir/integration/test_glass_layers_integration.py::test_sun_layers_beyond_the_limit_are_counted
       - tests/ir/integration/test_glass_layers_integration.py::test_points_facing_away_from_the_sun_keep_factor_one
+      - tests/ir/integration/test_glass_layers_integration.py::test_inner_pane_of_close_double_glazing_gets_the_outer_tau
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-13

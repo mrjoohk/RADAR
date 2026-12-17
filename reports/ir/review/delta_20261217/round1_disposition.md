@@ -15,7 +15,7 @@
 | D1-I-05 | LOW | GPU 시험이 뒤 층을 보지 않음 | REJECTED-MISQUOTE | `test_glass_layers_cpu_gpu_identical` 203–207행의 while 루프가 `.behind`를 따라 mask·face_idx·sun_factor를 비교하고 depth == 2를 확인함 | N/A(결함 아님) | — |
 | D1-I-06 | LOW | glass_layer docstring이 REQ-032와 어긋남 | FIXED | view.py docstring 고침 | N/A(문구) | NEW |
 | D1-I-07 | LOW(PLAUSIBLE) | 판 그림자 지도를 τ 무리 × 층 수만큼 동시에 보관 | FIXED | 지도를 한 장씩 만들어 모든 표본 묶음에 쓰고 버림 | 기존 햇빛 시험 전부 통과(동작 같음) | NEW |
-| D1-I-N01 | 메모 | 햇빛 판정 편향이 1 mm 간격보다 커서 앞 판에 아주 가까운 면은 τ를 받지 않을 수 있음 | DEFERRED | 영향: 복층 유리 안쪽 판의 햇빛 계수. 측정 안 됨. 해제 조건: 가까운 거리 복층 장면 측정. 보고서 한계에 적음 | N/A(측정 전) | NEW |
+| D1-I-N01 | 메모 | 햇빛 판정 편향이 1 mm 간격보다 커서 앞 판에 아주 가까운 면은 τ를 받지 않을 수 있음 | FIXED(후속, 커밋 8c7672b 뒤) | 측정: 텍셀 4 cm·정오에서 안쪽 판 표본 중 τ를 받는 몫이 틈 6 mm 0 %, 12 mm 20 %. view.py `_dimmed_by`: 판 지도는 텍셀 중심 깊이 대신 가림 판 평면까지의 실제 거리(> 0.5 mm)로 판정, 같은 평면은 자연히 제외. 고친 뒤 6·12·30·100 mm 모두 99.7 % | `test_inner_pane_of_close_double_glazing_gets_the_outer_tau`; 기울기 편향 판정으로 되돌리면 실패 | NEW |
 | D1-I-N02 | 메모 | ε + τ ≤ 1 검사가 실행 대역에만 | ACCEPTED-AS-DESIGN | 계약(REQ-029)이 대역별 값. 소재는 실행 대역으로만 읽음 | N/A | — |
 | D1-I-N03 | 메모 | 같은 자리 두 면을 한 장으로 합침 | ACCEPTED-AS-DESIGN | 양면 판을 τ²로 세지 않으려는 의도. 열 쪽도 같은 규칙으로 맞춤(D1-T-03) | `test_pane_modelled_on_both_sides_counts_once` | — |
 | D1-I-N04 | 메모 | 합성에서 앞 판 천정각으로 L_path를 뺌 | ACCEPTED-AS-DESIGN | 같은 광선이라 θ가 같음(검토자 확인), REQ-029 수용 기준 1e-12 시험 | 기존 시험 | — |
