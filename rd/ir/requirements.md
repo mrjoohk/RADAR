@@ -1106,6 +1106,73 @@
 
 ---
 
+### REQ-034 — 판의 입사각 의존 투과·반사(영상)
+- ID: REQ-034
+- Title: 대역 굴절률이 있는 판은 보는 각도와 햇빛 입사각에 따라 투과가 줄고 반사가 는다
+- Context: REQ-029의 τ는 수직 입사 값이라, 비스듬히 보는 차 앞유리나 높은 해가 비스듬히 비추는 수직 창도 같은 τ로 계산했습니다. 6 mm 유리의 SW τ는 60°에서 0.60, 75°에서 약 0.42로 줄고 반사는 0.06에서 0.12, 0.31로 늘어납니다.
+- Inputs:
+    band_gray 소재의 선택 refractive_index {sw, mw, lw} ∈ (1, 4], 이번 대역 τ > 0일 때만 씀
+    glass_window: sw 1.510, mw 1.456(Rubin 1985 n 식의 대역 평균)
+- Outputs:
+    EmissivityModel.transmittance(cos θ) [N], emissivity(cos θ)가 각도를 따름(소재는 회색 등방 아님 → P1 복사)
+    판 합성의 τ = τ(θ_v), 반사 ρ = 1 − ε(θ) − τ(θ), 판 너머 햇빛 계수의 τ = 가린 판 면의 τ(θ_i)
+- Constraints:
+    slab_angular: s·p 편광 Fresnel 두 면, 비간섭 다중 반사, 내부 통과 t0^(1/cos θ_t)(t0은 τ0에서 풂). R은 R0 + (1 − R0)(R_m(θ) − R_m(0))/(1 − R_m(0))로 맞춰 θ = 0에서 ε0·τ0가 정확합니다.
+    반사는 Lambert로 퍼뜨립니다. 열 모델의 태양 투과율 τ_s는 수직 입사 값 그대로입니다(A19).
+- Acceptance Criteria:
+    Given 흡수 없는 판(ε0 0, τ0 = 2n/(n² + 1), n 1.5),
+    When  τ(θ)를 0 ~ 89°에서 구하면,
+    Then  s·p 평균 (1 − r)/(1 + r)과 1e-12 안에서 같다.
+    Given glass_window의 SW 값(ε0 0.239, τ0 0.698, n 1.51),
+    When  τ(60°)를 구하면,
+    Then  0.600 ± 0.002이다(파장별 판 계산 0.5998, glass_angles.json, 0 ~ 85°에서 τ 차 ≤ 0.001).
+    Given 각도 의존 판(MW τ0 0.5) 너머 350 K 판을 밤에 약 45°로 볼 때,
+    When  합성하면,
+    Then  ε(θ)·B̄(300) + τ(θ)·0.9·B̄(350)과 1e-9 안에서 같고 τ(θ) < τ0이며, 정오의 판 아래 햇빛 계수는 τ(θ_i)이다.
+    Given refractive_index가 (1, 4] 밖이거나 매핑이 아니거나 band_gray가 아닌 소재,
+    When  소재를 만들면,
+    Then  ConfigError(out_of_range, type_mismatch, conflicting_fields)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_glass_transmission.py
+    Integration: tests/ir/integration/test_glass_layers_integration.py::test_angle_dependent_pane_composite_at_night, ::test_sun_through_an_angle_dependent_pane
+    E2E:         evidence_pack/ir/glass/greenhouse.py (SWIR 시연, 다시 실행), evidence_pack/ir/glass/glass_angles.py
+- Evidence:
+    evidence_pack/ir/glass/glass_angles.json, greenhouse.json, greenhouse_swir.png
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
+### REQ-035 — 열 모델의 태양 투과율 입사각 의존(P1)
+- ID: REQ-035
+- Title: 열 소재에 굴절률이 있는 판은 햇빛 입사각에 따라 태양 투과율이 줄어든다
+- Context: REQ-034는 영상만 바꿨고 열 모델의 τ_s는 수직 입사 값이었습니다. 6 mm 유리의 τ_s는 60°에서 0.683, 75°에서 0.481로 줄고, 하늘 산란광의 반구 평균은 0.70입니다(수직 0.775).
+- Inputs:
+    소재 thermal 절의 선택 refractive_index ∈ (1, 4], solar_transmittance > 0일 때만 씀; glass_window 1.52
+- Outputs:
+    PaneVisibility.fraction(w): 표본점마다 불투명 면이 앞이면 0, 아니면 앞에 있는 판 면 f마다 τ_s,f(|n_f·w|)의 곱의 평균
+- Constraints:
+    τ_s(θ) = slab_angular(n, α_s, τ_s, cos θ)의 τ입니다(REQ-034와 같은 판 모델). 직달 햇빛과 단파 하늘 조망 모두 같은 질의를 씁니다.
+    각도 의존 판이 있으면 CPU·GPU 차는 1e-13 안이고(곱 순서), 없으면 비트 단위로 같습니다. α_s는 각도와 무관합니다.
+- Acceptance Criteria:
+    Given τ 0.8·0.8·0.5인 판 셋이 겹치고 τ_s(θ)를 판 모델(n 1.52)로 주며 햇빛이 천정에서 50°일 때,
+    When  지면 셀의 일사 비율을 구하면,
+    Then  표본점마다 0(띠) 또는 햇빛이 지나는 판의 τ(50°) 곱의 평균과 1e-12 안에서 같고, GPU는 1e-13 안이다.
+    Given 콘크리트 판 위 glass_window 껍질을 오후(16:30)에 P1로 실행할 때,
+    When  열 굴절률이 있는 경우와 없는 경우를 비교하면,
+    Then  판 아래 콘크리트가 0.15 K 이상 차갑고 유리 껍질은 0.05 K 안에서 같다.
+    Given refractive_index가 (1, 4] 밖이거나 수가 아니면,
+    When  열 소재를 만들면,
+    Then  ConfigError(out_of_range, type_mismatch)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_pane_visibility.py
+    Integration: tests/ir/integration/test_solar_angle_integration.py
+    E2E:         evidence_pack/ir/glass/greenhouse_air.py (다시 실행)
+- Evidence:
+    evidence_pack/ir/glass/greenhouse_air.json
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

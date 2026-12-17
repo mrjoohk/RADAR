@@ -108,3 +108,60 @@ def test_composite_rejects_bad_inputs():
         composite_glass(rad, one, np.array([True, False]), np.array([1.5]), np.zeros(1), atm, grid, "photon")
     assert math.isfinite(composite_glass(rad, one, np.array([False, True]), np.array([0.3]), np.zeros(1), atm, grid,
                                          "photon").l_band[1])
+
+
+# ------------------------------------------------------------------ REQ-034 angle dependence
+def test_lossless_slab_matches_the_fresnel_formula():
+    """REQ-034: Given a lossless pane (ε0 = 0, τ0 = 2n/(n² + 1) for n 1.5), When τ(θ) is taken at 0…89°, Then it
+    equals the s/p mean of (1 − r)/(1 + r) with Fresnel r (1e-12) and ε stays 0."""
+    from irsim.scene.materials import slab_angular
+    n = 1.5
+    th = np.radians(np.arange(0.0, 90.0, 1.0))
+    c = np.cos(th)
+    eps, tau = slab_angular(n, 0.0, 2 * n / (n * n + 1), c)
+    ct = np.sqrt(1 - np.sin(th) ** 2 / n ** 2)
+    rs = ((c - n * ct) / (c + n * ct)) ** 2
+    rp = ((n * c - ct) / (n * c + ct)) ** 2
+    assert np.allclose(tau, 0.5 * ((1 - rs) / (1 + rs) + (1 - rp) / (1 + rp)), rtol=0, atol=1e-12)
+    assert np.allclose(eps, 0.0, atol=1e-12)
+
+
+def test_glass_window_angles_normal_monotone_and_bounded():
+    """REQ-034: Given glass_window's SW band values (ε0 0.239, τ0 0.698, n 1.51), When ε(θ), τ(θ), R(θ) are taken,
+    Then θ = 0 returns ε0 and τ0 exactly, τ never rises with θ, R stays within 1e-4 of R0 below 15° (the longer
+    path inside dims the back-face reflection slightly) and never falls above 15°, every value lies in [0, 1] with
+    ε + τ + R = 1, and at 60° τ is 0.600 ± 0.002 (spectral slab 0.5998, glass_angles.json)."""
+    from irsim.scene.materials import slab_angular
+    th = np.radians(np.linspace(0.0, 90.0, 181))
+    eps, tau = slab_angular(1.51, 0.239, 0.698, np.cos(th))
+    refl = 1 - eps - tau
+    assert eps[0] == 0.239 and tau[0] == 0.698
+    assert np.all(np.diff(tau) <= 1e-15)
+    assert np.all(refl[:31] >= 0.063 - 1e-4) and np.all(np.diff(refl[30:]) >= -1e-12)
+    assert np.all((eps >= 0) & (eps <= 1) & (tau >= 0) & (refl >= 0) & (refl <= 1 + 1e-12))
+    assert tau[120] == pytest.approx(0.600, abs=0.002)
+    e0, t0 = slab_angular(1.51, 0.83, 0.0, np.cos(th[:5]))
+    assert np.all(t0 == 0.0)
+
+
+def test_refractive_index_field():
+    """REQ-034: Given band_gray materials, When refractive_index is given, Then a transmissive band becomes
+    angle-dependent (not gray-isotropic, τ(60°) < τ0, BRDF ρ(θ) = 1 − ε(θ) − τ(θ)), a band without transmittance
+    or without an index stays isotropic, and a bad value is type_mismatch / unknown_key / out_of_range, on a
+    non-band_gray model conflicting_fields."""
+    em = build_emissivity_model("pane", _pane(refractive_index={"sw": 1.51, "mw": 1.46}), "SW", _grid())
+    assert not em.is_gray_isotropic and em.slab_n == 1.51
+    c60 = np.array([0.5])
+    assert em.transmittance(c60)[0] < em.tau_value and em.transmittance(np.array([1.0]))[0] == em.tau_value
+    brdf = build_brdf_model("pane", None, em)
+    assert np.allclose(brdf.rho_dhr(c60), 1 - em.emissivity(c60) - em.transmittance(c60)[:, None], atol=1e-15)
+    lw = build_emissivity_model("pane", _pane(refractive_index={"sw": 1.51}), "LW", _grid("LW0"))
+    assert lw.is_gray_isotropic and lw.slab_n is None
+    plain = build_emissivity_model("pane", _pane(), "SW", _grid())
+    assert plain.is_gray_isotropic and np.all(plain.transmittance(c60) == plain.tau_value)
+    for bad, rule in (({"sw": "x"}, "type_mismatch"), ({"vis": 1.5}, "unknown_key"), ({"sw": 1.0}, "out_of_range"),
+                      ({"sw": 5.0}, "out_of_range"), ([1.5], "type_mismatch")):
+        with pytest.raises(ConfigError, match=rule):
+            build_emissivity_model("pane", _pane(refractive_index=bad), "SW", _grid())
+    with pytest.raises(ConfigError, match="conflicting_fields"):
+        build_emissivity_model("x", {"model": "nk", "n": 1.5, "k": 0.0, "refractive_index": {"sw": 1.5}}, "SW", _grid())

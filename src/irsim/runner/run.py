@@ -160,6 +160,27 @@ def pane_transmittance(ctx: "RunContext") -> np.ndarray | None:
     return lut[np.asarray(ctx.mesh.material_idx, dtype=np.int64)]
 
 
+def pane_tau_at(ctx: "RunContext"):
+    """(faces, cos_i) → band τ at that incidence for each pane face, or None when no pane is angle-dependent (REQ-034)."""
+    angular = {m.index: m for m in ctx.materials if getattr(m.ir.emis, "slab_n", None) is not None}
+    if not angular:
+        return None
+    mat_of = np.asarray(ctx.mesh.material_idx, dtype=np.int64)
+    tau0 = {m.index: m.ir.tau for m in ctx.materials}
+
+    def at(faces, cos_i):
+        faces = np.asarray(faces, dtype=np.int64)
+        cos_i = np.asarray(cos_i, dtype=np.float64)
+        m = mat_of[faces]
+        out = np.array([tau0.get(int(x), 0.0) for x in m], dtype=np.float64)
+        for idx, rec in angular.items():
+            sel = m == idx
+            if np.any(sel):
+                out[sel] = rec.ir.transmittance(cos_i[sel])
+        return out
+    return at
+
+
 @traced("irsim.runner.run_frame")
 def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generator, log: IrRunLog,
               timing: dict | None = None, diag: dict | None = None) -> FrameProducts:
@@ -168,7 +189,7 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     pose, sun = ctx.frames.poses[k], ctx.frames.suns[k]
     rr = render_view(ctx.mesh, ctx.ground, pose, sun, ctx.s, ctx.margin, ctx.texel_m,
                      ctx.validated.get("render.engine", "builtin"), backend_kind, pane_transmittance(ctx),
-                     int(ctx.validated.get("render.max_glass_layers", 4)))
+                     int(ctx.validated.get("render.max_glass_layers", 4)), pane_tau_at(ctx))
     t1 = time.perf_counter()
     xp = np
     if backend_kind == "gpu":                                   # pragma: no cover - device dependent
@@ -241,7 +262,7 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     v_sky_sw, sun_vis = None, visibility
     if mesh.n_faces and np.any(tau_s > 0):                   # REQ-030: panes pass sunlight to what is behind them
         sun_vis = PaneVisibility(facets, points, mesh, tau_s[np.asarray(mesh.material_idx, dtype=np.int64)],
-                                 backend_kind, full=visibility)
+                                 backend_kind, full=visibility, tau_at=_solar_tau_at(mats, mesh))
         v_sky_sw = sky_view_factors(facets, points, mesh, g("thermal.svf_directions"), sun_vis)
     lat, lon = g("scene.origin.lat_deg"), g("scene.origin.lon_deg")
     p_hpa, t_c, enabled = g("solar.pressure_hpa"), g("solar.temp_c"), bool(g("solar.enabled", True))
@@ -265,6 +286,29 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
                          g("thermal.t_env_mode"), log, backend_kind, v_sky_sw, enclosures)
     return facets, result
+
+
+def _solar_tau_at(mats, mesh):
+    """(faces, cos θ_i) → τ_s(θ_i) of each pane face, or None when no pane's thermal section has a refractive index
+    (REQ-035; the same slab model as the band optics, with α_s and τ_s at normal incidence)."""
+    from ..scene.materials import slab_angular
+    by_index = {m.index: m for m in mats}
+    angular = {i: m.thermal for i, m in by_index.items() if m.thermal is not None and m.thermal.n_s is not None}
+    if not angular:
+        return None
+    mat_of = np.asarray(mesh.material_idx, dtype=np.int64)
+
+    def at(faces, cos_i):
+        faces = np.asarray(faces, dtype=np.int64)
+        cos_i = np.asarray(cos_i, dtype=np.float64)
+        m = mat_of[faces]
+        out = np.array([by_index[int(x)].thermal.tau_s if by_index[int(x)].thermal is not None else 0.0 for x in m])
+        for idx, th in angular.items():
+            sel = m == idx
+            if np.any(sel):
+                out[sel] = slab_angular(th.n_s, th.alpha_s, th.tau_s, cos_i[sel])[1]
+        return out
+    return at
 
 
 def _frame_air_temperature(validated: ValidatedIrConfig, frames: FrameSet):

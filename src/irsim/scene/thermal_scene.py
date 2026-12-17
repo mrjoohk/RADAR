@@ -40,7 +40,8 @@ def build_thermal_material(material_id: str, thermal: dict | None) -> ThermalMat
     if not isinstance(thermal, dict):
         raise ConfigError(key, "missing_required", "a solved facet needs a thermal section")
     for name in thermal:
-        if name not in ("solar_absorptivity", "solar_transmittance", "emissivity_lw", "layers", "back", "source"):
+        if name not in ("solar_absorptivity", "solar_transmittance", "refractive_index", "emissivity_lw", "layers",
+                        "back", "source"):
             raise ConfigError(f"{key}.{name}", "unknown_key", "")
     alpha = _num(f"{key}.solar_absorptivity", thermal.get("solar_absorptivity"), 0.0, 1.0)
     eps = _num(f"{key}.emissivity_lw", thermal.get("emissivity_lw"), 0.0, 1.0)
@@ -50,6 +51,11 @@ def build_thermal_material(material_id: str, thermal: dict | None) -> ThermalMat
         if alpha + tau > 1.0 + 1e-9:
             raise ConfigError(f"{key}.solar_transmittance", "out_of_range",
                               f"solar_absorptivity {alpha} + solar_transmittance {tau} > 1", tau)
+    n_s = None
+    if thermal.get("refractive_index") is not None:              # REQ-035: τ_s(θ) of a pane
+        n_s = _num(f"{key}.refractive_index", thermal.get("refractive_index"), 1.0, 4.0, lo_open=True)
+        if tau <= 0.0:
+            n_s = None
     src = thermal.get("source")
     if src is None or (isinstance(src, str) and not src.strip()):
         raise ConfigError(f"{key}.source", "missing_source", "")
@@ -79,7 +85,7 @@ def build_thermal_material(material_id: str, thermal: dict | None) -> ThermalMat
         spec = BackSpec(t, q_wm2=_num(f"{bk}.q_wm2", back.get("q_wm2")))
     else:
         spec = BackSpec(t)
-    return ThermalMaterial(alpha, eps, ro(np.array(rows, dtype=np.float64)), spec, src, tau)
+    return ThermalMaterial(alpha, eps, ro(np.array(rows, dtype=np.float64)), spec, src, tau, n_s)
 
 
 def _lex_greater(pa: np.ndarray, pb: np.ndarray) -> np.ndarray:

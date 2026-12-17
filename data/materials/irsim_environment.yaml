@@ -70,15 +70,17 @@ materials:
       mw: 0.906
       lw: 0.83
       transmittance: {sw: 0.698, mw: 0.06}
-      source: "[RUB] 6 mm pane: SW tau 0.698 (0.648-0.783), R 0.063; MW tau 0.060 (0-0.126), R 0.035; [ECO] LW 1 - R of plate window glass (LW opaque); [LBNL] IR 0.84"
+      refractive_index: {sw: 1.510, mw: 1.456}
+      source: "[RUB] 6 mm pane: SW tau 0.698 (0.648-0.783), R 0.063; MW tau 0.060 (0-0.126), R 0.035; band-mean n from the Rubin formula (angle dependence, evidence_pack/ir/glass/glass_angles.json); [ECO] LW 1 - R of plate window glass (LW opaque); [LBNL] IR 0.84"
     thermal:
       solar_absorptivity: 0.154
       solar_transmittance: 0.775
+      refractive_index: 1.52
       emissivity_lw: 0.84
       layers:
         - {thickness_m: 0.006, k_wmk: 0.9, rho_kgm3: 2528.0, cp_jkgk: 880.0}
       back: {type: convective, t_k: 293.15, h_wm2k: 7.7}
-      source: "[LBNL] CLEAR 6MM: solar transmittance 0.775, absorptance 1 - 0.775 - 0.071, IR 0.84, k 0.9; [ASH] F09 glass density and cp; [IN] inside"
+      source: "[LBNL] CLEAR 6MM: solar transmittance 0.775, absorptance 1 - 0.775 - 0.071, IR 0.84, k 0.9; [ASH] F09 glass density and cp; [RUB] n 1.52 (Rubin formula 1.525 at 0.55 um) for the angle dependence of the solar transmittance; [IN] inside"
   - id: wood_pine
     infrared:
       model: band_gray

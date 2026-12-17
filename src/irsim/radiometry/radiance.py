@@ -184,7 +184,12 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
                     wr = o[None, :] - pts[e][rows]
                     wr = wr / np.linalg.norm(wr, axis=1, keepdims=True)
                     f_r[rows] = model.brdf_eval(np.repeat(s_dir[None, :], rows.size, 0), wr, nrm[e][rows])
-        rho = 1.0 - eps - np.array([0.0 if opaque else mats[int(m)].ir.tau for m in m_c])[:, None]
+        tau_r = np.zeros(m_c.size)
+        if not opaque:
+            for midx in np.unique(m_c):
+                sel = np.nonzero(m_c == midx)[0]
+                tau_r[sel] = mats[int(midx)].ir.transmittance(cos_r[e][sel])      # τ(θ_r), REQ-034
+        rho = 1.0 - eps - tau_r[:, None]
         b = b_u[inv[e]]
         refl = f_r * (cos_i[e, None] * sun_term[None, :]) + rho * (e_sky[None, :] / math.pi * v[e, None]
                                                                    + (1.0 - v[e, None]) * b_env[None, :])
@@ -234,11 +239,14 @@ def _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_te
             hi = np.nonzero(~g_mask)[0]
             eps = np.empty((hi.size, lam.size))
             f_r = np.zeros((hi.size, lam.size))
+            tau_h = np.zeros(hi.size)
             for midx in np.unique(m_c[hi]):
                 sel = np.nonzero(m_c[hi] == midx)[0]
                 model = mats[int(midx)].ir
                 rows = hi[sel]
                 eps[sel] = model.emissivity(cos_r[e][rows])
+                if not opaque:
+                    tau_h[sel] = model.transmittance(cos_r[e][rows])
                 clamped += model.clamp_count(cos_r[e][rows])
                 if up:
                     lit = np.nonzero(cos_i[e][rows] > 0)[0]
@@ -248,8 +256,8 @@ def _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_te
                         f_r[sel[lit]] = model.brdf_eval(np.repeat(s_dir[None, :], lit.size, 0), wr, nrm[e][rows[lit]])
             hd = xp.asarray(hi)
             d_eps, d_fr = xp.asarray(eps), xp.asarray(f_r)
-            refl = d_fr * (d_ci[hd] * d_sun[None, :]) + (1.0 - d_eps) * (d_sky[None, :] / math.pi * d_v[hd]
-                                                                        + (1.0 - d_v[hd]) * d_benv[None, :])
+            refl = d_fr * (d_ci[hd] * d_sun[None, :]) + (1.0 - d_eps - xp.asarray(tau_h)[:, None]) * (
+                d_sky[None, :] / math.pi * d_v[hd] + (1.0 - d_v[hd]) * d_benv[None, :])
             rad[hd] = d_eps * b[hd] + refl
         rad = tau * rad + lp
         if bool(xp.any(rad < 0)):
@@ -352,7 +360,12 @@ def compute_radiometry(sample: SampleField, mesh: SceneMesh, ground: GroundModel
     for g in reversed(panes):                               # composite from the back: L = L_g + τ·(L_behind − L_path)
         g_mat, g_temp, g_v, g_rad, g_cl = layer(g.sample)
         clamped += g_cl
-        rad = composite_glass(rad, g_rad, g.mask, tau_of[g_mat], g.sample.view_zenith_rad, atm, grid,
+        tau_g = tau_of[g_mat].copy()                        # τ at the view angle through the pane (REQ-034)
+        for m in materials:
+            sel = np.asarray(g_mat) == m.index
+            if np.any(sel) and getattr(m.ir.emis, "slab_n", None) is not None:
+                tau_g[sel] = m.ir.transmittance(np.asarray(g.sample.cos_view)[sel])
+        rad = composite_glass(rad, g_rad, g.mask, tau_g, g.sample.view_zenith_rad, atm, grid,
                               detector_kind)
         temp = rad.temperature_k
         if v_sky is not None:

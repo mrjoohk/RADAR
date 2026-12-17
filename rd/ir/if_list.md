@@ -128,14 +128,14 @@
     P1에서 고정 온도가 없는 면은 소재의 thermal 절이 필요합니다.
     P1 메시 세분은 최대 변이 max_facet_m 이하가 될 때까지 가장 긴 변의 중점으로 이분합니다. 세분해도 면적 합과 법선은 보존됩니다.
     소재 모델 객체는 순수 함수(상태 없음)이고, CPU/GPU 배열 모두 받습니다(xp 인자).
-    (REQ-030) thermal 절은 선택 필드 solar_transmittance(광대역 태양 투과율 τ_s)를 가질 수 있고, ThermalMaterial.tau_s가 됩니다. α_s + τ_s > 1이면 out_of_range입니다.
-    (REQ-029) band_gray 소재는 선택 필드 transmittance {sw, mw, lw}를 가질 수 있습니다. MaterialRecord.ir.tau가 이번 대역의 τ(없으면 0)이고, ρ_DHR = 1 − ε − τ입니다. ε + τ > 1이면 out_of_range, band_gray가 아니면 conflicting_fields입니다.
+    (REQ-030) thermal 절은 선택 필드 solar_transmittance(광대역 태양 투과율 τ_s)를 가질 수 있고, ThermalMaterial.tau_s가 됩니다. α_s + τ_s > 1이면 out_of_range입니다. (REQ-035) 선택 필드 refractive_index ∈ (1, 4]가 있고 τ_s > 0이면 ThermalMaterial.n_s가 되어 τ_s가 입사각을 따릅니다.
+    (REQ-029) band_gray 소재는 선택 필드 transmittance {sw, mw, lw}를 가질 수 있습니다. MaterialRecord.ir.tau가 이번 대역의 τ(없으면 0)이고, ρ_DHR = 1 − ε − τ입니다. ε + τ > 1이면 out_of_range, band_gray가 아니면 conflicting_fields입니다. (REQ-034) 선택 필드 refractive_index {sw, mw, lw} ∈ (1, 4]가 있고 이번 대역 τ > 0이면 ε·τ가 입사각을 따르고(transmittance(cos θ)), 소재는 회색 등방이 아닙니다(P1 복사).
 - Failure Modes:
     - 메시 읽기 실패·색인 범위 밖·빈 메시 → SceneError(mesh_unreadable / mesh_index_out_of_range / mesh_empty)
     - usemtl 매핑 없음, 없는 소재, temperature_map 길이 불일치, P0 고정 온도 누락 → ConfigError(unmapped_part / unknown_material / temperature_map_shape / missing_temperature)
     - 소재 DB의 출처 누락·범위 밖·중복 id·요청 대역 값 없음·분광 표 범위 부족 → ConfigError(missing_source / out_of_range / duplicate_material / missing_band_value / table_coverage)
     - 퇴화 삼각형 → 제거 + 경고 DEGENERATE_FACES_REMOVED, 객체 0개 → 경고 EMPTY_SCENE
-- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027, REQ-029, REQ-030
+- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027, REQ-029, REQ-030, REQ-034, REQ-035
 
 ---
 
@@ -186,14 +186,14 @@
     근평면은 1 m입니다. 근평면 뒤 삼각형은 버리고, 걸친 삼각형은 잘라 다각형을 삼각분할합니다.
     지면은 해석 평면 교차이고, 객체 깊이와 비교해 가까운 쪽을 고릅니다(D-IR2).
     그림자 지도 범위는 렌더링된 표본 점들의 경계 상자 + 객체 경계 상자입니다. 텍셀 수가 8192²를 넘으면 텍셀을 키우고 실제 값을 metadata에 기록합니다.
-    (REQ-030) 열 질의: τ_s > 0 면을 판으로 보는 PaneVisibility가 lit_fraction과 단파 하늘 조망에 쓰입니다. 표본점마다 불투명 면이 앞에 있으면 0, 아니면 앞에 있는 판마다 τ를 곱합니다(REQ-033). 장파 하늘 조망은 모든 면이 가립니다.
+    (REQ-030) 열 질의: τ_s > 0 면을 판으로 보는 PaneVisibility가 lit_fraction과 단파 하늘 조망에 쓰입니다. 표본점마다 불투명 면이 앞에 있으면 0, 아니면 앞에 있는 판마다 τ를 곱합니다(REQ-033). 판 소재에 n_s가 있으면 τ는 그 방향의 입사각에서의 τ_s(θ)입니다(REQ-035). 장파 하늘 조망은 모든 면이 가립니다.
     (REQ-029) 판은 그림자 지도에서 빠지고, 서로 다른 τ마다 판만 그린 그림자 지도를 하나씩 더 만들어 그 지도가 가리는 점의 sun_factor에 τ를 곱합니다. 판이 없으면 결과가 이전과 같습니다.
     (REQ-032) 래스터 계약에 선택 인자 below(float32 [H,W])가 있어 q < below인 조각만 남깁니다. 판 층과 τ별 판 그림자 지도는 이것으로 render.max_glass_layers장까지 벗기고, 판 층은 GlassLayer.behind로 이어집니다.
 - Failure Modes:
     - 래스터 엔진 실패·메모리 부족 → RenderError(detail), GPU면 IF-11의 fallback 규칙
     - 투영 결과 NaN/Inf → RenderError("non_finite_projection")
     - 엔진 이름이 등록되지 않음 → ConfigError(key="render.engine", violated_rule="unknown_engine")
-- Linked REQs: REQ-006, REQ-014, REQ-029, REQ-030, REQ-032, REQ-033
+- Linked REQs: REQ-006, REQ-014, REQ-029, REQ-030, REQ-032, REQ-033, REQ-034, REQ-035
 
 ---
 
@@ -264,12 +264,12 @@
     분광 적분은 표본 묶음(기본 2¹⁶ 표본 × L) 단위입니다. λ 축 합은 j = 0 … L − 1 순서의 고정 누적 루프이고 행렬곱(BLAS)을 쓰지 않습니다. 그래서 같은 백엔드에서 묶음 크기만 다른 두 호출의 결과가 비트 동일합니다. CPU·GPU 사이는 REQ-018 허용 오차를 따릅니다.
     밝기온도 역산은 대역 플랑크 표(T 100 ~ 3000 K, 1 K 간격, 실행당 1회)의 단조 보간 + 해석 미분 Newton 3회입니다.
     소재 모델의 방향 방사율 클램프 개수(clamp_count)를 모아, 0보다 크면 실행당 한 번 경고 EMISSIVITY_ANGLE_CLAMPED(개수)를 남깁니다.
-    (REQ-029) 반사 항의 ρ는 1 − ε − τ입니다. 직달 햇빛의 cos_i에 sun_factor를 곱합니다. GlassLayer가 있으면 판 표본의 복사휘도를 따로 계산해 L = L_g + τ·(L_b − L_path) 로 대역 공간에서 합성합니다(같은 광선이라 τ_v·L_path가 같고 τ가 대역 안 회색이라 분광 합성과 같음). 판 화소의 진실 온도·V_sky는 판의 값입니다. (REQ-032) 판 층이 behind로 이어지면 뒤에서부터 차례로 합성합니다.
+    (REQ-029) 반사 항의 ρ는 1 − ε − τ입니다. 직달 햇빛의 cos_i에 sun_factor를 곱합니다. GlassLayer가 있으면 판 표본의 복사휘도를 따로 계산해 L = L_g + τ·(L_b − L_path) 로 대역 공간에서 합성합니다(같은 광선이라 τ_v·L_path가 같고 τ가 대역 안 회색이라 분광 합성과 같음). 판 화소의 진실 온도·V_sky는 판의 값입니다. (REQ-032) 판 층이 behind로 이어지면 뒤에서부터 차례로 합성합니다. (REQ-034) 반사 항의 τ와 합성의 τ는 판 표본의 시선 각도에서의 τ(θ_v)입니다.
 - Failure Modes:
     - 온도가 없거나 비유한 표본 → RadiometryError("missing_temperature")
     - 음의 복사휘도 → RadiometryError("negative_radiance")
     - 밝기온도 역산 범위 밖(대역량이 표 범위 밖) → 해당 화소 NaN + metadata 집계(오류 아님)
-- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027, REQ-029, REQ-032
+- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027, REQ-029, REQ-032, REQ-034
 
 ---
 
@@ -430,6 +430,8 @@
 | REQ-031 | IF-01, IF-05 | COVERED |
 | REQ-032 | IF-01, IF-04, IF-07 | COVERED |
 | REQ-033 | IF-04 | COVERED |
+| REQ-034 | IF-02, IF-04, IF-07 | COVERED |
+| REQ-035 | IF-02, IF-04 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

@@ -201,3 +201,80 @@ def test_pane_modelled_on_both_sides_counts_once():
     from radarsim.runner import probe_gpu
     if probe_gpu():
         assert np.array_equal(PaneVisibility(fac, pts, twin, tau2, "gpu").fraction(w), one)
+
+
+# ------------------------------------------------------------------ REQ-035 angle-dependent solar transmittance
+def _slab_tau_at(tau):
+    from irsim.scene.materials import slab_angular
+
+    def at(faces, cos_i):
+        t0 = tau[np.asarray(faces)]
+        out = np.empty(t0.size)
+        for v in np.unique(t0):
+            sel = t0 == v
+            out[sel] = slab_angular(1.52, 0.1, float(v), np.asarray(cos_i)[sel])[1]
+        return out
+    return at
+
+
+def _stack_expected_oblique(pts, w, tau_of):
+    """Product over the stacked panes whose rectangle the ray from each sample point along w crosses."""
+    e = np.ones(pts.shape[:-1])
+    for x0, x1, z, t in STACK:
+        dz = z - pts[..., 2]
+        hit_x = pts[..., 0] + dz / w[2] * w[0]
+        hit_y = pts[..., 1] + dz / w[2] * w[1]
+        cross = (dz > 0) & (np.abs(hit_y) < 2) & (hit_x > x0) & (hit_x < x1)
+        e = np.where(cross, e * (tau_of(t) if t > 0 else 0.0), e)
+    return e
+
+
+def test_oblique_sun_through_stacked_angle_dependent_panes():
+    """REQ-035: Given the stacked panes with τ_s(θ) from the slab model (n 1.52) and a sun 50° from the zenith,
+    When the lit fraction of the ground cells is taken, Then each cell is the mean over its sample points of 0
+    (strip ahead) or the product of τ(50°) of every pane the sun ray crosses (1e-12), never above and somewhere
+    over 0.02 below the angle-free result, and a τ function that ignores the angle reproduces the counting path to
+    1e-15."""
+    mesh, fac, pts, tau = _stack_setup()
+    w = np.array([np.sin(np.radians(50.0)), 0.0, np.cos(np.radians(50.0))])
+    at = _slab_tau_at(tau)
+    pv = PaneVisibility(fac, pts, mesh, tau, tau_at=at)
+    ground = fac.kind == 1
+    from irsim.scene.materials import slab_angular
+
+    def tau_of(t):
+        return slab_angular(1.52, 0.1, t, np.array([w[2]]))[1][0]
+    want = _stack_expected_oblique(pts[ground], w, tau_of).mean(axis=-1)
+    got = pv.fraction(w)[ground]
+    assert np.allclose(got, want, rtol=0, atol=1e-12)
+    plain = PaneVisibility(fac, pts, mesh, tau).fraction(w)[ground]
+    assert tau_of(0.8) < 0.8 - 0.02 and np.max(plain - got) > 0.02 and np.all(got <= plain + 1e-12)
+    flat = PaneVisibility(fac, pts, mesh, tau, tau_at=lambda f, c: tau[np.asarray(f)])
+    assert np.allclose(flat.fraction(w), PaneVisibility(fac, pts, mesh, tau).fraction(w), rtol=0, atol=1e-15)
+
+
+@pytest.mark.gpu
+def test_angle_dependent_panes_gpu_matches_cpu():
+    """REQ-035: Given the stacked angle-dependent panes, When the lit fraction is taken on the GPU for five sun
+    directions, Then it matches the CPU to 1e-13 (the product order may differ in the last bits)."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CUDA device")
+    mesh, fac, pts, tau = _stack_setup()
+    at = _slab_tau_at(tau)
+    cpu = PaneVisibility(fac, pts, mesh, tau, tau_at=at)
+    gpu = PaneVisibility(fac, pts, mesh, tau, "gpu", full=FacetVisibility(fac, pts, mesh, "gpu"), tau_at=at)
+    for w in ([0.0, 0.0, 1.0], [0.3, 0.1, 0.95], [-0.5, 0.2, 0.84], [0.1, -0.7, 0.7], [0.9, 0.0, 0.2]):
+        w = np.asarray(w) / np.linalg.norm(w)
+        assert np.allclose(cpu.fraction(w), gpu.fraction(w), rtol=0, atol=1e-13)
+
+
+def test_thermal_refractive_index_field():
+    """REQ-035: Given thermal sections, When refractive_index is given with a solar transmittance, Then n_s is set;
+    without a transmittance it is ignored; outside (1, 4] it is out_of_range and a string type_mismatch."""
+    assert build_thermal_material("g", _thermal(solar_transmittance=0.775, refractive_index=1.52)).n_s == 1.52
+    assert build_thermal_material("g", _thermal(refractive_index=1.52)).n_s is None
+    for bad, rule in ((1.0, "out_of_range"), (4.5, "out_of_range"), ("1.5", "type_mismatch")):
+        with pytest.raises(ConfigError) as exc:
+            build_thermal_material("g", _thermal(solar_transmittance=0.775, refractive_index=bad))
+        assert exc.value.violated_rule == rule

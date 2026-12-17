@@ -3,7 +3,9 @@
 UF-02-04 load_material_records   UF-02-05 build_emissivity_model   UF-02-06 build_brdf_model
 
 ρ_DHR = 1 − ε − τ (Kirchhoff; τ = 0 for opaque surfaces, A4). A band_gray material may carry a
-band transmittance τ (thin pane such as window glass, IR:REQ-029); ε is then its absorptance. The lobe BRDF is the project-defined
+band transmittance τ (thin pane such as window glass, IR:REQ-029); ε is then its absorptance. With a band
+refractive index n as well, ε, τ and ρ follow the incidence angle as a slab with Fresnel faces (IR:REQ-034,
+slab_angular). The lobe BRDF is the project-defined
 normalized model of IR:REQ-013 (A15): its directional-hemispherical reflectance equals
 ρ_DHR by construction up to the precomputed normalization table.
 """
@@ -131,19 +133,30 @@ class EmissivityModel:
     theta_max_deg: float = 90.0
     band_value: float | None = None         # band_gray scalar
     tau_value: float = 0.0                  # band transmittance (band_gray only), 0 = opaque
+    slab_n: float | None = None             # band refractive index of a transmissive pane (REQ-034), None = isotropic
 
     @property
     def is_gray_isotropic(self) -> bool:
-        return self.kind == "band_gray"
+        return self.kind == "band_gray" and self.slab_n is None
 
     def emissivity(self, cos_theta) -> np.ndarray:
         c = np.clip(np.asarray(cos_theta, dtype=np.float64).reshape(-1), 0.0, 1.0)
+        if self.slab_n is not None:
+            eps, _ = slab_angular(self.slab_n, self.band_value, self.tau_value, c)
+            return np.repeat(eps[:, None], self.lam_m.size, axis=1)
         if self.eps_const is not None:
             return np.broadcast_to(self.eps_const, (c.size, self.lam_m.size)).copy()
         if self.kind == "nk":
             return interp_rows(self.theta_x, self.table, c)
         theta = np.degrees(np.arccos(c))
         return interp_rows(self.theta_x, self.table, np.minimum(theta, self.theta_max_deg))
+
+    def transmittance(self, cos_theta) -> np.ndarray:
+        """Band transmittance at the incidence cos θ → float64 [N] (constant unless slab_n is set)."""
+        c = np.clip(np.asarray(cos_theta, dtype=np.float64).reshape(-1), 0.0, 1.0)
+        if self.slab_n is None:
+            return np.full(c.size, self.tau_value)
+        return slab_angular(self.slab_n, self.band_value, self.tau_value, c)[1]
 
     def clamp_count(self, cos_theta) -> int:
         if self.kind != "spectral_directional":
@@ -156,6 +169,58 @@ def nk_emissivity(n: float, k: float, theta_rad) -> np.ndarray:
     """ε(θ) = 1 − (|R_h|² + |R_v|²)/2 for ε_c = (n − jk)² (A18; radarsim REQ-026 Fresnel)."""
     rh, rv = fresnel_coefficients(complex(n, -k) ** 2, theta_rad)
     return 1.0 - 0.5 * (np.abs(rh) ** 2 + np.abs(rv) ** 2)
+
+
+def slab_angular(n: float, eps0: float, tau0: float, cos_theta) -> tuple[np.ndarray, np.ndarray]:
+    """(ε(θ), τ(θ)) of a pane with band values ε0, τ0 at normal incidence and refractive index n (REQ-034).
+
+    Slab with two Fresnel faces r_s, r_p and incoherent multiple reflections; the internal pass t0 is solved
+    from τ0 = (1 − r0)²·t0/(1 − r0²·t0²) and grows to t0^(1/cos θ_t) inside. τ and R are the s/p means. The
+    model R is mapped onto the material's R0 = 1 − ε0 − τ0 by R0 + (1 − R0)·(R_m(θ) − R_m(0))/(1 − R_m(0)), so
+    θ = 0 returns ε0, τ0 exactly and grazing incidence tends to R → 1. ε = max(0, 1 − τ − R).
+    """
+    c = np.clip(np.asarray(cos_theta, dtype=np.float64).reshape(-1), 0.0, 1.0)
+    r0 = ((n - 1.0) / (n + 1.0)) ** 2
+    if tau0 > 0.0:
+        t0 = (-(1.0 - r0) ** 2 + math.sqrt((1.0 - r0) ** 4 + 4.0 * tau0 ** 2 * r0 ** 2)) / (2.0 * tau0 * r0 ** 2)
+    else:
+        t0 = 0.0
+    ct = np.sqrt(np.maximum(0.0, 1.0 - (1.0 - c * c) / (n * n)))
+    den_s, den_p = c + n * ct, n * c + ct
+    rs = np.where(den_s > 0, ((c - n * ct) / np.where(den_s > 0, den_s, 1.0)) ** 2, 1.0)
+    rp = np.where(den_p > 0, ((n * c - ct) / np.where(den_p > 0, den_p, 1.0)) ** 2, 1.0)
+    x = t0 ** (1.0 / ct) if t0 > 0.0 else np.zeros_like(ct)
+
+    def slab(r):
+        d = 1.0 - r * r * x * x
+        return (1.0 - r) ** 2 * x / d, r + r * (1.0 - r) ** 2 * x * x / d
+    ts, rs_ = slab(rs)
+    tp, rp_ = slab(rp)
+    tau = 0.5 * (ts + tp)
+    rm = 0.5 * (rs_ + rp_)
+    rm0 = r0 + r0 * (1.0 - r0) ** 2 * t0 * t0 / (1.0 - r0 * r0 * t0 * t0)
+    big_r0 = 1.0 - eps0 - tau0
+    refl = big_r0 + (1.0 - big_r0) * (rm - rm0) / (1.0 - rm0)
+    eps = np.maximum(0.0, 1.0 - tau - refl)
+    exact = c >= 1.0
+    eps[exact], tau[exact] = eps0, tau0
+    return eps, tau
+
+
+def _band_refractive_index(key: str, spec, bk: str):
+    """Band refractive index of a transmissive band_gray material: mapping {sw, mw, lw} → n ∈ (1, 4], or None."""
+    if spec is None:
+        return None
+    if not isinstance(spec, dict):
+        raise ConfigError(f"{key}.refractive_index", "type_mismatch", "expected a mapping {sw, mw, lw}")
+    for name, v in spec.items():
+        if name not in BAND_KEYS.values():
+            raise ConfigError(f"{key}.refractive_index.{name}", "unknown_key", "")
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(v):
+            raise ConfigError(f"{key}.refractive_index.{name}", "type_mismatch", repr(v), v)
+        if not 1.0 < v <= 4.0:
+            raise ConfigError(f"{key}.refractive_index.{name}", "out_of_range", f"{v} not in (1, 4]", v)
+    return None if bk not in spec else float(spec[bk])
 
 
 def _band_transmittance(key: str, spec, bk: str, eps: float) -> float:
@@ -188,8 +253,10 @@ def build_emissivity_model(material_id: str, infrared: dict, band: str, grid: Sp
     model = infrared.get("model", "band_gray")
     lam = grid.lam_m
     L = lam.size
-    if "transmittance" in infrared and model != "band_gray":
-        raise ConfigError(f"{key}.transmittance", "conflicting_fields", f"transmittance needs model band_gray, not {model!r}")
+    for field_name in ("transmittance", "refractive_index"):
+        if field_name in infrared and model != "band_gray":
+            raise ConfigError(f"{key}.{field_name}", "conflicting_fields",
+                              f"{field_name} needs model band_gray, not {model!r}")
     if model == "band_gray":
         bk = BAND_KEYS[band]
         for name in BAND_KEYS.values():
@@ -203,7 +270,9 @@ def build_emissivity_model(material_id: str, infrared: dict, band: str, grid: Sp
             raise ConfigError(f"{key}.{bk}", "missing_band_value", f"{band} sensor needs '{bk}'")
         e = float(infrared[bk])
         tau = _band_transmittance(key, infrared.get("transmittance"), bk, e)
-        return EmissivityModel("band_gray", lam, eps_const=ro(np.full(L, e)), band_value=e, tau_value=tau)
+        n = _band_refractive_index(key, infrared.get("refractive_index"), bk)
+        return EmissivityModel("band_gray", lam, eps_const=ro(np.full(L, e)), band_value=e, tau_value=tau,
+                               slab_n=n if (n is not None and tau > 0.0) else None)
     if model == "spectral":
         lt = _lam_table(key, infrared, grid)
         if ("emissivity" in infrared) == ("reflectance" in infrared):
@@ -282,7 +351,7 @@ class BrdfModel:
     fallback_lambert: np.ndarray | None = None   # bool [900], N ≤ 0 rows (not expected in range)
 
     def rho_dhr(self, cos_theta) -> np.ndarray:
-        return 1.0 - self.emis.emissivity(cos_theta) - self.emis.tau_value
+        return 1.0 - self.emis.emissivity(cos_theta) - self.emis.transmittance(cos_theta)[:, None]
 
     def brdf_eval(self, wi, wr, n) -> np.ndarray:
         """f_r [N, L] sr⁻¹ for unit directions wi (to source), wr (to viewer), n (normal)."""
@@ -362,8 +431,12 @@ class IrMaterialModel:
 
     @property
     def tau(self) -> float:
-        """Band transmittance (0 for opaque materials)."""
+        """Band transmittance at normal incidence (0 for opaque materials)."""
         return self.emis.tau_value
+
+    def transmittance(self, cos_theta) -> np.ndarray:
+        """Band transmittance at the incidence cos θ → float64 [N] (REQ-034)."""
+        return self.emis.transmittance(cos_theta)
 
     def brdf_eval(self, wi, wr, n) -> np.ndarray:
         return self.brdf.brdf_eval(wi, wr, n)

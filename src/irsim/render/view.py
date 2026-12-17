@@ -209,8 +209,9 @@ SUN_PEEL_M = 1e-3      # the same 1 mm toward the sun
 PANE_AHEAD_M = 5e-4    # a pane plane dims a point when it lies this much ahead of it toward the sun
 
 
-def _dimmed_by(smap, face_of_tri: np.ndarray, mesh: SceneMesh, pts: np.ndarray, w: np.ndarray) -> np.ndarray:
-    """True where the pane found in the point's texel lies ahead of the point along w (bool [n]).
+def _dimmed_by(smap, face_of_tri: np.ndarray, mesh: SceneMesh, pts: np.ndarray, w: np.ndarray
+               ) -> tuple[np.ndarray, np.ndarray]:
+    """(bool [n] where the pane found in the point's texel lies ahead of the point along w, its face [n] or −1).
 
     The depth is measured exactly to the pane's plane from the point, not read from the texel centre, so a
     pane a few millimetres in front of another surface dims it while the point's own plane (its own pane,
@@ -225,8 +226,9 @@ def _dimmed_by(smap, face_of_tri: np.ndarray, mesh: SceneMesh, pts: np.ndarray, 
     tid[inside] = smap.tri_id[i[inside], j[inside]]
     hit = tid >= 0
     out = np.zeros(p.shape[0], dtype=bool)
+    face = np.full(p.shape[0], -1, dtype=np.int64)
     if not hit.any():
-        return out
+        return out, face
     g = face_of_tri[tid[hit]]
     n = mesh.normal[g]
     d = np.einsum("ij,ij->i", n, mesh.vertices[mesh.faces[g, 0]])
@@ -234,7 +236,8 @@ def _dimmed_by(smap, face_of_tri: np.ndarray, mesh: SceneMesh, pts: np.ndarray, 
     ok = np.abs(nw) > 1e-9
     t = np.where(ok, (d - np.einsum("ij,ij->i", n, p[hit])) / np.where(ok, nw, 1.0), 0.0)
     out[np.flatnonzero(hit)] = ok & (t > PANE_AHEAD_M)
-    return out
+    face[np.flatnonzero(hit)] = g
+    return out, face
 
 
 def _peel_below(key: np.ndarray, mask: np.ndarray) -> np.ndarray:
@@ -245,12 +248,14 @@ def _peel_below(key: np.ndarray, mask: np.ndarray) -> np.ndarray:
 
 
 def _sun_through_glass(mesh: SceneMesh, tau_face: np.ndarray, sun_dir, corners, texel_m: float, backend_kind: str,
-                       max_layers: int, point_sets: list) -> tuple[list, int]:
+                       max_layers: int, point_sets: list, tau_at=None) -> tuple[list, int]:
     """Sun factor Π τ over every pane surface between each point and the sun (REQ-032).
 
     point_sets: [(points [n,3], normals [n,3])]. For each τ the pane shadow map is peeled away from the sun one
     layer at a time (SUN_PEEL_M apart), applied to every point set and dropped, so one map is held at a time.
-    A layer dims a point when its pane plane lies ahead of the point (_dimmed_by). Points facing away keep 1. Returns (factors, points a layer beyond max_layers would still dim).
+    A layer dims a point when its pane plane lies ahead of the point (_dimmed_by). Points facing away keep 1.
+    tau_at(faces [m], cos_i [m]) → τ [m] gives each pane's transmittance at the sun's incidence (REQ-034);
+    without it the face's normal-incidence τ is used. Returns (factors, points a layer beyond max_layers would still dim).
     """
     w = np.asarray(sun_dir, dtype=np.float64)
     factors = [np.ones(p.shape[0]) for p, _ in point_sets]
@@ -265,11 +270,15 @@ def _sun_through_glass(mesh: SceneMesh, tau_face: np.ndarray, sun_dir, corners, 
             if not np.any(np.isfinite(smap.key)):
                 break
             for i, (p, n) in enumerate(point_sets):
-                dim = _dimmed_by(smap, face_of_tri, mesh, p, w) & facing[i]
+                dim, face = _dimmed_by(smap, face_of_tri, mesh, p, w)
+                dim &= facing[i]
                 if depth == max_layers:
                     truncated += int(np.count_nonzero(dim))
-                else:
-                    factors[i] = np.where(dim, factors[i] * tau, factors[i])
+                elif dim.any():
+                    k = np.flatnonzero(dim)
+                    t = np.full(k.size, float(tau)) if tau_at is None else \
+                        np.asarray(tau_at(face[k], np.abs(mesh.normal[face[k]] @ w)), dtype=np.float64)
+                    factors[i][k] = factors[i][k] * t
             if depth == max_layers:
                 break
             below = (smap.key - (SUN_PEEL_M + np.abs(smap.key) * 2.0 ** -20)).astype(np.float32)
@@ -290,13 +299,14 @@ class RenderResult:
 @traced("irsim.render.render_view", assumptions=("A1",))
 def render_view(mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: SunState, s: int, margin: int,
                 texel_m: float, engine: str = "builtin", backend_kind: str = "cpu",
-                tau_face: np.ndarray | None = None, max_glass_layers: int = 4) -> RenderResult:
+                tau_face: np.ndarray | None = None, max_glass_layers: int = 4, pane_tau_at=None) -> RenderResult:
     """Rays → near clip → raster → visibility → shadows → truth for one frame (UF-04-12).
 
     tau_face (float [F], the band transmittance of each face's material) marks panes: they are left
     out of the opaque pass, rendered as a glass layer in front of it (UF-04-13), and pass τ of the
     direct sun to whatever lies behind them. Without panes the result is the same as before.
     Panes behind panes are peeled up to max_glass_layers deep, along the view and toward the sun (REQ-032).
+    pane_tau_at(faces, cos_i) → τ, when given, makes the sun factor follow each pane's incidence angle (REQ-034).
     """
     if not (isinstance(max_glass_layers, (int, np.integer)) and max_glass_layers >= 1):
         raise RenderError("bad_max_glass_layers", f"{max_glass_layers!r}")
@@ -365,7 +375,7 @@ def render_view(mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: Sun
                 g_lit[i], _ = lit_by_shadow_map(smap, g.sample.point_m, g.sample.normal_eff, sun.dir_enu)
             sets = [(pts, nrm)] + [(g.sample.point_m, g.sample.normal_eff) for g in layers]
             fs, sun_trunc = _sun_through_glass(mesh, tau_face, sun.dir_enu, corners, texel_m, backend_kind,
-                                               max_glass_layers, sets)
+                                               max_glass_layers, sets, pane_tau_at)
             factor = fs[0].reshape(hs, ws)
             g_factor = fs[1:]
             diag["glass_sun_layers_truncated"] = sun_trunc

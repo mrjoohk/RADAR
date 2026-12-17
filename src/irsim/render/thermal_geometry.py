@@ -168,6 +168,31 @@ def pane_crossings(mesh: SceneMesh, points, w, group: np.ndarray, n_groups: int)
     return dark, counts
 
 
+def pane_product(mesh: SceneMesh, points, w, group: np.ndarray, tau_w: np.ndarray) -> np.ndarray:
+    """Per point: 0 if an opaque face lies ahead along w, else the product of tau_w[face] over the pane faces
+    ahead (float64 [N]); group as in pane_crossings (−1 opaque, −2 skipped). The angle-dependent form of
+    transmission(pane_crossings(...)) (REQ-035): each pane face has its own τ for this direction, so the
+    product order follows the search and the device may differ in the last bits.
+    """
+    p = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    out = np.ones(p.shape[0])
+    if mesh.n_faces == 0 or p.shape[0] == 0:
+        return out
+    group = np.asarray(group, dtype=np.int64)
+    tau_w = np.asarray(tau_w, dtype=np.float64)
+    d = np.zeros(p.shape[0], dtype=bool)
+    tr = np.ones(p.shape[0])
+    sel, gen = _ahead_blocks(mesh, p, w, d)
+    for face, k in gen():
+        g = group[face]
+        d[k[g == -1]] = True
+        m = g >= 0
+        np.multiply.at(tr, k[m], tau_w[face[m]])
+    tr[:sel.size][d[:sel.size]] = 0.0
+    out[sel] = tr[:sel.size]
+    return out
+
+
 def transmission(dark: np.ndarray, counts: np.ndarray, taus) -> np.ndarray:
     """Π_g τ_g^(n_g), 0 where dark: the same multiplications in the same order on host and device."""
     xp = np if isinstance(counts, np.ndarray) else __import__("cupy")
@@ -300,6 +325,53 @@ void cross_facets(const double* __restrict__ px, const double* __restrict__ py, 
         }
     }
 }
+
+// pane_product on the device (REQ-035): per sample point the product of the per-face transmittance of the pane
+// faces ahead, 0 at the first opaque face; points outside the search keep 1.
+extern "C" __global__
+void prod_facets(const double* __restrict__ px, const double* __restrict__ py, const double* __restrict__ pz,
+                 const unsigned char* __restrict__ front, int nfac, int ns,
+                 double au0, double au1, double au2, double av0, double av1, double av2,
+                 double aw0, double aw1, double aw2, double u0, double u1, double v0, double v1, double qall,
+                 const double* __restrict__ T, const double* __restrict__ a2o, const double* __restrict__ qmo,
+                 const int* __restrict__ cstart, const int* __restrict__ ctri, double cell, int nu, int nv,
+                 double tol, const int* __restrict__ gid, const double* __restrict__ tauw, double* __restrict__ tr)
+{
+    long long p = (long long)blockDim.x * blockIdx.x + threadIdx.x;
+    long long np_ = (long long)nfac * ns;
+    if (p >= np_) return;
+    tr[p] = 1.0;
+    int f = (int)(p % nfac);
+    if (!front[f]) return;
+    double X = px[p], Y = py[p], Z = pz[p];
+    double x = X * au0 + Y * au1 + Z * au2;
+    double y = X * av0 + Y * av1 + Z * av2;
+    double q = X * aw0 + Y * aw1 + Z * aw2;
+    if (!(x >= u0 && x <= u1 && y >= v0 && y <= v1 && q < qall)) return;
+    double z = q + tol;
+    int j = max(0, min((int)((x - u0) / cell), nu - 1));
+    int i = max(0, min((int)((y - v0) / cell), nv - 1));
+    long long c = (long long)i * nu + j;
+    double acc = 1.0;
+    for (int e = cstart[c]; e < cstart[c + 1]; ++e) {
+        int t = ctri[e];
+        if (!(qmo[t] > z)) continue;
+        const double* g = T + 9 * (long long)t;
+        double x0 = g[0], x1 = g[1], x2 = g[2], y0 = g[3], y1 = g[4], y2 = g[5];
+        double e0 = (x2 - x1) * (y - y1) - (y2 - y1) * (x - x1);
+        if (!(e0 >= 0.0)) continue;
+        double e1 = (x0 - x2) * (y - y2) - (y0 - y2) * (x - x2);
+        if (!(e1 >= 0.0)) continue;
+        double e2 = (x1 - x0) * (y - y0) - (y1 - y0) * (x - x0);
+        if (!(e2 >= 0.0)) continue;
+        if ((e0 * g[6] + e1 * g[7] + e2 * g[8]) / a2o[t] > z) {
+            int k = gid[t];
+            if (k == -1) { tr[p] = 0.0; return; }
+            if (k >= 0) acc *= tauw[t];
+        }
+    }
+    tr[p] = acc;
+}
 """
 _MODULE = None
 _MAX_ENTRIES = 1 << 26        # (triangle, cell) pairs; the grid coarsens until they fit or is one cell
@@ -315,6 +387,11 @@ def _kernels(cp):
 def _cross_kernel(cp):
     _kernels(cp)
     return _MODULE.get_function("cross_facets")
+
+
+def _prod_kernel(cp):
+    _kernels(cp)
+    return _MODULE.get_function("prod_facets")
 
 
 class _FaceSet:
@@ -442,12 +519,13 @@ class PaneVisibility(FacetVisibility):
     """
 
     def __init__(self, facets: ThermalFacets, points: np.ndarray, mesh: SceneMesh, tau_face: np.ndarray,
-                 backend_kind: str = "cpu", full: FacetVisibility | None = None):
+                 backend_kind: str = "cpu", full: FacetVisibility | None = None, tau_at=None):
         tau_face = np.asarray(tau_face, dtype=np.float64).reshape(-1)
         if tau_face.size != mesh.n_faces or np.any(tau_face < 0) or np.any(tau_face > 1):
             raise RenderError("bad_tau_face", f"{tau_face.size} values in [0, 1] expected for {mesh.n_faces} faces")
         self.taus = [float(t) for t in np.unique(tau_face[tau_face > 0])]
-        if len(self.taus) > MAX_PANE_GROUPS:
+        self.tau_at = tau_at            # (faces, cos θ) → τ for angle-dependent panes (REQ-035), None = τ_face
+        if len(self.taus) > MAX_PANE_GROUPS and tau_at is None:
             raise RenderError("too_many_pane_groups", f"{len(self.taus)} distinct pane transmittances "
                                                       f"(at most {MAX_PANE_GROUPS})")
         self.group = np.full(mesh.n_faces, -1, dtype=np.int32)
@@ -472,6 +550,25 @@ class PaneVisibility(FacetVisibility):
         vis = np.zeros(self.facets.n)
         if not front.any():
             return vis
+        if self.tau_at is not None:
+            pane = np.flatnonzero(self.group >= 0)
+            tau_w = np.zeros(self.mesh.n_faces)
+            tau_w[pane] = self.tau_at(pane, np.abs(np.asarray(self.mesh.normal)[pane] @ w))
+            if self.gpu:
+                tr = self._product_gpu(w, front, tau_w)
+            else:
+                tr = pane_product(self.mesh, self.points[front].reshape(-1, 3), w, self.group, tau_w).reshape(-1, s)
+                acc = tr[:, 0].copy()
+                for j in range(1, s):
+                    acc += tr[:, j]
+                vis[front] = acc / s
+                return vis
+            acc = tr[0].copy()
+            for j in range(1, s):
+                acc += tr[j]
+            vis = (acc / s).get()
+            vis[~front] = 0.0
+            return vis
         if self.gpu:
             tr = self._transmission_gpu(w, front)                                # [S, N_f] device
             acc = tr[0].copy()
@@ -487,6 +584,25 @@ class PaneVisibility(FacetVisibility):
             acc += tr[:, j]
         vis[front] = acc / s
         return vis
+
+    def _product_gpu(self, w: np.ndarray, front: np.ndarray, tau_w: np.ndarray):
+        import cupy as cp
+        try:
+            b = self._bin_gpu(w)
+            s, nfac = self.points.shape[1], int(front.size)
+            n = nfac * s
+            tr = cp.empty(n)
+            f64 = np.float64
+            _prod_kernel(cp)(((n + 255) // 256,), (256,),
+                             (self._px, self._py, self._pz, cp.asarray(front.astype(np.uint8)), np.int32(nfac),
+                              np.int32(s), *(f64(c) for c in b["axes"]), *(f64(c) for c in b["box"]),
+                              b["tri"], b["a2"], b["qmax"], b["cstart"], b["ctri"], f64(b["cell"]), np.int32(b["nu"]),
+                              np.int32(b["nv"]), f64(AHEAD_TOL_M), self._gid, cp.asarray(tau_w), tr))
+            return tr.reshape(s, nfac)
+        except cp.cuda.memory.OutOfMemoryError as exc:             # pragma: no cover - device dependent
+            raise RenderError("gpu_oom", str(exc)) from exc
+        except Exception as exc:                                   # pragma: no cover - device dependent
+            raise BackendError("gpu", "gpu", f"pane kernel failed: {exc}") from exc
 
     def _transmission_gpu(self, w: np.ndarray, front: np.ndarray):
         import cupy as cp

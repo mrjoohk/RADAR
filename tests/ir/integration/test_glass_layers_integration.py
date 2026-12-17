@@ -372,3 +372,73 @@ def test_inner_pane_of_close_double_glazing_gets_the_outer_tau():
     (fac,), _ = _sun_through_glass(mesh, np.full(2, 0.7), w, corners, 0.04, "cpu", 4, [(pts, nrm)])
     assert np.all(fac[:200] == 1.0)
     assert np.all(fac[200:] == 0.7)
+
+
+# ------------------------------------------------------------------ REQ-034 angle-dependent panes
+def _angular_setup(tmp_path, preset, time_utc=None):
+    """Hot plate (16 m, z 0.5, 350 K, ε 0.9) under one pane A (14 m, z 3, 300 K) with refractive index 1.51/1.46."""
+    pane = {"model": "band_gray", **EPS_A, "transmittance": TAU_A, "refractive_index": {"sw": 1.51, "mw": 1.46},
+            "source": "test pane"}
+    db = tmp_path / "angular.yaml"
+    db.write_text(json.dumps({"materials": [{"id": "pane_a", "infrared": pane}, {"id": "hot_test", "infrared": {
+        "model": "band_gray", "sw": EPS_HOT, "mw": EPS_HOT, "lw": EPS_HOT, "source": "test plate"}}]}),
+        encoding="utf-8")
+    obj = tmp_path / "angular.obj"
+    v = [(-8, -8, 0.5), (8, -8, 0.5), (8, 8, 0.5), (-8, 8, 0.5), (-7, -7, 3), (7, -7, 3), (7, 7, 3), (-7, 7, 3)]
+    obj.write_text("\n".join([f"v {x} {y} {z}" for x, y, z in v] + ["usemtl hot", "f 1 2 3 4", "usemtl a",
+                                                                     "f 5 6 7 8"]) + "\n", encoding="utf-8")
+    cfg = geom_ir0_config(preset, objects=[{"id": "scene", "mesh_path": str(obj), "axes": "z_up", "parts": {
+        "hot": {"material": "hot_test", "temperature_k": T_HOT}, "a": {"material": "pane_a", "temperature_k": T_A}}}],
+        materials_db=[str(REFERENCE_MATERIALS), str(db)])
+    cfg["sensor"]["fpa"] = {"nx": 64, "ny": 64}
+    if time_utc:
+        cfg["scene"]["time_utc"] = time_utc
+    v = validate_ir_config(cfg)
+    fs = build_frame_set(v)
+    mesh, ground, mats = assemble_scene(v)
+    tau_face = np.array([mats[i].ir.tau for i in np.asarray(mesh.material_idx)])
+    s, M = v.get("sensor.supersample"), v.derived.margin_px
+    return v, fs, mesh, ground, mats, tau_face, s, M, min(v.derived.gsd_aim_m) / (2 * s)
+
+
+def test_angle_dependent_pane_composite_at_night(tmp_path):
+    """REQ-034: Given pane A (MW ε0 0.25, τ0 0.5, n 1.46) over the 350 K plate at night with no atmosphere, seen at
+    about 45°, When rendered and composited (P1, the pane is not gray-isotropic), Then the centre sample is
+    ε(θ)·B̄(300) + τ(θ)·0.9·B̄(350) with θ the pane sample's view angle (1e-9), and τ(θ) is below τ0."""
+    v, fs, mesh, ground, mats, tau_face, s, M, texel = _angular_setup(tmp_path, "MW0", NIGHT)
+    pane = {m.id: m for m in mats}["pane_a"]
+    assert not pane.ir.emis.is_gray_isotropic
+    pose, sun = fs.poses[0], fs.suns[0]
+    rr = render_view(mesh, ground, pose, sun, s, M, texel, "builtin", "cpu", tau_face)
+    grid = v.derived.spectral
+    fr = compute_radiometry(rr.sample, mesh, ground, mats, sun, np.zeros(grid.n), none_state(grid), grid,
+                            v.get("sensor.detector.kind"), s, M, pose.ny, pose.nx, "p1", origin_m=pose.origin_m,
+                            glass=rr.glass)
+    c = (pose.ny - 1) // 2
+    o = M * s + s // 2
+    flat = (o + c * s) * rr.glass.mask.shape[1] + (o + c * s)
+    cv = np.array([rr.glass.sample.cos_view[_at(rr.glass, flat)]])
+    eps_t, tau_t = pane.ir.emissivity(cv)[0, 0], pane.ir.transmittance(cv)[0]
+    assert tau_t < 0.5 - 0.01
+    expected = _band(grid, [(T_A, eps_t)]) + tau_t * _band(grid, [(T_HOT, EPS_HOT)])
+    assert fr.rad.l_band.reshape(-1)[flat] == pytest.approx(expected, rel=1e-9)
+
+
+def test_sun_through_an_angle_dependent_pane(tmp_path):
+    """REQ-034: Given pane A (SW τ0 0.7, n 1.51) at local noon, When rendered with the runner's per-face τ(θ_i),
+    Then plate points under the pane get τ(cos θ_i = sun_z) (1e-12; edge texels ≤ 2 %) instead of 0.7."""
+    from types import SimpleNamespace
+
+    from irsim.runner.run import pane_tau_at
+    v, fs, mesh, ground, mats, tau_face, s, M, texel = _angular_setup(tmp_path, "SW0")
+    pose, sun = fs.poses[0], fs.suns[0]
+    at = pane_tau_at(SimpleNamespace(materials=mats, mesh=mesh))
+    rr = render_view(mesh, ground, pose, sun, s, M, texel, "builtin", "cpu", tau_face, pane_tau_at=at)
+    sd = np.asarray(sun.dir_enu)
+    want = {m.id: m for m in mats}["pane_a"].ir.transmittance(np.array([sd[2]]))[0]
+    assert want < 0.7
+    plate = rr.sample.hit_kind.reshape(-1) == 0
+    pts = rr.sample.point_m.reshape(-1, 3)[plate]
+    under = _crosses(pts, sd, 0.0, A_HALF - 0.2, A_Z)
+    f = rr.sample.sun_factor.reshape(-1)[plate]
+    assert under.sum() > 100 and np.mean(~np.isclose(f[under], want, rtol=0, atol=1e-12)) <= 0.02

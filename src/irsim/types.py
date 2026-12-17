@@ -342,6 +342,7 @@ class ThermalMaterial:
     back: BackSpec
     source: Any
     tau_s: float = 0.0           # broadband solar transmittance of a pane (REQ-030), 0 = opaque
+    n_s: float | None = None     # solar-band refractive index: τ_s follows the incidence angle (REQ-035)
 
 
 @dataclass(frozen=True)
