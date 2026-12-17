@@ -1,6 +1,6 @@
 # UF Blocks — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 
-> 입력: `rd/if_decomposition.md` (IF 12개, UF 145개 — P1-4 추가 13개와 기존 UF 14개 개정, 2026-12-14; P1-1 추가 26개와 기존 UF 20개 개정, 2026-12-10; P1-2 추가 14개와 기존 UF 19개 개정(UF-04-11은 무변경 주석), 2026-12-07; P1-3 추가 20개와 기존 UF 12개 개정, 2026-12-05), `rd/if_list.md` (공통 규약·공통 데이터형), `rd/requirements.md`
+> 입력: `rd/if_decomposition.md` (IF 12개, UF 159개 — P1-5 추가 14개와 기존 UF 25개 개정, 2026-12-17; P1-4 추가 13개와 기존 UF 14개 개정, 2026-12-14; P1-1 추가 26개와 기존 UF 20개 개정, 2026-12-10; P1-2 추가 14개와 기존 UF 19개 개정(UF-04-11은 무변경 주석), 2026-12-07; P1-3 추가 20개와 기존 UF 12개 개정, 2026-12-05), `rd/if_list.md` (공통 규약·공통 데이터형), `rd/requirements.md`
 > 공통 규약은 다시 적지 않습니다: SI 단위, ENU 좌표계, 기하·위상·누적은 float64/complex128, 실패는 `RadarSimError` 하위 예외, 진행 가능한 이상은 `RunLog.warn`, 난수는 IF-09의 호스트 Generator만 사용.
 > 상수: c = 299 792 458 m/s, k = 1.380 649e-23 J/K, T0 = 290 K, WGS84 a = 6 378 137 m, f = 1/298.257 223 563.
 > 표기: "해상도 단위"는 거리 c/(2B), 방위 λ/(2·Ψ) (Ψ = 처리 개구 각)입니다. IRW는 해상도 단위 × 윈도우별 3 dB 폭 계수입니다.
@@ -46,7 +46,7 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다.
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다. P1-5 개정(2026-12-17): kind volume 표적(vertices m, base_z_m m, canopy_height_m m, extinction_db_per_m dB/m → extinction_np_per_m, gamma0_db dB → gamma0_v 선형, density 기본 10, ground surface), scattering model bragg_wind(u10_m_s m/s, wind_dir_deg deg → rad), geo.land_cover(file, canopy_height {file, codes, min_height_m m}, classes {코드: kind별 필드})를 단위와 함께 정규화합니다. 모두 표적 하위 선택 필드라 주지 않으면 정규화본에 없어 config_hash가 그대로입니다.
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
@@ -78,6 +78,7 @@
       - tests/unit/test_config_validation.py::test_p14_keys_absent_keep_p11_normalized_keys
       - tests/unit/test_config_validation.py::test_p14_geo_sub_keys_unknown_and_missing
       - tests/unit/test_config_validation.py::test_p14_geo_field_types_height_rule_and_one_geo_target
+      - tests/unit/test_config_validation.py::test_p15_keys_normalised_with_units  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -94,7 +95,7 @@
 - Algorithm Summary:
     λ = c/f_c, θ_az = 0.886·λ/L_a, θ_el = 0.886·λ/H_a, B_D = 2v·θ_az/λ를 계산합니다. 해상도 단위는 거리 c/(2B)(지상 ÷ sinθ_i), 방위 λ/(2Ψ)이고 Ψ 기본값은 θ_az입니다.
     공칭 궤적의 첫·끝 펄스 위치에서 장면∪격자 꼭짓점까지 거리로 R_min/R_max를 구합니다. t_win = 2R_min/c − tp/2 − 16/B, 창 끝 = 2R_max/c + tp/2 + 16/B, n_fast = ceil(창 길이·f_s)입니다.
-    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다. P1-2 개정(2026-12-07): DerivedQuantities에 polarization(str | None)과 face_incidence_rad(dict[target_id → (θ_min, θ_max) | None])를 더합니다. face_incidence_rad는 scattering 면마다 UF-03-06 FaceFrame과 공칭 직선 궤적 p_k = p_0 + v·t_k(k = 0 … n_pulses − 1)로 UF-01-08을 불러 구합니다. 기존 필드 값은 바뀌지 않습니다. P1-1 개정(2026-12-10): DerivedQuantities에 meshes(dict[target_id, MeshSource]), raytracing_block_deg(사용자 값, 없으면 {0.8, 0.4, 0.2, 0.1, 0.05, 0.025}° 중 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse나 메시 없음은 None), mesh_face_incidence_rad(메시 rough scattering 면마다 UF-01-08)를 더합니다. 메시 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣고, max_order ≥ 2면 R_max에 (max_order − 1)·D/2를 더합니다(D = 메시 경계 상자 대각선, P11-D11). P1-4 개정(2026-12-14): geo 표적이면 IF-11(UF-11-07)을 불러 geo_scene을 채우고, 그 지형·건물을 장면 경계(수신창, 측면 검사, P11-D11 다중 반사 여유)와 mesh_face_incidence_rad에 building·mesh 표적과 같이 넣습니다.
+    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다. P1-2 개정(2026-12-07): DerivedQuantities에 polarization(str | None)과 face_incidence_rad(dict[target_id → (θ_min, θ_max) | None])를 더합니다. face_incidence_rad는 scattering 면마다 UF-03-06 FaceFrame과 공칭 직선 궤적 p_k = p_0 + v·t_k(k = 0 … n_pulses − 1)로 UF-01-08을 불러 구합니다. 기존 필드 값은 바뀌지 않습니다. P1-1 개정(2026-12-10): DerivedQuantities에 meshes(dict[target_id, MeshSource]), raytracing_block_deg(사용자 값, 없으면 {0.8, 0.4, 0.2, 0.1, 0.05, 0.025}° 중 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse나 메시 없음은 None), mesh_face_incidence_rad(메시 rough scattering 면마다 UF-01-08)를 더합니다. 메시 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣고, max_order ≥ 2면 R_max에 (max_order − 1)·D/2를 더합니다(D = 메시 경계 상자 대각선, P11-D11). P1-4 개정(2026-12-14): geo 표적이면 IF-11(UF-11-07)을 불러 geo_scene을 채우고, 그 지형·건물을 장면 경계(수신창, 측면 검사, P11-D11 다중 반사 여유)와 mesh_face_incidence_rad에 building·mesh 표적과 같이 넣습니다. P1-5 개정(2026-12-17): 체적 표적이나 volume 분류가 있으면 DerivedQuantities.volume_cell_m2 = density_cell_slant_m2를 채우고, 체적 표적의 윗면 꼭짓점(바닥 + h_v)을 수신창·측면 검사·n_pulses 추정에 넣습니다.
 - Edge Cases:
     - B = 0, v = 0, L_a·H_a ≤ 0 (스키마 범위를 통과했더라도): ZeroDivision 대신 ConfigError(violated_rule="degenerate_parameter")
     - 장면·격자 꼭짓점이 공칭 궤적의 반대편(look_side 반대쪽)에 있음: ConfigError(key="scene", violated_rule="scene_on_wrong_side")
@@ -120,6 +121,7 @@
       - tests/unit/test_config_validation.py::test_default_block_deg_not_above_processed_aperture
       - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce
       - tests/unit/test_config_validation.py::test_geo_scene_extents_enter_receive_window
+      - tests/unit/test_config_validation.py::test_volume_target_top_widens_receive_window  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -269,7 +271,7 @@
 - Algorithm Summary:
     펄스마다 h_k = n̂·(p_k − origin)를 구합니다. 면 위 모든 점에서 cos θ = h_k/|p_k − x|이므로 앞뒤 판정은 면 전체에 같고, h_k > 0인 펄스만 씁니다.
     θ_max는 꼭짓점까지 최대 거리 d_max에서 arccos(h_k/d_max)입니다. θ_min은 p_k를 면에 내린 발이 다각형 안이면 0이고, 밖이면 발에서 다각형 경계까지 최단거리 e로 arccos(h_k/√(h_k² + e²))입니다. 전 펄스에 대해 최소·최대를 냅니다(분해 문서의 펄스·꼭짓점 표본 근사를 정확 극값으로 바꿈).
-    P1-1 개정(2026-12-10): building 면은 다각형 FaceFrame으로 지금처럼 부르고, inline·파일 메시 그룹은 삼각형마다 불러 최솟값·최댓값을 합칩니다(호출자가 반복, 이 UF의 식은 불변).
+    P1-1 개정(2026-12-10): building 면은 다각형 FaceFrame으로 지금처럼 부르고, inline·파일 메시 그룹은 삼각형마다 불러 최솟값·최댓값을 합칩니다(호출자가 반복, 이 UF의 식은 불변). P1-5 개정(2026-12-17): bragg_wind 면(체적 표적 바닥 포함)의 국부 입사각 범위도 다른 scattering 면과 같은 식으로 냅니다.
 - Edge Cases:
     - 모든 펄스에서 h_k ≤ 0(등진 면): None, n_front_pulses = 0 반환, 오류 아님(유효 범위 판정에서 빠짐)
     - h_k = 0 정확히(시선이 면 안에 놓임): 등진 펄스로 처리(P1-3 halfspace의 los·n̂ = 0 규약과 같음)
@@ -283,6 +285,7 @@
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_matches_dense_grid_bruteforce
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_backfacing_returns_none
       - tests/unit/test_surface_scattering_models.py::test_mesh_group_incidence_range_is_union_of_triangles
+      - tests/unit/test_surface_scattering_models.py::test_bragg_face_incidence_range_reported  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -403,6 +406,43 @@
     Chain Verification:
       - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
+### P1-5 추가 (2026-12-17)
+
+- UF-ID: UF-01-12
+- Parent IF: IF-01
+- Goal: 체적 표적, bragg_wind 면, geo land_cover의 P1-5 경계 조건 규칙을 적용해 위반을 거부한다
+- I/O Contract:
+    Input:
+      - normalized: Mapping[str, ConfigValue], UF-01-02 출력(kind volume 표적, scattering bragg_wind, geo.land_cover, radar.polarization)
+      - derived: DerivedQuantities(face_incidence_rad, mesh_face_incidence_rad, geo_scene: GeoScene | None)
+    Output:
+      - None; 위반이 있으면 ConfigError
+- Algorithm Summary:
+    표적 목록 순서로 판정하고 첫 위반에서 ConfigError를 냅니다. 체적 표적: h_v (0, 60] m·κ_e (0, 10] dB/m·γ⁰_v [−40, 0] dB(out_of_range), radar.polarization(missing_required), ground rough(smooth면 conflicting_fields), 다른 다각형 표적(분포면·체적 바닥)과 겹침(UF-11 polygons_overlap 판정, conflicting_fields).
+    bragg_wind 면: material.name = water(invalid_choice), U10 [2, 20] m/s·wind_dir_deg [0, 360)(out_of_range), 국부 입사각 범위 [20°, 70°](model_out_of_validity, 메시 rough 면은 하한만). geo land_cover: GeoScene.land_cover.codes_in_region에 water·volume 분류가 있으면 radar.polarization(missing_required). 영역에 없는 분류는 판정하지 않습니다.
+    파일·CRS·격자·분류표 덮임 오류는 IF-11(UF-11-07)이 이미 ConfigError로 냈으므로 다시 보지 않습니다.
+- Edge Cases:
+    - h_v = 0 또는 60.001 m, κ_e = 0 또는 10.1 dB/m, γ⁰_v = +3 dB: ConfigError(key="…canopy_height_m" | "…extinction_db_per_m" | "…gamma0_db", violated_rule="out_of_range"), h_v = 60 m·γ⁰_v = 0 dB는 통과
+    - radar.polarization 없이 체적 표적: ConfigError(key="radar.polarization", violated_rule="missing_required")
+    - 체적 표적 다각형이 분포면과 한 변을 공유(넓이 겹침 0): 통과, 넓이가 겹치면 conflicting_fields
+    - bragg_wind 면의 material이 soil: invalid_choice. U10 = 1 m/s 또는 wind_dir_deg = 360: out_of_range. 국부 입사각 15°: model_out_of_validity
+    - land_cover의 water 분류가 영역에 없으면 polarization 없이도 통과
+    - P1-5 키가 없는 config: 아무 판정도 하지 않음(기존 경로)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_config_rules.py::test_volume_target_ranges_and_polarization  (PLANNED P1-5)
+      - tests/unit/test_volume_config_rules.py::test_volume_target_overlap_and_smooth_ground_rejected  (PLANNED P1-5)
+      - tests/unit/test_volume_config_rules.py::test_bragg_wind_material_wind_and_incidence_rules  (PLANNED P1-5)
+      - tests/unit/test_volume_config_rules.py::test_land_cover_classes_outside_region_are_not_checked  (PLANNED P1-5)
+      - tests/unit/test_volume_config_rules.py::test_config_without_p15_keys_skips_rules  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
 
 ## IF-02 — 플랫폼 궤적 생성·보간
 
@@ -528,7 +568,7 @@
 - Algorithm Summary:
     max|vel|로 B_D를 다시 계산해 PRF ≥ 1.2·B_D를 확인하고, 펄스마다 장면∪격자 꼭짓점까지의 최소·최대 경사거리를 구합니다.
     모든 펄스에서 2R_max/c + tp ≤ 1/PRF와 [2R_min/c − tp/2, 2R_max/c + tp/2] ⊂ 고정 수신창을 검사합니다.
-    P1-2 개정(2026-12-07): scattering 면마다 실궤적 pos_m으로 UF-01-08을 불러 θ_loc 범위를 다시 구하고, IF-01과 같은 유효 범위(SPM [0°, 70°], Oh [10°, 70°])를 판정합니다. 직선 궤적이면 IF-01 판정과 결과가 같아야 합니다. P1-1 개정(2026-12-10): 메시 rough scattering 면은 실궤적에서 θ_loc 하한(Oh 10°)만 재판정합니다. 수신창 검사의 꼭짓점에 메시 꼭짓점을 더하고, max_order ≥ 2면 R_max에 UF-01-03과 같은 여유를 더합니다. P1-4 개정(2026-12-14): 실궤적 재판정(PRI·수신창, 메시 rough 면 θ_loc 하한)에 geo_scene의 지형·건물을 building·mesh 표적과 같이 넣습니다.
+    P1-2 개정(2026-12-07): scattering 면마다 실궤적 pos_m으로 UF-01-08을 불러 θ_loc 범위를 다시 구하고, IF-01과 같은 유효 범위(SPM [0°, 70°], Oh [10°, 70°])를 판정합니다. 직선 궤적이면 IF-01 판정과 결과가 같아야 합니다. P1-1 개정(2026-12-10): 메시 rough scattering 면은 실궤적에서 θ_loc 하한(Oh 10°)만 재판정합니다. 수신창 검사의 꼭짓점에 메시 꼭짓점을 더하고, max_order ≥ 2면 R_max에 UF-01-03과 같은 여유를 더합니다. P1-4 개정(2026-12-14): 실궤적 재판정(PRI·수신창, 메시 rough 면 θ_loc 하한)에 geo_scene의 지형·건물을 building·mesh 표적과 같이 넣습니다. P1-5 개정(2026-12-17): bragg_wind 면의 국부 입사각 [20°, 70°]를 실궤적으로 재판정하고(model_out_of_validity, 메시 rough 면은 하한만), 수신창 재검사에 체적 표적 윗면 꼭짓점을 넣습니다.
 - Edge Cases:
     - 한 펄스라도 창을 벗어남: ConfigError(key="processing.receive_window", violated_rule="scene_outside_window", detail=첫 펄스 번호)
     - 순간 속도가 상승해 PRF 조건 위반: ConfigError(key="radar.prf_hz", violated_rule="prf_below_doppler_bandwidth")
@@ -545,6 +585,7 @@
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_face_incidence_validity_on_real_track
       - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window
       - tests/unit/test_platform_trajectory.py::test_recheck_includes_geo_scene
+      - tests/unit/test_platform_trajectory.py::test_bragg_incidence_rechecked_on_real_track  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -679,7 +720,7 @@
 - Algorithm Summary:
     halfspace는 normal을 단위화하고 σ_eff = σ·[los·n̂ > 0]입니다. isotropic은 σ를 그대로 돌려주는 객체이고 pattern_id = −1과 같습니다.
     P1-2 개정(2026-12-07): channel_specs마다 UF-03-17을 본체로 하는 ChannelPattern을 만들어 예약 이름 `face:<id>`에 붙입니다(그 면에는 halfspace를 붙이지 않음). 위상 없는 evaluate(los, σ)는 채널 진폭이 φ′ − φ·φ″ − φ에 의존해 정의되지 않으므로 오류로 막습니다(설계 반영: if_list.md ChannelPattern 행).
-    P1-1 개정(2026-12-10): building 면은 face_id 이름 `face:<face_id>`로 halfspace 또는 ChannelPattern을 만듭니다. inline·파일 메시 그룹은 법선이 같은(성분 차 ≤ 1e-12) 삼각형끼리 패턴 하나를 쓰고 이름은 `face:<id>:<group>#<번호>`입니다.
+    P1-1 개정(2026-12-10): building 면은 face_id 이름 `face:<face_id>`로 halfspace 또는 ChannelPattern을 만듭니다. inline·파일 메시 그룹은 법선이 같은(성분 차 ≤ 1e-12) 삼각형끼리 패턴 하나를 쓰고 이름은 `face:<id>:<group>#<번호>`입니다. P1-5 개정(2026-12-17): 체적 표적마다 VolumePattern(행별 dipole_u로 UF-03-26을 부름)을, bragg_wind 면에는 ChannelPattern(UF-03-14 bragg 분기)을 만듭니다. geo의 water 분류는 (삼각형 법선, 코드)마다 ChannelPattern 하나입니다.
 - Edge Cases:
     - normal이 영벡터·비유한: SceneError(detail="invalid pattern normal")
     - 미지원 kind: SceneError(detail="unknown pattern kind")
@@ -695,6 +736,7 @@
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_evaluate_complex_matches_uf_03_17
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_plain_evaluate_raises
       - tests/unit/test_mesh_scatterers.py::test_mesh_patterns_shared_by_equal_normals
+      - tests/unit/test_volume_scattering.py::test_volume_pattern_channel_sigma_and_phase  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -713,7 +755,7 @@
 - Algorithm Summary:
     부분 집합을 targets 목록 순서대로 이어 붙이고 TargetRecord slice를 오프셋만큼 옮깁니다. 패턴 이름을 pattern_id로 풀고, 결과를 읽기 전용 배열로 동결합니다.
     P1-3 개정(2026-12-05): IF-03 진입점이 표적마다 UF-03-06(3D 면) → UF-03-07 → UF-03-08 또는 UF-03-03 → UF-03-09(texture) → UF-03-10(microstructure)을 고정 순서로 호출하고, 조립 뒤 scene.epoch이 있으면 UF-03-11을 호출합니다. 3D 면에는 halfspace 패턴 `face:<id>`(FaceFrame.normal)를 자동으로 붙이고, TargetRecord 추가 필드(normal, area_true_m2, density_rule, n_points, texture, microstructure, epoch_sigma_m)를 채웁니다. P1 키를 쓰면 장면 전체 점 수 ≤ 10⁷를 검사합니다.
-    P1-2 개정(2026-12-07): polarization이 있으면 다음 순서로 합니다. (1) scattering 면마다 UF-03-12로 MaterialRecord를 만들고(같은 재질 명세는 한 번), UF-03-07 → UF-03-08(단위 σ⁰) → 텍스처 → 미세 군집을 거친 뒤 UF-03-04로 ChannelPattern을 붙입니다. (2) 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다. (3) sigma0_db 면은 HH·VV면 그대로, HV·VH면 σ = 0입니다(P1-A16). (4) 표적 조립이 끝나면 UF-03-16으로 pol_phase_rad를 붙이고, TargetRecord에 material·scattering·scattering_matrix·channel을 채웁니다. epoch 변위(UF-03-11)는 위치만 바꾸므로 순서와 무관하고 스트림도 다릅니다. polarization이 없으면 이 단계를 모두 건너뛰고 pol_phase_rad = None입니다. P1-1 개정(2026-12-10): building 표적은 UF-03-19의 다각형마다 P1-3 면 경로(UF-03-06 → 07 → 08 → 09, scattering이면 ChannelPattern)를 그대로 거치고, mesh 표적은 삼각형마다 UF-03-21을 부릅니다. smooth 면은 건너뜁니다. 메시 표적 하나의 면들은 조립 뒤 TargetRecord 하나(kind "building" | "mesh", index = 이어진 구간)로 모으고, 면별 정보는 선택 필드 faces(면마다 face_id, index, normal | None, area, sigma0_db | scattering·material)에 둡니다. UF-03-16은 이 faces의 구간도 scattering 면으로 봅니다. 메시 표적이 있으면 UF-03-20으로 SceneMesh를 만들고 tri_id를 채워 (Scatterers, SceneMesh)를 돌려줍니다. 기존 build_scene은 Scatterers만 돌려주는 껍질로 남깁니다. P1-4 개정(2026-12-14): geo 표적을 그 자리에서 지형 메시 표적(표적 id = geo id, 면 id `<geo id>:ground`)과 geo_scene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화하고, 지형 표본화에 exclude_xy = footprints_xy를 넘깁니다. scene_truth에 펼친 표적의 기록을 남깁니다.
+    P1-2 개정(2026-12-07): polarization이 있으면 다음 순서로 합니다. (1) scattering 면마다 UF-03-12로 MaterialRecord를 만들고(같은 재질 명세는 한 번), UF-03-07 → UF-03-08(단위 σ⁰) → 텍스처 → 미세 군집을 거친 뒤 UF-03-04로 ChannelPattern을 붙입니다. (2) 점·정준 표적은 미세 군집 뒤 최종 점에 UF-03-18의 σ_i·gain, phase0_i + phase_shift를 적용합니다. (3) sigma0_db 면은 HH·VV면 그대로, HV·VH면 σ = 0입니다(P1-A16). (4) 표적 조립이 끝나면 UF-03-16으로 pol_phase_rad를 붙이고, TargetRecord에 material·scattering·scattering_matrix·channel을 채웁니다. epoch 변위(UF-03-11)는 위치만 바꾸므로 순서와 무관하고 스트림도 다릅니다. polarization이 없으면 이 단계를 모두 건너뛰고 pol_phase_rad = None입니다. P1-1 개정(2026-12-10): building 표적은 UF-03-19의 다각형마다 P1-3 면 경로(UF-03-06 → 07 → 08 → 09, scattering이면 ChannelPattern)를 그대로 거치고, mesh 표적은 삼각형마다 UF-03-21을 부릅니다. smooth 면은 건너뜁니다. 메시 표적 하나의 면들은 조립 뒤 TargetRecord 하나(kind "building" | "mesh", index = 이어진 구간)로 모으고, 면별 정보는 선택 필드 faces(면마다 face_id, index, normal | None, area, sigma0_db | scattering·material)에 둡니다. UF-03-16은 이 faces의 구간도 scattering 면으로 봅니다. 메시 표적이 있으면 UF-03-20으로 SceneMesh를 만들고 tri_id를 채워 (Scatterers, SceneMesh)를 돌려줍니다. 기존 build_scene은 Scatterers만 돌려주는 껍질로 남깁니다. P1-4 개정(2026-12-14): geo 표적을 그 자리에서 지형 메시 표적(표적 id = geo id, 면 id `<geo id>:ground`)과 geo_scene.buildings의 building 표적들(표 행 순서)로 펼쳐 P1-1 경로로 표본화하고, 지형 표본화에 exclude_xy = footprints_xy를 넘깁니다. scene_truth에 펼친 표적의 기록을 남깁니다. P1-5 개정(2026-12-17): 체적 표적의 바닥은 같은 id·꼭짓점·surface의 다각형 분포면과 같은 경로·같은 scene 난수 순서로 표본화하고 CanopyRows(d⊥ = h_v, 법선 +z)를 붙입니다. geo land_cover면 지형 행을 만든 뒤 UF-03-27로 모델을 배정합니다. 모든 표적을 마친 뒤 volume 스트림으로 체적 행(UF-03-25·UF-03-27)을 표적 순서로 이어 붙이고 volume_rows·dipole_u·canopy·TargetRecord.volume을 채웁니다. P1-5 키가 없으면 세 필드는 None이고 경로 불변입니다.
 - Edge Cases:
     - 전체 N = 0: 빈 Scatterers 반환, EMPTY_SCENE 경고
     - 미정의 패턴 이름 참조: SceneError(target_id, detail="unknown pattern name")
@@ -744,7 +786,9 @@
       - tests/unit/test_mesh_scatterers.py::test_building_scatterers_equal_p13_faces
       - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle
       - tests/unit/test_mesh_scatterers.py::test_geo_target_expands_into_ground_and_buildings
+      - tests/unit/test_scatterer_contract.py::test_volume_rows_appended_after_all_targets  (PLANNED P1-5)
     Chain Verification:
+      - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction  (PLANNED P1-5)
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_backfacing_face_leaves_raw_bit_identical
@@ -1031,7 +1075,7 @@
       - rho: ndarray complex128, [n], |ρ| ≤ 1, u_hh·conj(u_vv) = ρ/|ρ| (|ρ| > 0일 때)
 - Algorithm Summary:
     SPM 1차: Bragg 계수 α_hh = R_s = R_h(UF-03-13), α_vv = R_p = (ε − 1)(sin²θ − ε(1 + sin²θ))/(ε·cos θ + w)², pec면 α_hh = −1, α_vv = −(1 + sin²θ)/cos²θ입니다. σ⁰_pp = 4k⁴s²l²cos⁴θ·|α_pp|²·exp(−k²l²sin²θ)(gaussian), 8k⁴s²l²cos⁴θ·|α_pp|²/(1 + 4k²l²sin²θ)^{3/2}(exponential)이고 σ⁰_hv = 0, u_pp = α_pp/|α_pp|, ρ = u_hh·conj(u_vv)입니다.
-    Oh 1992: Γ0 = |(1 − √ε)/(1 + √ε)|², Γ_h = |R_h|², Γ_v = |R_v|², √p = 1 − (2θ/π)^{1/(3Γ0)}·e^{−ks}, q = 0.23·√Γ0·(1 − e^{−ks}), g = 0.7·[1 − exp(−0.65(ks)^{1.8})], σ⁰_vv = g·cos³θ·(Γ_v + Γ_h)/√p, σ⁰_hh = p·σ⁰_vv, σ⁰_hv = q·σ⁰_vv입니다. rho_hhvv가 있으면 ρ = rho_hhvv, u_hh = 1, u_vv = conj(ρ/|ρ|)(ρ = 0이면 u_vv = 1)이고, 없으면 같은 θ·ε의 SPM Bragg 위상으로 u를 정하고 |ρ| = 1입니다(P1-A11).
+    Oh 1992: Γ0 = |(1 − √ε)/(1 + √ε)|², Γ_h = |R_h|², Γ_v = |R_v|², √p = 1 − (2θ/π)^{1/(3Γ0)}·e^{−ks}, q = 0.23·√Γ0·(1 − e^{−ks}), g = 0.7·[1 − exp(−0.65(ks)^{1.8})], σ⁰_vv = g·cos³θ·(Γ_v + Γ_h)/√p, σ⁰_hh = p·σ⁰_vv, σ⁰_hv = q·σ⁰_vv입니다. rho_hhvv가 있으면 ρ = rho_hhvv, u_hh = 1, u_vv = conj(ρ/|ρ|)(ρ = 0이면 u_vv = 1)이고, 없으면 같은 θ·ε의 SPM Bragg 위상으로 u를 정하고 |ρ| = 1입니다(P1-A11). P1-5 개정(2026-12-17): model bragg_wind 분기를 더합니다. 선택 입력 phi_w float64 [n] rad를 받아 σ⁰_pq = 16π k⁴ cos⁴θ |α_pq|² Ψ(2k sin θ, φ_w)(UF-03-24), σ⁰_hv = 0, 위상은 SPM과 같은 arg α입니다. 같은 식에 가우스 스펙트럼을 넣으면 기존 SPM 가우스 식과 같습니다(REQ-046 수락 1).
 - Edge Cases:
     - Oh인데 material.pec = true 또는 name ≠ soil(IF-01이 먼저 거부): SceneError(detail="oh model requires soil"), 내부 불변식 위반
     - SPM인데 corr_length_m·correlation 없음: SceneError(detail="spm requires corr_length_m and correlation"), 내부 불변식 위반
@@ -1049,6 +1093,7 @@
       - tests/unit/test_surface_scattering_models.py::test_oh_matches_independent_formula
       - tests/unit/test_surface_scattering_models.py::test_oh_rho_phase_carried_by_unit_phasors
       - tests/unit/test_surface_scattering_models.py::test_chain_and_reference_backscatter_agree_on_grid
+      - tests/unit/test_bragg_wind_sea.py::test_bragg_branch_with_gaussian_spectrum_matches_spm  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1128,7 +1173,7 @@
       - phase_rad: ndarray float64, rad, [n]
 - Algorithm Summary:
     UF-03-15로 θ_loc·β·front를, 앞면 쌍만 UF-03-14로 σ⁰·u·ρ를 구합니다. φ를 뺀 국부 성분 s_hh = √σ⁰_hh·u_hh, s_vv = √σ⁰_vv·u_vv·(|ρ| + √(1 − |ρ|²)·e^{j(φ′ − φ)}), s_hv = s_vh = √σ⁰_hv·e^{j(φ″ − φ)}를 만듭니다. 여기에 e^{jφ}를 곱한 진폭은 P1-A10과 같은 2차 통계(채널 세기, HH-VV 상관 ρ, 교차·동일 편파 무상관)를 가지는 동등 표현입니다(ρ의 위상을 u_hh·conj(u_vv)에 둠). 점 단위 값까지 P1-A10 식과 같지는 않습니다.
-    S_radar = Q(β)·S_loc·Q(β)ᵀ에서 채널 원소 m(HH (0,0), HV (0,1), VV (1,1), VH는 상호성으로 HV와 같은 (0,1) 식)을 골라 sigma_eff = sigma_m2·|m|², phase = phase0 + arg m을 냅니다. |m| = 0이거나 등진 쌍이면 sigma_eff = 0, phase = phase0입니다.
+    S_radar = Q(β)·S_loc·Q(β)ᵀ에서 채널 원소 m(HH (0,0), HV (0,1), VV (1,1), VH는 상호성으로 HV와 같은 (0,1) 식)을 골라 sigma_eff = sigma_m2·|m|², phase = phase0 + arg m을 냅니다. |m| = 0이거나 등진 쌍이면 sigma_eff = 0, phase = phase0입니다. P1-5 개정(2026-12-17): bragg_wind 면이면 펄스별 시선의 수평 방위와 풍향으로 φ_w = (바람이 불어오는 방위) − (레이더 쪽 시선 수평 방위)를 구해 UF-03-14에 넘깁니다.
 - Edge Cases:
     - 미등록 channel: SceneError(detail="unknown polarization channel")
     - 입력 형상 불일치(n이 서로 다름, pol_phase_rad가 [n, 2]가 아님)·비유한: SignalError(detail="channel pattern input shape mismatch")
@@ -1143,6 +1188,7 @@
       - tests/unit/test_polarimetric_amplitudes.py::test_ensemble_cross_and_copol_uncorrelated
       - tests/unit/test_polarimetric_amplitudes.py::test_backfacing_pairs_zero_sigma_and_phase0_kept
       - tests/unit/test_polarization_basis.py::test_rotation_preserves_span_per_point
+      - tests/unit/test_polarimetric_amplitudes.py::test_bragg_channel_amplitude_uses_pulse_wind_angle  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1349,6 +1395,147 @@
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 
+### P1-5 추가 (2026-12-17)
+
+- UF-ID: UF-03-24
+- Parent IF: IF-03
+- Goal: Elfouhaily 풍파 스펙트럼으로 Bragg 파수의 2D 높이 스펙트럼을 계산한다
+- I/O Contract:
+    Input:
+      - u10_m_s: float64 ∈ [2, 20] m/s
+      - k_rad_per_m: float64 [n] > 0 rad/m(Bragg 파수 K_B = 2k sin θ)
+      - phi_rad: float64 [n] rad(바람이 불어오는 방향과 레이더 쪽 시선 수평 성분 사이 각, 0 = 마주 봄)
+    Output:
+      - psi: float64 [n] m⁴ ≥ 0(Ψ(K, φ), ∬Ψ K dK dφ = ⟨h²⟩)
+      - s_omni: float64 [n] m³ ≥ 0(S(K))
+      - delta: float64 [n] ∈ (−1, 1)(Δ(K))
+- Algorithm Summary:
+    Elfouhaily 외(1997) 완전 발달 바다(역 파령 Ω = 0.84): 위상 속도 c(K) = √(g/K·(1 + (K/K_m)²)), k_p = g·Ω²/U10², 장파 B_l(α_p, L_PM, J_p, γ, σ)와 단파 B_h(α_m(u*), c_m, K_m)의 합, S = K⁻³(B_l + B_h). 마찰 속도 u* = √C_d·U10, C_d = (0.8 + 0.065 U10)·10⁻³.
+    Δ(K) = tanh(a_0 + a_p (c/c_p)^2.5 + a_m (c_m/c)^2.5), Φ = (1 + Δ cos 2φ)/(2π), Ψ = S·Φ/K. 상수와 식 번호는 원문 대조(P15-D8, P1-A43) 뒤 확정하고 docstring에 원문 식 번호를 적습니다.
+- Edge Cases:
+    - U10 범위 밖·비유한: ValueError(IF-01이 막으므로 내부 불변식 위반)
+    - K ≤ 0 또는 비유한 원소: ValueError(detail에 첫 위치)
+    - n = 0: 빈 배열 셋 반환
+    - φ와 φ + π의 Ψ가 같음(Φ가 cos 2φ만 가짐, 풍상/풍하 비대칭 없음, P1-A42)
+    - k와 phi의 shape가 다름: ValueError
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_bragg_wind_sea.py::test_elfouhaily_mean_square_slope_near_cox_munk  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_spectrum_spreading_is_pi_periodic_and_upwind_brighter  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_spectrum_constants_match_independent_transcription  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_spectrum_rejects_bad_inputs  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-25
+- Parent IF: IF-03
+- Goal: 수평 영역 위 수관 층에 체적 부산란체를 뽑고 쌍극자 방향과 수관 감쇠 행을 붙인다
+- I/O Contract:
+    Input:
+      - region: FaceFrame(수평 다각형, normal +z) 또는 tri_m float64 [3,3] m(지형 삼각형)
+      - h_v: float64 m ∈ (0, 60] 또는 함수 float64 [n,3] → float64 [n](geo: 위치별 수관 높이)
+      - kappa_np_per_m: float64 > 0
+      - gamma0_v: float64 ∈ [10⁻⁴, 1] 선형
+      - density: int ≥ 10
+      - cell_m2: float64 > 0(ρ_r·ρ_az)
+      - layer_normal: float64 [3] 단위(층 위 법선 = 바닥 법선)
+      - ground_z: 함수 float64 [n,2] → float64 [n] | None(geo 지형 높이, 다각형이면 base_z_m 상수)
+      - keep: 함수 float64 [n,3] → bool [n] | None
+      - rng_volume: numpy.random.Generator(PCG64)
+    Output:
+      - partial Scatterers: pos_m float64 [m,3], sigma_m2 float64 [m] > 0, phase0_rad float64 [m] ∈ [0, 2π), tri_id int32 [m] = −1
+      - dipole_u: float64 [m,3] 단위
+      - CanopyRows: depth_m float64 [m] ≥ 0, layer_normal float64 [m,3], kappa_np_per_m float64 [m]
+- Algorithm Summary:
+    N = ⌈density·A_h / cell_m2⌉(A_h = 수평 투영 넓이). 난수 순서: [N,2] 수평 위치(다각형은 ear-clip 삼각형 넓이 비례 선택 + 무게중심 √r 변환, 삼각형은 √r 변환) → [N] 높이 비율 s ~ U[0, 1] → [N] cos θ_u ~ U[−1, 1] → [N] φ_u ~ U[0, 2π) → [N] 위상 ~ U[0, 2π).
+    z = h_v·s(바닥 위), pos = (x, y, ground_z + z), σ_i = 10·κ·h_v·γ⁰_v·A_h / N(h_v가 함수면 그 점의 값), d⊥ = (h_v − z)·cos α(α = arccos(n̂·ẑ)). keep이 거짓인 행은 모두 뽑은 뒤 버립니다(난수 소비 불변).
+- Edge Cases:
+    - N = 0(넓이 0): 빈 결과, 난수 소비 0
+    - density < 10: SceneError(target_id, P1-3과 같음)
+    - h_v 함수가 0 이하·비유한을 냄: SceneError(target_id, detail에 위치)
+    - keep이 모두 거짓: 빈 결과, 난수 소비는 N개분 그대로
+    - layer_normal이 단위 벡터가 아님(|n| − 1 > 1e-9): ValueError
+    - 같은 입력·같은 Generator 상태면 결과가 비트 동일(궤적 무관, REQ-017)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_scattering.py::test_volume_rows_count_heights_and_uniform_dipoles  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_volume_sigma_normalisation_reproduces_layer_sigma0  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_volume_keep_mask_drops_rows_without_changing_draws  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_volume_rows_reject_low_density_and_bad_height  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-26
+- Parent IF: IF-03
+- Goal: 레이더 채널의 BSA 기저로 무작위 쌍극자의 채널 산란 계수를 계산한다
+- I/O Contract:
+    Input:
+      - channel: str ∈ {HH, HV, VH, VV}
+      - dipole_u: float64 [n,3] 단위
+      - los: float64 [n,3] 단위(산란체 → 레이더)
+    Output:
+      - m: float64 [n] ∈ [−1, 1](σ_eff = σ·m², 위상 = phase0 + (m < 0이면 π))
+- Algorithm Summary:
+    k̂ = −los, h = ẑ × k̂ / |ẑ × k̂|, v = h × k̂(P1-2 BSA, UF-03-15와 같은 정의), m = (p̂·u)(q̂·u). HV와 VH는 같은 값(상호성).
+- Edge Cases:
+    - los가 연직(|ẑ × k̂| < 1e-12): ValueError(BSA 기저 정의 불가, SAR 기하에서는 생기지 않음)
+    - channel이 집합 밖: ValueError
+    - n = 0: 빈 배열
+    - dipole_u와 los의 shape 불일치: ValueError
+    - 구면 균일 u에 대한 평균: ⟨m²⟩ = 1/5(HH·VV), 1/15(HV), ⟨m_hh·m_vv⟩ = 1/15
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_scattering.py::test_dipole_channel_amplitude_matches_projection  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_random_dipole_channel_moments  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_dipole_amplitude_rejects_vertical_los_and_bad_channel  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-03-27
+- Parent IF: IF-03
+- Goal: geo 지형의 지면 부산란체에 토지 피복 분류별 모델을 배정하고 volume 분류의 체적 행을 만든다
+- I/O Contract:
+    Input:
+      - ground: partial Scatterers(geo 지형 행, pos_m float64 [n,3], tri_id int32 [n])
+      - scene_mesh: SceneMesh(지형 삼각형 꼭짓점·법선)
+      - land_cover: LandCover(GeoScene.land_cover)
+      - frame: EnuFrame
+      - cell_m2: float64 > 0
+      - footprints_xy: list[float64 [k,2]]
+      - rng_volume: numpy.random.Generator(PCG64)
+    Output:
+      - model_code: int16 [n](0 = ground, 그 밖 = 분류 코드)
+      - CanopyRows(지면 행, volume 분류만 d⊥ = h_v·cos α, 그 밖 0)
+      - water_groups: dict[(삼각형 법선 키, 코드) → int32 행 목록]
+      - volume: partial Scatterers + dipole_u + CanopyRows(지형 삼각형 순서)
+- Algorithm Summary:
+    지면 점마다 UF-11-09로 (코드, h_v)를 구해 분류표의 kind로 나눕니다(지면 행의 위치·위상·scene 난수는 그대로). volume 지면 행에는 그 삼각형 기울기 α로 d⊥ = h_v·cos α를 붙입니다.
+    체적 행은 지형 삼각형 순서로 UF-03-25를 부르되, h_v = 위치별 조회, keep = (분류 kind가 volume) ∧ (건물 윤곽 밖), ground_z = 삼각형 평면 높이입니다.
+- Edge Cases:
+    - land_cover가 None: 호출하지 않음(P1-4 경로)
+    - 지면 점의 코드가 분류표에 없음: SceneError(내부 불변식 위반, UF-11-07이 막음)
+    - volume 분류가 하나도 없는 영역: 체적 행 0개, volume 스트림 소비는 삼각형별 N개분(keep이 모두 거짓)
+    - 삼각형이 연직(cos α < 1e-6): 그 삼각형에서 체적 행을 만들지 않음(수평 넓이 0)
+    - 결과의 행 수·순서가 표적 정의와 seed만의 함수(궤적 무관)
+- Verification Plan:
+    Ownership: guard-rail+chain
+    Unit Verification:
+      - tests/unit/test_land_cover_input.py::test_assign_models_keeps_ground_rows_unchanged  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_assign_models_rejects_unknown_code  (PLANNED P1-5)
+    Chain Verification:
+      - tests/integration/test_land_cover_assignment_integration.py::test_georeg0_class_fractions_match_terrain_area  (PLANNED P1-5)
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
 ## IF-04 — 신호 합성 (파형 → 에코 → 잡음)
 
 > 교체 경계: `RawSynthesizer` 플러그인(UF-04-09 direct, UF-04-15 impulse_fft, 이후 등록 방식)만 바뀝니다. UF-04-03~08·13·14는 방식이 선택해 쓰는 공통 도우미, UF-04-11·12는 방식과 무관합니다.
@@ -1551,7 +1738,7 @@
 - Algorithm Summary:
     pattern_id = −1은 σ를 [k, n_c]로 브로드캐스트합니다. 나머지는 pattern_id별로 묶어 AspectPattern.evaluate를 한 번씩 호출하고 결과를 제자리에 씁니다.
     P1-2 개정(2026-12-07): ChannelPattern인 pattern_id 묶음은 evaluate_complex(los, σ, phase0, pol_phase)를 불러 sigma_eff와 쌍별 phase를 받습니다. 같은 청크의 나머지 열은 phase0입니다. 청크에 ChannelPattern이 없으면 phase_rad = None을 내고 배열을 만들지 않으므로, 편파 키가 없는 실행은 계산·할당과 값이 P1-3과 같습니다.
-    P1-1 개정(2026-12-10): illumination이 있으면 sigma_eff에 f(n, k)를 곱합니다. 앞 n_base행은 가시성 비트(n, block_of_pulse[k]), 뒤 행은 block_of_pulse[k] ∈ [row_blocks[n,0], row_blocks[n,1])이면 1입니다. phase는 바꾸지 않습니다.
+    P1-1 개정(2026-12-10): illumination이 있으면 sigma_eff에 f(n, k)를 곱합니다. 앞 n_base행은 가시성 비트(n, block_of_pulse[k]), 뒤 행은 block_of_pulse[k] ∈ [row_blocks[n,0], row_blocks[n,1])이면 1입니다. phase는 바꾸지 않습니다. P1-5 개정(2026-12-17): Scatterers.canopy가 있으면 n < n_base 행의 sigma_eff에 UF-04-17 계수를 곱합니다(등가 산란체 행에는 곱하지 않음, Q-54). VolumePattern 행은 sigma_eff = σ·m², phase = phase0 + π·[m < 0]입니다. canopy·체적 행이 없으면 경로 불변입니다.
 - Edge Cases:
     - 패턴이 음수·NaN 반환: SignalError(detail="aspect pattern returned invalid sigma", pattern_id)
     - 범위 밖 pattern_id: SignalError(detail="unknown pattern_id")
@@ -1570,6 +1757,7 @@
       - tests/unit/test_scatterer_contract.py::test_aspect_sigma_without_channel_pattern_unchanged
       - tests/unit/test_shadow_visibility.py::test_illumination_factor_zeroes_hidden_pairs
       - tests/unit/test_shadow_visibility.py::test_all_visible_is_bit_identical
+      - tests/unit/test_scatterer_contract.py::test_canopy_attenuation_applied_to_single_bounce_rows_only  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1803,7 +1991,7 @@
 - Algorithm Summary:
     펄스마다 과표본 격자(f_s·oversample) 위에 쌍별 복소 가중 A·exp(−j2πf_cτ0 + jφ0)를 Kaiser 창 sinc 분수 지연 커널(taps)로 τ0 위치에 배치합니다. 이 배치와 FFT는 type-1 NUFFT Σ w_i·exp(−j2πfτ0_i)와 같은 계산이므로, engine=finufft이면 FINUFFT(CPU)·cuFINUFFT(GPU)를 tol로 호출해 같은 스펙트럼을 얻습니다. 파형 스펙트럼은 UF-04-01의 S(f)·H_rx(f)를 씁니다.
     τ̇로 생기는 펄스 내 도플러 f_d = −f_c·τ̇는 위상 오차가 max_intrapulse_phase 이하가 되도록 도플러 묶음으로 나눕니다. 묶음마다 FFT → 도플러 이동 파형 스펙트럼 곱 → IFFT를 하고, 합산·다운샘플해 out[k]에 씁니다. 구현 반영(2026-12-01): 묶음 중심과의 잔여 도플러 δ는 Taylor 전개 Σ_{m ≤ taylor_order} w·(j2πδ)^m/m!·M_m(f)로 보정합니다(M_m은 UF-04-01 모멘트 스펙트럼). taylor_order 0은 넓은 방위 장면에서 대역 내 오차 −67.9 dB로 적합성 기준을 못 넘으므로 기본은 1입니다.
-    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 8192쌍씩 나눠(캐시 블로킹) 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다. 펄스 작업은 UF-04-14 map_blocks로 병렬 실행하고, backend=gpu면 같은 식 전체를 CuPy float64로 장치에서 계산하고, 배치는 펄스·가중 집합별 2의 거듭제곱 척도의 int64 두 워드 고정소수점 원자적 덧셈이라 실행 간 비트 동일합니다(CPU 대비 상대오차 ~1e-10)(구현 반영 2026-12-01). P1-2 개정(2026-12-07): backend=gpu의 장치 진폭 계산(_aspect_sigma)에 ChannelPattern을 장치 식으로 넣습니다. 식은 UF-03-13 ~ UF-03-17(프레넬, SPM/Oh, 기준 회전, 채널 원소, VH는 HV와 같은 (0,1) 식)과 같고, pol_phase_rad를 장치로 올려 쌍별 위상 phase0 + arg m을 가중 A·exp(−j2πf_cτ0 + jφ)에 씁니다. CPU 경로(builtin·finufft)는 PulseContributions의 쌍별 phase를 이미 쓰므로 바뀌지 않습니다. 장치 식이 아직 없는 상태에서 ChannelPattern 실행이 GPU로 오면 BackendError(detail="channel pattern not available on device")로 실패하고 gpu_fallback 정책을 따릅니다(호스트 evaluate로 위상 없이 대체하지 않음). P1-1 개정(2026-12-10): GPU 경로는 가시성 비트와 block_of_pulse를 장치에 올려 같은 계수를 곱하고, 등가 산란체 행은 펄스 묶음(32개)마다 켜지는 행만 올립니다.
+    펄스 내 시간 축척 1/(1+τ̇)의 1차 포락선 항 −2jπκτ̇·w·M_2(f)는 (πκtp²/2)·max|τ̇| > 1e-4 rad일 때만 차수와 무관하게 더합니다. 가중 배치는 미리 표로 만든 Kaiser-sinc 커널(`kernels.py`, 정확 커널과의 오차 ≤ 1e-7)로 8192쌍씩 나눠(캐시 블로킹) 하고, 커널의 연속 푸리에 변환으로 나눠(deconvolution) 커널 형상을 제거합니다. 펄스 작업은 UF-04-14 map_blocks로 병렬 실행하고, backend=gpu면 같은 식 전체를 CuPy float64로 장치에서 계산하고, 배치는 펄스·가중 집합별 2의 거듭제곱 척도의 int64 두 워드 고정소수점 원자적 덧셈이라 실행 간 비트 동일합니다(CPU 대비 상대오차 ~1e-10)(구현 반영 2026-12-01). P1-2 개정(2026-12-07): backend=gpu의 장치 진폭 계산(_aspect_sigma)에 ChannelPattern을 장치 식으로 넣습니다. 식은 UF-03-13 ~ UF-03-17(프레넬, SPM/Oh, 기준 회전, 채널 원소, VH는 HV와 같은 (0,1) 식)과 같고, pol_phase_rad를 장치로 올려 쌍별 위상 phase0 + arg m을 가중 A·exp(−j2πf_cτ0 + jφ)에 씁니다. CPU 경로(builtin·finufft)는 PulseContributions의 쌍별 phase를 이미 쓰므로 바뀌지 않습니다. 장치 식이 아직 없는 상태에서 ChannelPattern 실행이 GPU로 오면 BackendError(detail="channel pattern not available on device")로 실패하고 gpu_fallback 정책을 따릅니다(호스트 evaluate로 위상 없이 대체하지 않음). P1-1 개정(2026-12-10): GPU 경로는 가시성 비트와 block_of_pulse를 장치에 올려 같은 계수를 곱하고, 등가 산란체 행은 펄스 묶음(32개)마다 켜지는 행만 올립니다. P1-5 개정(2026-12-17): GPU 장치 식에 감쇠(UF-04-17), VolumePattern(UF-03-26), bragg ChannelPattern을 CPU와 같은 식으로 더합니다(REQ-049 등가). 없으면 장치 경로 불변입니다.
 - Edge Cases:
     - taps·oversample이 범위 밖: ConfigError(key="synthesis.params.<k>", violated_rule="out_of_range")
     - 도플러 묶음 수 > 64(극단 기하): SignalError(detail="too many doppler bins; use direct"), 조용히 정확도를 낮추지 않음
@@ -1824,6 +2012,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_channel_pattern_matches_cpu_per_channel
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_hv_vh_raw_bit_identical
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_volume_and_bragg_rows_match_cpu  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1853,6 +2042,40 @@
       - tests/conformance/test_raw_synthesizer.py::test_registered_synthesizer_conforms_to_direct
       - tests/conformance/test_raw_synthesizer.py::test_wide_azimuth_scene_discriminates_intrapulse_doppler_order
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
+### P1-5 추가 (2026-12-17)
+
+- UF-ID: UF-04-17
+- Parent IF: IF-04
+- Goal: 수관 층을 지나는 왕복 시선 경로의 감쇠 계수를 펄스별로 계산한다
+- I/O Contract:
+    Input:
+      - depth_m: float64 [n] ≥ 0(d⊥)
+      - layer_normal: float64 [n,3] 단위
+      - kappa_np_per_m: float64 [n] ≥ 0
+      - los: float64 [n,3] 단위(산란체 → 레이더, 그 펄스)
+    Output:
+      - factor: float64 [n] ∈ [0, 1]
+- Algorithm Summary:
+    c = n̂·û, factor = exp(−2κ·d⊥ / c)(c > 0), c ≤ 0이면 0, d⊥ = 0이면 정확히 1(지수 계산을 건너뜀). GPU 경로는 같은 식을 장치에서 평가합니다(UF-04-15).
+- Edge Cases:
+    - n = 0: 빈 배열
+    - 음수 depth·kappa·비유한: ValueError(IF-03이 만들지 않으므로 내부 불변식 위반)
+    - c가 아주 작음(1e-12): factor가 0으로 내려감(언더플로, 오류 아님)
+    - shape 불일치: ValueError
+    - d⊥ = 0 행은 바이트 단위로 1.0(감쇠가 없는 행의 sigma_eff가 바뀌지 않음, 회귀)
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_matches_two_way_path  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_zero_depth_is_exactly_one  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_back_facing_is_zero  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
 
 ## IF-05 — SAR 결상 (거리 압축 → 백프로젝션)
 
@@ -2332,7 +2555,7 @@
 - Algorithm Summary:
     flags 항목을 고정 규칙 표로 문장화합니다(예: noise → "thermal noise k·T0·F·f_s" 또는 "noise disabled"). 호출된 모듈의 declared_assumptions를 합집합으로 더합니다. 수동 문자열 입력 경로는 없습니다.
     P1-3 개정(2026-12-05): 실행 추적 플래그 density_rule·texture·microstructure·epoch·subaperture에서 가정 문장(예: "speckle texture: gamma per patch, K-distributed intensity")을 자동으로 만듭니다. 플래그가 없으면 P0와 같은 항목입니다.
-    P1-2 개정(2026-12-07): 플래그 polarization·surface_models(면별 모델과 유효 범위)·dielectric_models·sigma0_db_polarization_rule이 있으면 "polarization basis: BSA, reciprocal (S_hv = S_vh)", "surface scattering: <모델> (<유효 범위>)", "dielectric: <모델 이름>", "sigma0_db surfaces: HH = VV, cross-pol zero" 같은 문장을 자동으로 만듭니다. 플래그가 없으면 P1-3과 같은 항목입니다. P1-1 개정(2026-12-10): 플래그 raytracing(shadow, max_order, update, block_deg, ray_spacing_lambda, cell_m, polarized)이 있으면 P1-A18 ~ P1-A29의 가정 문장을 만듭니다. 차수 2 이상에서만 성립하는 항목(P1-A19 ~ A24, A28)은 polarized일 때만 넣습니다. P1-4 개정(2026-12-14): 실행 추적 플래그(geo, truth_maps)에서 P1-A30 ~ P1-A35 가정 문장을 자동으로 만듭니다.
+    P1-2 개정(2026-12-07): 플래그 polarization·surface_models(면별 모델과 유효 범위)·dielectric_models·sigma0_db_polarization_rule이 있으면 "polarization basis: BSA, reciprocal (S_hv = S_vh)", "surface scattering: <모델> (<유효 범위>)", "dielectric: <모델 이름>", "sigma0_db surfaces: HH = VV, cross-pol zero" 같은 문장을 자동으로 만듭니다. 플래그가 없으면 P1-3과 같은 항목입니다. P1-1 개정(2026-12-10): 플래그 raytracing(shadow, max_order, update, block_deg, ray_spacing_lambda, cell_m, polarized)이 있으면 P1-A18 ~ P1-A29의 가정 문장을 만듭니다. 차수 2 이상에서만 성립하는 항목(P1-A19 ~ A24, A28)은 polarized일 때만 넣습니다. P1-4 개정(2026-12-14): 실행 추적 플래그(geo, truth_maps)에서 P1-A30 ~ P1-A35 가정 문장을 자동으로 만듭니다. P1-5 개정(2026-12-17): 체적 행·수관 감쇠·bragg 면·land_cover 실행 플래그에서 P1-A38 ~ P1-A46 항목을 만듭니다.
 - Edge Cases:
     - flags 필수 항목 누락: ProductError(detail="trace missing flag <name>")
     - 같은 가정 키를 두 모듈이 다른 문장으로 선언: ProductError(detail="conflicting assumption")
@@ -2350,6 +2573,7 @@
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p12_flags
       - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags
       - tests/unit/test_product_metadata.py::test_p14_assumptions_from_flags
+      - tests/unit/test_product_metadata.py::test_p15_model_assumptions_from_flags  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2366,7 +2590,7 @@
 - Algorithm Summary:
     고정 매핑 표로 필드를 채웁니다. 펄스별 t_k·위치·속도는 별도 npy(platform_state.npy)로 쓰고 metadata에는 파일 참조와 sha256만 둡니다. scene_truth는 TargetRecord 요약입니다.
     P1-3 개정(2026-12-05): 선택 필드 subapertures(center_rad·width_rad, slc_subaperture 첫 축 순서), scene_seed, epoch(seed·sigma_m·targets), scene_truth의 TargetRecord 추가 필드를 기록합니다. 스키마는 선택 필드만 더합니다.
-    P1-2 개정(2026-12-07): polarization이 있으면 metadata.polarization {channel, basis: "BSA"}를 쓰고, 없으면 키를 생략합니다. scene_truth의 TargetRecord에 material(name·eps [re, im]·model·extrapolated·pec)·scattering·scattering_matrix([2,2] 원소마다 [re, im])·channel을 기록합니다. config_values의 복소수(rho_hhvv, scattering_matrix 원소)도 [re, im]으로 바꿔 기록합니다(현재 _jsonable에 complex 분기가 없어 json 직렬화가 실패함). 스키마는 선택 필드만 더합니다. P1-1 개정(2026-12-10): 최상위 raytracing(RaytracingSummary)과 scene_truth 메시 표적의 n_triangles·faces(face_id 목록)·source를 기록합니다. P1-4 개정(2026-12-14): 최상위 `scene_geo`(source, origin = frame, region, terrain, buildings = records)와 `truth_maps`(legend, track_origin_m, track_dir, terrain_foldover_pixels)를 기록합니다. geo 표적이 없으면 두 키를 생략합니다.
+    P1-2 개정(2026-12-07): polarization이 있으면 metadata.polarization {channel, basis: "BSA"}를 쓰고, 없으면 키를 생략합니다. scene_truth의 TargetRecord에 material(name·eps [re, im]·model·extrapolated·pec)·scattering·scattering_matrix([2,2] 원소마다 [re, im])·channel을 기록합니다. config_values의 복소수(rho_hhvv, scattering_matrix 원소)도 [re, im]으로 바꿔 기록합니다(현재 _jsonable에 complex 분기가 없어 json 직렬화가 실패함). 스키마는 선택 필드만 더합니다. P1-1 개정(2026-12-10): 최상위 raytracing(RaytracingSummary)과 scene_truth 메시 표적의 n_triangles·faces(face_id 목록)·source를 기록합니다. P1-4 개정(2026-12-14): 최상위 `scene_geo`(source, origin = frame, region, terrain, buildings = records)와 `truth_maps`(legend, track_origin_m, track_dir, terrain_foldover_pixels)를 기록합니다. geo 표적이 없으면 두 키를 생략합니다. P1-5 개정(2026-12-17): scene_truth의 volume·land_cover 기록, bragg 매개변수, scene_geo.land_cover {files, class_pixels, class_sub_scatterers, canopy_height_source, classes}, metadata.truth_maps.legend의 4·5를 더합니다.
 - Edge Cases:
     - 선택 산출물이 없음(rc 미요청): 해당 항목 생략, 스키마의 선택 필드로 처리
     - 비유한 수치(NaN): ProductError(detail="non-finite metadata value", 필드 경로)
@@ -2388,6 +2612,7 @@
       - tests/unit/test_product_metadata.py::test_metadata_config_values_complex_as_re_im
       - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded
       - tests/unit/test_product_metadata.py::test_scene_geo_and_truth_maps_metadata
+      - tests/unit/test_product_metadata.py::test_scene_geo_land_cover_metadata  (PLANNED P1-5)
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
@@ -2405,7 +2630,7 @@
 - Algorithm Summary:
     jsonschema Draft202012Validator로 전체 오류를 모아 경로 순으로 정렬합니다. 첫 오류 경로와 총 개수를 ProductError에 담습니다.
     jsonschema가 없으면 내장한 2020-12 부분집합 검증기(type·enum·required·properties·additionalProperties·items·minimum·maximum·pattern)로 같은 방식으로 검사합니다(구현 반영 2026-12-01).
-    P1-2 개정(2026-12-07): 스키마에 선택 속성 polarization{channel enum [HH, HV, VH, VV], basis enum ["BSA"]}과 scene_truth 추가 필드만 더합니다. 내장 부분집합 검증기가 지원하는 키워드만 쓰므로 검증기는 바꾸지 않습니다. P1-1 개정(2026-12-10): 스키마에 선택 속성 raytracing과 scene_truth 항목의 n_triangles·faces·source를 더합니다. required는 바꾸지 않습니다. P1-4 개정(2026-12-14): 스키마에 최상위 선택 속성 scene_geo·truth_maps만 더합니다.
+    P1-2 개정(2026-12-07): 스키마에 선택 속성 polarization{channel enum [HH, HV, VH, VV], basis enum ["BSA"]}과 scene_truth 추가 필드만 더합니다. 내장 부분집합 검증기가 지원하는 키워드만 쓰므로 검증기는 바꾸지 않습니다. P1-1 개정(2026-12-10): 스키마에 선택 속성 raytracing과 scene_truth 항목의 n_triangles·faces·source를 더합니다. required는 바꾸지 않습니다. P1-4 개정(2026-12-14): 스키마에 최상위 선택 속성 scene_geo·truth_maps만 더합니다. P1-5 개정(2026-12-17): 위 P1-5 키를 metadata.schema.json의 선택 속성으로 더합니다.
 - Edge Cases:
     - 스키마 파일 없음·깨짐: ProductError(path=schema_path, detail="schema unreadable")
     - 추가 필드(additionalProperties=false 위반): ProductError(detail=필드 경로)
@@ -2422,6 +2647,7 @@
       - tests/unit/test_product_metadata.py::test_schema_accepts_polarization_and_rejects_bad_channel
       - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing
       - tests/unit/test_product_metadata.py::test_schema_accepts_scene_geo_and_truth_maps
+      - tests/unit/test_product_metadata.py::test_metadata_schema_accepts_p15_keys  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2439,7 +2665,7 @@
 - Algorithm Summary:
     ArrayStore 배열은 flush 후 .partial에서 최종 경로로 os.replace만 합니다(복사 없음). 메모리 배열은 .partial에 쓴 뒤 os.replace합니다. sha256은 1 MiB 단위 스트리밍으로 구합니다.
     hdf5는 h5py로 단일 파일 `products.h5`에 산출물 이름별 데이터셋으로 기록합니다(구현 반영 2026-12-05, D-F 해결). 파일은 .partial에 쓴 뒤 os.replace합니다. ArrayStore 배열은 약 64 MiB 행 묶음으로 복사하고, 복사 뒤 .partial에 남은 원본은 호출자가 삭제합니다(run_scenario는 성공 후 discard_all). hdf5의 sha256은 컨테이너 바이트가 아니라 데이터셋의 C 순서 데이터 바이트에 대해 구하므로, 같은 배열이면 npy 실행의 데이터와 같은 값입니다. metadata의 산출물·platform 항목에는 file = "products.h5"와 dataset 이름을 함께 기록하고, 소비자(평가 IF-08, 기록 후 대조 UF-07-05)는 `load_product_array`로 두 형식을 같은 방식으로 읽습니다.
-    Windows에서는 memmap 뷰가 열려 있으면 os.replace가 실패합니다. 그래서 호출자(run_scenario)는 기록 전에 대용량 배열 대신 shape·dtype만 담은 대체 객체를 넘기고 뷰를 해제합니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): 산출물 이름 slc_subaperture(complex64 [L, Ny, Nx])를 등록합니다. npy·hdf5 모두 같은 규칙이고, sha256은 데이터 바이트에 대해 구합니다. P1-4 개정(2026-12-14): truth_maps 산출물이면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow·truth_layover·truth_material uint8, [Ny, Nx])을 쓰고 sha256을 목록에 넣습니다.
+    Windows에서는 memmap 뷰가 열려 있으면 os.replace가 실패합니다. 그래서 호출자(run_scenario)는 기록 전에 대용량 배열 대신 shape·dtype만 담은 대체 객체를 넘기고 뷰를 해제합니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): 산출물 이름 slc_subaperture(complex64 [L, Ny, Nx])를 등록합니다. npy·hdf5 모두 같은 규칙이고, sha256은 데이터 바이트에 대해 구합니다. P1-4 개정(2026-12-14): truth_maps 산출물이면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow·truth_layover·truth_material uint8, [Ny, Nx])을 쓰고 sha256을 목록에 넣습니다. P1-5 개정(2026-12-17): land_cover가 있으면 truth_maps 산출물에 truth_canopy_height_m(float32 [Ny, Nx])과 truth_land_cover_code(uint8 [Ny, Nx])를 더해 일곱 배열을 쓰고 sha256을 목록에 넣습니다. 없으면 다섯 그대로입니다.
 - Edge Cases:
     - 디스크 공간 부족·쓰기 실패: ProductError(path), 이번 호출에서 만든 .partial 파일 삭제
     - format=hdf5인데 h5py 없음: ProductError(detail="h5py not installed")
@@ -2465,6 +2691,7 @@
       - tests/integration/test_hdf5_output_integration.py::test_hdf5_run_with_evaluation_writes_metrics
       - tests/unit/test_product_metadata.py::test_write_arrays_accepts_slc_subaperture
       - tests/unit/test_product_metadata.py::test_truth_map_arrays_written_with_dtypes
+      - tests/unit/test_product_metadata.py::test_truth_maps_seven_arrays_with_land_cover  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2795,7 +3022,7 @@
 - Algorithm Summary:
     산출물을 memmap으로 열고, 표적 종류별로 해당 UF를 호출합니다. 성립 조건(잡음, 격자 간격, 칩 범위)이 안 되는 지표는 skipped에 기록합니다. fast 모드 실행이면 fast/truth 비교 보고(reports/fast_mode/)를 함께 씁니다.
     P1-3 개정(2026-12-05): eval_spec.metrics의 face_radiometry(3D 면마다 UF-08-20 마스크 + UF-08-09, 예측 β⁰ = σ⁰/|n̂·n̂_sp|), speckle(UF-08-13 ~ 17: 부개구 쌍 |γ|·다중 look ENL·자기공분산), texture(패치 중심 강도 → UF-08-21), target_aspect(UF-08-23 → UF-08-13, 예측 UF-08-19)를 처리해 metrics.json 선택 키 faces·speckle·texture·target_aspect로 기록합니다. 기존 키는 바뀌지 않습니다. 점표적 칩은 psf·position·point_rcs를 요청했을 때만 추출합니다(구현 반영 2026-12-05).
-    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32, 비교 장면은 eval_spec.reference_beta0_db), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08, 표적 형상은 eval_spec.mesh_targets [{target, shape, dims_m, position_m, material}]로 받음)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다. P1-4 개정(2026-12-14): eval_spec.metrics의 truth_consistency를 UF-08-38로 처리해 metrics.json 선택 키로 기록합니다. 정답 지도 산출물이 없으면 skipped(reason "truth_maps product required")입니다. 실행의 처리 창(processing.range_window·az_window)을 UF-08-38의 windows로 넘깁니다(2026-12-16 개정, Q-47).
+    P1-2 개정(2026-12-07): scattering 면의 distributed·faces 항목에 predicted_sigma0_db·predicted_beta0_db를 더합니다. 마스크 안 독립 셀마다 개구 중심 기하로 θ_loc를 구해 UF-08-25 → UF-08-26(수평면) 또는 UF-08-27(기울어진 면, 회전 후 채널 값)으로 실행 채널의 σ⁰를 예측하고, 선형 평균을 dB로 씁니다. β⁰ 예측은 σ⁰/|n̂·n̂_sp|입니다. 기존 키는 그대로입니다. P1-1 개정(2026-12-10): eval_spec.metrics의 shadow(UF-08-31·32, 비교 장면은 eval_spec.reference_beta0_db), double_bounce(UF-08-34·35), mesh_rcs(UF-08-36 + UF-08-05·08, 표적 형상은 eval_spec.mesh_targets [{target, shape, dims_m, position_m, material}]로 받음)를 처리해 metrics.json 선택 키로 기록합니다. double_bounce.families는 metadata.raytracing.families와 예측을 나란히 적습니다. 상자 건물은 config의 building 표적에서 찾습니다. P1-4 개정(2026-12-14): eval_spec.metrics의 truth_consistency를 UF-08-38로 처리해 metrics.json 선택 키로 기록합니다. 정답 지도 산출물이 없으면 skipped(reason "truth_maps product required")입니다. 실행의 처리 창(processing.range_window·az_window)을 UF-08-38의 windows로 넘깁니다(2026-12-16 개정, Q-47). P1-5 개정(2026-12-17): eval_spec.metrics에 volume(UF-08-39), water(UF-08-41), vegetation_consistency(UF-08-42), volume_shadow(UF-08-43)를 더합니다. 성립 조건이 안 되면 skipped에 사유를 씁니다.
 - Edge Cases:
     - 요청 지표의 필수 산출물 없음(reference_bp인데 raw 없음): 해당 지표 skipped(reason)
     - 표적 0개 장면: psf·position·point_rcs는 skipped, distributed·nesz만 평가
@@ -2813,6 +3040,10 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency  (PLANNED P1-5)
+      - tests/integration/test_volume_shadow_integration.py::test_vegetation_behind_building_is_dark  (PLANNED P1-5)
+      - tests/integration/test_wind_sea_integration.py::test_water0_sigma0_follows_bragg_prediction  (PLANNED P1-5)
+      - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction  (PLANNED P1-5)
       - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_without_raytracing_metadata
       - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_products_are_missing
       - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_the_prediction_premise_fails
@@ -2993,7 +3224,7 @@
       - pred: dict {geo, volume, snr, temporal, total: float64 ∈ [0, 1], k_z_rad_per_m: float64, critical_b_perp_m: float64, above_critical: bool}
 - Algorithm Summary:
     γ_geo = max(0, 1 − f_c·B⊥/(R·tan θ_loc·B)), B⊥c = B·R·tan θ_loc/f_c, k_z = 4πB⊥/(λ·R·sin θ), γ_vol = |sinc(k_z·D_n/2)|(sinc x = sin x / x).
-    γ_snr = 1/√((1 + 1/SNR_a)(1 + 1/SNR_b)), γ_tmp = exp(−½(4π/λ)²σ_LOS²), total은 네 요인의 곱입니다.
+    γ_snr = 1/√((1 + 1/SNR_a)(1 + 1/SNR_b)), γ_tmp = exp(−½(4π/λ)²σ_LOS²), total은 네 요인의 곱입니다. P1-5 개정(2026-12-17): 체적 표적이 있는 영역은 γ_vol을 UF-08-40의 RVoG로 바꾸고 predicted.phase_center_height_m을 냅니다(μ는 영역의 지면 예측 σ⁰과 체적 예측 σ⁰로 구함). 체적이 없는 영역은 기존 미세 군집 식 그대로입니다.
 - Edge Cases:
     - B⊥ ≥ B⊥c: geo = 0, above_critical = true(호출자가 BASELINE_ABOVE_CRITICAL 경고)
     - SNR = inf: snr = 1
@@ -3005,6 +3236,7 @@
       - tests/unit/test_coherence_predictions.py::test_pair_prediction_geo_values_geom0
       - tests/unit/test_coherence_predictions.py::test_pair_prediction_volume_and_temporal_values
       - tests/unit/test_coherence_predictions.py::test_pair_prediction_above_critical_flag
+      - tests/unit/test_coherence_predictions.py::test_pair_prediction_uses_rvog_for_volume_regions  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3168,7 +3400,7 @@
       - pair_metrics_path: Path — {b_perp_m, critical_b_perp_m, k_z_rad_per_m, regions{id: CoherenceEstimate, predicted{geo, volume, snr, temporal, total}, phase_height_slope_rad_per_m?}, warnings}
 - Algorithm Summary:
     두 격자(x, y, z)가 비트 단위로 같은지 확인합니다. 개구 중심에서 B⊥(LOS_a에 수직인 기선 성분), R, θ_loc를 구합니다.
-    영역마다 UF-08-20 마스크(3 단위 안쪽)에서 UF-08-13으로 측정하고, TargetRecord의 microstructure.D_n·epoch_sigma_m(LOS 투영)·pair_spec.snr로 UF-08-18 예측을 붙입니다. phase_height면 UF-08-22로 기울기를 구합니다. 높이 폭이 3 구간 이상인 영역은 UF-08-22 기울기로 간섭 위상을 평탄화한 뒤 |γ|를 구하고 두 영상의 평균 전력을 함께 기록합니다(구현 반영 2026-12-05: 평탄화하지 않으면 지형 줄무늬가 합을 상쇄).
+    영역마다 UF-08-20 마스크(3 단위 안쪽)에서 UF-08-13으로 측정하고, TargetRecord의 microstructure.D_n·epoch_sigma_m(LOS 투영)·pair_spec.snr로 UF-08-18 예측을 붙입니다. phase_height면 UF-08-22로 기울기를 구합니다. 높이 폭이 3 구간 이상인 영역은 UF-08-22 기울기로 간섭 위상을 평탄화한 뒤 |γ|를 구하고 두 영상의 평균 전력을 함께 기록합니다(구현 반영 2026-12-05: 평탄화하지 않으면 지형 줄무늬가 합을 상쇄). P1-5 개정(2026-12-17): 체적 영역의 regions 항목에 phase_center_height_m(측정 = 평균 위상 / k_z)과 predicted.phase_center_height_m을 더합니다.
 - Edge Cases:
     - 격자 불일치: EvaluationError(metric="pair", detail="grid mismatch")
     - 영역 id가 한쪽 장면에 없음: EvaluationError(metric="pair", detail="unknown region")
@@ -3179,6 +3411,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/e2e/test_volume_insar_e2e.py::test_forest1_coherence_and_phase_centre_follow_rvog  (PLANNED P1-5)
       - tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
       - tests/integration/test_baseline_decorrelation_integration.py::test_baseline_coherence_matches_spectral_shift
       - tests/integration/test_baseline_decorrelation_integration.py::test_snr_coherence_half_at_unit_snr
@@ -3348,7 +3581,7 @@
 - Algorithm Summary:
     먼저 채널별 validated_config에서 radar.polarization을 뺀 config_hash, BPGrid, platform_state가 모두 같은지 확인합니다. 영역은 UF-08-20(기울어진 면) 또는 분포면 마스크 안 독립 셀에서 채널 σ⁰·비, UF-08-13 HH-VV·HH-HV 상관, UF-08-28 방위각, UF-08-29 Pauli 평균을 구하고, 예측은 UF-08-25(재질에서 정한 model) → 26 → 27이고, 방위각 예측은 추정량과 같이 π/2 주기로 (−π/4, π/4]에 접어 비교합니다.
     표적은 UF-08-05 칩 보간 복소 피크(P1-1 구현에서 고침: 모든 채널을 가장 강한 채널의 피크 창에서 읽음. 전에는 채널마다 자기 피크 창을 잘라 한 화소 어긋날 수 있었음)로 채널 비·위상차·Pauli를 구하고, noise_region은 HV·VH SLC의 UF-08-13 상관입니다. 필요한 채널·산출물이 없는 지표는 skipped에 사유를 남기고 계속합니다.
-    P1-1 개정(2026-12-10): HH·VV 묶음이면 이중 반사 선 영역(UF-08-35 line_pixels, HH 기준)의 에너지 비와 에너지 가중 arg⟨s_hh·s_vv*⟩, 메시 정준 표적 피크의 채널 비·위상을 예측(UF-08-34, BSA 행렬)과 함께 pol_metrics.json의 double_bounce·targets에 적습니다.
+    P1-1 개정(2026-12-10): HH·VV 묶음이면 이중 반사 선 영역(UF-08-35 line_pixels, HH 기준)의 에너지 비와 에너지 가중 arg⟨s_hh·s_vv*⟩, 메시 정준 표적 피크의 채널 비·위상을 예측(UF-08-34, BSA 행렬)과 함께 pol_metrics.json의 double_bounce·targets에 적습니다. P1-5 개정(2026-12-17): 체적 표적 영역의 predicted_ratio_db(hv_vv −4.77 dB, hh_vv 0 dB)와 copol의 predicted abs_gamma 1/3을 더합니다.
 - Edge Cases:
     - 묶음의 config(polarization 외)·격자·궤적이 다름: EvaluationError(metric="polarimetric", detail="set mismatch")
     - 같은 채널이 두 번: EvaluationError(metric="polarimetric", detail="duplicate channel")
@@ -3362,6 +3595,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/integration/test_volume_polarimetry_integration.py::test_forest0_cross_pol_ratio_and_copol_coherence  (PLANNED P1-5)
       - tests/unit/test_raytracing_metrics.py::test_polarimetric_double_bounce_needs_both_channels
       - tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
       - tests/integration/test_polarimetric_coherence_integration.py::test_oh_hh_hv_decorrelated_and_rho_half
@@ -3639,6 +3873,174 @@
       - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
+
+### P1-5 추가 (2026-12-17)
+
+- UF-ID: UF-08-39
+- Parent IF: IF-08
+- Goal: 경사 체적식으로 식생 체적의 채널 σ⁰를 사슬과 독립적으로 예측한다
+- I/O Contract:
+    Input:
+      - h_v: float64 [n] m > 0
+      - kappa_np_per_m: float64 > 0
+      - gamma0_v: float64 선형
+      - channel: str ∈ {HH, HV, VH, VV}
+      - theta_n, alpha, alpha_r, theta_i: float64 [n] rad(국부 입사각, 경사, 그 거리 방향 성분, 영상 격자 입사각)
+      - sigma0_ground: float64 [n] 선형 ≥ 0
+    Output:
+      - sigma0_img: float64 [n] 선형(σ⁰ 산출물 기준)
+      - tau2: float64 [n] ∈ (0, 1]
+- Algorithm Summary:
+    τ² = exp(−2κ h_v cos α / cos θ_n), σ⁰_h = γ⁰_v·w·(cos θ_n / cos α)·(1 − τ²) + τ²·σ⁰_ground(w = 1, HV·VH 1/3), F = sin θ_i cos α_r / sin(θ_i − α_r), σ⁰_img = σ⁰_h·F. IF-03을 import하지 않습니다.
+- Edge Cases:
+    - θ_n ≥ π/2 또는 θ_i − α_r ≤ 0(등진 면·접힘): 그 원소는 NaN(측정에서 뺌)
+    - n = 0: 빈 배열 둘
+    - α = 0이면 수평 식 γ⁰_v·w·cos θ·(1 − τ²) + τ²σ⁰_g와 상대 오차 1e-12
+    - shape 불일치: ValueError
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_predictions.py::test_flat_volume_prediction_matches_water_cloud_form  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_sloped_volume_prediction_reduces_to_flat  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_volume_prediction_matches_monte_carlo_layer  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-40
+- Parent IF: IF-08
+- Goal: RVoG 모델로 식생 체적의 간섭 결맞음과 위상 중심 높이를 예측한다
+- I/O Contract:
+    Input:
+      - h_v: float64 m > 0
+      - kappa_np_per_m: float64 ≥ 0
+      - theta_n, alpha: float64 rad
+      - k_z: float64 rad/m ≥ 0
+      - mu: float64 ≥ 0
+    Output:
+      - gamma: complex128(|γ| ≤ 1)
+      - phase_center_height_m: float64(k_z = 0이면 NaN)
+- Algorithm Summary:
+    a = 2κ cos α / cos θ_n. γ_v = a(e^{(a + i k_z) h_v} − 1) / ((a + i k_z)(e^{a h_v} − 1)), a = 0이면 (e^{i k_z h_v} − 1)/(i k_z h_v), k_z = 0이면 1. γ = (γ_v + μ)/(1 + μ), h_c = arg γ / k_z. 기선 탈상관은 UF-08-18이 곱합니다.
+- Edge Cases:
+    - k_z = 0: γ = 1, h_c = NaN
+    - κ = 0: 균일 층 극한(sinc 꼴)과 1e-12 안에서 같음
+    - a·h_v가 커서 e^{a h_v}가 넘침(> 700): 분자·분모를 e^{a h_v}로 나눈 꼴로 계산
+    - 음수 입력·비유한: ValueError
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_predictions.py::test_rvog_closed_form_matches_quadrature  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_rvog_limits_zero_kz_zero_extinction_and_overflow  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-41
+- Parent IF: IF-08
+- Goal: Elfouhaily 스펙트럼과 1차 Bragg 식으로 수면 σ⁰를 사슬과 독립적으로 예측한다
+- I/O Contract:
+    Input:
+      - u10_m_s: float64
+      - wind_dir_rad: float64
+      - eps: complex128(UF-08-25의 독립 물 유전율)
+      - k_rad_per_m: float64
+      - theta: float64 [n] rad(국부 입사각)
+      - phi_w: float64 [n] rad
+      - channel: str
+    Output:
+      - sigma0: float64 [n] 선형 ≥ 0
+      - k_bragg: float64 [n] rad/m
+      - psi: float64 [n] m⁴
+- Algorithm Summary:
+    스펙트럼은 원문에서 IF-03(UF-03-24)과 따로 옮긴 독립 구현입니다(P15-D8). σ⁰_pq = 16π k⁴ cos⁴θ |α_pq|² Ψ(2k sin θ, φ_w), α_hh·α_vv는 UF-08-26의 독립 Bragg 계수, HV·VH는 0입니다.
+- Edge Cases:
+    - θ ∉ [20°, 70°]: 그 원소는 NaN(모델 범위 밖, 측정에서 뺌)
+    - n = 0: 빈 배열 셋
+    - 가우스 스펙트럼을 넣은 규약 검사 경로(시험 전용 인자)는 UF-08-26 SPM 가우스 식과 1e-12 안에서 같음
+    - U10 범위 밖: ValueError
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_bragg_wind_sea.py::test_bragg_prediction_with_gaussian_spectrum_matches_spm  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_independent_spectrum_matches_chain_spectrum  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_bragg_prediction_wind_speed_and_direction_trends  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-42
+- Parent IF: IF-08
+- Goal: 실제 영역의 식생 화소 σ⁰ 평균을 정답 지도로 따로 계산한 체적 예측 평균과 비교한다
+- I/O Contract:
+    Input:
+      - sigma0_db: float32 [Ny,Nx] dB(σ⁰ 산출물)
+      - truth_material, truth_shadow, truth_layover, truth_land_cover_code: uint8 [Ny,Nx]
+      - truth_canopy_height_m, truth_terrain_height_m: float32 [Ny,Nx] m
+      - grid: BPGrid
+      - classes: dict[int, {κ, γ⁰_v}](volume 분류)
+      - ground_model: 지면 surface spec(UF-08-26 입력)
+      - theta_i: float32 [Ny,Nx] rad
+      - ground_res_m, az_res_m: float64 m
+      - az_dir: float64 [2]
+      - windows: (range_window, az_window) dict
+    Output:
+      - {measured_mean_db, predicted_mean_db, diff_db, n_pixels, n_sidelobe_excluded}(Skipped면 사유)
+- Algorithm Summary:
+    판정 화소: material = 4, shadow = layover = 0을 거리 방향 (max h_v·cot θ_i + 2 지거리 셀), 방위 2 셀로 침식(az_dir 방향 투영, UF-08-38과 같은 구조 요소 규칙). 부엽 보호(UF-08-38의 누설 식)는 기준을 식생 예측 평균으로 바꿔 적용.
+    화소별 경사는 정답 지형 높이의 중앙 차분 기울기에서, θ_n·α_r은 처리 개구 중심 시선으로 구해 UF-08-39로 예측합니다. 분류별 κ·γ⁰_v는 truth_land_cover_code(같은 지형 점의 코드)로 고릅니다.
+- Edge Cases:
+    - 판정 화소 < 10³: Skipped("too few vegetation pixels")
+    - truth_canopy_height_m 또는 truth_land_cover_code 없음: Skipped("land-cover truth maps required")
+    - material = 4인데 코드가 분류표의 volume이 아님: EvaluationError("vegetation_consistency", "class mismatch")
+    - 배열 shape 불일치: EvaluationError("vegetation_consistency", "shape mismatch")
+    - 예측이 NaN인 화소(접힘): 판정에서 빼고 수를 기록
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_vegetation_consistency.py::test_flat_synthetic_forest_matches_prediction  (PLANNED P1-5)
+      - tests/unit/test_vegetation_consistency.py::test_vegetation_margins_and_sidelobe_guard  (PLANNED P1-5)
+      - tests/unit/test_vegetation_consistency.py::test_vegetation_consistency_skips_and_errors  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-08-43
+- Parent IF: IF-08
+- Goal: 상자 건물 뒤 식생의 완전 그림자 구역과 열린 구역의 β⁰ 평균을 잰다
+- I/O Contract:
+    Input:
+      - beta0_db: float32 [Ny,Nx] dB
+      - grid: BPGrid
+      - box: {back_y_m float64, x_range_m float64 [2], height_m float64}
+      - volume_far_y_m: float64(체적 영역 먼 끝)
+      - h_v: float64 m
+      - theta_i: float64 rad
+      - ground_res_m, az_res_m: float64 m
+    Output:
+      - {dark_mean_db, open_mean_db, n_dark, n_open}
+- Algorithm Summary:
+    뒷벽에서 지면 거리 d: 어두운 구역 [2 지거리 셀, (H − h_v/sin²θ)·tan θ − 2 셀], 열린 구역 [25 m, 영역 끝 − (h_v cot θ + 2 셀)], 방위는 건물 끝에서 2 방위 셀 안쪽. 각 구역 β⁰ 선형 평균의 dB(REQ-047).
+- Edge Cases:
+    - 어두운 구역 길이 ≤ 0(h_v가 커서 완전 그림자 없음): Skipped("no fully shadowed zone")
+    - 구역 화소 < 10²: Skipped("too few zone pixels")
+    - 격자 밖 구역: 격자 안 부분만 씀, 남지 않으면 Skipped
+    - 비유한 β⁰: DB_FLOOR 규칙(UF-08-38의 _lin)과 같이 처리
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_volume_predictions.py::test_volume_shadow_zone_bounds_at_45_degrees  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_volume_shadow_zones_skip_when_canopy_too_tall  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
 ## IF-09 — 실행 조정 (공개 API)
 
 - UF-ID: UF-09-01
@@ -3657,7 +4059,7 @@
 - Algorithm Summary:
     SeedSequence(seed).spawn(2)로 두 하위 시퀀스를 만들어 각각 PCG64 Generator로 감쌉니다. 장치(GPU) 난수는 만들지 않습니다.
     P1-3 개정(2026-12-05): 선택 인자 scene_seed·epoch_seed를 받습니다. rng_scene = SeedSequence(scene_seed 또는 seed).spawn(2)[0], rng_noise = SeedSequence(seed).spawn(2)[1], rng_epoch = SeedSequence(epoch_seed).spawn(3)[2](epoch_seed가 없으면 None)입니다. 선택 인자를 주지 않으면 P0와 같은 두 스트림입니다. 구현(2026-12-05): 반환 개수를 바꾸지 않도록 make_rng_streams(seed, scene_seed=None) → (scene, noise)와 make_epoch_rng(epoch_seed) → Generator | None 두 함수로 나눴습니다.
-    P1-2 개정(2026-12-07): channel이 있으면 rng_pol = SeedSequence(scene_seed 또는 seed).spawn(4)[3], rng_noise = SeedSequence(seed).spawn(2)[1].spawn(4)[c](c = HH 0, HV 1, VH 2, VV 3)입니다. rng_scene은 바뀌지 않습니다. channel이 없으면 rng_pol = None이고 기존 스트림 그대로입니다. 구현은 기존 반환 개수를 유지하도록 make_rng_streams(seed, scene_seed=None, channel=None)과 make_pol_rng(scene_seed 또는 seed) → Generator로 나눕니다.
+    P1-2 개정(2026-12-07): channel이 있으면 rng_pol = SeedSequence(scene_seed 또는 seed).spawn(4)[3], rng_noise = SeedSequence(seed).spawn(2)[1].spawn(4)[c](c = HH 0, HV 1, VH 2, VV 3)입니다. rng_scene은 바뀌지 않습니다. channel이 없으면 rng_pol = None이고 기존 스트림 그대로입니다. 구현은 기존 반환 개수를 유지하도록 make_rng_streams(seed, scene_seed=None, channel=None)과 make_pol_rng(scene_seed 또는 seed) → Generator로 나눕니다. P1-5 개정(2026-12-17): 체적 행이 있으면 volume 스트림 SeedSequence(scene.seed 또는 run.seed).spawn(5)[4]를 더합니다. 없으면 만들지 않습니다(scene·noise·epoch·pol 스트림 불변).
 - Edge Cases:
     - 음수·비정수 seed: ConfigError(key="run.seed", violated_rule="invalid_seed")
     - 같은 seed 두 번: 두 스트림의 처음 10⁴ 표본이 비트 단위로 같음
@@ -3676,6 +4078,7 @@
       - tests/unit/test_rng_streams.py::test_epoch_stream_differs_from_scene_and_noise
       - tests/unit/test_rng_streams.py::test_pol_stream_shared_across_channels_noise_per_channel
       - tests/unit/test_rng_streams.py::test_no_channel_keeps_p13_streams
+      - tests/unit/test_rng_streams.py::test_volume_stream_independent_of_scene_and_pol  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3776,7 +4179,7 @@
 - Algorithm Summary:
     trace_context 안에서 IF-01 → (IF-02 ‖ IF-03) → IF-04 → IF-05 → IF-06 → IF-07 → (IF-08) 순서로 각 단계를 profile_stage로 감싸 호출합니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트)입니다.
     오류가 나면 .partial과 이미 쓴 배열 산출물(ARRAY_NAMES 전부, 정답 지도·부개구 포함 (3-Gate 2026-12-16))을 정리하고 예외를 전파합니다. GPU BackendError + allow면 CPU로 한 번 재실행합니다.
-    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04). P1-3 개정(2026-12-05): scene.seed·scene.epoch.seed를 UF-09-01에 넘기고 rng_epoch를 IF-03에 전달합니다. slc_subaperture가 요청되면 ArrayStore에 할당합니다. 촬영 쌍은 이 함수를 두 번 호출하고 UF-08-24로 평가합니다(쌍 API 없음, P1-D6). P1-2 개정(2026-12-07): radar.polarization을 UF-09-01의 channel로 넘겨 rng_pol과 채널별 rng_noise를 만들고, rng_pol을 IF-03에 전달합니다. 편파 전용 공개 API는 두지 않습니다. 채널 묶음은 `scenarios.polarimetric_channel_configs(config, channels)`(radar.polarization만 바꾼 config 목록)로 만들어 이 함수를 채널마다 부르고 UF-08-30으로 평가합니다(P12-D7). P1-1 개정(2026-12-10): 메시 표적이 있으면 scene 단계 다음에 raytracing 단계(UF-10-10)를 실행해 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03 Scatterers를 넘깁니다. input_hash는 메시 파일이 있을 때만 SHA-256(config_hash ‖ state_vectors 바이트 ‖ 파일 sha256들(표적 순서))입니다. raytracing 단계의 BackendError도 gpu_fallback 정책을 따릅니다. P1-4 개정(2026-12-14): truth_maps가 요청되면 IF-05 다음에 IF-12(UF-12-04)를 CPU에서 부르고(궤적선 = 처리 개구 중심 펄스의 위치·속도 방향) 결과를 IF-07에 넘깁니다. input_hash에 geo 파일 sha256(DEM, 건물, 표적 순서)을 넣고, profile 단계에 geo·truth_maps를 더합니다.
+    성공하면 산출물로 요청되지 않은 ArrayStore 중간 배열(예: slc만 요청할 때 raw)을 .partial과 함께 지웁니다(2026-12-04). P1-3 개정(2026-12-05): scene.seed·scene.epoch.seed를 UF-09-01에 넘기고 rng_epoch를 IF-03에 전달합니다. slc_subaperture가 요청되면 ArrayStore에 할당합니다. 촬영 쌍은 이 함수를 두 번 호출하고 UF-08-24로 평가합니다(쌍 API 없음, P1-D6). P1-2 개정(2026-12-07): radar.polarization을 UF-09-01의 channel로 넘겨 rng_pol과 채널별 rng_noise를 만들고, rng_pol을 IF-03에 전달합니다. 편파 전용 공개 API는 두지 않습니다. 채널 묶음은 `scenarios.polarimetric_channel_configs(config, channels)`(radar.polarization만 바꾼 config 목록)로 만들어 이 함수를 채널마다 부르고 UF-08-30으로 평가합니다(P12-D7). P1-1 개정(2026-12-10): 메시 표적이 있으면 scene 단계 다음에 raytracing 단계(UF-10-10)를 실행해 TracedScene.scatterers를 IF-04에, summary를 IF-07에 넘깁니다. IF-08에는 IF-03 Scatterers를 넘깁니다. input_hash는 메시 파일이 있을 때만 SHA-256(config_hash ‖ state_vectors 바이트 ‖ 파일 sha256들(표적 순서))입니다. raytracing 단계의 BackendError도 gpu_fallback 정책을 따릅니다. P1-4 개정(2026-12-14): truth_maps가 요청되면 IF-05 다음에 IF-12(UF-12-04)를 CPU에서 부르고(궤적선 = 처리 개구 중심 펄스의 위치·속도 방향) 결과를 IF-07에 넘깁니다. input_hash에 geo 파일 sha256(DEM, 건물, 표적 순서)을 넣고, profile 단계에 geo·truth_maps를 더합니다. P1-5 개정(2026-12-17): input_hash에 land_cover 파일 sha256(분류, 수관 높이, 표적 순서)을 더하고, profile 단계에 land_cover·volume을 더합니다. IF-12에 GeoScene.land_cover를 그대로 넘깁니다.
 - Edge Cases:
     - output_dir이 비어 있지 않음: ProductError(path, detail="output_dir not empty"), 실행 전 거부
     - 하위 RadarSimError: 재포장 없이 전파, 그 외 예외는 RadarSimError(code="internal")로 감싸 원인 연결
@@ -3792,6 +4195,8 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency  (PLANNED P1-5)
+      - tests/integration/test_p15_regression_integration.py::test_configs_without_p15_keys_match_recorded_hashes  (PLANNED P1-5)
       - tests/e2e/test_reproducibility_e2e.py::test_cpu_runs_bit_identical
       - tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_slc_within_1e4_and_backend_used_gpu
       - tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_runs_bit_identical_raw_and_slc
@@ -3881,7 +4286,7 @@
       - p1_raytracing_urban0.json: {backends: {cpu | gpu: {hardware, bvh_build_s, rays_by_order, n_equivalents, stage_s{scene, visibility, paths, raw, bp, total}, peak_host_mem_b, peak_device_mem_b | null, warnings, slc_sha256}}, block_vs_reference: {block_deg, reference_block_deg, diff_energy_db} | null}
 - Algorithm Summary:
     백엔드마다 run_scenario(gpu_fallback = forbid)를 warmup 없이 한 번 실행하고, 단계 시간은 StageRecord와 RaytracingSummary.stage_s에서, 최대 호스트 메모리는 프로세스 최대 작업 집합에서 읽습니다. 백엔드마다 새 프로세스로 돌려 최대 메모리가 섞이지 않게 합니다.
-    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다. P1-4 개정(2026-12-14): 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 reports/performance/p1_geo_georeg0.json을 같은 방식(백엔드별 별도 프로세스)으로 남깁니다. URBAN0 기록 형식은 그대로입니다.
+    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다. P1-4 개정(2026-12-14): 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 reports/performance/p1_geo_georeg0.json을 같은 방식(백엔드별 별도 프로세스)으로 남깁니다. URBAN0 기록 형식은 그대로입니다. P1-5 개정(2026-12-17): 기록 파일 p1_volume_georeg0.json과 추가 필드(land_cover 단계 시간, 체적·수면 부산란체 수)를 더합니다(REQ-049).
 - Edge Cases:
     - GPU 없음: gpu 항목을 사유와 함께 생략(CPU로 대신하지 않음)
     - 실행 실패: 예외를 그대로 올리고 파일을 쓰지 않음
@@ -3893,6 +4298,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
+      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency  (PLANNED P1-5)
       - tests/integration/test_raytracing_benchmark_integration.py::test_record_merges_backends_and_survives_a_failed_run
       - tests/integration/test_raytracing_benchmark_integration.py::test_reference_block_difference_is_recorded_on_the_gpu
       - tests/integration/test_raytracing_benchmark_integration.py::test_slc_difference_in_db
@@ -4021,7 +4427,7 @@
 - Algorithm Summary:
     점마다 소속 면을 정합니다: tri_id ≥ 0이면 그 삼각형의 면, −1이면 TargetRecord 구간으로 찾은 평면 분포면, 점·정준 표적은 없음. 출발점은 tri_id ≥ 0이면 p + 1e-6 m·n̂, 아니면 p + 1e-6 m·û이고, 블록 중심 레이더 위치까지 UF-10-03 any로 봅니다(t_max = |R − p|).
     제외는 자기 삼각형과, 소속 면이 평면이면 그 면 전체입니다. 평면은 자기 점을 가릴 수 없고, 미세 군집·촬영 간 변위로 면에서 벗어난 점이 자기 면에 가려지는 것을 막습니다. n̂·û ≤ 0인 점은 광선을 쏘지 않고 1로 둡니다(등진 면은 IF-04 패턴이 0으로 만듦).
-    메시 rough scattering 면에서 θ_loc > 70°인 쌍은 shadow와 무관하게 0으로 둡니다. (점, 블록) 쌍은 예산 안의 묶음으로 처리하고 비트로 묶습니다(little).
+    메시 rough scattering 면에서 θ_loc > 70°인 쌍은 shadow와 무관하게 0으로 둡니다. (점, 블록) 쌍은 예산 안의 묶음으로 처리하고 비트로 묶습니다(little). P1-5 개정(2026-12-17): 체적 행은 tri_id = −1 규칙(출발점 p + 1e-6 m·û, 속한 면 없음)으로 부산란체마다 그 높이에서 가시성을 판정합니다. 식은 바뀌지 않습니다.
 - Edge Cases:
     - shadow = false: 광선을 쏘지 않고 스침각 규칙만 적용
     - 메시가 아닌 P1-2 면의 θ_loc > 70°: IF-01이 이미 거부했으므로 여기서 다루지 않음
@@ -4039,6 +4445,7 @@
       - tests/unit/test_shadow_visibility.py::test_grazing_side_wall_is_zero_and_reported
       - tests/unit/test_shadow_visibility.py::test_packed_bits_roundtrip
       - tests/unit/test_shadow_visibility.py::test_result_independent_of_batch_size_and_workers
+      - tests/unit/test_shadow_visibility.py::test_volume_rows_shadowed_at_their_height  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4191,7 +4598,7 @@
 - Algorithm Summary:
     reflector 면을 평면(법선 차 ≤ 1e-9, 거리 차 ≤ 1e-6 m)으로 묶고, 부산란체 s와 레이더가 모두 앞쪽인 평면마다 레이더의 거울상 R′으로 광선을 쏩니다. UF-10-03 closest로 처음 닿은 면이 그 평면의 reflector면 반사점 p_r이고(한 평면에 여러 면이 있으면 실제로 닿은 면의 재질과 이름을 씀, 2026-12-11 검증에서 고침), p_r → 레이더를 any로 검사합니다. 2차 경로는 s → 레이더 다리도 막히지 않아야 합니다(UF-10-04의 판정을 씀, 구현에서 더함).
     레이더 → p_r 방향 k₁, 반사 뒤 k₂(UF-03-22), û = unit(R_c − s)로, 2차는 X_pq = e_p·F(k₂ → û)·Γ·e_q, 진폭 a = √σ_i·e^{jφ}·(X + Xᵀ)_pq입니다(상호 경로 쌍, P1-A23. 동일 편파면 2X). 3차는 Y_pq = e_p·Γ·F(k₂ → −k₂)·Γ·e_q, a = √σ_i·e^{jφ}·Y_pq입니다. F는 SPM이면 UF-03-23의 f를 벡터로 편 것이고, Oh·sigma0_db면 들어오는 다리의 θ에서 구한 단상 값 f = [[−s_hh, −s_hv], [s_hv, s_vv]]입니다(UF-03-17의 국부 성분, 부호는 UF-03-23 SPM의 단상 극한과 같게 맞춘 것(구현에서 바로잡음), sigma0_db는 s_hh = s_vv = √σ⁰의 몫이 σ_i에 이미 있어 1, P1-A22).
-    p_eq는 UF-10-05(2차: p_r·s·|s − p_r|, 3차: p_r·p_r·2|s − p_r|)입니다. update = pulse면 경로 성립은 펄스마다 보고, 진폭과 p_eq는 0.1° 묶음의 중심 펄스 값을 이어지는 성립 구간마다 한 행으로 냅니다(block_range). block이면 블록마다 한 행입니다.
+    p_eq는 UF-10-05(2차: p_r·s·|s − p_r|, 3차: p_r·p_r·2|s − p_r|)입니다. update = pulse면 경로 성립은 펄스마다 보고, 진폭과 p_eq는 0.1° 묶음의 중심 펄스 값을 이어지는 성립 구간마다 한 행으로 냅니다(block_range). block이면 블록마다 한 행입니다. P1-5 개정(2026-12-17): 후보 부산란체에서 Scatterers.volume_rows를 뺍니다. 감쇠(CanopyRows)는 a_s에 곱하지 않습니다(Q-54, P15-D3).
 - Edge Cases:
     - 점·정준 표적: 부산란체가 아니라 제외
     - 들어오는 다리나 나가는 다리의 θ_loc > 70°(SPM·Oh): 경로 없음
@@ -4214,6 +4621,7 @@
       - tests/unit/test_mixed_paths.py::test_pulse_update_merges_amplitude_groups
       - tests/unit/test_mixed_paths.py::test_cross_pol_symmetrised
       - tests/unit/test_mixed_paths.py::test_coplanar_reflectors_keep_their_own_material_and_name
+      - tests/unit/test_mixed_paths.py::test_mixed_paths_ignore_volume_rows  (PLANNED P1-5)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4498,7 +4906,7 @@
       - geo_scene: GeoScene(if_list.md 공통 데이터형)
 - Algorithm Summary:
     UF-11-01·UF-11-02로 읽고, 행마다 윤곽을 정리해(UF-11-06 앞부분) 중심이 region 안이고 단순하며 꼭짓점이 DEM 안인 윤곽을 cover_xy로 모읍니다. region과 cover_xy로 UF-11-04를 한 번 불러 지형을 만들고, 그 지형으로 행마다 UF-11-05·UF-11-06을 불러 바닥·지붕을 정합니다. region 경계에 걸친 건물도 지형이 덮습니다 (3-Gate 2026-12-16).
-    records는 표 행 순서(조각마다 한 항목), buildings는 포함 건물만, footprints_xy는 포함 건물 윤곽입니다. source에 두 파일의 sha256·crs·table, region과 terrain_info를 채웁니다.
+    records는 표 행 순서(조각마다 한 항목), buildings는 포함 건물만, footprints_xy는 포함 건물 윤곽입니다. source에 두 파일의 sha256·crs·table, region과 terrain_info를 채웁니다. P1-5 개정(2026-12-17): land_cover가 있으면 UF-11-08로 읽고, region 사각형의 측지 범위를 덮는지(out_of_range), 화소 중심 기준 영역 안 분류별 화소 수(class_pixels, codes_in_region), 그 코드가 모두 분류표에 있는지(missing_required, detail에 코드), 지형 정점 위치의 nodata 분류(out_of_range)를 확인해 GeoScene.land_cover에 둡니다. 없으면 경로 불변입니다.
 - Edge Cases:
     - 포함 건물 0동: buildings = [], 지형만(오류 아님)
     - 같은 입력 두 번: GeoScene 비트 동일(방어 시험)
@@ -4511,10 +4919,74 @@
       - tests/unit/test_geo_buildings.py::test_footprints_lie_on_terrain_mesh
       - tests/unit/test_geo_buildings.py::test_no_included_building_gives_terrain_only
       - tests/unit/test_geo_buildings.py::test_file_errors_are_reported_under_the_target_key
+      - tests/unit/test_land_cover_input.py::test_geo_scene_land_cover_coverage_and_table_checks  (PLANNED P1-5)
     Chain Verification:
+      - tests/integration/test_land_cover_assignment_integration.py::test_georeg0_class_fractions_match_terrain_area  (PLANNED P1-5)
       - tests/integration/test_geo_scene_integration.py::test_georeg0_terrain_and_buildings
       - tests/integration/test_geo_reference_data_integration.py::test_reference_copies_read_and_convert
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
+### P1-5 추가 (2026-12-17)
+
+- UF-ID: UF-11-08
+- Parent IF: IF-11
+- Goal: 토지 피복 분류와 수관 높이 GeoTIFF를 읽어 같은 격자의 LandCover로 만든다
+- I/O Contract:
+    Input:
+      - spec: dict {file: str, canopy_height: {file, codes [int], min_height_m float64 > 0} | None, classes: dict[int, dict]}
+      - base_dir: Path | None
+    Output:
+      - land_cover: LandCover(classes uint8 [rows, cols], canopy_m uint8 [rows, cols] | None, lon0_deg, lat0_deg, step_deg, files [{path, sha256}], class_table, canopy_codes, min_height_m)
+- Algorithm Summary:
+    PIL로 단일 밴드 uint8(mode L 또는 P), ModelTiepoint·ModelPixelScale·GeoKeyDirectory를 읽어 EPSG 4326·회전 없음·정사각 화소를 확인합니다(UF-11-01과 같은 태그 판독, 형식만 uint8). 원점은 tie 점(PixelIsArea 모서리)입니다.
+    수관 높이 파일은 원점·화소 크기(1e-12° 안)·행열 수가 분류 파일과 같아야 합니다. sha256은 파일 바이트입니다.
+- Edge Cases:
+    - 파일 없음·읽기 실패: ConfigError(key="…land_cover.file", violated_rule="source_unreadable")
+    - uint8 단일 밴드가 아님·회전 변환·태그 없음: ConfigError("unsupported_format")
+    - EPSG 4326이 아님(예: 32652): ConfigError("unsupported_crs")
+    - 두 파일의 원점·화소 크기·행열 수가 다름: ConfigError(key="…canopy_height.file", violated_rule="conflicting_fields")
+    - canopy_height.codes에 분류표에 없는 코드: ConfigError("missing_required")
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_land_cover_input.py::test_land_cover_reader_matches_pil_and_tie_point  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_land_cover_reader_rejects_crs_grid_and_format  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+- UF-ID: UF-11-09
+- Parent IF: IF-11
+- Goal: ENU 점의 토지 피복 분류와 수관 높이·출처를 조회한다
+- I/O Contract:
+    Input:
+      - land_cover: LandCover
+      - points_enu: float64 [n,3] m
+      - frame: EnuFrame
+    Output:
+      - codes: uint8 [n]
+      - canopy_h_m: float64 [n] m(volume 분류만, 그 밖 0)
+      - source: int8 [n] ∈ {0 없음, 1 data, 2 default, 3 clipped}
+- Algorithm Summary:
+    ENU → 측지(UF-06-04, 점 높이 그대로) → 화소 (⌊(lat0 − lat)/step⌋, ⌊(lon − lon0)/step⌋). canopy_codes 분류는 canopy_m 값(255·min_height_m 미만이면 분류 canopy_height_m, 출처 2; 60 초과면 60, 출처 3; 그 밖 출처 1), 다른 volume 분류는 canopy_height_m(출처 2).
+- Edge Cases:
+    - n = 0: 빈 배열 셋
+    - 화소가 래스터 밖: ValueError(UF-11-07이 영역 덮임을 보장하므로 내부 불변식 위반)
+    - 화소 경계 위의 점: 내림(⌊⌋) 규칙으로 정해짐(경계 1 mm 안은 시험에서 뺌, REQ-043)
+    - 분류 코드가 표에 없는 kind(nodata 0 포함): 코드 그대로 돌려주고 판정은 호출자(UF-11-07, UF-03-27)가 함
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_land_cover_input.py::test_lookup_codes_on_synthetic_raster  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_lookup_canopy_height_sources_default_and_clip  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_georeg0_region_class_counts  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
 
 ## IF-12 — 장면 정답 지도 (2026-12-14)
 
@@ -4631,7 +5103,7 @@
       - truth: TruthMaps(if_list.md 공통 데이터형)
 - Algorithm Summary:
     UF-12-01로 지형점을 구하고, 지형점을 담는 포함 건물(수평 투영, 윤곽 안)을 찾아 building = records 순번(1부터)으로 둡니다. 윤곽 밖 지형점은 UF-12-02(skip 없음)로 shadow를 정하고, 윤곽 안 지형점의 shadow는 0입니다.
-    UF-12-03의 layover·material_building을 쓰고, material = material_building > 지면(1, 윤곽 밖 지형점이 있는 화소) > 0 순서입니다. terrain_height = 지형점 z(float32, 없으면 NaN), legend와 궤적선, foldover_pixels를 채웁니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고, IF-09가 그 id를 omitted_targets에 적습니다 (3-Gate 2026-12-16).
+    UF-12-03의 layover·material_building을 쓰고, material = material_building > 지면(1, 윤곽 밖 지형점이 있는 화소) > 0 순서입니다. terrain_height = 지형점 z(float32, 없으면 NaN), legend와 궤적선, foldover_pixels를 채웁니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고, IF-09가 그 id를 omitted_targets에 적습니다 (3-Gate 2026-12-16). P1-5 개정(2026-12-17): GeoScene.land_cover가 있으면 UF-12-05를 불러 material, canopy_height_m, land_cover_code를 채웁니다. 없으면 두 지도는 None이고 경로 불변입니다.
 - Edge Cases:
     - geo_scene None: TruthMapError(map="input")
     - 지도 다섯의 크기 = [Ny, Nx](방어 시험)
@@ -4643,9 +5115,43 @@
       - tests/unit/test_truth_maps.py::test_truth_maps_shapes_and_building_shadow_exclusive
       - tests/unit/test_truth_maps.py::test_truth_maps_deterministic
       - tests/unit/test_truth_maps.py::test_missing_geo_scene_raises
+      - tests/unit/test_truth_maps.py::test_truth_maps_without_land_cover_unchanged  (PLANNED P1-5)
     Chain Verification:
       - tests/integration/test_truth_maps_integration.py::test_box0_truth_intervals
       - tests/integration/test_truth_maps_integration.py::test_tilted_plane_truth_heights
       - tests/integration/test_truth_maps_integration.py::test_georeg0_truth_maps_written
       - tests/integration/test_truth_maps_integration.py::test_truth_maps_record_omitted_targets
+- Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
+
+
+### P1-5 추가 (2026-12-17)
+
+- UF-ID: UF-12-05
+- Parent IF: IF-12
+- Goal: 정답 지도의 지형 점에 토지 피복으로 식생·물 재질, 수관 높이, 분류 코드를 채운다
+- I/O Contract:
+    Input:
+      - points: float64 [Ny,Nx,3] m(UF-12-01 지형 점, NaN = 없음)
+      - land_cover: LandCover
+      - frame: EnuFrame
+      - material: uint8 [Ny,Nx] ∈ {0, 1, 2, 3}(지붕·벽·지면을 채운 것)
+    Output:
+      - material: uint8 [Ny,Nx] ∈ {0, 1, 2, 3, 4, 5}
+      - canopy_height_m: float32 [Ny,Nx] m ≥ 0
+      - land_cover_code: uint8 [Ny,Nx](지형 점의 분류 코드, 지형 점 없음·지붕·벽 화소 0)
+- Algorithm Summary:
+    지형 점이 있는 화소마다 UF-11-09로 분류를 구해, material = 1인 화소만 volume이면 4, water면 5로 바꿉니다(지붕 > 벽 > 식생·물 > 지면). canopy_height_m = volume 화소의 h_v, 그 밖 0. land_cover_code = material이 1·4·5인 화소의 분류 코드, 그 밖 0. IF-03을 import하지 않습니다.
+- Edge Cases:
+    - 지형 점이 없는 화소(NaN): material·canopy 그대로(0)
+    - land_cover가 None: 호출하지 않음(UF-12-04가 canopy_height_m = None)
+    - shape 불일치: TruthMapError(map="land_cover")
+    - 지붕·벽 화소는 분류와 무관하게 그대로
+- Verification Plan:
+    Ownership: UF-local
+    Unit Verification:
+      - tests/unit/test_truth_maps.py::test_land_cover_truth_sets_vegetation_water_and_height  (PLANNED P1-5)
+      - tests/unit/test_truth_maps.py::test_land_cover_truth_keeps_roof_and_wall_priority  (PLANNED P1-5)
+      - Coverage target: >= 90%
+    Chain Verification:
+      - N/A — ownership: UF-local
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

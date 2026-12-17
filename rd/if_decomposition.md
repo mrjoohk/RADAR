@@ -1,6 +1,6 @@
 # IF Decomposition — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 
-> 입력: `rd/if_list.md` (IF-01 ~ IF-12. IF-10은 2026-12-10, IF-11·IF-12는 2026-12-14에 더함). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
+> 입력: `rd/if_list.md` (IF-01 ~ IF-12. IF-10은 2026-12-10, IF-11·IF-12는 2026-12-14에 더함. P1-5(2026-12-17)는 새 IF 없음). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
 > Verification Owner 범주: `UF-local`(단독 판정 가능), `guard-rail + IF-chain`(조립·합성 노드, 로컬은 방어 시험만), `IF-acceptance`(정확성이 IF 전 구간에서만 드러남).
 
 ## 실행 순서 (IF 수준)
@@ -27,6 +27,9 @@ P1-2(2026-12-07): polarization이 있으면 IF-03이 표적마다 기본 표본 
 P1-1(2026-12-10): 메시 표적(building·mesh)이 있으면 IF-01이 메시 파일을 읽어 검증하고(UF-01-09·UF-01-10), IF-03이 SceneMesh와 tri_id를 가진 Scatterers를 만듭니다(UF-03-19 ~ UF-03-21). IF-10은 블록 계획 → BVH → 블록마다 가시성 → 결맞음 사슬 → 혼합 경로 → 조립 순서로 TracedScene을 만들고(UF-10-01 ~ UF-10-11), IF-04는 그 Scatterers의 Illumination 계수를 펄스마다 곱합니다. 산란 계수 도우미 UF-03-22(결맞음 반사)·UF-03-23(쌍정 SPM)은 IF-10이 부르고, IF-08은 같은 식을 따로 구현합니다(UF-08-33·UF-08-34). 블록 크기 비교는 run_scenario를 block_deg마다 부른 뒤 UF-08-37입니다.
 
 P1-4(2026-12-14): geo 표적이 있으면 IF-01이 검증 중에 IF-11을 불러 GeoScene을 만들고(파일 오류는 ConfigError), 그 건물과 지형을 장면 경계 계산에 넣습니다. IF-03은 geo 표적을 그 자리에서 지형 메시 표적 하나와 building 표적들로 펼쳐 P1-1 경로로 표본화하고, 지형 부산란체 중 포함 건물 윤곽 안의 점을 버립니다. 그 뒤 IF-10·IF-04·IF-05는 P1-1과 같습니다. truth_maps가 요청되면 IF-09가 IF-05 다음에 IF-12를 CPU에서 부르고, IF-07이 배열 다섯과 metadata.scene_geo·truth_maps를 씁니다. IF-08의 UF-08-38은 β⁰와 정답 지도 산출물로 대조 지표를 냅니다.
+
+
+P1-5(2026-12-17): 체적 표적·bragg_wind 면·land_cover가 있으면 IF-01이 규칙을 판정하고(UF-01-12), geo 표적의 land_cover는 IF-11이 읽어 GeoScene.land_cover에 둡니다(UF-11-08·UF-11-09). IF-03은 모든 표적의 행을 만든 뒤 volume 스트림으로 체적 행을 뒤에 붙이고(UF-03-25), geo 지면 점에 분류별 모델과 수관 감쇠 행을 붙입니다(UF-03-27). IF-10은 체적 행을 가시성에만 넣고 혼합 경로에서 뺍니다. IF-04는 펄스마다 감쇠(UF-04-17)와 쌍극자·Bragg 채널 계수를 평가합니다. IF-12는 land_cover로 식생·물 재질과 수관 높이 지도를 더합니다(UF-12-05).
 
 ---
 
@@ -133,6 +136,22 @@ P1-4 개정 (2026-12-14, geo 표적이 없으면 경로 불변)
 - UF-01-03 derive_radar_quantities: geo 표적이면 IF-11을 불러 DerivedQuantities.geo_scene을 채우고, 그 건물·지형을 장면 경계(수신창, 측면 검사, P11-D11 다중 반사 여유)와 mesh_face_incidence_rad(메시 rough scattering 면)에 building·mesh 표적과 같이 넣습니다.
 - UF-01-10 check_mesh_rules: geo 표적을 메시 표적 부류로 셉니다(raytracing.max_order 필수, raytracing 허용). 펼친 건물·지형의 삼각형을 장면 삼각형 상한에 넣습니다.
 
+
+P1-5 추가 (2026-12-17)
+
+[→ sequential: UF-01-10, UF-01-11 뒤 UF-01-12]
+
+└── UF-01-12: check_volume_water_rules       [depends on UF-01-03, UF-01-08, UF-11-07]
+      Input:  normalized (Mapping[str, ConfigValue]), DerivedQuantities(face_incidence_rad, mesh_face_incidence_rad, geo_scene) → Output: None | ConfigError
+      Note: 체적 표적 범위(h_v (0, 60] m, κ_e (0, 10] dB/m, γ⁰_v [−40, 0] dB → out_of_range), radar.polarization 필요(missing_required), ground rough(smooth면 conflicting_fields), 다른 다각형 표적과의 겹침(polygons_overlap → conflicting_fields). bragg_wind: material water(invalid_choice), U10 [2, 20] m/s·풍향 [0, 360)(out_of_range), 국부 입사각 [20°, 70°](model_out_of_validity, 메시 rough 면은 하한만). geo land_cover: 영역 안 코드에 water·volume이 있으면 radar.polarization 필요. 영역에 없는 코드의 분류는 판정하지 않음
+      Verification Owner: UF-local
+
+P1-5 개정 (2026-12-17, 새 키가 없으면 경로 불변)
+
+- UF-01-02 normalize_with_schema: kind volume 표적(vertices·base_z_m·canopy_height_m·extinction_db_per_m·gamma0_db·density·ground), scattering model bragg_wind(u10_m_s m/s, wind_dir_deg deg), geo.land_cover(file·canopy_height·classes)를 단위와 함께 등록합니다. 체적 density 기본값은 10입니다.
+- UF-01-03 derive_radar_quantities: volume_cell_m2를 채우고, 체적 표적의 윗면 꼭짓점(바닥 + h_v)을 장면 경계(수신창, 측면 검사)에 넣습니다. geo land_cover는 IF-11(UF-11-07)이 GeoScene에 채웁니다.
+- UF-01-08 compute_face_incidence_range: bragg_wind 면(체적 표적 바닥 포함)의 국부 입사각 범위를 다른 scattering 면과 같이 냅니다.
+
 ---
 
 ## IF-02: 플랫폼 궤적 생성·보간
@@ -178,6 +197,9 @@ P1-1 개정 (2026-12-10): UF-02-05 check_trajectory_geometry — 메시 rough sc
 
 
 P1-4 개정 (2026-12-14): UF-02-05 check_trajectory_geometry — 실궤적 재판정(PRI·수신창, 메시 rough 면 θ_loc 하한)에 GeoScene의 건물·지형을 building·mesh 표적과 같이 넣습니다.
+
+
+P1-5 개정 (2026-12-17): UF-02-05 check_trajectory_geometry — bragg_wind 면의 국부 입사각 [20°, 70°]를 실궤적으로 재판정하고(model_out_of_validity), 수신창 재검사에 체적 표적 윗면 꼭짓점을 넣습니다.
 
 ---
 
@@ -345,6 +367,39 @@ P1-4 개정 (2026-12-14, geo 표적이 없으면 경로 불변, 새 UF 없음)
 - UF-03-20 build_scene_mesh: 펼친 지형·건물을 표적 목록 순서로 SceneMesh에 넣습니다(지형 삼각형은 표본화에서 버린 점이 있어도 가림에 남음).
 - UF-03-21 sample_triangle_scatterers: 선택 인자 exclude_xy(다각형 목록)를 받아, 표본화한 뒤 수평 투영이 그 다각형 안인 점을 버립니다. 난수 소비와 남은 점의 값은 제외하지 않았을 때와 같습니다. 인자가 없으면 기존과 비트 동일합니다.
 
+
+P1-5 추가 (2026-12-17)
+
+[→ sequential: 표적 목록 순서로 기존 행을 모두 만든 뒤(geo 지면 점은 UF-03-27로 모델 배정), 체적 행을 volume 스트림으로 표적 순서대로 UF-03-25 → 뒤에 붙임. UF-03-24·UF-03-26은 패턴(IF-04 평가)이 부름]
+
+├── UF-03-24: compute_wind_sea_spectrum
+│     Input:  u10_m_s float64 ∈ [2, 20], K float64 [n] rad/m > 0, phi_rad float64 [n](바람이 불어오는 방향 기준 시선 방위 차) → Output: psi float64 [n] m⁴(2D 높이 스펙트럼 Ψ(K, φ)), s_omni float64 [n] m³, delta float64 [n] ∈ (−1, 1)
+│     Note: Elfouhaily 외(1997) 완전 발달 바다(Ω = 0.84). S(K) = K⁻³(B_l + B_h), Φ = (1 + Δ cos 2φ)/(2π), Ψ = S·Φ/K, u* = √C_d·U10, C_d = (0.8 + 0.065 U10)·10⁻³. 상수와 식 번호는 원문 대조 뒤 확정(P15-D8, P1-A43)
+│     Verification Owner: UF-local
+│
+├── UF-03-25: sample_volume_scatterers      [depends on UF-03-06]
+│     Input:  수평 영역(다각형 FaceFrame 또는 삼각형 꼭짓점 float64 [3,3] m), h_v(float64 m 또는 위치 → float64 함수), κ float64 Np/m, γ⁰_v float64 선형, density int ≥ 10, 셀 넓이 float64 m², 층 법선 float64 [3], 지형 높이 함수(geo) | None, keep 함수(위치 → bool) | None, rng_volume (Generator) → Output: partial Scatterers(pos_m, sigma_m2, phase0_rad, tri_id = −1), dipole_u float64 [n,3], CanopyRows(depth_m, layer_normal, kappa)
+│     Note: N = ⌈density·A_h / 셀⌉, 수평 균일 → z = h_v·U[0, 1] → u 구면 균일 → φ U[0, 2π)(이 순서로 [n]씩 뽑음). σ_i = 10·κ·h_v·γ⁰_v·A_h / N. d⊥ = (h_v − z)·cos α. keep이 거짓인 점은 뽑은 뒤 버림(난수 소비 불변)
+│     Verification Owner: UF-local
+│
+├── UF-03-26: evaluate_volume_channel_amplitude
+│     Input:  channel ∈ {HH, HV, VH, VV}, dipole_u float64 [n,3] 단위, los float64 [n,3] 단위(산란체 → 레이더) → Output: m float64 [n] ∈ [−1, 1]
+│     Note: k̂ = −los, h = ẑ × k̂/|ẑ × k̂|, v = h × k̂(BSA, P1-2). m = (p̂·u)(q̂·u). 상호성으로 HV = VH
+│     Verification Owner: UF-local
+│
+└── UF-03-27: assign_land_cover_models      [depends on UF-03-21, UF-11-09, UF-03-25]
+      Input:  geo 지형의 partial Scatterers(pos_m, tri_id), SceneMesh(삼각형 법선·꼭짓점), GeoScene.land_cover, EnuFrame, 분류표, 셀 넓이, footprints_xy, rng_volume → Output: 행별 모델 코드 int16 [n](0 = ground, 그 밖 = 분류 코드), CanopyRows(지면 행), water 행의 패턴 묶음(삼각형 법선 × 분류), 체적 partial Scatterers(삼각형 순서) + dipole_u + CanopyRows
+      Note: 지면 점의 위치·위상·scene 난수 소비는 분류와 무관(배정만 바꿈). volume 분류 지면 행은 d⊥ = h_v·cos α. 체적 행은 지형 삼각형마다 UF-03-25를 keep = (분류가 volume) ∧ (윤곽 밖)으로 부름
+      Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-043 통합 시험(tests/integration/test_land_cover_assignment_integration.py)
+
+P1-5 개정 (2026-12-17, 체적 표적·bragg_wind 면·land_cover가 없으면 경로 불변)
+
+- UF-03-04 build_aspect_patterns: 체적 표적마다 VolumePattern(UF-03-26, 행별 dipole_u)을, bragg_wind 면에는 ChannelPattern(UF-03-14 bragg 분기)을 만듭니다. geo의 water 분류는 삼각형 법선 × 분류마다 패턴 하나입니다.
+- UF-03-05 assemble_scatterers: 체적 표적의 바닥을 같은 id의 다각형 분포면과 같은 경로로 표본화하고 CanopyRows(d⊥ = h_v)를 붙입니다. 모든 표적을 마친 뒤 체적 행을 표적 순서로 붙이고 volume_rows, TargetRecord.volume(volume_index 포함)을 기록합니다. 체적 density < 10은 SceneError입니다.
+- UF-03-14 compute_surface_backscatter: model bragg_wind 분기를 더합니다. 입력에 시선 방위 차 φ_w float64 [n](선택)를 받고, σ⁰_pq = 16π k⁴ cos⁴θ |α_pq|² Ψ(2k sin θ, φ_w)(UF-03-24), HV = 0, 위상은 SPM과 같은 arg α입니다.
+- UF-03-17 evaluate_channel_amplitude: bragg_wind 면이면 펄스별 시선의 수평 방위와 풍향으로 φ_w를 구해 UF-03-14에 넘깁니다.
+- UF-03-21 sample_triangle_scatterers: 바뀌지 않습니다(geo의 분류 배정은 표본화 뒤 UF-03-27이 함).
+
 ---
 
 ## IF-04: 신호 합성 (파형 → 에코 → 잡음)
@@ -454,6 +509,19 @@ P1-1 개정 (2026-12-10, 새 UF 없음, illumination이 없으면 경로 불변)
 - UF-04-15 synthesize_raw_impulse_fft(GPU 경로): 가시성 비트·block_of_pulse를 장치로 올려 같은 계수를 곱하고, 등가 산란체 행은 펄스 묶음마다 켜지는 행만 올립니다. CPU 기준과의 등가는 REQ-036으로 판정합니다.
 - UF-04-02 resolve_raw_synthesizer: RawSynthesizer 선택 속성 capabilities(기본 빈 집합)를 읽습니다. direct·impulse_fft는 {"illumination"}을 선언합니다.
 - UF-04-12 synthesize_echo_data: Scatterers.illumination이 있는데 방식이 "illumination"을 선언하지 않으면 SignalError(code="synthesizer_contract")입니다. fast 모드(UF-04-10)는 UF-04-14를 쓰므로 계수가 그대로 적용됩니다.
+
+
+P1-5 추가 (2026-12-17)
+
+└── UF-04-17: compute_canopy_attenuation
+      Input:  depth_m float64 [n] ≥ 0, layer_normal float64 [n,3] 단위, kappa_np_per_m float64 [n] ≥ 0, los float64 [n,3] 단위 → Output: factor float64 [n] ∈ [0, 1]
+      Note: factor = exp(−2κ·d⊥ / (n̂·û)), n̂·û ≤ 0이면 0, d⊥ = 0이면 1(정확히)
+      Verification Owner: UF-local
+
+P1-5 개정 (2026-12-17, canopy·체적·bragg가 없으면 경로 불변)
+
+- UF-04-07 evaluate_aspect_sigma: Scatterers.canopy가 있으면 sigma_eff에 UF-04-17 계수를 곱하고, VolumePattern 행은 sigma_eff = σ·m², phase = phase0 + (m < 0이면 π)를 냅니다. 등가 산란체 행(n ≥ n_base)에는 감쇠를 곱하지 않습니다.
+- UF-04-15 synthesize_raw_impulse_fft: GPU 장치 식에 감쇠, VolumePattern, bragg_wind ChannelPattern을 CPU와 같은 식으로 더합니다(REQ-049).
 
 ---
 
@@ -618,6 +686,14 @@ P1-4 개정 (2026-12-14, 새 UF 없음, 선택 필드 추가만)
 - UF-07-02 build_run_metadata: 최상위 `scene_geo`(GeoScene의 source·region·terrain_info·records, origin = frame)와 `truth_maps`(legend, track_origin_m, track_dir, terrain_foldover_pixels)를 기록합니다. geo 표적이 없으면 두 키를 생략합니다.
 - UF-07-03 validate_metadata_schema: 스키마에 선택 속성(scene_geo, truth_maps)만 더합니다.
 - UF-07-04 write_product_arrays: truth_maps 산출물이면 배열 다섯(truth_terrain_height_m float32, truth_building int32, truth_shadow·truth_layover·truth_material uint8)을 쓰고 sha256을 목록에 넣습니다.
+
+
+P1-5 개정 (2026-12-17, 새 UF 없음, 선택 필드 추가만)
+
+- UF-07-01 build_model_assumptions: 체적 행·수관 감쇠·bragg 면·land_cover 실행 플래그에서 P1-A38 ~ P1-A46 항목을 만듭니다.
+- UF-07-02 build_run_metadata: scene_truth의 volume·land_cover 기록, bragg 매개변수, scene_geo.land_cover {files, class_pixels, class_sub_scatterers, canopy_height_source, classes}, truth_maps.legend의 4·5를 더합니다.
+- UF-07-03 validate_metadata_schema: 위 키를 선택 속성으로 더합니다.
+- UF-07-04 write_product_arrays: land_cover가 있으면 truth_maps 산출물에 여섯째·일곱째 배열 truth_canopy_height_m(float32 [Ny, Nx])·truth_land_cover_code(uint8 [Ny, Nx])를 씁니다.
 
 ---
 
@@ -846,6 +922,41 @@ P1-4 추가 (2026-12-14) — 정답 지도 산출물만 읽고 IF-12를 import�
 
 P1-4 개정 (2026-12-14): UF-08-12 evaluate_run — eval_spec.metrics의 truth_consistency를 UF-08-38로 처리합니다. 정답 지도 산출물이 없으면 skipped(reason "truth_maps product required").
 
+
+P1-5 추가 (2026-12-17) — 독립 기준식은 IF-03(UF-03-24 ~ UF-03-27)과 IF-04를 import하지 않음
+
+├── UF-08-39: predict_volume_sigma0
+│     Input:  h_v float64 [n] m, κ float64 Np/m, γ⁰_v float64, channel, θ_n·α·α_r·θ_i float64 [n] rad, sigma0_ground float64 [n] 선형 → Output: sigma0_img float64 [n] 선형, tau2 float64 [n]
+│     Note: σ⁰_h = γ⁰_v·w_pq·(cos θ_n / cos α)·(1 − τ²) + τ²·σ⁰_ground, τ² = exp(−2κ h_v cos α / cos θ_n), w_hh = w_vv = 1, w_hv = 1/3, F = sin θ_i cos α_r / sin(θ_i − α_r). 수평이면 γ⁰_v·w·cos θ·(1 − τ²) + τ²σ⁰_g
+│     Verification Owner: UF-local
+│
+├── UF-08-40: predict_rvog_coherence
+│     Input:  h_v float64 m, κ float64 Np/m, θ_n·α float64 rad, k_z float64 rad/m, mu float64 ≥ 0 → Output: gamma complex128, phase_center_height_m float64
+│     Note: γ_v 적분은 해석식(지수 × 복소 지수의 닫힌 꼴)으로, μ = 0·k_z = 0 극한 포함. h_c = arg γ / k_z(k_z = 0이면 NaN)
+│     Verification Owner: UF-local
+│
+├── UF-08-41: predict_wind_sea_sigma0
+│     Input:  u10_m_s float64, wind_dir_rad float64, eps complex128(UF-08-25), k float64 rad/m, θ float64 [n] rad, φ_w float64 [n] rad, channel → Output: sigma0 float64 [n] 선형, k_bragg float64 [n], psi float64 [n]
+│     Note: Elfouhaily 스펙트럼을 IF-03과 따로 원문에서 옮김(P15-D8). Bragg 계수는 UF-08-26의 독립 식
+│     Verification Owner: UF-local
+│
+├── UF-08-42: measure_vegetation_consistency
+│     Input:  sigma0_db float32 [Ny,Nx], truth_material·truth_shadow·truth_layover·truth_land_cover_code uint8 [Ny,Nx], truth_canopy_height_m·truth_terrain_height_m float32 [Ny,Nx], BPGrid, 분류표(κ, γ⁰_v), 지면 surface 모델, θ_i float32 [Ny,Nx], 해상도(지거리·방위) float64 m, az_dir, 처리 창 2개 → Output: {measured_mean_db, predicted_mean_db, diff_db, n_pixels, n_sidelobe_excluded}
+│     Note: 판정 화소는 REQ-048 정의(material 4, 그림자·layover 0, 거리 방향 max h_v·cot θ_i + 2 지거리 셀, 방위 2 셀 여백, 부엽 보호의 기준은 식생 예측 평균). 화소별 경사·국부 입사각은 정답 지형 높이 지도의 기울기에서 구하고 UF-08-39로 예측. 판정 화소 < 10³이면 skipped
+│     Verification Owner: UF-local
+│
+└── UF-08-43: measure_volume_shadow_zones
+      Input:  beta0_db float32 [Ny,Nx], BPGrid, 건물(뒷벽 y, 방위 범위 [x0, x1], 높이 H m), 체적 영역 끝 y, h_v float64 m, θ_i float64 rad, 해상도 float64 m ×2 → Output: {dark_mean_db, open_mean_db, n_dark, n_open}
+      Note: 어두운 구역 d ∈ [2 지거리 셀, (H − h_v/sin²θ)·tan θ − 2 지거리 셀], 열린 구역 d ∈ [25 m, 영역 끝 − (h_v cot θ + 2 셀)], 방위는 건물 끝에서 2 방위 셀 안쪽(REQ-047)
+      Verification Owner: UF-local
+
+P1-5 개정 (2026-12-17)
+
+- UF-08-12 evaluate_run: eval_spec.metrics에 volume(UF-08-39), water(UF-08-41), vegetation_consistency(UF-08-42), volume_shadow(UF-08-43)를 더합니다. 성립 조건이 안 되면 skipped에 사유를 씁니다.
+- UF-08-18 predict_pair_coherence: 체적 표적이 있는 영역은 γ_vol을 UF-08-40의 RVoG로 바꾸고 phase_center_height_m을 냅니다. 체적이 없는 영역은 기존 미세 군집 식 그대로입니다.
+- UF-08-24 evaluate_pair: 체적 영역의 regions 항목에 phase_center_height_m(측정 = 평균 위상 / k_z)과 predicted.phase_center_height_m을 더합니다.
+- UF-08-30 evaluate_polarimetric_set: 체적 표적 영역의 predicted_ratio_db(hv_vv −4.77 dB, hh_vv 0 dB)와 copol predicted |γ| 1/3을 더합니다.
+
 ---
 
 ## IF-09: 실행 조정 (공개 API)
@@ -917,6 +1028,13 @@ P1-4 개정 (2026-12-14, 새 UF 없음)
 - UF-09-05 run_scenario: truth_maps가 요청되면 IF-05 다음에 IF-12(UF-12-04)를 CPU에서 부르고 결과를 IF-07에 넘깁니다. input_hash에 geo 파일 sha256(DEM, 건물, 표적 순서)을 넣습니다. profile 단계에 geo·truth_maps를 더합니다.
 - UF-09-08 run_raytracing_benchmark: 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 `reports/performance/p1_geo_georeg0.json`도 같은 방식(백엔드별 별도 프로세스)으로 남깁니다(REQ-042). URBAN0 기록 형식은 그대로입니다.
 
+
+P1-5 개정 (2026-12-17, 새 UF 없음)
+
+- UF-09-01 derive_rng_streams: 체적 행이 있으면 volume 스트림 SeedSequence(scene.seed 또는 run.seed).spawn(5)[4]를 더합니다. 없으면 만들지 않습니다.
+- UF-09-05 run_scenario: input_hash에 land_cover 파일 sha256(분류, 수관 높이)을 더하고, profile 단계에 land_cover·volume을 더합니다. IF-12에 GeoScene.land_cover를 그대로 넘깁니다.
+- UF-09-08 run_raytracing_benchmark: 기록 파일 p1_volume_georeg0.json과 추가 필드(land_cover 단계 시간, 체적·수면 부산란체 수)를 더합니다(REQ-049).
+
 ---
 
 ## IF-10: 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
@@ -982,6 +1100,12 @@ Output: traced (TracedScene), warnings
       Note: 블록 계획·BVH·블록별 가시성·사슬·혼합 경로를 조립하고, 등가 산란체를 Scatterers 뒤에 덧붙임(pattern_id −1, σ = |amp|², phase0 = arg amp, tri_id −1, pol_phase 0). Illumination과 RaytracingSummary(families Σ|a|², 차수별 수, 단계 시간)를 채우고 MESH_FACE_GRAZING 경고를 냄. 방어 시험: 앞 N행이 입력과 바이트 동일, 비유한 값 없음, row_blocks 범위.
       Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-032 ~ REQ-035 통합 시험(tests/integration/test_building_shadow_integration.py, tests/integration/test_mesh_canonical_rcs_integration.py, tests/integration/test_double_bounce_integration.py, tests/integration/test_block_vs_pulse_integration.py)
 
+
+P1-5 개정 (2026-12-17, 새 UF 없음, 체적 행이 없으면 경로 불변)
+
+- UF-10-04 compute_visibility: 체적 행은 tri_id = −1 규칙(출발점 p + 1e-6 m·û, 속한 면 제외 없음)으로 단일 산란 가시성을 판정합니다. 바뀌는 식은 없습니다.
+- UF-10-09 trace_mixed_paths: 후보 부산란체에서 Scatterers.volume_rows를 뺍니다. 감쇠(CanopyRows)는 a_s에 곱하지 않습니다(Q-54, P15-D3).
+
 ---
 
 ## IF-11: 지리 자료 → 장면 메시 표적 (2026-12-14)
@@ -1027,6 +1151,25 @@ Output: geo_scene (GeoScene)
       Note: DEM·건물 읽기 → region 영역의 지형 메시 → 건물(포함 건물 윤곽과 겹치는 셀까지 지형 확장) → GeoScene 조립(records는 표 행 순서, 조각마다 한 항목, source에 sha256·crs·table). 방어 시험: 같은 입력 두 번이면 비트 동일, 포함 건물의 꼭짓점이 모두 지형 메시 수평 투영 안.
       Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-038·REQ-039 통합 시험(tests/integration/test_geo_scene_integration.py)
 
+
+P1-5 추가 (2026-12-17)
+
+[→ sequential: UF-11-07 안에서 land_cover가 있으면 UF-11-08 → 영역 화소 수·분류표 확인 → GeoScene.land_cover. UF-11-09는 IF-03·IF-12가 부름]
+
+├── UF-11-08: read_land_cover_rasters
+│     Input:  land_cover spec {file, canopy_height {file, codes, min_height_m} | None, classes}, base_dir Path | None → Output: LandCover(classes, canopy_m, lon0_deg, lat0_deg, step_deg, files, class_table, canopy_codes, min_height_m) | ConfigError
+│     Note: PIL로 단일 밴드 uint8, EPSG 4326, 회전 없음, ModelTiepoint·ModelPixelScale을 확인(source_unreadable, unsupported_format, unsupported_crs). 두 파일의 원점·화소 크기·행열 수가 다르면 conflicting_fields
+│     Verification Owner: UF-local
+│
+└── UF-11-09: lookup_land_cover              [UF-06-04 사용]
+      Input:  LandCover, points_enu float64 [n,3] m, EnuFrame → Output: codes uint8 [n], canopy_h_m float64 [n](volume이 아니면 0), source int8 [n](0 없음, 1 data, 2 default, 3 clipped)
+      Note: ENU → 측지(UF-06-04) → 화소 (⌊(lat0 − lat)/step⌋, ⌊(lon − lon0)/step⌋). canopy_codes 분류는 화소 값(nodata 255·min_height_m 미만 → 분류 기본값, 60 m 초과 → 60 m). 영역 밖 화소는 호출하지 않음(UF-11-07이 덮임을 보장)
+      Verification Owner: UF-local
+
+P1-5 개정 (2026-12-17)
+
+- UF-11-07 assemble_geo_scene: land_cover가 있으면 UF-11-08로 읽고, region 사각형의 측지 범위를 덮는지(out_of_range), 화소 중심 기준 영역 안 분류별 화소 수(class_pixels), 그 코드가 모두 분류표에 있는지(missing_required, detail에 코드), 지면 표본 위치의 nodata(out_of_range)를 확인해 GeoScene.land_cover에 둡니다. land_cover가 없으면 경로 불변입니다.
+
 ---
 
 ## IF-12: 장면 정답 지도 (2026-12-14)
@@ -1055,6 +1198,16 @@ Output: truth (TruthMaps)
       Input:  geo_scene, grid, track_origin_m, track_dir → Output: TruthMaps
       Note: terrain_height = 지형점 z, building = 지형점을 담는 포함 건물의 records 순번(1부터), shadow = 윤곽 밖 지형점에서 UF-12-02(자기 건물 제외 없음)가 막힘, material = 지붕·벽(UF-12-03) > 지면(윤곽 밖 지형점) > 0. 방어 시험: 지도 크기가 격자와 같고, building ≠ 0인 화소는 shadow = 0, 같은 입력이면 비트 동일.
       Verification Owner: guard-rail + IF-chain — 사슬 동작은 REQ-040 통합 시험(tests/integration/test_truth_maps_integration.py)
+
+
+P1-5 추가 (2026-12-17)
+
+└── UF-12-05: rasterize_land_cover_truth     [depends on UF-12-01, UF-11-09]
+      Input:  지형 점 float64 [Ny,Nx,3](UF-12-01, NaN = 없음), LandCover, EnuFrame, material uint8 [Ny,Nx](지붕·벽·지면을 채운 것) → Output: material uint8 [Ny,Nx](4 식생·5 물 추가), canopy_height_m float32 [Ny,Nx], land_cover_code uint8 [Ny,Nx]
+      Note: 지형 점마다 UF-11-09로 분류를 구해, material이 1(지면)인 화소만 volume이면 4, water면 5로 바꿈(지붕 > 벽 > 식생·물 > 지면). canopy_height_m은 volume 화소의 h_v, 그 밖 0. land_cover_code는 material이 1·4·5인 화소의 분류 코드, 그 밖 0
+      Verification Owner: UF-local
+
+P1-5 개정 (2026-12-17): UF-12-04 assemble_truth_maps — GeoScene.land_cover가 있으면 UF-12-05를 불러 material과 TruthMaps.canopy_height_m을 채웁니다. 없으면 canopy_height_m = None이고 경로 불변입니다.
 
 ---
 
@@ -1207,6 +1360,20 @@ Output: truth (TruthMaps)
 | UF-12-03 | IF-12 | rasterize_building_layover | 각기둥, 지형, BPGrid, float64 [3] ×2, float64 | uint8 [Ny,Nx] ×2 | UF-local |
 | UF-12-04 | IF-12 | assemble_truth_maps | GeoScene, BPGrid, float64 [3] ×2 | TruthMaps | guard-rail + IF-chain |
 | UF-08-38 | IF-08 | measure_truth_consistency | float32 [Ny,Nx], uint8 [Ny,Nx] ×3, int32 [Ny,Nx], BPGrid, float64 ×2, 처리 창 2개(선택, 부엽 보호 2026-12-16) | dict | UF-local |
+| UF-01-12 | IF-01 | check_volume_water_rules | Mapping[str, ConfigValue], DerivedQuantities | None \| ConfigError | UF-local |
+| UF-03-24 | IF-03 | compute_wind_sea_spectrum | float64, float64 [n] ×2 | float64 [n] ×3 | UF-local |
+| UF-03-25 | IF-03 | sample_volume_scatterers | 수평 영역, h_v, float64 ×2, int, float64, float64 [3], Generator | partial Scatterers, float64 [n,3], CanopyRows | UF-local |
+| UF-03-26 | IF-03 | evaluate_volume_channel_amplitude | channel, float64 [n,3] ×2 | float64 [n] | UF-local |
+| UF-03-27 | IF-03 | assign_land_cover_models | partial Scatterers, SceneMesh, LandCover, EnuFrame, 분류표, Generator | int16 [n], CanopyRows, 패턴 묶음, partial Scatterers | guard-rail + IF-chain |
+| UF-04-17 | IF-04 | compute_canopy_attenuation | float64 [n], float64 [n,3], float64 [n], float64 [n,3] | float64 [n] | UF-local |
+| UF-08-39 | IF-08 | predict_volume_sigma0 | float64 [n], float64 ×2, channel, float64 [n] ×5 | float64 [n] ×2 | UF-local |
+| UF-08-40 | IF-08 | predict_rvog_coherence | float64 ×6 | complex128, float64 | UF-local |
+| UF-08-41 | IF-08 | predict_wind_sea_sigma0 | float64 ×2, complex128, float64, float64 [n] ×2, channel | float64 [n] ×3 | UF-local |
+| UF-08-42 | IF-08 | measure_vegetation_consistency | float32 [Ny,Nx], 정답 지도, BPGrid, 분류표, 지면 모델, float64 ×2, 처리 창 | dict | UF-local |
+| UF-08-43 | IF-08 | measure_volume_shadow_zones | float32 [Ny,Nx], BPGrid, 건물 기하, float64 ×4 | dict | UF-local |
+| UF-11-08 | IF-11 | read_land_cover_rasters | land_cover spec, Path \| None | LandCover | UF-local |
+| UF-11-09 | IF-11 | lookup_land_cover | LandCover, float64 [n,3], EnuFrame | uint8 [n], float64 [n], int8 [n] | UF-local |
+| UF-12-05 | IF-12 | rasterize_land_cover_truth | float64 [Ny,Nx,3], LandCover, EnuFrame, uint8 [Ny,Nx] | uint8 [Ny,Nx] ×2, float32 [Ny,Nx] | UF-local |
 
 **Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
 
@@ -1230,6 +1397,12 @@ Output: truth (TruthMaps)
 - geo 표적이 없으면 모두 기존 경로 그대로입니다.
 - UF-12-01 ~ UF-12-03은 작은 합성 기하(평탄·경사 지형, 상자 건물)에서 해석값과 단독으로 대조할 수 있어 UF-local입니다. 실제 장면 판정은 UF-12-04의 IF-chain 시험과 REQ-041 E2E가 합니다.
 - 공유 UF: IF-11은 UF-06-04 convert_enu_geodetic을 그대로 부릅니다.
+**P1-5 추가(2026-12-17):** 14개(UF-local 13, guard-rail + IF-chain 1), 누계 159개. 새 IF는 없습니다.
+
+- 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-08, UF-02-05, UF-03-04, UF-03-05, UF-03-14, UF-03-17, UF-04-07, UF-04-15, UF-07-01 ~ UF-07-04, UF-08-12, UF-08-18, UF-08-24, UF-08-30, UF-09-01, UF-09-05, UF-09-08, UF-10-04, UF-10-09, UF-11-07, UF-12-04.
+- 체적 표적·bragg_wind 면·land_cover가 없으면 모두 기존 경로 그대로입니다.
+- UF-03-25·UF-03-26·UF-04-17은 작은 합성 입력(평판 층, 고정 쌍극자, 해석 감쇠)에서 해석값과 대조할 수 있어 UF-local입니다. 영상 수준 판정은 REQ-044 ~ REQ-047 통합 시험입니다.
+- 공유 UF: UF-11-09는 IF-03(UF-03-27)과 IF-12(UF-12-05)가 부르고, UF-06-04를 씁니다.
 
 ## REQ → UF 추적 (요약)
 
@@ -1277,3 +1450,10 @@ Output: truth (TruthMaps)
 | REQ-040 | UF-12-01 ~ UF-12-04, UF-07-02 ~ UF-07-04, UF-09-05 |
 | REQ-041 | UF-08-38, UF-08-12, UF-12-04 |
 | REQ-042 | UF-09-08, UF-09-05 |
+| REQ-043 | UF-01-02, UF-01-12, UF-11-07 ~ UF-11-09, UF-03-27, UF-07-02, UF-09-05 |
+| REQ-044 | UF-01-12, UF-03-05, UF-03-25, UF-03-26, UF-04-07, UF-04-17, UF-08-39, UF-08-12 |
+| REQ-045 | UF-03-26, UF-09-01, UF-08-18, UF-08-24, UF-08-30, UF-08-40 |
+| REQ-046 | UF-01-08, UF-01-12, UF-02-05, UF-03-14, UF-03-17, UF-03-24, UF-08-41, UF-08-12 |
+| REQ-047 | UF-01-12, UF-03-05, UF-10-04, UF-10-09, UF-08-43 |
+| REQ-048 | UF-11-09, UF-12-04, UF-12-05, UF-07-04, UF-08-42, UF-09-05 |
+| REQ-049 | UF-04-15, UF-09-05, UF-09-08 |

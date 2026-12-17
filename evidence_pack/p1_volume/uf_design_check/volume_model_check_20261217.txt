@@ -1,0 +1,8 @@
+h_v  5.0 m ke 0.5 dB/m g0 -10.0 dB: sigma0 vv -12.456 hh -12.448 pred -12.454 dB | hv/vv -4.769 dB (pred -4.771) | |rho_hhvv| 0.3332 (pred 0.3333)
+h_v 15.0 m ke 0.15 dB/m g0 -10.0 dB: sigma0 vv -12.641 hh -12.643 pred -12.646 dB | hv/vv -4.784 dB (pred -4.771) | |rho_hhvv| 0.3324 (pred 0.3333)
+h_v 20.0 m ke 0.8 dB/m g0 -7.0 dB: sigma0 vv  -8.501 hh  -8.512 pred  -8.505 dB | hv/vv -4.755 dB (pred -4.771) | |rho_hhvv| 0.3351 (pred 0.3333)
+RVoG h_v 15.0 ke 0.15 kz 0.109 mu 0.0: closed |g| 0.903198 arg 1.018302 | quad |g| 0.903198 arg 1.018302 | diff 1.0e-11
+RVoG h_v 15.0 ke 0.15 kz 0.218 mu 0.0: closed |g| 0.653792 arg 2.096432 | quad |g| 0.653792 arg 2.096432 | diff 2.0e-11
+RVoG h_v 15.0 ke 0.15 kz 0.218 mu 0.5: closed |g| 0.394065 arg 1.275627 | quad |g| 0.394065 arg 1.275627 | diff 1.3e-11
+RVoG h_v 15.0 ke 0.0 kz 0.218 mu 0.0: closed |g| 0.610361 arg 1.635000 | quad |g| 0.610361 arg 1.635000 | diff 1.4e-11
+RVoG h_v 15.0 ke 0.15 kz 0.0 mu 0.0: closed |g| 1.000000 arg 0.000000 | quad |g| 1.000000 arg 0.000000 | diff 0.0e+00

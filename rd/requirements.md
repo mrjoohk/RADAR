@@ -1340,16 +1340,16 @@
 - Inputs:
     REQ-041의 GEOREG0 config(X 대역, max_order 1) + land_cover {file worldcover_aoi.tif, canopy_height {file canopy_height_aoi.tif, codes [10], min_height_m 2}, classes {10: volume(canopy_height_m 15, κ_e 0.8 dB/m, γ⁰_v −7 dB), 20: volume(2 m, 1.5 dB/m, −10 dB), 30: volume(0.5 m, 3.0 dB/m, −13 dB), 40: volume(1.0 m, 2.5 dB/m, −11 dB), 50: ground, 60: ground, 80: water(U10 5 m/s, wind_dir_deg 0, material water {salinity_ppt 0, temp_c 15})}}. GEOREG0에는 코드 20·80이 없어 그 분류는 모델·재질을 만들지 않습니다(REQ-043). 분류표 값은 장면 매개변수입니다(P1-A46). output.products에 truth_maps
 - Outputs:
-    산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 여섯: P1-4의 다섯 + land_cover를 쓸 때만 만드는 truth_canopy_height_m), truth_material 값 {0 없음, 1 지면, 2 지붕, 3 벽, 4 식생, 5 물}, metadata.scene_geo.land_cover, metrics.json의 vegetation_consistency: {measured_mean_db, predicted_mean_db, diff_db, n_pixels}
+    산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 일곱: P1-4의 다섯 + land_cover를 쓸 때만 만드는 truth_canopy_height_m과 truth_land_cover_code(지형 점의 분류 코드, uint8, 지형 점 없음·지붕·벽 화소 0). 2026-12-17 UF 설계 개정: 분류별 κ·γ⁰_v로 예측하려면 화소의 분류가 필요함), truth_material 값 {0 없음, 1 지면, 2 지붕, 3 벽, 4 식생, 5 물}, metadata.scene_geo.land_cover, metrics.json의 vegetation_consistency: {measured_mean_db, predicted_mean_db, diff_db, n_pixels}
 - Constraints:
     정답 지도의 4·5: 지형 점(P1-4 정답 지도의 지형 표본)의 분류가 volume이면 4, water면 5입니다(수관 높이만큼 옮겨 보이는 위치가 아니라 지형 점 기준). 우선순위는 지붕 > 벽 > 식생·물 > 지면이라, 4·5는 1만 대신합니다. truth_canopy_height_m은 같은 지형 점에 배정된 h_v(식생 밖 0)입니다.
     식생 화소: truth_material = 4, truth_shadow = truth_layover = 0, 식생 영역 경계에서 거리 방향 (max h_v · cot θ_i + 2 지거리 셀), 방위 방향 2 방위 셀 넘게 떨어진 화소. max h_v는 장면 전체 h_v의 최댓값, θ_i는 σ⁰ 산출물의 입사각(개구 중심, 영상 격자 평면 기준)입니다. 부엽 보호는 REQ-041의 방식에서 기준만 식생 예측 평균으로 바꿔 적용합니다(누설이 그보다 10 dB 넘게 낮은 화소만 씀).
-    판정량은 σ⁰ 산출물(σ⁰ = β⁰·sin θ_i, 영상 격자 평면 기준)입니다. 예측: 화소마다 truth_canopy_height_m, 분류표 값, 정답 지도 지형의 경사(α, 거리 방향 성분 α_r)와 국부 입사각 θ_n으로 경사 체적 예측식(P1-5 제약 "체적 예측식")의 σ⁰_h를 구하고, 영상 격자 면적 환산 F = sin θ_i cos α_r / sin(θ_i − α_r)를 곱해 선형 평균합니다. 지면 항은 P1-4 지면 surface 모델 값에 τ²를 곱합니다.
+    판정량은 σ⁰ 산출물(σ⁰ = β⁰·sin θ_i, 영상 격자 평면 기준)입니다. 예측: 화소마다 truth_canopy_height_m, truth_land_cover_code로 고른 분류표 값, 정답 지도 지형의 경사(α, 거리 방향 성분 α_r)와 국부 입사각 θ_n으로 경사 체적 예측식(P1-5 제약 "체적 예측식")의 σ⁰_h를 구하고, 영상 격자 면적 환산 F = sin θ_i cos α_r / sin(θ_i − α_r)를 곱해 선형 평균합니다. 지면 항은 P1-4 지면 surface 모델 값에 τ²를 곱합니다.
     정답 지도는 지리 자료와 분류표만으로 계산합니다(IF-10 결과를 쓰지 않음).
 - Acceptance Criteria:
     Given 위 config,
     When  CPU에서 실행하면,
-    Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체(체적 포함)가 10⁷개 이하이며, 정답 지도 여섯과 metadata.scene_geo.land_cover가 기록되고, truth_material ∈ {1, 4, 5}인 화소 가운데 4의 비율이 영역 안·건물 윤곽 밖 지형 메시 면적의 volume 분류 비율 대비 ±2 %p이다.
+    Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체(체적 포함)가 10⁷개 이하이며, 정답 지도 일곱과 metadata.scene_geo.land_cover가 기록되고, truth_material ∈ {1, 4, 5}인 화소 가운데 4의 비율이 영역 안·건물 윤곽 밖 지형 메시 면적의 volume 분류 비율 대비 ±2 %p이다.
     Given 위 실행 결과,
     When  식생 화소의 σ⁰ 평균을 예측과 비교하면,
     Then  diff_db가 ±1 dB 안이고 식생 화소가 10³개 이상이다.

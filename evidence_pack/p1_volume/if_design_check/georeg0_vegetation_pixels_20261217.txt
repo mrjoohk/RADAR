@@ -1,0 +1,6 @@
+tree area in GEOREG0 (1 m grid): 39642 m2
+tree, max data h_v 24 m: margin range 25 m, azimuth 12 m -> 3508 m2 = 7028 SLC pixels
+tree, h_v 15 m: margin range 16 m, azimuth 12 m -> 5664 m2 = 11348 SLC pixels
+all volume classes (10, 30, 40), max data h_v 24 m: margin range 25 m, azimuth 12 m -> 3834 m2 = 7681 SLC pixels
+all volume classes (10, 30, 40), h_v 15 m: margin range 16 m, azimuth 12 m -> 6645 m2 = 13313 SLC pixels
+canopy height of tree pixels (1 m grid, valid): median 16.0 m
