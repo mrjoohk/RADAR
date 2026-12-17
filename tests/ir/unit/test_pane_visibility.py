@@ -1,11 +1,13 @@
-"""REQ-030 sunlight through panes in the thermal geometry (UF-04-14) and the solar transmittance field (UF-02-07)."""
+"""REQ-030 sunlight through panes in the thermal geometry (UF-04-14), panes behind panes (REQ-033) and the solar
+transmittance field (UF-02-07)."""
 from __future__ import annotations
 
 import numpy as np
 import pytest
 
 from irsim.errors import ConfigError, RenderError
-from irsim.render.thermal_geometry import FacetVisibility, PaneVisibility, lit_fraction, sky_view_factors
+from irsim.render.thermal_geometry import (FacetVisibility, PaneVisibility, lit_fraction, pane_crossings, sky_view_factors,
+                                          transmission)
 from irsim.scene.thermal_scene import build_thermal_material
 from irsim.thermal.facets import build_thermal_facets
 from irsim.types import GroundModel, SceneMesh, SunState
@@ -104,3 +106,79 @@ def test_solar_transmittance_field():
         with pytest.raises(ConfigError) as exc:
             build_thermal_material("g", _thermal(solar_transmittance=bad))
         assert exc.value.violated_rule == "out_of_range"
+
+
+# Stacked panes (REQ-033): C τ 0.8 over x ∈ [−2, 2] (z 3), D τ 0.8 over x ∈ [−1, 2] (z 4), E τ 0.5 over x ∈ [0, 2]
+# (z 5) and an opaque strip over x ∈ [1.5, 2] (z 6), all |y| < 2.
+STACK = [(-2.0, 2.0, 3.0, 0.8), (-1.0, 2.0, 4.0, 0.8), (0.0, 2.0, 5.0, 0.5), (1.5, 2.0, 6.0, 0.0)]
+
+
+def _stack_setup():
+    v = np.array([p for x0, x1, z, _ in STACK for p in _quad(x0, x1, -2, 2, z)], dtype=float)
+    f = np.array([[q, q + 1, q + 2] if k == 0 else [q, q + 2, q + 3] for q in range(0, 16, 4) for k in (0, 1)],
+                 np.int32)
+    n = len(f)
+    tri = v[f]
+    area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1) / 2
+    k = np.zeros(n, np.int16)
+    mesh = SceneMesh(v, f, np.tile([0.0, 0.0, 1.0], (n, 1)), area, k, k, k, np.full(n, 300.0), ("m",))
+    fac, pts = build_thermal_facets(mesh, GroundModel((), 0, 300.0), 0.5, (-3.0, 3.0, -3.0, 3.0), 16,
+                                    np.random.default_rng(7))
+    tau = np.repeat([t for *_, t in STACK], 2)
+    return mesh, fac, pts, tau
+
+
+def _stack_expected(pts):
+    x, y = pts[..., 0], pts[..., 1]
+    e = np.ones(x.shape)
+    for x0, x1, z, t in STACK:
+        e = np.where((np.abs(y) < 2) & (x > x0) & (x < x1) & (pts[..., 2] < z), e * t, e)
+    return e
+
+
+def test_stacked_panes_multiply_their_transmittances():
+    """REQ-033: Given panes C (0.8), D (0.8), E (0.5) stacked partly over each other and an opaque strip on top,
+    When the zenith sun's lit fraction of the ground cells is taken, Then each cell is the mean over its
+    sample points of 0 under the strip, else the product of every pane above (0.8, 0.64, 0.32 or 1) to 1e-12,
+    and the crossing counts per pane group are 0, 1 or 2 (τ 0.8) and 0 or 1 (τ 0.5)."""
+    mesh, fac, pts, tau = _stack_setup()
+    pv = PaneVisibility(fac, pts, mesh, tau)
+    w = np.array([0.0, 0.0, 1.0])
+    ground = fac.kind == 1
+    got = pv.fraction(w)[ground]
+    assert np.allclose(got, _stack_expected(pts[ground]).mean(axis=-1), rtol=0, atol=1e-12)
+    for v in (0.32, 0.64, 0.8, 1.0, 0.0):
+        assert np.any(np.isclose(got, v, atol=1e-12)), v
+    assert pv.taus == [0.5, 0.8]
+    dark, counts = pane_crossings(mesh, pts[ground].reshape(-1, 3), w, pv.group, 2)
+    assert counts[:, 1].max() == 2 and counts[:, 0].max() == 1 and dark.any()
+    tr = transmission(dark, counts, pv.taus)
+    assert np.allclose(tr, _stack_expected(pts[ground]).reshape(-1), rtol=0, atol=1e-15)
+
+
+def test_too_many_pane_groups():
+    """Given twelve distinct pane transmittances, When PaneVisibility is built, Then RenderError(too_many_pane_groups)."""
+    mesh, fac, pts = _setup()
+    big = SceneMesh(np.tile(mesh.vertices, (2, 1)), np.vstack([mesh.faces, mesh.faces + len(mesh.vertices)]),
+                    np.vstack([mesh.normal] * 2), np.concatenate([mesh.area_m2] * 2), *(np.zeros(12, np.int16),) * 3,
+                    np.full(12, 300.0), ("m",))
+    with pytest.raises(RenderError, match="too_many_pane_groups"):
+        PaneVisibility(fac, pts, big, np.linspace(0.1, 0.9, 12))
+
+
+@pytest.mark.gpu
+def test_stacked_panes_gpu_identical():
+    """REQ-033: Given the stacked panes, When the lit fraction is taken on the GPU for five sun directions,
+    Then it equals the CPU bit for bit, also when the GPU instance shares the device points of a full
+    FacetVisibility."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CUDA device")
+    mesh, fac, pts, tau = _stack_setup()
+    cpu = PaneVisibility(fac, pts, mesh, tau)
+    gpu = PaneVisibility(fac, pts, mesh, tau, "gpu")
+    shared = PaneVisibility(fac, pts, mesh, tau, "gpu", full=FacetVisibility(fac, pts, mesh, "gpu"))
+    for w in ([0.0, 0.0, 1.0], [0.3, 0.1, 0.95], [-0.5, 0.2, 0.84], [0.1, -0.7, 0.7], [0.9, 0.0, 0.2]):
+        w = np.asarray(w) / np.linalg.norm(w)
+        a = cpu.fraction(w)
+        assert np.array_equal(a, gpu.fraction(w)) and np.array_equal(a, shared.fraction(w))

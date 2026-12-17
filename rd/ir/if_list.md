@@ -184,14 +184,14 @@
     근평면은 1 m입니다. 근평면 뒤 삼각형은 버리고, 걸친 삼각형은 잘라 다각형을 삼각분할합니다.
     지면은 해석 평면 교차이고, 객체 깊이와 비교해 가까운 쪽을 고릅니다(D-IR2).
     그림자 지도 범위는 렌더링된 표본 점들의 경계 상자 + 객체 경계 상자입니다. 텍셀 수가 8192²를 넘으면 텍셀을 키우고 실제 값을 metadata에 기록합니다.
-    (REQ-030) 열 질의: τ_s > 0 면을 판으로 보는 PaneVisibility(fraction(w) = V_K + Σ τ_k·(V_{k−1} − V_k))가 lit_fraction과 단파 하늘 조망에 쓰입니다. 장파 하늘 조망은 모든 면이 가립니다.
+    (REQ-030) 열 질의: τ_s > 0 면을 판으로 보는 PaneVisibility가 lit_fraction과 단파 하늘 조망에 쓰입니다. 표본점마다 불투명 면이 앞에 있으면 0, 아니면 앞에 있는 판마다 τ를 곱합니다(REQ-033). 장파 하늘 조망은 모든 면이 가립니다.
     (REQ-029) 판은 그림자 지도에서 빠지고, 서로 다른 τ마다 판만 그린 그림자 지도를 하나씩 더 만들어 그 지도가 가리는 점의 sun_factor에 τ를 곱합니다. 판이 없으면 결과가 이전과 같습니다.
     (REQ-032) 래스터 계약에 선택 인자 below(float32 [H,W])가 있어 q < below인 조각만 남깁니다. 판 층과 τ별 판 그림자 지도는 이것으로 render.max_glass_layers장까지 벗기고, 판 층은 GlassLayer.behind로 이어집니다.
 - Failure Modes:
     - 래스터 엔진 실패·메모리 부족 → RenderError(detail), GPU면 IF-11의 fallback 규칙
     - 투영 결과 NaN/Inf → RenderError("non_finite_projection")
     - 엔진 이름이 등록되지 않음 → ConfigError(key="render.engine", violated_rule="unknown_engine")
-- Linked REQs: REQ-006, REQ-014, REQ-029, REQ-030, REQ-032
+- Linked REQs: REQ-006, REQ-014, REQ-029, REQ-030, REQ-032, REQ-033
 
 ---
 
@@ -427,6 +427,7 @@
 | REQ-030 | IF-02, IF-04, IF-05 | COVERED |
 | REQ-031 | IF-01, IF-05 | COVERED |
 | REQ-032 | IF-01, IF-04, IF-07 | COVERED |
+| REQ-033 | IF-04 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

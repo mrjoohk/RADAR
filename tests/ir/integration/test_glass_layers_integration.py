@@ -222,3 +222,35 @@ def test_run_warns_when_panes_are_truncated(tmp_path):
     for bad in (0, 17):
         with pytest.raises(ConfigError, match="out_of_range"):
             validate_ir_config(_config(tmp_path, "MW0", NIGHT, max_layers=bad))
+
+
+def test_double_glazing_dims_the_sun_in_the_thermal_model(tmp_path):
+    """REQ-033: Given a concrete slab under a single glass_window roof (z 3) versus a double one (z 3 and 3.1, solar
+    transmittance 0.775 each), run through P1 at local noon, When the face temperatures are compared, Then the
+    slab under the double roof is at least 1.5 K cooler (it gets 0.775² instead of 0.775 of the sun) and the
+    slab in the open, outside both roofs, agrees within 0.05 K."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from ir_support import p1_config
+
+    face = {}
+    for name, roofs in (("single", (3.0,)), ("double", (3.0, 3.1))):
+        d = tmp_path / name
+        d.mkdir()
+        lines = ["v -2 -2 0.05", "v 2 -2 0.05", "v 2 2 0.05", "v -2 2 0.05",
+                 "v 8 -2 0.05", "v 12 -2 0.05", "v 12 2 0.05", "v 8 2 0.05"]
+        for z in roofs:
+            lines += [f"v -4 -4 {z}", f"v 4 -4 {z}", f"v 4 4 {z}", f"v -4 4 {z}"]
+        lines += ["usemtl slab", "f 1 2 3 4", "f 5 6 7 8", "usemtl glass"]
+        lines += [f"f {9 + 4 * i} {10 + 4 * i} {11 + 4 * i} {12 + 4 * i}" for i in range(len(roofs))]
+        obj = d / "scene.obj"
+        obj.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        cfg = p1_config(d, objects=[{"id": "scene", "mesh_path": str(obj), "axes": "z_up", "parts": {
+            "slab": {"material": "concrete_pavement"}, "glass": {"material": "glass_window"}}}],
+            thermal_over={"max_facet_m": 1.0})
+        cfg["output"] = {"truth": ["object_id"], "face_temperature": True}
+        run_ir_scenario(cfg, d / "run", backend="cpu")
+        face[name] = np.load(d / "run" / "face_temperature_k.npy")[0].astype(np.float64)
+    under = face["single"][0:2].mean() - face["double"][0:2].mean()
+    assert under >= 1.5, under
+    assert abs(face["single"][2:4].mean() - face["double"][2:4].mean()) <= 0.05

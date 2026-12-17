@@ -978,7 +978,7 @@
     단파 하늘 조망 V_sky,sw [N_f]: 산란 햇빛(DHI)의 가중, 판은 τ_s만큼 통과
     장파 하늘 조망 V_sky는 그대로(유리는 장파에 불투명)
 - Constraints:
-    τ_s가 서로 다른 판 무리 g_1 … g_K와 불투명 면만 가릴 때의 비율 V_0, 무리를 차례로 더한 V_k로 lit = V_K + Σ τ_k·(V_{k−1} − V_k)입니다. 한 점은 한 번만 τ를 받습니다(A19).
+    표본점마다 불투명 면이 태양 쪽에 있으면 0, 아니면 그쪽 판마다 τ_s를 곱한 값의 평균이 lit입니다(판 뒤의 판은 REQ-033 이후).
     판이 없으면 열 계산 결과가 이전과 같습니다. 판 안의 공기는 풀지 않습니다(A19).
 - Acceptance Criteria:
     Given 불투명 띠가 일부를 덮은 두 판(τ 0.8, 0.5)과 그 아래 지면 셀, 천정의 태양,
@@ -1051,7 +1051,7 @@
 - Constraints:
     판 층 k는 판만의 래스터에서 1/z가 층 k−1의 (1 − 1e-5)배보다 작은 조각만 남겨 구합니다(깊이 벗기기). 태양 쪽은 τ가 같은 판끼리 그림자 지도를 같은 방법(1 mm + 2⁻²⁰|q| 간격)으로 벗깁니다.
     합성은 뒤에서부터 L ← L_k + τ_k·(L − L_path)입니다. 진실 레이어는 첫 판입니다. max_glass_layers = 1이면 REQ-029와 같습니다.
-    열 모델(REQ-030)의 판 가림은 바꾸지 않습니다(A19).
+    열 모델의 판 가림은 REQ-033에서 같은 규칙(판마다 τ)으로 바꿨습니다.
 - Acceptance Criteria:
     Given 350 K 판(ε 0.9) 위 판 A(ε 0.25, τ 0.5, 300 K)와 그 위 판 B(ε 0.3, τ 0.4, 310 K)를 밤에 MW로 볼 때,
     When  렌더링·합성하면,
@@ -1068,6 +1068,38 @@
     E2E:         evidence_pack/ir/glass/greenhouse.py (SWIR 시연, 다시 실행)
 - Evidence:
     evidence_pack/ir/glass/greenhouse.json, greenhouse_swir.png
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
+### REQ-033 — 판 뒤의 판(열 모델)
+- ID: REQ-033
+- Title: 열 모델의 햇빛이 지나는 판마다 τ_s만큼 줄어든다
+- Context: REQ-030의 판 가림은 τ가 같은 판 무리에서 한 번만 τ를 주어, 복층 유리나 온실 너머의 땅이 받는 햇빛이 많게 나왔습니다. 영상(REQ-032)과 규칙이 달랐습니다.
+- Inputs:
+    소재 thermal 절의 solar_transmittance(REQ-030), 서로 다른 값 ≤ 8
+- Outputs:
+    면별 일사 비율 lit [N_f]과 단파 하늘 조망 V_sky,sw [N_f]: 표본점마다 불투명 면이 앞이면 0, 아니면 Π_g τ_g^(n_g)의 평균
+- Constraints:
+    판 수 n_g는 정수로 세고 곱은 무리 순서대로, 면 값은 표본 순서대로 더합니다. 그래서 CPU·GPU가 비트 단위로 같습니다.
+    한 방향의 질의는 판 무리 수와 무관하게 한 번입니다(이전에는 무리 수 + 1번).
+    판이 겹치지 않으면 결과가 REQ-030과 같습니다(합의 반올림 차이만).
+- Acceptance Criteria:
+    Given τ 0.8·0.8·0.5인 판 셋이 일부 겹치고 그 위에 불투명 띠가 있는 장면과 천정의 태양,
+    When  지면 셀의 일사 비율을 구하면,
+    Then  각 셀이 표본점마다 0(띠 아래) 또는 위에 있는 판 τ의 곱(0.8, 0.64, 0.32, 1)의 평균과 1e-12 안에서 같고, GPU가 CPU와 비트 단위로 같다.
+    Given 콘크리트 판 위 glass_window 지붕 한 장 또는 두 장(z 3, 3.1)을 정오에 P1로 실행할 때,
+    When  면 온도를 비교하면,
+    Then  두 장 아래 콘크리트가 1.5 K 이상 차갑고, 지붕 밖 콘크리트는 0.05 K 안에서 같다.
+    Given 서로 다른 τ_s가 9개 이상,
+    When  판 가림을 만들면,
+    Then  RenderError(too_many_pane_groups)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_pane_visibility.py
+    Integration: tests/ir/integration/test_glass_layers_integration.py::test_double_glazing_dims_the_sun_in_the_thermal_model
+    E2E:         evidence_pack/ir/glass/greenhouse_air.py (다시 실행)
+- Evidence:
+    evidence_pack/ir/glass/greenhouse_air.json
     reports/ir/p1_chain/glass_transmission.md
 
 ---

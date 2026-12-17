@@ -240,9 +240,9 @@ Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 │     Note: UF-04-06의 정확 교차를 불투명 거리를 땅 거리 대신 넣어 재사용, 더 가까운 판만 남김
 │     Verification Owner: guard-rail + IF-chain
 │
-└── UF-04-14: pane_visibility              (P1, REQ-030)
+└── UF-04-14: pane_visibility              (P1, REQ-030, REQ-033)
       Input:  facets, 표본점, mesh, tau_s_face [F] → Output: fraction(w) float64 [N_f]
-      Note: 불투명 면 + 판 무리를 차례로 더한 FacetVisibility들로 V_K + Σ τ_k·(V_{k−1} − V_k)
+      Note: 표본점마다 앞의 불투명 면이면 0, 아니면 판 무리별 판 수 n_g로 Π τ_g^(n_g), 표본 평균
       Verification Owner: UF-local
 
 ---

@@ -1090,16 +1090,17 @@
 - Goal: (P1) 판(τ_s > 0 면)을 지나는 빛의 몫을 열 면마다 방향별로 계산한다
 - I/O Contract:
     Input:
-      - facets: ThermalFacets, points: float64 [N_f,S,3], mesh: SceneMesh, tau_face: float64 [F] ∈ [0, 1](면 소재의 τ_s), backend, full: FacetVisibility | None(모든 면이 가리는 기존 질의 재사용)
+      - facets: ThermalFacets, points: float64 [N_f,S,3], mesh: SceneMesh, tau_face: float64 [F] ∈ [0, 1](면 소재의 τ_s, 서로 다른 값 ≤ 8), backend, full: FacetVisibility | None(같은 메시·백엔드면 장치 표본점을 나눠 씀)
     Output:
       - PaneVisibility.fraction(w: float64 [3]) → float64 [N_f] ∈ [0, 1](UF-04-10·11이 FacetVisibility 대신 받음)
 - Algorithm Summary:
-    서로 다른 τ마다 판 무리 g_k를 만들고, 불투명 면만(V_0) → g_1 추가(V_1) → … → 모두(V_K)가 가리는 FacetVisibility를 둡니다.
-    fraction = V_K + Σ_k τ_k·(V_{k−1} − V_k)입니다. 각 표본점은 처음 가린 무리의 τ 하나만 받습니다(A19).
+    표본점마다 w 쪽에 있는 면을 FacetVisibility와 같은 격자·판정으로 찾아, 불투명 면이 있으면 0, 없으면 τ 무리 g마다 센 판 면 수 n_g로 Π_g τ_g^(n_g)입니다(REQ-030, 판 뒤의 판 REQ-033).
+    곱은 무리 순서대로 한 번씩, 면 값은 표본 순서대로 더해 평균합니다. 셈이 정수라 CPU와 GPU(cross_facets 커널)가 비트 단위로 같습니다.
 - Edge Cases:
     - tau_face 길이 ≠ 면 수 또는 τ ∉ [0, 1]: RenderError("bad_tau_face")
-    - 모든 면이 판: V_0은 가림 없음(1)
-    - 판 하나가 다른 판 뒤: 두 τ를 곱하지 않고 하나만(A19)
+    - 서로 다른 τ가 8개 초과: RenderError("too_many_pane_groups")
+    - 판 하나가 다른 판 뒤: 두 τ를 곱함(REQ-033)
+    - 두 판 삼각형의 공유 모서리 위의 점: 두 번 셈(모서리 포함 판정). 흩뿌린 표본점은 확률 0
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -1107,6 +1108,9 @@
       - tests/ir/unit/test_pane_visibility.py::test_sky_view_through_panes_lies_between_opaque_and_open
       - tests/ir/unit/test_pane_visibility.py::test_pane_visibility_rejects_bad_tau
       - tests/ir/unit/test_pane_visibility.py::test_pane_visibility_gpu_identical
+      - tests/ir/unit/test_pane_visibility.py::test_stacked_panes_multiply_their_transmittances
+      - tests/ir/unit/test_pane_visibility.py::test_too_many_pane_groups
+      - tests/ir/unit/test_pane_visibility.py::test_stacked_panes_gpu_identical
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
