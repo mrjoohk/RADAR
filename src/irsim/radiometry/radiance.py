@@ -128,10 +128,11 @@ def p0_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
 def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndarray, v_sky: np.ndarray | None,
                        t_env_k: float | None, materials: Sequence, sun: SunState, e_sun: np.ndarray,
                        atm: AtmosphereState, grid: SpectralGrid, detector_kind: str, origin_m,
-                       chunk: int = DEFAULT_CHUNK, xp=np) -> tuple[SampleRadiance, int]:
+                       chunk: int = DEFAULT_CHUNK, xp=np, opaque: bool = False) -> tuple[SampleRadiance, int]:
     """L = τ_v·[ε(θ_r)·B(T) + f_r·E_sun·τ_s·cos_i + ρ_DHR(θ_r)·(E_sky/π·V + (1 − V)·B(T_env))] + L_path (UF-07-05).
 
-    ρ_DHR = 1 − ε − τ (τ: band transmittance of a pane material, else 0); cos_i carries f_sun as in P0.
+    ρ_DHR = 1 − ε − τ (τ: band transmittance of a pane material, else 0; 0 for every sample when opaque, the
+    opaque pass where a transmissive texel stands on a face drawn opaque); cos_i carries f_sun as in P0.
 
     Returns (radiance, number of samples whose view angle exceeded a directional table's θ_max).
     V = 1 when no thermal result is given. With a CuPy module, gray-lambert samples are computed
@@ -159,7 +160,7 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
     b_env = planck_radiance(lam, np.array([t_env_k]))[0] if (t_env_k is not None and v_sky is not None) else np.zeros(lam.size)
     if xp is not np:
         return _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_term, e_sky, b_env, mats,
-                          atm, lam, c_band, c_det, temp_k, max(chunk, GPU_CHUNK), xp)
+                          atm, lam, c_band, c_det, temp_k, max(chunk, GPU_CHUNK), xp, opaque)
     l_band = np.empty(n)
     l_det = np.empty(n)
     clamped = 0
@@ -183,7 +184,7 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
                     wr = o[None, :] - pts[e][rows]
                     wr = wr / np.linalg.norm(wr, axis=1, keepdims=True)
                     f_r[rows] = model.brdf_eval(np.repeat(s_dir[None, :], rows.size, 0), wr, nrm[e][rows])
-        rho = 1.0 - eps - np.array([mats[int(m)].ir.tau for m in m_c])[:, None]
+        rho = 1.0 - eps - np.array([0.0 if opaque else mats[int(m)].ir.tau for m in m_c])[:, None]
         b = b_u[inv[e]]
         refl = f_r * (cos_i[e, None] * sun_term[None, :]) + rho * (e_sky[None, :] / math.pi * v[e, None]
                                                                    + (1.0 - v[e, None]) * b_env[None, :])
@@ -196,13 +197,14 @@ def p1_sample_radiance(sample: SampleField, mat_idx: np.ndarray, temp_k: np.ndar
 
 
 def _p1_device(shape, mi, t, v, th, cos_r, nrm, pts, o, up, s_dir, cos_i, sun_term, e_sky, b_env, mats, atm, lam,
-               c_band, c_det, temp_k, chunk, xp):                    # pragma: no cover - device dependent
+               c_band, c_det, temp_k, chunk, xp, opaque=False):      # pragma: no cover - device dependent
     """Device path of p1_sample_radiance (same expression, spectral arrays on the device)."""
     n = mi.size
     gray = {k: (m.ir.emis.is_gray_isotropic and m.ir.brdf_kind == "lambert") for k, m in mats.items()}
     eps_scalar = np.array([mats[k].ir.emis.band_value if k in mats and gray.get(k) else np.nan
                            for k in range(max(mats) + 1)]) if mats else np.zeros(0)
-    tau_scalar = np.array([mats[k].ir.tau if k in mats else 0.0 for k in range(max(mats) + 1)]) if mats else np.zeros(0)
+    tau_scalar = np.array([mats[k].ir.tau if k in mats and not opaque else 0.0 for k in range(max(mats) + 1)]) \
+        if mats else np.zeros(0)
     t_u, inv = np.unique(t, return_inverse=True)
     inv = inv.reshape(-1)
     b_u = planck_radiance(lam, t_u, xp)
@@ -297,6 +299,7 @@ class FrameRadiometry:
     truth_temperature_k: np.ndarray    # float32 [ny,nx]
     truth_v_sky: np.ndarray | None
     clamped: int = 0
+    mapped_glass: int = 0              # opaque-pass samples whose texel material transmits (drawn opaque)
 
 
 def centre_samples(a: np.ndarray, s: int, margin: int, ny: int, nx: int) -> np.ndarray:
@@ -325,19 +328,22 @@ def compute_radiometry(sample: SampleField, mesh: SceneMesh, ground: GroundModel
     inv = inverter if inverter is not None else BrightnessInverter(grid)
     tau_of = np.array([getattr(m.ir, "tau", 0.0) for m in materials], dtype=np.float64)   # material-index order
 
-    def layer(smp):
+    def layer(smp, opaque=False):
+        # the opaque pass holds no pane faces; a transmissive texel there is drawn opaque, so it reflects 1 − ε
         mat_l, temp_l, v_l = resolve_material_temperature(smp, mesh, ground, thermal, facets, k)
         if mode == "p0":
             eps_band = np.array([m.ir.emis.band_value for m in materials], dtype=np.float64)
             r = p0_sample_radiance(smp, mat_l, temp_l, eps_band, sun, e_sun, atm, grid, detector_kind,
-                                   chunk if xp is np else GPU_CHUNK, xp, tau_band=tau_of)
+                                   chunk if xp is np else GPU_CHUNK, xp, tau_band=None if opaque else tau_of)
             return mat_l, temp_l, v_l, r, 0
         t_env = None if thermal is None else float(thermal.t_env_k[k])
         r, c = p1_sample_radiance(smp, mat_l, temp_l, v_l, t_env, materials, sun, e_sun, atm, grid,
-                                  detector_kind, origin_m, chunk, xp)
+                                  detector_kind, origin_m, chunk, xp, opaque=opaque)
         return mat_l, temp_l, v_l, r, c
 
-    mat, temp, v_sky, rad, clamped = layer(sample)
+    mat, temp, v_sky, rad, clamped = layer(sample, opaque=True)
+    hit = np.asarray(sample.hit_kind).reshape(-1) == 0
+    mapped = int(np.count_nonzero(tau_of[np.asarray(mat).reshape(-1)[hit]] > 0)) if tau_of.size else 0
     panes = []                                              # first pane, then the panes behind it (REQ-032)
     g = glass
     while g is not None and np.any(g.mask):
@@ -355,4 +361,4 @@ def compute_radiometry(sample: SampleField, mesh: SceneMesh, ground: GroundModel
     ap, tb = pixel_average_radiance(rad.l_band, s, margin, ny, nx, inv, xp)
     truth_t = centre_samples(temp, s, margin, ny, nx).astype(np.float32)
     truth_v = None if v_sky is None else centre_samples(v_sky, s, margin, ny, nx).astype(np.float32)
-    return FrameRadiometry(rad, ap, tb, truth_t, truth_v, clamped)
+    return FrameRadiometry(rad, ap, tb, truth_t, truth_v, clamped, mapped)

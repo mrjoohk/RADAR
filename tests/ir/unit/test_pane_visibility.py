@@ -182,3 +182,22 @@ def test_stacked_panes_gpu_identical():
         w = np.asarray(w) / np.linalg.norm(w)
         a = cpu.fraction(w)
         assert np.array_equal(a, gpu.fraction(w)) and np.array_equal(a, shared.fraction(w))
+
+
+def test_pane_modelled_on_both_sides_counts_once():
+    """Given pane C duplicated with reversed winding at the same place (a two-sided pane), When the zenith lit
+    fraction is taken on the CPU and the GPU, Then it equals the single-pane result (the copy is skipped)."""
+    mesh, fac, pts, tau = _stack_setup()
+    f2 = np.vstack([mesh.faces, mesh.faces[:2, ::-1]])
+    n = len(f2)
+    k = np.zeros(n, np.int16)
+    twin = SceneMesh(mesh.vertices, f2, np.vstack([mesh.normal, -mesh.normal[:2]]),
+                     np.concatenate([mesh.area_m2, mesh.area_m2[:2]]), k, k, k, np.full(n, 300.0), ("m",))
+    tau2 = np.concatenate([tau, tau[:2]])
+    w = np.array([0.0, 0.0, 1.0])
+    one = PaneVisibility(fac, pts, mesh, tau).fraction(w)
+    two = PaneVisibility(fac, pts, twin, tau2)
+    assert np.array_equal(two.group[-2:], [-2, -2]) and np.array_equal(two.fraction(w), one)
+    from radarsim.runner import probe_gpu
+    if probe_gpu():
+        assert np.array_equal(PaneVisibility(fac, pts, twin, tau2, "gpu").fraction(w), one)

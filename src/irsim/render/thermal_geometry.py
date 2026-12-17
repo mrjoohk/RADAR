@@ -144,7 +144,7 @@ MAX_PANE_GROUPS = 8
 def pane_crossings(mesh: SceneMesh, points, w, group: np.ndarray, n_groups: int) -> tuple[np.ndarray, np.ndarray]:
     """Per point: an opaque face ahead along w (bool [N]) and the pane faces ahead per group (int32 [N, G]).
 
-    group (int [F]): −1 for opaque faces, else the pane group 0 … G−1. Counting is order-free, so the
+    group (int [F]): −1 for opaque faces, −2 for faces to skip, else the pane group 0 … G−1. Counting is order-free, so the
     host and the device agree exactly (REQ-033). A point on an edge shared by two pane triangles
     counts both (edges are inclusive so opaque meshes have no gaps); jittered sample points miss
     such edges with probability one.
@@ -160,7 +160,7 @@ def pane_crossings(mesh: SceneMesh, points, w, group: np.ndarray, n_groups: int)
     sel, gen = _ahead_blocks(mesh, p, w, d)
     for face, k in gen():
         g = group[face]
-        d[k[g < 0]] = True
+        d[k[g == -1]] = True
         m = g >= 0
         np.add.at(c, (k[m], g[m]), 1)
     dark[sel] = d[:sel.size]
@@ -295,8 +295,8 @@ void cross_facets(const double* __restrict__ px, const double* __restrict__ py, 
         if (!(e2 >= 0.0)) continue;
         if ((e0 * g[6] + e1 * g[7] + e2 * g[8]) / a2o[t] > z) {
             int k = gid[t];
-            if (k < 0) { dark[p] = 1; return; }
-            counts[(long long)k * np_ + p] += 1;
+            if (k == -1) { dark[p] = 1; return; }
+            if (k >= 0) counts[(long long)k * np_ + p] += 1;
         }
     }
 }
@@ -416,6 +416,23 @@ class FacetVisibility:
                 "cstart": cstart, "ctri": ctri, "cell": cell, "nu": nu, "nv": nv}
 
 
+def _coincident_duplicates(mesh: SceneMesh, pane: np.ndarray) -> np.ndarray:
+    """Pane faces with the same three corners (within 1 µm, any order or winding) as an earlier pane face."""
+    idx = np.nonzero(pane)[0]
+    out = np.zeros(mesh.n_faces, dtype=bool)
+    if idx.size < 2:
+        return out
+    corners = np.round(np.asarray(mesh.vertices)[np.asarray(mesh.faces)[idx]] * 1e6).astype(np.int64)   # [P,3,3]
+    seen: set = set()
+    dup = np.zeros(idx.size, dtype=bool)
+    for i, c in enumerate(corners.tolist()):
+        key = tuple(sorted(map(tuple, c)))
+        dup[i] = key in seen
+        seen.add(key)
+    out[idx[dup]] = True
+    return out
+
+
 class PaneVisibility(FacetVisibility):
     """Visibility through panes (UF-04-14): opaque faces block, each pane passes τ of the light.
 
@@ -436,6 +453,7 @@ class PaneVisibility(FacetVisibility):
         self.group = np.full(mesh.n_faces, -1, dtype=np.int32)
         for g, tau in enumerate(self.taus):
             self.group[tau_face == tau] = g
+        self.group[_coincident_duplicates(mesh, tau_face > 0)] = -2      # a pane modelled on both sides counts once
         want_gpu = backend_kind == "gpu" and mesh.n_faces > 0
         if full is not None and full.mesh is mesh and full.gpu == want_gpu:     # share the device copies
             self.facets, self.points, self.mesh, self.gpu = full.facets, full.points, full.mesh, full.gpu

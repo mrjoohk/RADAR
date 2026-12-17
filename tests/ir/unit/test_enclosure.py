@@ -255,11 +255,13 @@ def test_enclosures_config_key(tmp_path):
 
 
 def test_enclosure_air_overrides_inside_forcing_and_tracks_surface_means():
-    """Given 6 facets: fronts 0 and 1 inside enclosure 0 (areas 2, 1 m², v_sky 0.25 and 0), a convective-back
-    facet 2 facing it (area 3 m², h 7.7) and three outdoor facets, When the enclosure forcing is applied at
-    T_air 300 K, T_mrt 310 K, T_env 290 K, Then only the inside fronts get h_inside, T_air and long-wave
-    + (1 − v)σ(T_mrt⁴ − T_env⁴), only facet 2 gets T_air behind it; and after one air step with fronts at
-    320/330 K and the back at 305 K, T_mrt is their area-weighted mean and T_air the backward-Euler value."""
+    """Given 6 facets: fronts 0 and 1 inside enclosure 0 (areas 2, 1 m², ε 0.9, v_sky 0.25 and 0), a convective-back
+    facet 2 facing it (area 3 m², h 7.7 = 2.5 convective + 5.2 radiative) and three outdoor facets, When the
+    enclosure forcing is applied at T_air 300 K, T_mrt 310 K, T_env 290 K, Then only the inside fronts get
+    h_inside, T_air and long-wave + (1 − v)σ(T_mrt⁴ − T_env⁴), only facet 2 gets the operative
+    (2.5·300 + 5.2·310)/7.7 behind it; and after one step with fronts at 320/330 K and the back at 305 K, T_mrt is
+    the radiative-conductance-weighted mean (A·4εσT³ for fronts, A·5.2 for the back) and T_air the backward-Euler
+    value with the convective parts only (1e-12)."""
     from types import SimpleNamespace
 
     from irsim.constants import SIGMA_SB
@@ -275,7 +277,7 @@ def test_enclosure_air_overrides_inside_forcing_and_tracks_surface_means():
     enc = Enclosures(("e",), np.array([50.0]), np.array([2.0]), np.array([2.5]),
                      np.array([0, 0, -1, -1, -1, -1]), np.array([-1, -1, 0, -1, -1, -1]))
     v_sky = np.array([0.25, 0.0, 0.0, 1.0, 0.5, 0.0])
-    air = _EnclosureAir(enc, fac, grid, np.arange(n), 300.0, 60.0, np, v_sky)
+    air = _EnclosureAir(enc, fac, grid, np.arange(n), 300.0, 60.0, np, v_sky, np.full(n, 0.9))
     air.t_mrt = np.array([310.0])
     f = Forcing(np.zeros(n), np.full(n, 350.0), 9.0, 295.0)
     g = air.apply(f, 290.0)
@@ -284,17 +286,71 @@ def test_enclosure_air_overrides_inside_forcing_and_tracks_surface_means():
     assert np.allclose(g.lw_in, lw, rtol=0, atol=1e-12)
     assert g.h_c_f.tolist() == [2.5, 2.5, 9.0, 9.0, 9.0, 9.0]
     assert g.t_air_f.tolist() == [300.0, 300.0, 295.0, 295.0, 295.0, 295.0]
-    assert g.t_back.tolist() == [0.0, 0.0, 300.0, 0.0, 0.0, 0.0]
+    assert g.t_back[2] == pytest.approx((2.5 * 300.0 + 5.2 * 310.0) / 7.7, abs=1e-12)
+    assert np.all(np.delete(g.t_back, 2) == 0.0)
     assert np.array_equal(f.lw_in, np.full(n, 350.0))         # the input forcing is not modified
     surf = np.array([320.0, 330.0, 0.0, 0.0, 0.0, 0.0])
     last = np.array([0.0, 0.0, 305.0, 0.0, 0.0, 0.0])
     air.advance(surf, last, 295.0)
-    assert air.t_mrt[0] == pytest.approx((2 * 320 + 330 + 3 * 305) / 6.0, abs=1e-12)
-    ha = 2.5 * 2 + 2.5 * 1 + 7.7 * 3
-    hat = 2.5 * 2 * 320 + 2.5 * 330 + 7.7 * 3 * 305
+    w = [4 * 0.9 * SIGMA_SB * 2 * 320.0 ** 3, 4 * 0.9 * SIGMA_SB * 1 * 330.0 ** 3, 5.2 * 3]
+    assert air.t_mrt[0] == pytest.approx((w[0] * 320 + w[1] * 330 + w[2] * 305) / sum(w), abs=1e-12)
+    ha = 2.5 * 2 + 2.5 * 1 + 2.5 * 3
+    hat = 2.5 * 2 * 320 + 2.5 * 330 + 2.5 * 3 * 305
     exp = step_enclosure_air(np.array([300.0]), 295.0, 60.0, np.array([50.0]), np.array([2.0]), np.array([ha]),
                              np.array([hat]))
     assert air.t_air[0] == pytest.approx(exp[0], abs=1e-12)
     rep = air.report(np.array([[301.0]]))
     assert rep == {"e": {"volume_m3": 50.0, "air_changes_per_hour": 2.0, "inside_fronts": 2, "inward_backs": 1,
                          "air_k": [301.0]}}
+
+
+def test_floor_on_the_ground_hides_the_cells_below():
+    """D1-T-01: Given a closed 4 × 4 × 3 m box whose floor lies on the ground (z 0) and the same box with its floor
+    2 mm up, When located, Then no ground cell faces the air in either case (the floor covers them), and the
+    volumes are 48 m³ and 47.97 m³."""
+    for z0 in (0.0, 0.002):
+        v, f = _box(2.0, z0, z0 + 3.0, floor=True)
+        mesh, fac = _facets(v, f)
+        enc = locate_enclosures(fac, mesh, [{"object": "house", "air_changes_per_hour": 1.0, "h_inside_wm2k": 2.5}],
+                                np.zeros(fac.n, dtype=bool))
+        assert not np.any(enc.front[fac.kind == 1] >= 0), z0
+        assert enc.volume_m3[0] == pytest.approx(48.0 if z0 == 0 else 4 * 4 * 3.0, abs=1e-9)
+        assert [c for c, _ in enc.notes] == ["ENCLOSURE_NO_SURFACES"]
+
+
+def test_open_shell_above_ground_is_noted():
+    """Given a floorless shell from z 0.5 to 3 m, When located, Then it is noted ENCLOSURE_OPEN_ABOVE_GROUND (the
+    ground closes it) and the ground cells under it still face its air."""
+    v, f = _box(3.0, 0.5, 3.0, floor=False)
+    mesh, fac = _facets(v, f)
+    enc = locate_enclosures(fac, mesh, [{"object": "house", "air_changes_per_hour": 1.0, "h_inside_wm2k": 2.5}],
+                            np.zeros(fac.n, dtype=bool))
+    assert [c for c, _ in enc.notes] == ["ENCLOSURE_OPEN_ABOVE_GROUND"]
+    assert np.sum(enc.front[fac.kind == 1] >= 0) == 144
+
+
+def test_inside_test_scales_with_many_triangles():
+    """D1-T-02: Given a closed box subdivided into 19 200 triangles and 40 000 random points around it, When the
+    inside test runs, Then it agrees with the analytic box for every point and takes under 5 s."""
+    import time
+    n = 40
+    g = np.linspace(-1.0, 1.0, n + 1)
+    tris = []
+    for axis in range(3):
+        for side in (-1.0, 1.0):
+            for i in range(n):
+                for j in range(n):
+                    quad = []
+                    for a, b in ((g[i], g[j]), (g[i + 1], g[j]), (g[i + 1], g[j + 1]), (g[i], g[j + 1])):
+                        p = [0.0, 0.0, 0.0]
+                        p[axis], p[(axis + 1) % 3], p[(axis + 2) % 3] = side, a, b
+                        quad.append(p)
+                    tris += [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]]
+    tri = np.array(tris) + np.array([0.0, 0.0, 2.0])
+    pts = np.random.default_rng(3).uniform([-1.5, -1.5, 0.5], [1.5, 1.5, 3.5], (40_000, 3))
+    t0 = time.perf_counter()
+    got = _inside(pts, tri)
+    dt = time.perf_counter() - t0
+    inside = np.all(np.abs(pts - [0.0, 0.0, 2.0]) < 1.0, axis=1)
+    assert tri.shape[0] == 19_200 and np.array_equal(got, inside)
+    assert dt < 5.0, dt

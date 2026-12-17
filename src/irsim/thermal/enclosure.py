@@ -23,7 +23,7 @@ from ..types import SceneMesh, ThermalFacets
 RHO_CP_AIR = 1.2 * 1005.0        # J/(m³·K): dry air near 20 °C, 1 atm
 SIDE_OFFSET_M = 1e-3             # same offset as the facet sample points (facets.POINT_OFFSET_M)
 _JITTER = np.array([3.1e-6, 7.3e-6])   # moves the vertical ray off shared triangle edges
-_CHUNK = 2048
+FLOOR_ON_GROUND_M = 2e-3        # a downward face this close to z = 0 is a floor lying on the ground
 
 
 @dataclass(frozen=True)
@@ -34,32 +34,37 @@ class Enclosures:
     h_inside: np.ndarray         # [E] W/(m²·K) convection of the inside fronts
     front: np.ndarray            # int64 [N_f] enclosure whose air the facet's front faces, −1 = outdoor
     back: np.ndarray             # int64 [N_f] enclosure whose air the convective back faces, −1 = material t_k
+    notes: tuple = ()            # (warning code, detail) found while locating
 
     @property
     def n(self) -> int:
         return len(self.names)
 
 
+class _Tris:
+    """Triangles [T, 3, 3] in the vertices/faces form the occlusion search expects."""
+
+    def __init__(self, tri: np.ndarray):
+        self.vertices = np.asarray(tri, dtype=np.float64).reshape(-1, 3)
+        self.faces = np.arange(self.vertices.shape[0], dtype=np.int64).reshape(-1, 3)
+        self.n_faces = int(self.faces.shape[0])
+
+
+def _above_count(points: np.ndarray, tri: np.ndarray) -> np.ndarray:
+    """Number of triangles straight above each point (int [M]), with the binned search of the thermal
+    occlusion queries (work ~ points + triangle footprints, not points × triangles)."""
+    from ..render.thermal_geometry import pane_crossings
+    if tri.shape[0] == 0 or points.shape[0] == 0:
+        return np.zeros(points.shape[0], dtype=np.int64)
+    q = np.array(points, dtype=np.float64)
+    q[:, :2] += _JITTER
+    _, counts = pane_crossings(_Tris(tri), q, np.array([0.0, 0.0, 1.0]), np.zeros(tri.shape[0], np.int64), 1)
+    return counts[:, 0].astype(np.int64)
+
+
 def _inside(points: np.ndarray, tri: np.ndarray) -> np.ndarray:
     """Upward-ray parity of points [M, 3] against triangles [T, 3, 3] → bool [M]."""
-    out = np.zeros(points.shape[0], dtype=bool)
-    if tri.shape[0] == 0 or points.shape[0] == 0:
-        return out
-    a, b, c = tri[:, 0], tri[:, 1], tri[:, 2]
-    e1, e2 = b[:, :2] - a[:, :2], c[:, :2] - a[:, :2]
-    det = e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]
-    keep = np.abs(det) > 1e-12                         # vertical triangles have no footprint
-    a, b, c, e1, e2, det = a[keep], b[keep], c[keep], e1[keep], e2[keep], det[keep]
-    for s in range(0, points.shape[0], _CHUNK):
-        p = points[s:s + _CHUNK]
-        q = p[:, None, :2] + _JITTER - a[None, :, :2]                      # [m, T, 2]
-        u = (q[..., 0] * e2[:, 1] - q[..., 1] * e2[:, 0]) / det
-        v = (e1[:, 0] * q[..., 1] - e1[:, 1] * q[..., 0]) / det
-        hit = (u >= 0) & (v >= 0) & (u + v <= 1)
-        z = a[:, 2] + u * (b[:, 2] - a[:, 2]) + v * (c[:, 2] - a[:, 2])
-        hit &= z > p[:, None, 2]
-        out[s:s + _CHUNK] = (hit.sum(axis=1) % 2) == 1
-    return out
+    return (_above_count(points, tri) % 2) == 1
 
 
 def shell_volume(tri: np.ndarray) -> float:
@@ -82,6 +87,7 @@ def locate_enclosures(facets: ThermalFacets, mesh: SceneMesh, specs, back_convec
     back = np.full(nf, -1, dtype=np.int64)
     if not specs:
         return Enclosures((), np.zeros(0), np.zeros(0), np.zeros(0), front, back)
+    notes = []
     names, vol, ach, h_in, tris = [], [], [], [], []
     for i, sp in enumerate(specs):
         key = f"thermal.enclosures[{i}].object"
@@ -96,6 +102,11 @@ def locate_enclosures(facets: ThermalFacets, mesh: SceneMesh, specs, back_convec
         if not v > 1e-6:
             raise ConfigError(key, "enclosure_not_closed",
                               f"{oid!r} bounds {v:.3g} m³; it needs outward normals around a volume", oid)
+        normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        if tri[:, :, 2].min() > SIDE_OFFSET_M and not np.any(normal[:, 2] < 0):
+            notes.append(("ENCLOSURE_OPEN_ABOVE_GROUND",
+                          f"{oid!r} has no downward faces and does not reach the ground (lowest z "
+                          f"{tri[:, :, 2].min():.3g} m); the ground closes it, so its volume and inside reach down to z = 0"))
         names.append(oid)
         vol.append(v)
         ach.append(float(sp["air_changes_per_hour"]))
@@ -114,8 +125,22 @@ def locate_enclosures(facets: ThermalFacets, mesh: SceneMesh, specs, back_convec
             p = side_pts[side][idx]
             near = np.all((p[:, :2] >= lo[:2]) & (p[:, :2] <= hi[:2]), axis=1) & (p[:, 2] <= hi[2])
             sel = idx[near]
-            target[side][sel[_inside(side_pts[side][sel], tri)]] = e
-    return Enclosures(tuple(names), np.array(vol), np.array(ach), np.array(h_in), front, back)
+            inside = _inside(side_pts[side][sel], tri)
+            if side == "front":                        # ground cells under a floor lying on the ground face no air
+                n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+                floor = tri[(n[:, 2] < 0) & (tri[:, :, 2].max(axis=1) <= FLOOR_ON_GROUND_M)]
+                cells = inside & (kind[sel] == 1)
+                if floor.shape[0] and cells.any():
+                    under = np.zeros_like(cells)
+                    low = side_pts[side][sel[cells]] - np.array([0.0, 0.0, 1.0])   # 1 m below, so the floor is above
+                    under[cells] = _above_count(low, floor) % 2 == 1
+                    inside &= ~under
+            target[side][sel[inside]] = e
+    for e, name in enumerate(names):
+        if not np.any(front == e) and not np.any(back == e):
+            notes.append(("ENCLOSURE_NO_SURFACES", f"{name!r}: no facet faces its air; it only follows the "
+                                                   "outdoor air by ventilation"))
+    return Enclosures(tuple(names), np.array(vol), np.array(ach), np.array(h_in), front, back, tuple(notes))
 
 
 @traced("irsim.thermal.step_enclosure_air", assumptions=("A20",))

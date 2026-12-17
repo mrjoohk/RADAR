@@ -1039,7 +1039,7 @@
 - Algorithm Summary:
     UF-04-04 → 면을 카메라 좌표로 변환 → UF-04-03 → 원근 투영(x = f·x_r/(z p)·s + 중심, q = 1/z) → UF-04-01 또는 02 → UF-04-05 → UF-04-06 순서입니다.
     태양이 떠 있으면 UF-04-07(범위 = 표본 교점 경계 + 메시 경계) → UF-04-08로 sunlit을 채우고, 마지막으로 UF-04-09를 합니다.
-    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다. 판 층과 판 그림자 지도는 below로 max_glass_layers장까지 벗기고(REQ-032), 더 깊은 판 표본 수를 glass_layers_truncated로 남깁니다.
+    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다. 판 층(시선 max(1 mm, z·2⁻²⁰) 간격)과 판 그림자 지도(1 mm, 한 장씩 만들고 버림)는 below로 max_glass_layers장까지 벗기고(REQ-032), 더 깊은 판에 걸린 표본 수를 glass_layers_truncated·glass_sun_layers_truncated로 남깁니다. 태양을 등진 점은 계수 1입니다.
 - Edge Cases:
     - tau_face 길이 ≠ 면 수: RenderError("bad_tau_face"); 모든 τ가 0: 판 없음과 같은 경로(결과 동일)
     - 등록되지 않은 엔진 이름: ConfigError(key="render.engine", violated_rule="unknown_engine")
@@ -1057,6 +1057,9 @@
       - tests/ir/integration/test_glass_integration.py::test_band_without_transmittance_keeps_pane_opaque
       - tests/ir/integration/test_glass_layers_integration.py::test_sun_through_two_panes_of_one_material
       - tests/ir/integration/test_glass_layers_integration.py::test_run_warns_when_panes_are_truncated
+      - tests/ir/integration/test_glass_layers_integration.py::test_panes_a_centimetre_apart_peel_in_view_and_sun
+      - tests/ir/integration/test_glass_layers_integration.py::test_sun_layers_beyond_the_limit_are_counted
+      - tests/ir/integration/test_glass_layers_integration.py::test_points_facing_away_from_the_sun_keep_factor_one
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-13
@@ -1100,6 +1103,7 @@
     - tau_face 길이 ≠ 면 수 또는 τ ∉ [0, 1]: RenderError("bad_tau_face")
     - 서로 다른 τ가 8개 초과: RenderError("too_many_pane_groups")
     - 판 하나가 다른 판 뒤: 두 τ를 곱함(REQ-033)
+    - 같은 자리에 겹친 판 면(양면 판, 1 µm 안에서 꼭짓점이 같음): 하나만 셈
     - 두 판 삼각형의 공유 모서리 위의 점: 두 번 셈(모서리 포함 판정). 흩뿌린 표본점은 확률 0
 - Verification Plan:
     Ownership: UF-local
@@ -1111,6 +1115,7 @@
       - tests/ir/unit/test_pane_visibility.py::test_stacked_panes_multiply_their_transmittances
       - tests/ir/unit/test_pane_visibility.py::test_too_many_pane_groups
       - tests/ir/unit/test_pane_visibility.py::test_stacked_panes_gpu_identical
+      - tests/ir/unit/test_pane_visibility.py::test_pane_modelled_on_both_sides_counts_once
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1315,7 +1320,7 @@
     Output:
       - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps, lit_queries(태양이 떠 있을 때 새로 푼 일사 질의 수), enclosures(있을 때만: <id> → volume_m3, air_changes_per_hour, inside_fronts, inward_backs, air_k [K])})
 - Algorithm Summary:
-    V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(지금 쓰는 방향, 없으면 이미 푼 어느 방향이든 0.25° 안이면 재사용: 예열 날마다 같은 길을 되밟는 태양. 512 MiB까지 보관) → UF-05-04 → UF-05-05 → UF-05-06 → (공간이 있으면) UF-05-10을 합니다. 공간 안 면의 forcing은 한 걸음 전 공기 온도로, 안쪽 앞면의 하늘 아닌 장파는 공간을 마주한 면의 면적 가중 평균 온도로 덮어씁니다(REQ-031).
+    V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(지금 쓰는 방향, 없으면 이미 푼 어느 방향이든 0.25° 안이면 재사용: 예열 날마다 같은 길을 되밟는 태양. 512 MiB까지 보관) → UF-05-04 → UF-05-05 → UF-05-06 → (공간이 있으면) UF-05-10을 합니다. 공간 안 면의 forcing은 한 걸음 전 공기 온도로, 안쪽 앞면의 하늘 아닌 장파는 T_mrt(복사 전도 가중 평균)로, 안을 향한 convective 뒷면의 뒤쪽 온도는 작용 온도 (h_c·T_a + h_r·T_mrt)/h로 덮어씁니다(REQ-031).
     본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림).
     고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다. backend = gpu이면 절점 상태, forcing(UF-05-04), 기온 따르기, 장면 평균 환경 온도(UF-05-06)를 장치 배열로 두고 UF-05-05의 GPU 풀이를 씁니다. 햇빛 질의 결과와 프레임 온도만 호스트를 오갑니다.
 - Edge Cases:
@@ -1343,18 +1348,23 @@
     Input:
       - facets: ThermalFacets, mesh: SceneMesh, specs: tuple[{object: str, air_changes_per_hour: float ≥ 0, h_inside_wm2k: float > 0}], back_convective: bool [N_f](뒷면 경계가 convective인 풀이 객체 면)
     Output:
-      - Enclosures(names tuple[str], volume_m3 float64 [E] > 0, ach_per_h [E], h_inside [E] W/(m²·K), front int64 [N_f], back int64 [N_f](공간 색인, 없으면 −1))
+      - Enclosures(names tuple[str], volume_m3 float64 [E] > 0, ach_per_h [E], h_inside [E] W/(m²·K), front int64 [N_f], back int64 [N_f](공간 색인, 없으면 −1), notes tuple[(경고 코드, 내용)])
 - Algorithm Summary:
-    물체 삼각형으로 V = Σ z̄ n_z A를 구합니다(바닥 없는 껍질은 땅 z = 0이 닫음). 면 중심 ± 1e-3 m·n의 점에서 위로 쏜 선이 물체 삼각형과 홀수 번 만나면 안입니다(앞: far 아닌 모든 면, 뒤: back_convective 면).
-    여러 공간 안의 점은 부피가 가장 작은 공간에 둡니다. 공유 모서리는 질의점을 수 μm 옮겨 피합니다.
+    물체 삼각형으로 V = Σ z̄ n_z A를 구합니다(바닥 없는 껍질은 땅 z = 0이 닫음). 면 중심 ± 1e-3 m·n의 점 위의 물체 삼각형 수를 UF-04-11의 격자 탐색(pane_crossings)으로 세어 홀수면 안입니다(앞: far 아닌 면, 뒤: back_convective 면).
+    여러 공간 안의 점은 가장 작은 공간에, 땅에 놓인 바닥(n_z < 0, z ≤ 2 mm) 밑 지면 셀은 밖에 둡니다. 공유 모서리는 질의점을 수 μm 옮겨 피합니다.
 - Edge Cases:
     - specs 빈 목록: E = 0, front·back 모두 −1
     - 물체가 장면에 없음 / 두 번 적음: ConfigError(unknown_object / duplicate_enclosure, key thermal.enclosures[i].object)
     - V ≤ 1e-6 m³(안쪽을 향한 면, 평면): ConfigError(enclosure_not_closed)
     - 수직 삼각형(투영 면적 0): 만남 판정에서 뺌
+    - 바닥 없이 땅에서 떠 있음 / 마주한 면 없음: notes에 ENCLOSURE_OPEN_ABOVE_GROUND / ENCLOSURE_NO_SURFACES(UF-11-05가 경고)
+    - 삼각형 수만 개: 격자 탐색이라 점 × 삼각형에 비례하지 않음(1.9만 삼각형·4만 점 < 5 s 시험)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
+      - tests/ir/unit/test_enclosure.py::test_floor_on_the_ground_hides_the_cells_below
+      - tests/ir/unit/test_enclosure.py::test_open_shell_above_ground_is_noted
+      - tests/ir/unit/test_enclosure.py::test_inside_test_scales_with_many_triangles
       - tests/ir/unit/test_enclosure.py::test_inside_open_shell_is_closed_by_the_ground
       - tests/ir/unit/test_enclosure.py::test_inside_raised_closed_box_excludes_the_space_below
       - tests/ir/unit/test_enclosure.py::test_shell_volume_open_and_closed
@@ -1633,7 +1643,7 @@
     Output:
       - rad: SampleRadiance
 - Algorithm Summary:
-    소재별로 표본을 묶어 ε(λ, θ_r)(cos θ_r = cos_view), f_r(ŝ → −dir), ρ_DHR = 1 − ε를 구합니다.
+    소재별로 표본을 묶어 ε(λ, θ_r)(cos θ_r = cos_view), f_r(ŝ → −dir), ρ_DHR = 1 − ε − τ(opaque면 τ = 0, UF-07-07의 불투명 패스)를 구합니다.
     L = τ_v·[ε·B(T) + f_r·E_sun·τ_s·cos_i + ρ_DHR·(E_sky/π·V + (1 − V)·B(T_env))] + L_path이고, 적분은 UF-07-04와 같습니다.
 - Edge Cases:
     - V = 1·lambert·회색 소재: UF-07-04 결과와 상대 ≤ 1e-12(시험)
@@ -1684,7 +1694,7 @@
       - rad: SampleRadiance, radiance_ap, brightness_temp_k, truth_temperature_k float32 [ny,nx], truth_v_sky float32 [ny,nx] | None
 - Algorithm Summary:
     UF-07-03 → mode가 p0이면 UF-07-04, p1이면 UF-07-05 → UF-07-06 순서이고, 진실 온도·V_sky는 중심 표본에서 뽑습니다. mode는 IF-11이 정합니다(thermal 절이 없고 모든 소재가 band_gray·lambert이면 p0).
-    판 층이 있으면 층마다 그 1-D 표본에 UF-07-03 → 04/05를 같은 mode로 돌리고, 가장 깊은 층부터 UF-07-08로 합성한 뒤 UF-07-06을 합니다. 판 화소의 온도·V_sky는 첫 판의 값입니다.
+    판 층이 있으면 층마다 그 1-D 표본에 UF-07-03 → 04/05를 같은 mode로 돌리고, 가장 깊은 층부터 UF-07-08로 합성한 뒤 UF-07-06을 합니다. 판 화소의 온도·V_sky는 첫 판의 값입니다. 불투명 패스는 τ = 0으로 계산하고, 그 안의 투과 텍셀 표본 수를 mapped_glass로 남깁니다.
 - Edge Cases:
     - mode = p0인데 비회색 소재: RadiometryError("mode_mismatch")
     - 하위 UF 예외: 전파
@@ -1701,6 +1711,7 @@
       - tests/ir/integration/test_glass_integration.py::test_hollow_house_seen_through_glass_roof_warns
       - tests/ir/integration/test_glass_integration.py::test_glass_radiometry_cpu_gpu_agree
       - tests/ir/integration/test_glass_layers_integration.py::test_day_two_panes_match_analytic
+      - tests/ir/integration/test_glass_layers_integration.py::test_mapped_glass_on_an_opaque_face_is_drawn_opaque
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-07-08

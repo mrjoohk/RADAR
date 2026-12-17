@@ -43,7 +43,9 @@
     - `EMISSIVITY_ANGLE_CLAMPED`(IF-07이 소재 모델의 클램프 개수를 받아 실행당 1회 기록), `SKY_LW_ESTIMATED`, `THERMAL_NOT_CONVERGED`, `THERMAL_DEPTH_SHALLOW`
     - `FACES_SEEN_FROM_BEHIND`(P1, IF-11이 객체마다 실행당 1회 기록. 온도를 푸는 면이 뒤쪽에서 보이면 렌더링은 양면이지만 열 모델은 반시계 쪽만 풀어 그 면의 온도가 반대쪽 값임을 알림. 판 너머로 보인 표본은 세지 않음)
     - `BACK_FACES_THROUGH_GLASS`(P1, REQ-029. 판 너머로 온도를 푸는 면의 안쪽이 보이면 객체마다 실행당 1회. 내부 면이 모델링되지 않아 바깥면 온도가 보임을 알림)
-    - `GLASS_LAYERS_TRUNCATED`(REQ-032. 불투명 면 앞에 render.max_glass_layers장보다 많은 판이 있는 표본이 있으면 실행당 1회, 표본 수)
+    - `GLASS_LAYERS_TRUNCATED`(REQ-032. 시선 또는 태양 쪽으로 render.max_glass_layers장보다 많은 판이 있는 표본이 있으면 실행당 1회, 두 표본 수)
+    - `MAPPED_GLASS_OPAQUE`(REQ-029. 면 소재는 불투명인데 재질 지도의 텍셀 소재가 투과하는 표본이 있으면 실행당 1회. 불투명으로 그림)
+    - `ENCLOSURE_OPEN_ABOVE_GROUND`, `ENCLOSURE_NO_SURFACES`(P1, REQ-031. 공간 물체가 바닥 없이 떠 있음 / 공기와 마주한 면이 없음, 공간마다 1회)
     - `UNVALIDATED_MATERIAL`
     - `MATERIAL_FROM_ALIAS`, `MAPPING_MODEL_CHANGED`, `UNMAPPED_PARTS_DEFAULTED`, `DOUBLE_SIDED_SOLVED`(IF-12, REQ-021), `LAYOUT_OUTSIDE_GROUND`(IF-12, REQ-028)
 - **난수:** 모든 난수는 IF-11이 만듭니다. `SeedSequence(run.seed).spawn(2)` → (noise_root, fpn)입니다. 프레임 k의 잡음 생성기는 `Generator(PCG64(noise_root.spawn(K)[k]))`입니다. 열 면 표본점은 `SeedSequence(thermal.sample_seed, spawn_key=(7,))`에서 뽑습니다(기본 0, run.seed와 독립이라 seed만 다른 실행의 signal_ideal이 같음). 장치 난수는 없습니다(REQ-018).

@@ -120,7 +120,9 @@
 | THERMAL_DEPTH_SHALLOW | UF-05-03 |
 | UNVALIDATED_MATERIAL | UF-09-03 |
 | BACK_FACES_THROUGH_GLASS(REQ-029) | UF-11-04(실행 조립, 판 층 mask로 FACES_SEEN_FROM_BEHIND와 나눠 셈) |
-| GLASS_LAYERS_TRUNCATED(REQ-032) | UF-04-12(진단 glass_layers_truncated) → UF-11-04(경고) |
+| GLASS_LAYERS_TRUNCATED(REQ-032) | UF-04-12(진단 glass_layers_truncated, glass_sun_layers_truncated) → UF-11-04(경고) |
+| MAPPED_GLASS_OPAQUE(REQ-029) | UF-07-07(FrameRadiometry.mapped_glass) → UF-11-04(경고) |
+| ENCLOSURE_OPEN_ABOVE_GROUND, ENCLOSURE_NO_SURFACES(REQ-031) | UF-05-09(Enclosures.notes) → UF-11-05(경고) |
 
 if_list 공통 규약의 경고 코드 11개가 모두 발생 UF를 가집니다.
 

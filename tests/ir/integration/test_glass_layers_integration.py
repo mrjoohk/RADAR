@@ -254,3 +254,100 @@ def test_double_glazing_dims_the_sun_in_the_thermal_model(tmp_path):
     under = face["single"][0:2].mean() - face["double"][0:2].mean()
     assert under >= 1.5, under
     assert abs(face["single"][2:4].mean() - face["double"][2:4].mean()) <= 0.05
+
+
+def test_panes_a_centimetre_apart_peel_in_view_and_sun(tmp_path):
+    """D1-I-01: Given two panes of one material (τ_sw 0.7) 12 mm apart (z 3 and 3.012) over the plate, seen from
+    4.2 km at noon in SW, When rendered, Then the centre sample has two glass layers (the view peels at 1 mm or
+    2⁻²⁰ of the range, here 4 mm) and plate points under both panes get sun factor 0.49, so view and sun agree."""
+    global B_X, B_HALF, B_Z
+    saved = (B_X, B_HALF, B_Z)
+    B_X, B_HALF, B_Z = 0.0, A_HALF, A_Z + 0.012
+    try:
+        v, fs, mesh, ground, mats, tau_face, s, M, texel = _setup(tmp_path, "SW0", same=True)
+    finally:
+        B_X, B_HALF, B_Z = saved
+    pose, sun = fs.poses[0], fs.suns[0]
+    rr = render_view(mesh, ground, pose, sun, s, M, texel, "builtin", "cpu", tau_face)
+    c = (pose.ny - 1) // 2
+    o = M * s + s // 2
+    flat = (o + c * s) * rr.glass.mask.shape[1] + (o + c * s)
+    assert rr.glass.behind is not None and _at(rr.glass.behind, flat) >= 0
+    first = rr.glass.sample.point_m[_at(rr.glass, flat), 2]
+    second = rr.glass.behind.sample.point_m[_at(rr.glass.behind, flat), 2]
+    assert first == pytest.approx(A_Z + 0.012) and second == pytest.approx(A_Z)
+    assert rr.sample.sun_factor.reshape(-1)[flat] == pytest.approx(0.49, abs=1e-12)
+
+
+def test_sun_layers_beyond_the_limit_are_counted(tmp_path):
+    """D1-I-02: Given both panes of one material at noon, When rendered with max_glass_layers = 1, Then the plate
+    points the second pane would dim toward the sun are counted in glass_sun_layers_truncated (> 100) and keep
+    0.7; with the default 4 the count is 0."""
+    v, fs, mesh, ground, mats, tau_face, s, M, texel = _setup(tmp_path, "SW0", same=True)
+    pose, sun = fs.poses[0], fs.suns[0]
+    one = render_view(mesh, ground, pose, sun, s, M, texel, "builtin", "cpu", tau_face, max_glass_layers=1)
+    four = render_view(mesh, ground, pose, sun, s, M, texel, "builtin", "cpu", tau_face)
+    assert one.diag["glass_sun_layers_truncated"] > 100 and four.diag["glass_sun_layers_truncated"] == 0
+    assert np.min(one.sample.sun_factor) == pytest.approx(0.7) and np.min(four.sample.sun_factor) == pytest.approx(0.49)
+
+
+def test_points_facing_away_from_the_sun_keep_factor_one():
+    """D1-I-04: Given one pane (τ 0.7) at z 3 and points under it facing up and facing down, When the sun factor is
+    taken for a zenith sun, Then the up-facing points get 0.7 and the down-facing ones 1."""
+    from irsim.render.view import _sun_through_glass
+    from irsim.types import SceneMesh
+    v = np.array([(-2.0, -2.0, 3.0), (2.0, -2.0, 3.0), (2.0, 2.0, 3.0), (-2.0, 2.0, 3.0)])
+    f = np.array([[0, 1, 2], [0, 2, 3]], np.int32)
+    k = np.zeros(2, np.int16)
+    mesh = SceneMesh(v, f, np.tile([0.0, 0.0, 1.0], (2, 1)), np.full(2, 8.0), k, k, k, np.full(2, 300.0), ("p",))
+    pts = np.array([[0.1, 0.2, 0.0], [0.3, -0.4, 0.0]])
+    nrm = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, -1.0]])
+    corners = np.array([[x, y, z] for x in (-3, 3) for y in (-3, 3) for z in (0, 4)], dtype=float)
+    (fac,), trunc = _sun_through_glass(mesh, np.full(2, 0.7), [0.0, 0.0, 1.0], corners, 0.05, "cpu", 4, [(pts, nrm)])
+    assert fac.tolist() == [0.7, 1.0] and trunc == 0
+
+
+class _FakeTexture:
+    """Material map stand-in: the listed faces sample the given material (the map lookup is the boundary)."""
+
+    def __init__(self, face_to_mat):
+        self.m = face_to_mat
+
+    def sample_material(self, face, point, vertices, faces, base):
+        out = np.asarray(base, dtype=np.int16).reshape(-1).copy()
+        f = np.asarray(face).reshape(-1)
+        for k, mi in self.m.items():
+            out[f == k] = mi
+        return out
+
+
+def test_mapped_glass_on_an_opaque_face_is_drawn_opaque(tmp_path):
+    """D1-I-03: Given pane A's faces given the opaque plate material while a material map paints them pane_a
+    (ε_sw 0.2, τ 0.7), at noon in SW with a flat sun, When rendered and composited, Then A is not a glass layer,
+    an A sample seen directly has L = 0.2·B̄(300) + (1 − 0.2)·E·cos/π·f_sun (no τ hole in the reflectance) to
+    1e-9, and the frame counts those samples in mapped_glass."""
+    import dataclasses
+    v, fs, mesh, ground, mats, tau_face, s, M, texel = _setup(tmp_path, "SW0")
+    by = {m.id: m for m in mats}
+    a_faces = np.flatnonzero(np.asarray(mesh.material_idx) == by["pane_a"].index)
+    mat = np.asarray(mesh.material_idx).copy()
+    mat[a_faces] = by["hot_test"].index
+    mapped = dataclasses.replace(mesh, material_idx=mat.astype(np.int16),
+                                 texture=_FakeTexture({int(f): by["pane_a"].index for f in a_faces}))
+    tau_m = np.array([mats[i].ir.tau for i in np.asarray(mapped.material_idx)])
+    pose, sun = fs.poses[0], fs.suns[0]
+    rr = render_view(mapped, ground, pose, sun, s, M, texel, "builtin", "cpu", tau_m)
+    grid = v.derived.spectral
+    e_sun = np.full(grid.n, 1.0e8)
+    fr = compute_radiometry(rr.sample, mapped, ground, mats, sun, e_sun, none_state(grid), grid,
+                            v.get("sensor.detector.kind"), s, M, pose.ny, pose.nx, "p0", glass=rr.glass)
+    face = rr.sample.face_idx.reshape(-1)
+    seen_a = (np.isin(face, a_faces) & (rr.sample.hit_kind.reshape(-1) == 0)
+              & ~(rr.glass.mask.reshape(-1) if rr.glass is not None else False))
+    assert seen_a.sum() > 50 and fr.mapped_glass >= seen_a.sum()
+    i = int(np.flatnonzero(seen_a)[0])
+    sd = np.asarray(sun.dir_enu)
+    sun_band = float(e_sun @ band_coefficients(grid, "resp")) * sd[2] / math.pi
+    f_sun = rr.sample.sun_factor.reshape(-1)[i]
+    expected = _band(grid, [(T_A, 0.2)]) + 0.8 * sun_band * f_sun
+    assert fr.rad.l_band.reshape(-1)[i] == pytest.approx(expected, rel=1e-9)

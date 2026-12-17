@@ -195,6 +195,8 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
                                   ctx.facets.back_of, through)
         if fr.clamped:
             diag["emissivity_angle_clamped"] = diag.get("emissivity_angle_clamped", 0) + fr.clamped
+        if fr.mapped_glass:
+            diag["mapped_glass_opaque"] = diag.get("mapped_glass_opaque", 0) + fr.mapped_glass
         for key, val in {**rr.diag, **det.diag}.items():
             if isinstance(val, (int, float)) and not isinstance(val, bool):
                 diag[key] = diag.get(key, 0) + val
@@ -257,6 +259,8 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
         back_conv = np.array([k == 0 and n > 0 and b.type == "convective"
                               for k, n, b in zip(facets.kind, grid.n_nodes, grid.back)], dtype=bool)
         enclosures = locate_enclosures(facets, mesh, g("thermal.enclosures"), back_conv)
+        for code, detail in enclosures.notes:
+            log.warn(code, detail)
     result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
                          g("thermal.t_env_mode"), log, backend_kind, v_sky_sw, enclosures)
@@ -363,10 +367,13 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
                 log.warn("BACK_FACES_THROUGH_GLASS", f"object {obj_id!r}: {behind} samples seen through glass show "
                          "the inner side of a solved face, which takes the outer side's temperature (no interior "
                          "surfaces modelled)")
-        if diag.get("glass_layers_truncated"):
-            log.warn("GLASS_LAYERS_TRUNCATED", f"{diag['glass_layers_truncated']} samples have more than "
-                     f"render.max_glass_layers = {g('render.max_glass_layers', 4)} panes in front of the opaque surface; "
-                     "the deeper panes are left out")
+        if diag.get("glass_layers_truncated") or diag.get("glass_sun_layers_truncated"):
+            log.warn("GLASS_LAYERS_TRUNCATED", f"more than render.max_glass_layers = {g('render.max_glass_layers', 4)} "
+                     f"panes: {diag.get('glass_layers_truncated', 0)} samples along the view and "
+                     f"{diag.get('glass_sun_layers_truncated', 0)} toward the sun; the deeper panes are left out")
+        if diag.get("mapped_glass_opaque"):
+            log.warn("MAPPED_GLASS_OPAQUE", f"{diag['mapped_glass_opaque']} samples show a transmissive material from a "
+                     "material map on a face whose own material is opaque; they are drawn opaque (reflectance 1 − ε)")
         if sat:
             total = ctx.frames.k * ctx.sensor["ny"] * ctx.sensor["nx"]
             log.warn("PIXELS_SATURATED", f"{sat} pixel-frames ({sat / total:.3%})")

@@ -601,7 +601,7 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         return surface_forcing(wt(step * dt_s), sun, cur["lit"], v_sky_x, weather, dev, alpha_x, t_env,
                                convection, log, report, v_sw_x)
 
-    enc = _EnclosureAir(enclosures, facets, grid, solved_rows, w0["t_air_k"], dt_s, xp, v_sky_x)
+    enc = _EnclosureAir(enclosures, facets, grid, solved_rows, w0["t_air_k"], dt_s, xp, v_sky_x, eps)
 
     def forcing_with_air(step):
         return enc.apply(forcing_at(step), t_env)
@@ -665,13 +665,21 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
 
 
 class _EnclosureAir:
-    """Air nodes of the enclosures inside run_thermal: per-facet forcing overrides and the node step."""
+    """Air nodes of the enclosures inside run_thermal: per-facet forcing overrides and the node step.
+
+    Inside fronts convect to the air node (h_inside) and exchange their non-sky long-wave with the mean
+    radiant temperature T_mrt of the enclosure's surfaces. An inward convective back has one combined
+    coefficient h (convection + radiation, e.g. 7.7 = 1/0.13 for glass): its convective part h_c =
+    min(h_inside, h) goes to the air node, the rest h_r = h − h_c to T_mrt, so its back temperature is the
+    operative (h_c·T_a + h_r·T_mrt)/h. T_mrt weights each surface by its radiative conductance (A·4εσT³
+    for fronts, A·h_r for backs), so the net long-wave exchange inside sums to zero to first order (REQ-031).
+    """
 
     def __init__(self, enclosures, facets: ThermalFacets, grid: LayerGrid, solved_rows: np.ndarray, t0: float,
-                 dt: float, xp, v_sky=None):
+                 dt: float, xp, v_sky=None, eps_lw=None):
         self.n = 0 if enclosures is None else enclosures.n
         self.t_air = np.full(self.n, float(t0))
-        self.t_mrt = self.t_air.copy()                  # area-weighted mean of the surfaces facing the air
+        self.t_mrt = self.t_air.copy()
         if not self.n:
             return
         from .enclosure import step_enclosure_air
@@ -684,12 +692,16 @@ class _EnclosureAir:
         bi = np.nonzero((enclosures.back >= 0) & (pos_of >= 0))[0]
         bi = bi[[grid.back[r].type == "convective" for r in bi]] if bi.size else bi
         self.fe, self.be = enclosures.front[fi], enclosures.back[bi]
-        self.fw = enclosures.h_inside[self.fe] * area[fi]                   # W/K per inside front
+        self.fw = enclosures.h_inside[self.fe] * area[fi]                   # W/K, inside fronts → air
         bh = np.array([grid.back[r].h_wm2k for r in bi], dtype=np.float64)
-        self.bw = bh * area[bi]                                             # W/K per inward back
+        bc = np.minimum(enclosures.h_inside[self.be], bh)
+        self.bw = bc * area[bi]                                             # W/K, inward backs → air
+        self.mix_air = np.where(bh > 0, bc / np.where(bh > 0, bh, 1.0), 1.0)    # share of T_a in the operative
+        self.brw = (bh - bc) * area[bi]                                     # W/K, inward backs ↔ T_mrt
         self.ha = (np.bincount(self.fe, self.fw, self.n) + np.bincount(self.be, self.bw, self.n))
-        self.fa, self.ba = area[fi], area[bi]
-        self.a_e = np.bincount(self.fe, self.fa, self.n) + np.bincount(self.be, self.ba, self.n)
+        self.fa = area[fi]
+        eps = np.ones(facets.n) if eps_lw is None else np.asarray(eps_lw, dtype=np.float64)
+        self.f_rad = 4.0 * eps[fi] * SIGMA_SB * self.fa                     # × T³ → W/K
         self.not_sky = 1.0 - xp.clip(xp.asarray(v_sky)[xp.asarray(fi)], 0.0, 1.0)
         tb = np.zeros(facets.n)
         for r in solved_rows:
@@ -698,13 +710,13 @@ class _EnclosureAir:
         self.fi, self.bi_pos = xp.asarray(fi), xp.asarray(pos_of[bi])
         self.fi_h, self.bi = fi, xp.asarray(bi)
         self.h_front = xp.asarray(enclosures.h_inside[self.fe])
+        self.mix_x = xp.asarray(self.mix_air)
         self.tb_base = xp.asarray(tb)
         self.n_front = np.bincount(self.fe, minlength=self.n)
         self.n_back = np.bincount(self.be, minlength=self.n)
 
     def apply(self, f: Forcing, t_env: float) -> Forcing:
-        """Inside fronts: h_inside and the air node; their non-sky long-wave comes from the enclosure's surfaces
-        (mean temperature) instead of the scene environment. Inward convective backs: the air node."""
+        """Per-facet overrides for one forcing (the air and T_mrt of the step before)."""
         if not self.n:
             return f
         xp = self.xp
@@ -716,7 +728,7 @@ class _EnclosureAir:
         hc[self.fi] = self.h_front
         ta[self.fi] = xp.asarray(self.t_air[self.fe])
         tb = self.tb_base.copy()
-        tb[self.bi] = xp.asarray(self.t_air[self.be])
+        tb[self.bi] = self.mix_x * xp.asarray(self.t_air[self.be]) + (1.0 - self.mix_x) * xp.asarray(self.t_mrt[self.be])
         return Forcing(f.q_sw, lw, f.h_c, f.t_air, hc, ta, tb)
 
     def advance(self, surf, last_node, t_out: float) -> None:
@@ -725,8 +737,10 @@ class _EnclosureAir:
         tbk = last_node[self.bi_pos]
         ts, tbk = (ts.get(), tbk.get()) if xp is not np else (ts, tbk)
         hat = np.bincount(self.fe, self.fw * ts, self.n) + np.bincount(self.be, self.bw * tbk, self.n)
-        at = np.bincount(self.fe, self.fa * ts, self.n) + np.bincount(self.be, self.ba * tbk, self.n)
-        self.t_mrt = np.where(self.a_e > 0, at / np.maximum(self.a_e, 1e-300), self.t_mrt)
+        wf = self.f_rad * ts ** 3
+        wsum = np.bincount(self.fe, wf, self.n) + np.bincount(self.be, self.brw, self.n)
+        wt = np.bincount(self.fe, wf * ts, self.n) + np.bincount(self.be, self.brw * tbk, self.n)
+        self.t_mrt = np.where(wsum > 0, wt / np.maximum(wsum, 1e-300), self.t_mrt)
         self.t_air = self._step(self.t_air, float(t_out), self.dt, self.e.volume_m3, self.e.ach_per_h, self.ha, hat)
 
     def report(self, air_frames: np.ndarray) -> dict:

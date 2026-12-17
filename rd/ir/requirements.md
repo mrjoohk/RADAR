@@ -1013,7 +1013,8 @@
 - Constraints:
     안 = 점에서 위로 쏜 선이 물체 삼각형과 홀수 번 만남. 부피 V = Σ z̄ n_z A (> 0, 아니면 ConfigError enclosure_not_closed).
     공기 노드: ρc V dT_a/dt = Σ hA (T_s − T_a) + ρc V (ACH/3600)(T_out − T_a), ρc = 1.2 × 1005 J/(m³·K), 면 온도를 새 값으로 둔 후진 오일러. 면은 한 걸음 전의 T_a를 씁니다(A20).
-    여러 공간 안에 있는 면은 가장 작은 공간에 속합니다. 안쪽 앞면의 하늘 아닌 장파는 공간을 마주한 면의 면적 가중 평균 온도 T_mrt(한 걸음 전)와 주고받습니다(A20).
+    여러 공간 안에 있는 면은 가장 작은 공간에 속합니다. 안쪽 앞면의 하늘 아닌 장파는 공간을 마주한 면의 복사 전도 가중 평균 온도 T_mrt(한 걸음 전)와 주고받고, 안을 향한 convective 뒷면은 대류 몫만 공기와, 복사 몫은 T_mrt와 주고받습니다(A20).
+    땅에 놓인 바닥 밑 지면 셀은 공기와 마주하지 않습니다. 마주한 면이 없으면 ENCLOSURE_NO_SURFACES, 바닥 없이 떠 있으면 ENCLOSURE_OPEN_ABOVE_GROUND 경고입니다.
     enclosures가 비면 열 계산 결과가 이전과 같습니다.
 - Acceptance Criteria:
     Given 땅 위의 바닥 없는 6 × 6 × 3 m 상자 껍질과 0.5 m 지면 격자,
@@ -1049,7 +1050,8 @@
     sun_factor: 태양 쪽으로 지나는 판마다 τ를 곱한 값
     진단 glass_deeper_samples, glass_layers_truncated, 경고 GLASS_LAYERS_TRUNCATED
 - Constraints:
-    판 층 k는 판만의 래스터에서 1/z가 층 k−1의 (1 − 1e-5)배보다 작은 조각만 남겨 구합니다(깊이 벗기기). 태양 쪽은 τ가 같은 판끼리 그림자 지도를 같은 방법(1 mm + 2⁻²⁰|q| 간격)으로 벗깁니다.
+    판 층 k는 판만의 래스터에서 층 k−1보다 시선으로 max(1 mm, z·2⁻²⁰) 이상 먼 조각만 남겨 구합니다(깊이 벗기기). 태양 쪽은 τ가 같은 판끼리 그림자 지도를 같은 방법(1 mm + 2⁻²⁰|q| 간격)으로 벗기고, 한 장씩 만들어 쓰고 버립니다. 태양을 등진 점은 계수 1입니다.
+    잘림은 시선(glass_layers_truncated)과 햇빛(glass_sun_layers_truncated) 모두 셉니다.
     합성은 뒤에서부터 L ← L_k + τ_k·(L − L_path)입니다. 진실 레이어는 첫 판입니다. max_glass_layers = 1이면 REQ-029와 같습니다.
     열 모델의 판 가림은 REQ-033에서 같은 규칙(판마다 τ)으로 바꿨습니다.
 - Acceptance Criteria:
