@@ -1180,6 +1180,191 @@
 
 ---
 
+## Functional Requirements — P1-5 체적 산란(식생)과 수면 산란 (2026-12-17)
+
+> 입력: `rd/problem_statement.md` P1-5 절, `rd/clarification_log.md` Q-48 ~ Q-54, `rd/assumptions_and_constraints_p1.md` P1-5 절(P1-A38 ~ P1-A47).
+> 공통 조건: 따로 적지 않으면 X 대역 × GEOM0, aperture_fraction 0.5(Δaz ≈ 1.13 m, 대역과 무관), 잡음 off, 평가는 IF-08의 독립 기준식(체적 예측식, RVoG, Elfouhaily-Bragg, 정답 지도 기반 예측)입니다. 예측은 사슬 모듈을 import하지 않습니다. 실제 자료는 `data/radar_scene/worldcover_aoi.tif`, `canopy_height_aoi.tif`입니다(Q-53).
+> 식생 체적 표적(다각형): `{id, kind "volume", vertices [[x, y], …] m(수평 다각형, 지면 z = base_z_m), base_z_m, canopy_height_m h_v, extinction_db_per_m κ_e, gamma0_db γ⁰_v, density(선택, 정수 ≥ 10, 기본 10. 해상도 셀 ρ_r·ρ_az의 수평 면적당 개수, P1-3 규칙과 같고 범위 밖은 SceneError), ground: surface(REQ-027·REQ-031의 surface)}`. 체적 표적의 지면 부산란체는 같은 id·같은 surface의 다각형 표적이 만드는 부산란체와 비트 동일하고, 감쇠 τ²는 그 부산란체의 단일 반사 기여에만 곱합니다. 다중 반사·혼합 경로의 진폭에는 곱하지 않습니다(Q-54). 체적 표적의 다각형이 다른 다각형 표적과 겹치면 ConfigError(conflicting_fields)입니다. 수면 Bragg는 surface.scattering의 새 모델 `{model "bragg_wind", u10_m_s, wind_dir_deg}`이고 material은 water여야 합니다. 둘 다 radar.polarization이 필요합니다(REQ-028).
+> 기준 장면 **FOREST0** = 100 m × 100 m 수평 사각형 체적 표적(중심 (0, 0)), h_v 5 m, κ_e 0.5 dB/m, γ⁰_v −10 dB, density 10, 지면 rough sigma0_db −40 dB(어두운 지면)입니다. **FOREST0B**는 지면만 sigma0_db 0 dB(밝은 지면)로 바꾼 것입니다. 기준 수면 **WATER0** = 200 m × 200 m 수평 다각형, rough water(salinity 35 psu, 20 °C) bragg_wind, density 10입니다. 평가 화소는 영역 경계에서 거리 방향 (h_v·cot θ + 2 지거리 셀), 방위 방향 2 방위 셀 넘게 떨어진 화소입니다(높은 부산란체가 레이더 쪽으로 옮겨 보이는 거리만큼 뺌). 독립 셀 수 = 평가 영역의 지거리 길이 / (ρ_r / sin θ) × 방위 길이 / Δaz입니다. 이 조건에서 FOREST0는 look 30°·45°·60°에 약 1.4·10⁴·2.1·10⁴·2.7·10⁴, FOREST1은 약 2.6·10⁴, WATER0는 look 30°에 약 6.8·10⁴입니다.
+
+### REQ-043 — 토지 피복·수관 높이 자료로 지면 모델 배정
+- ID: REQ-043
+- Title: geo 표적의 지면 부산란체마다 토지 피복 분류로 지면·식생 체적·수면 모델을 고르고, 나무의 수관 높이를 수관 높이 자료에서 가져오며, 그 출처를 기록한다
+- Context: P1-4 장면은 지면이 한 재질이었습니다(Q-42). 토지 피복 자료(WorldCover)와 수관 높이 자료(ETH)를 받았으므로(Q-50, Q-52, Q-53), 실제 지역의 숲과 물을 자료에서 장면으로 옮길 수 있습니다.
+- Inputs:
+    geo 표적의 새 선택 키 land_cover: {file(uint8 분류 GeoTIFF), canopy_height: {file(같은 격자 uint8 m), codes [int](이 자료로 h_v를 정할 분류 코드), min_height_m float > 0}(선택), classes: {코드: {kind "ground"} | {kind "volume", canopy_height_m, extinction_db_per_m, gamma0_db, density(선택)} | {kind "water", u10_m_s, wind_dir_deg, material(water)}}}
+    `data/radar_scene/worldcover_aoi.tif`, `canopy_height_aoi.tif`, GEOREG0 geo 표적(REQ-041)
+- Outputs:
+    지면 부산란체마다 분류 코드와 모델 종류, 체적 부산란체 집합(REQ-044), 수면 부산란체(REQ-046)
+    metadata.scene_geo.land_cover: {files: [{path, sha256}], class_pixels {코드: 화소 수}(영역 안), class_sub_scatterers {코드: 수}, canopy_height_source {data: 화소 수, default: 화소 수, clipped: 화소 수}, classes(config 그대로)}
+- Constraints:
+    분류는 부산란체의 측지 위치가 든 화소 하나로 정합니다(P1-A45). canopy_height.codes의 분류는 화소 값을 h_v로 쓰고, 값이 nodata(255)이거나 min_height_m 미만이면 그 분류의 canopy_height_m을 씁니다. 화소 값이 60 m를 넘으면 60 m로 자르고 canopy_height_source.clipped로 셉니다. 다른 volume 분류는 canopy_height_m입니다. 분류표에 기본값은 없습니다. 영역에 나오지 않는 코드의 분류는 모델·재질을 만들지 않고 경고도 내지 않습니다.
+    geo 표적의 생성 규칙: 지형 삼각형마다 기존 지면 부산란체(P1-4)를 만든 뒤 그 위치의 분류로 모델을 바꿉니다(ground는 그대로, water는 bragg_wind 면, volume은 지면 부산란체에 τ²). volume 분류의 체적 부산란체는 지형 삼각형마다 수평 투영 면적 × density / (ρ_r·ρ_az)개를 삼각형 안 수평 균일 위치로 뽑고, 그 위치의 분류가 volume인 것만 남기며, 높이는 그 점의 지형 높이 위 [0, h_v] 균일입니다. 난수는 장면 seed의 체적 전용 스트림에서 삼각형 순서대로 뽑습니다. 건물 윤곽 안에는 체적 부산란체도 만들지 않습니다(REQ-038).
+    land_cover를 쓰지 않은 geo 표적은 P1-4와 비트 동일합니다(REQ-049).
+    파일 형식·CRS·격자·분류표 거부 규칙은 P1-5 경계 조건표입니다.
+- Acceptance Criteria:
+    Given `worldcover_aoi.tif`, `canopy_height_aoi.tif`,
+    When  land_cover 판독기로 읽으면,
+    Then  두 배열이 PIL 전체 판독 값과 비트 동일하고, 왼쪽 위 화소 모서리가 (127.1105°, 39 − 16552/12000 = 37.6206666…°) ± 1e-9°, 화소 크기가 1/12000° ± 1e-15°이며, 화소 중심을 frame의 ENU(frame 높이)로 옮겨 GEOREG0 사각형 안에 드는 화소의 분류별 개수가 {10: 583, 30: 10, 40: 53, 50: 3014, 60: 12}(합 3672, `evidence_pack/p1_volume/source_data/source_data_20261217.txt`의 region_counts)와 같다.
+    Given 4 × 4 화소 합성 래스터(분류 10·30·50·80이 2 × 2 블록씩, 분류 10 블록 안 한 화소의 수관 높이가 nodata)와 그 영역을 덮는 수평 DEM의 geo 표적, canopy_height.codes [10],
+    When  장면을 만들면,
+    Then  지면 부산란체마다 고른 분류가 그 위치의 화소 값과 같고(화소 경계 1 mm 안의 부산란체는 판정에서 뺌), nodata 화소의 체적은 기본 h_v를 쓰며 canopy_height_source.default가 1이다.
+    Given GEOREG0 geo 표적 + REQ-048의 land_cover,
+    When  장면을 만들면,
+    Then  분류별 지면 부산란체 비율이, 영역 안이고 건물 윤곽 밖인 지형 메시 면적(1 m 이하 간격 표본으로 셈)의 분류별 비율 대비 ±1 %p이고, metadata.scene_geo.land_cover의 모든 항목이 기록된다.
+    Given CRS가 EPSG 32652인 분류 파일, 수관 높이 파일의 원점이 한 화소 어긋난 경우, 영역 안 코드 40이 분류표에 없는 경우,
+    When  config를 검증하면,
+    Then  차례로 ConfigError(violated_rule="unsupported_crs"), ConfigError("conflicting_fields"), ConfigError("missing_required", detail에 40)이 발생한다.
+- Tests:
+    Unit:        tests/unit/test_land_cover_input.py  (PLANNED P1-5)
+    Integration: tests/integration/test_land_cover_assignment_integration.py  (PLANNED P1-5)
+    E2E:         N/A — REQ-048 E2E가 자료 → 장면 → 영상 전 사슬을 실행함
+- Evidence:
+    evidence_pack/p1_volume/land_cover/
+
+### REQ-044 — 식생 체적 산란의 세기와 지면 감쇠
+- ID: REQ-044
+- Title: 식생 체적의 채널별 σ⁰와 수관 아래 지면의 감쇠가 층 적분 예측식(water-cloud 꼴)을 따른다
+- Context: 지금 모델에는 체적 산란과 투과 감쇠가 없습니다(L-20). 3D 체적 부산란체(Q-48)가 층 적분 σ⁰와 τ²를 원인에서 재현해야 합니다.
+- Inputs:
+    FOREST0, FOREST0B, look ∈ {30°, 45°, 60°}, radar.polarization ∈ {hh, vv, hv}
+- Outputs:
+    채널별 SLC와 σ⁰ 산출물, metadata의 체적 부산란체 수
+- Constraints:
+    예측식: σ⁰_pq = γ⁰_v · w_pq · cos θ · (1 − τ²) + τ² · σ⁰_ground,pq, τ² = exp(−2κ_e h_v / cos θ), w_hh = w_vv = 1, w_hv = 1/3(P1-5 제약 "체적 예측식"). 체적 부산란체의 높이는 [0, h_v] 균일, 쌍극자 방향은 구면 균일이고, 둘 다 장면 seed 전용 스트림에서 뽑습니다(REQ-017과 같이 궤적·run.seed와 무관).
+    독립 셀 ≥ 10⁴입니다.
+- Acceptance Criteria:
+    Given FOREST0, look ∈ {30°, 45°, 60°}, HH·VV·HV,
+    When  평가 화소의 σ⁰를 평균하면,
+    Then  채널별 평균 σ⁰가 예측식 대비 ±0.5 dB이고, look 30° → 60°에서 예측과 같은 방향으로 변한다.
+    Given FOREST0와 FOREST0B(체적 부산란체는 장면 seed가 같아 비트 동일), look 45°, VV,
+    When  두 실행의 선형 평균 σ⁰ 차를 선형 지면 σ⁰ 차(1 − 10⁻⁴)로 나누면,
+    Then  그 값(τ² 추정)이 exp(−2κ_e h_v / cos 45°) = −7.1 dB 대비 ±0.5 dB이다.
+    Given h_v = 0, κ_e = 0, γ⁰_v = +3 dB, radar.polarization 없이 체적 표적을 둔 config,
+    When  config를 검증하면,
+    Then  차례로 ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("missing_required")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_volume_scattering.py  (PLANNED P1-5)
+    Integration: tests/integration/test_volume_sigma0_integration.py  (PLANNED P1-5)
+    E2E:         N/A — 통합 시험이 장면 → raw → SLC → σ⁰ → 평가 전 사슬을 실행함
+- Evidence:
+    evidence_pack/p1_volume/sigma0/
+
+### REQ-045 — 식생 체적의 편파와 InSAR 체적 결맞음
+- ID: REQ-045
+- Title: 체적의 교차 편파 비와 HH-VV 상관이 무작위 쌍극자 값을 따르고, 두 촬영의 간섭 결맞음과 위상 중심 높이가 RVoG 예측을 따른다
+- Context: 체적 산란의 특징은 큰 교차 편파와 낮은 동일 편파 상관, 그리고 InSAR 위상 중심이 수관 안에 있는 것입니다. 하위 도구(편파 분해, 수관 높이 추정)를 시험하려면 이것이 원인에서 나와야 합니다.
+- Inputs:
+    편파: FOREST0, look 45°, HH·VV·HV(같은 장면 seed)
+    InSAR: **FOREST1** = L 대역 × GEOM0, 300 m × 300 m 체적, h_v 15 m, κ_e 0.15 dB/m, γ⁰_v −10 dB, density 10, 지면 sigma0_db −40 dB(μ ≈ 0) 또는 −9.2 dB(μ ≈ 0.5), VV, 평행 궤적 B⊥ ∈ {0, 10, 20} m(REQ-017과 같은 방식)
+- Outputs:
+    채널별 SLC, 간섭 결맞음 |γ|, 위상 φ, 위상 중심 높이 h_c = φ / k_z
+- Constraints:
+    편파 예측: σ⁰_hv/σ⁰_vv = 1/3(−4.77 dB), σ⁰_hh/σ⁰_vv = 1(0 dB), |γ_hhvv| = 1/3.
+    InSAR 예측: RVoG γ = (γ_v + μ) / (1 + μ)에 기선 스펙트럼 탈상관 1 − Δf/B를 곱한 값(P1-5 제약 "InSAR 체적 결맞음"). 실현 가능성 계산: μ = 0에서 B⊥ 10·20 m의 |γ| 0.882·0.624, h_c 9.34·9.62 m, μ = 0.5에서 0.808·0.376, 6.13·5.85 m(`evidence_pack/p1_volume/feasibility/rvog_20261217.txt`). 예측 위상 arg γ = k_z·h_c가 π보다 작아(B⊥ 20 m에서 k_z h_v = 3.27 rad이지만 arg γ ≈ 2.10 rad) 위상이 감기지 않습니다. 지면 위상 기준은 수평 지면의 0입니다(REQ-017).
+    독립 셀 ≥ 10⁴입니다.
+- Acceptance Criteria:
+    Given FOREST0의 HH·VV·HV SLC,
+    When  평가 화소에서 채널 세기 비와 HH-VV 결맞음을 추정하면,
+    Then  σ⁰_hv/σ⁰_vv가 −4.77 ± 0.3 dB, σ⁰_hh/σ⁰_vv가 0 ± 0.3 dB, |γ_hhvv|가 0.33 ± 0.05이다.
+    Given FOREST1(μ ≈ 0, μ ≈ 0.5 각각), B⊥ ∈ {0, 10, 20} m,
+    When  두 SLC의 |γ|와 평균 위상을 평가 화소에서 추정하면,
+    Then  |γ|가 예측 대비 ±0.05이고(B⊥ = 0이면 ≥ 0.99), B⊥ = 10·20 m의 h_c가 예측 대비 ±1 m이다.
+- Tests:
+    Unit:        N/A — 편파·결맞음은 장면 전체 통계에서만 의미가 있음(쌍극자 행렬 단위 검사는 REQ-044 단위 시험)
+    Integration: tests/integration/test_volume_polarimetry_integration.py  (PLANNED P1-5)
+    E2E:         tests/e2e/test_volume_insar_e2e.py  (PLANNED P1-5)
+- Evidence:
+    evidence_pack/p1_volume/polarimetry_insar/
+
+### REQ-046 — 바람에 따른 수면 Bragg 산란
+- ID: REQ-046
+- Title: 수면 σ⁰가 풍속·풍향·입사각·편파에 따라 Elfouhaily 스펙트럼의 1차 Bragg 예측을 따른다
+- Context: 물은 지금 사용자가 거칠기를 준 SPM 면일 뿐이라 바람 조건을 나타낼 수 없습니다(L-20, P1-2 제약). 수면 검출·풍속 추정 도구를 시험하려면 바람에서 밝기가 나와야 합니다.
+- Inputs:
+    WATER0, U10 ∈ {5, 10} m/s, 풍향은 φ_w ∈ {0°(마주 봄), 90°(측풍)}이 되게 둠, look ∈ {30°, 45°}, HH·VV
+- Outputs:
+    채널별 σ⁰ 산출물, metadata의 수면 매개변수(U10, 풍향, φ_w, K_B, Ψ(K_B, φ_w))
+- Constraints:
+    예측식: σ⁰_pq = 16π k⁴ cos⁴θ |α_pq|² Ψ(K_B, φ_w)(P1-5 제약 "수면"). 상수는 구현 전에 원문과 대조합니다(P1-A43). 수면은 촬영 중 정지입니다(Q-49). HV는 0입니다.
+    독립 셀 ≥ 10⁴입니다.
+- Acceptance Criteria:
+    Given Bragg 식에 가우스 스펙트럼 Ψ = s² l² / (4π) · exp(−K² l² / 4)(s = 1 mm, l = 10 mm)을 넣고 θ ∈ {20°, 40°, 60°}, 재질 water·metal,
+    When  σ⁰_hh, σ⁰_vv를 계산하면,
+    Then  REQ-027 SPM 가우스 식 값과 상대 오차 1e-12 안에서 같다.
+    Given WATER0, U10 · φ_w · look의 8 조합, HH·VV,
+    When  평가 화소의 σ⁰를 평균하면,
+    Then  채널별 평균 σ⁰가 예측 대비 ±0.5 dB이고, 풍상/측풍 비(φ_w 0° 대 90°)가 예측 대비 ±0.3 dB이며, 모든 조합에서 U10 10 m/s의 σ⁰가 5 m/s보다 크다.
+    Given U10 = 1 m/s, wind_dir_deg = 360, 재질 soil인 bragg_wind 면, 수면 국부 입사각이 15°가 되는 look,
+    When  config를 검증하면,
+    Then  차례로 ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("invalid_choice"), ConfigError("model_out_of_validity")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_bragg_wind_sea.py  (PLANNED P1-5)
+    Integration: tests/integration/test_wind_sea_integration.py  (PLANNED P1-5)
+    E2E:         N/A — 통합 시험이 장면 → raw → SLC → σ⁰ → 평가 전 사슬을 실행함
+- Evidence:
+    evidence_pack/p1_volume/water/
+
+### REQ-047 — 건물 그림자 속 식생과 다중 반사 경로 불변
+- ID: REQ-047
+- Title: 건물이 가린 식생 부산란체는 기여하지 않고, 식생은 다른 경로를 바꾸지 않는다
+- Context: 사용자 결정 Q-54(식생은 가려지기만 함). 도심 숲 장면에서 건물 그림자가 수관에도 생겨야 하고, 식생 때문에 P1-1 경로 결과가 달라지면 안 됩니다.
+- Inputs:
+    BOX1(REQ-031 절, 높이 15 m) + 건물 뒤(−y 쪽) 지면에 붙인 체적 표적 80 m(방위) × 60 m(거리), h_v 5 m, κ_e 0.5 dB/m, γ⁰_v −10 dB, 체적의 ground는 GROUND0와 같은 surface이고 GROUND0 다각형은 체적 바닥을 뺀 나머지, look 45°, HH, raytracing {max_order 1, shadow true}과 shadow false
+    BOX1 + 앞벽(+y 쪽) 앞에 같은 체적 표적(ground 구성도 같음), raytracing {max_order 2, shadow true}. 비교 config는 체적 표적을 같은 id·같은 꼭짓점·같은 ground surface의 다각형 표적으로 바꾼 것
+- Outputs:
+    SLC, β⁰, IF-10 경로 기록(등가 산란체 배열)
+- Constraints:
+    가시성은 부산란체의 3D 위치에서 판정합니다. look 45°에서 뒷벽으로부터 지면 거리 d인 화소의 모든 체적 원천이 가려지는 조건은 d ≤ H − 2h_v = 5 m이고, 모든 원천이 열리는 조건은 d ≥ H·tan θ = 15 m입니다(높이 z인 점은 레이더 쪽으로 z·cot θ 옮겨 보임). 열린 구역의 하한 25 m는 여유를 둔 값입니다.
+- Acceptance Criteria:
+    Given 건물 뒤 체적 표적, shadow true,
+    When  방위 방향이 건물 끝에서 2 방위 셀 안쪽이고, 뒷벽에서 d ∈ [2 지거리 셀, 5 m − 2 지거리 셀]인 화소와 d ∈ [25 m, 60 m − (h_v·cot θ + 2 지거리 셀)]인 화소의 β⁰ 평균을 비교하면,
+    Then  앞 구역이 10 dB 이상 어둡고, 두 구역 화소가 각각 10²개 이상이다.
+    Given 같은 장면, shadow false,
+    When  같은 화소로 비교하면,
+    Then  두 구역 β⁰ 평균 차가 ±3 dB 안이다.
+    Given 앞벽 앞 체적 표적 config와 그 체적 표적을 다각형 표적으로 바꾼 config(max_order 2),
+    When  IF-10 경로 기록을 비교하면,
+    Then  다중 반사 등가 산란체 배열(위치, 경로 길이, 진폭)이 비트 동일하다.
+- Tests:
+    Unit:        N/A — 가시성 판정 단위 시험은 REQ-033의 것을 그대로 씀
+    Integration: tests/integration/test_volume_shadow_integration.py  (PLANNED P1-5)
+    E2E:         N/A — 통합 시험이 전 사슬을 실행함
+- Evidence:
+    evidence_pack/p1_volume/shadow/
+
+### REQ-048 — 실제 수락 영역의 토지 피복 장면 → 영상 → 정답 대조
+- ID: REQ-048
+- Title: GEOREG0에 토지 피복·수관 높이를 넣은 장면을 결상하고, 식생 화소의 밝기가 정답 지도로 따로 계산한 예측과 맞으며, 정답 지도에 식생·물과 수관 높이가 기록된다
+- Context: P1-4 GEOREG0에 자료 기반 식생을 더해 실제 지역 장면의 충실도를 올립니다. GEOREG0(화소 중심 기준 3672 화소)는 건물지 82.1 %, 나무 15.9 %, 농경지 1.4 %, 맨땅 0.3 %, 초지 0.3 %입니다.
+- Inputs:
+    REQ-041의 GEOREG0 config(X 대역, max_order 1) + land_cover {file worldcover_aoi.tif, canopy_height {file canopy_height_aoi.tif, codes [10], min_height_m 2}, classes {10: volume(canopy_height_m 15, κ_e 0.8 dB/m, γ⁰_v −7 dB), 20: volume(2 m, 1.5 dB/m, −10 dB), 30: volume(0.5 m, 3.0 dB/m, −13 dB), 40: volume(1.0 m, 2.5 dB/m, −11 dB), 50: ground, 60: ground, 80: water(U10 5 m/s, wind_dir_deg 0, material water {salinity_ppt 0, temp_c 15})}}. GEOREG0에는 코드 20·80이 없어 그 분류는 모델·재질을 만들지 않습니다(REQ-043). 분류표 값은 장면 매개변수입니다(P1-A46). output.products에 truth_maps
+- Outputs:
+    산출물 묶음(SLC, β⁰, σ⁰, 정답 지도 여섯: P1-4의 다섯 + land_cover를 쓸 때만 만드는 truth_canopy_height_m), truth_material 값 {0 없음, 1 지면, 2 지붕, 3 벽, 4 식생, 5 물}, metadata.scene_geo.land_cover, metrics.json의 vegetation_consistency: {measured_mean_db, predicted_mean_db, diff_db, n_pixels}
+- Constraints:
+    정답 지도의 4·5: 지형 점(P1-4 정답 지도의 지형 표본)의 분류가 volume이면 4, water면 5입니다(수관 높이만큼 옮겨 보이는 위치가 아니라 지형 점 기준). 우선순위는 지붕 > 벽 > 식생·물 > 지면이라, 4·5는 1만 대신합니다. truth_canopy_height_m은 같은 지형 점에 배정된 h_v(식생 밖 0)입니다.
+    식생 화소: truth_material = 4, truth_shadow = truth_layover = 0, 식생 영역 경계에서 거리 방향 (max h_v · cot θ_i + 2 지거리 셀), 방위 방향 2 방위 셀 넘게 떨어진 화소. max h_v는 장면 전체 h_v의 최댓값, θ_i는 σ⁰ 산출물의 입사각(개구 중심, 영상 격자 평면 기준)입니다. 부엽 보호는 REQ-041의 방식에서 기준만 식생 예측 평균으로 바꿔 적용합니다(누설이 그보다 10 dB 넘게 낮은 화소만 씀).
+    판정량은 σ⁰ 산출물(σ⁰ = β⁰·sin θ_i, 영상 격자 평면 기준)입니다. 예측: 화소마다 truth_canopy_height_m, 분류표 값, 정답 지도 지형의 경사(α, 거리 방향 성분 α_r)와 국부 입사각 θ_n으로 경사 체적 예측식(P1-5 제약 "체적 예측식")의 σ⁰_h를 구하고, 영상 격자 면적 환산 F = sin θ_i cos α_r / sin(θ_i − α_r)를 곱해 선형 평균합니다. 지면 항은 P1-4 지면 surface 모델 값에 τ²를 곱합니다.
+    정답 지도는 지리 자료와 분류표만으로 계산합니다(IF-10 결과를 쓰지 않음).
+- Acceptance Criteria:
+    Given 위 config,
+    When  CPU에서 실행하면,
+    Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체(체적 포함)가 10⁷개 이하이며, 정답 지도 여섯과 metadata.scene_geo.land_cover가 기록되고, truth_material ∈ {1, 4, 5}인 화소 가운데 4의 비율이 영역 안·건물 윤곽 밖 지형 메시 면적의 volume 분류 비율 대비 ±2 %p이다.
+    Given 위 실행 결과,
+    When  식생 화소의 σ⁰ 평균을 예측과 비교하면,
+    Then  diff_db가 ±1 dB 안이고 식생 화소가 10³개 이상이다.
+    Given land_cover를 뺀 같은 config,
+    When  실행하면,
+    Then  P1-4 GEOREG0 기록과 SLC·정답 지도 다섯이 비트 동일하다(REQ-049).
+- Tests:
+    Unit:        N/A — 장면 전체에서만 의미가 있음(배정·판독 단위 시험은 REQ-043)
+    Integration: N/A — E2E가 전 사슬을 실행함
+    E2E:         tests/e2e/test_geo_landcover_e2e.py  (PLANNED P1-5)
+- Evidence:
+    evidence_pack/p1_volume/georeg0/
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-020 — PSF 정확도, 전 대역 (Accuracy)
@@ -1422,3 +1607,32 @@
 - Evidence:
     reports/performance/
     evidence_pack/p1_scene/georeg0/
+
+### REQ-049 — P1-5 회귀 불변, CPU/GPU 등가와 성능 기록 (Regression, Performance)
+- ID: REQ-049
+- Title: P1-5 키를 쓰지 않은 config는 P1-4 결과와 비트 동일하고, 체적·수면 장면은 CPU/GPU가 등가이며, 토지 피복 GEOREG0의 시간·메모리를 기록한다
+- Context: 새 모델이 기존 장면을 바꾸면 안 되고(REQ-031·REQ-039와 같은 방침), GPU 경로도 같은 결과를 내야 합니다(REQ-023). 사용자는 시간 상한 대신 기록을 요구해 왔습니다(Q-34).
+- Inputs:
+    회귀: P0 기준 5종, P1-2 수락 장면 6종, P1-1 수락 장면 5종, P1-4 GEOREG0(max_order 1) config. 해시(GEOREG0는 정답 지도 다섯 포함)는 P1-5 코드 변경 전에 기록
+    등가: FOREST0(VV), WATER0(U10 10 m/s, VV), REQ-048 config, run.backend ∈ {cpu, gpu}(gpu_fallback = forbid)
+- Outputs:
+    회귀 기록 evidence_pack/p1_volume/regression/, reports/performance/p1_volume_georeg0.json: {backend, 측정 환경, 단계별 시간 s(자료 읽기·배정·장면·가시성·합성·결상·정답 지도), 체적·수면 부산란체 수, 최대 호스트 메모리 B, 최대 GPU 메모리 B}
+- Constraints:
+    시간 상한은 두지 않습니다. 메모리는 기준 하드웨어 8 GB(REQ-024) 안입니다.
+- Acceptance Criteria:
+    Given 회귀 config 전부,
+    When  P1-5 코드로 실행하면,
+    Then  raw(있으면)·SLC·σ⁰ sha256과 GEOREG0 정답 지도 다섯의 sha256이 변경 전 기록과 모두 같다.
+    Given 등가 config 각각,
+    When  CPU와 GPU로 실행하고 GPU를 한 번 더 실행하면,
+    Then  ‖SLC_gpu − SLC_cpu‖ / ‖SLC_cpu‖ ≤ 1e-4이고, GPU 두 실행의 SLC sha256이 같으며, geo 표적이 있는 config(REQ-048)는 정답 지도가 두 백엔드에서 비트 동일하다.
+    Given REQ-048 config, run.backend ∈ {cpu, gpu},
+    When  실행하면,
+    Then  p1_volume_georeg0.json에 위 항목이 모두 기록되고 최대 호스트 메모리가 8 GB 이하이다.
+- Tests:
+    Unit:        N/A — 회귀·등가·성능은 장면 실행에서만 의미가 있음
+    Integration: tests/integration/test_p15_regression_integration.py  (PLANNED P1-5)
+    E2E:         tests/e2e/test_geo_landcover_e2e.py  (PLANNED P1-5)
+- Evidence:
+    evidence_pack/p1_volume/regression/
+    reports/performance/

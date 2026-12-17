@@ -1,0 +1,39 @@
+P1-5 source data (Q-50, Q-53; downloads approved by the user 2026-12-17). Full tiles were kept only in a temporary folder.
+ESA WorldCover 10 m 2021 v200: https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif
+  87,371,384 bytes, sha256 85e6cfa1b0b0eb845ff6319c35b0c05ceef0c52e935d6be650543c75dfb85f06, deflate 1024x1024 tiles, EPSG 4326, 1/12000 deg
+ETH Global Canopy Height 10 m 2020 v1: https://libdrive.ethz.ch/public.php/webdav/3deg_cogs/ETH_GlobalCanopyHeight_10m_2020_N36E126_Map.tif (public share of doi 10.3929/ethz-b-000609802)
+  326,905,887 bytes, sha256 d52e7a4aec13ba1fd96d301abe76dd667e970eff26d4df362e15d60fac0ffba2, LZW + predictor, uint8 m, nodata 255, same grid
+clip: python -P -E clip_cog.py SRC DST 127.1105 127.1362 37.5988 37.6206 (AOI + about 200 m margin, source grid, no resampling)
+window rows 16552 16815 cols 13326 13635 shape (263, 309) origin lon 127.1105 lat 37.620666666666665
+values: {10: 51542, 30: 2625, 40: 555, 50: 26196, 60: 348, 80: 1}
+re-clip byte-identical to data/radar_scene/worldcover_aoi.tif
+check_clip.py (independent: Pillow decode of the whole tile, then crop):
+clip == Pillow crop of the source: True (263, 309) tie (0.0, 0.0, 0.0, 127.1105, 37.620666666666665, 0.0) scale (8.333333333333333e-05, 8.333333333333333e-05, 0.0) nodata 0
+GEOREG0 {10: np.float64(15.8), 30: np.float64(0.3), 40: np.float64(1.6), 50: np.float64(82.0), 60: np.float64(0.3)} % of 3672
+stats.py (canopy height by WorldCover class; classes 10 tree, 30 grass, 40 crop, 50 built-up, 60 bare, 80 water):
+canopy nodata(255) px: 25253 of 81267
+class  10: n  50907  height m: p5  15.0 median  23.0 p95  26.0 max  29.0
+class  30: n   2384  height m: p5   5.0 median  17.0 p95  22.0 max  24.0
+class  40: n    523  height m: p5   9.1 median  14.0 p95  19.0 max  21.0
+class  50: n   1917  height m: p5   5.0 median  14.0 p95  20.0 max  35.0
+class  60: n    282  height m: p5   1.0 median   3.0 p95  10.0 max  18.0
+class  80: n      1  height m: p5  11.0 median  11.0 p95  11.0 max  11.0
+GEOREG0 tree px 582 median height 16.0 p95 255.0
+
+== addendum 2026-12-17 after the fresh-eyes audit (review_docs/261217_0919_fresh_eyes_audit.md)
+sha256 of the full source tiles recomputed from the temporary copies:
+85e6cfa1b0b0eb845ff6319c35b0c05ceef0c52e935d6be650543c75dfb85f06 *dl_worldcover/ESA_WorldCover_10m_2021_v200_N36E126_Map.tif
+d52e7a4aec13ba1fd96d301abe76dd667e970eff26d4df362e15d60fac0ffba2 *dl_canopy/ETH_GlobalCanopyHeight_10m_2020_N36E126_Map.tif
+check_clip.py on the canopy-height clip (Pillow decode of the whole LZW tile, then crop):
+clip == Pillow crop of the source: True (263, 309) tie (0.0, 0.0, 0.0, 127.1105, 37.620666666666665, 0.0) scale (8.333333333333333e-05, 8.333333333333333e-05, 0.0) nodata 255
+window rows 16552 16815 cols 13326 13635 shape (263, 309) origin lon 127.1105 lat 37.620666666666665
+re-clip byte-identical to data/radar_scene/canopy_height_aoi.tif
+stats.py with nodata removed from the GEOREG0 line:
+GEOREG0 tree px 582 nodata 34 median height 16.0 p95 22.0
+region_counts.py (REQ-043 reference counts):
+GEOREG0 (pixel centre inside the region square): 3672 pixels
+  class counts: {10: 583, 30: 10, 40: 53, 50: 3014, 60: 12}
+  tree pixels: 583 canopy nodata(255): 28 height m (valid): median 16.0 p95 22.0 max 24
+  pixel size at the centre: 7.349 m (E) x 9.246 m (N)
+Note: the shares 63 % tree, 32 % built-up etc. are of the whole clip (AOI + about 200 m margin, 81,267 pixels), not of the AOI itself.
+Note: canopy_height_aoi.tif was itself made with Pillow's crop (LZW + predictor), so the canopy check_clip line above is a consistency re-check, not an independent decode.
