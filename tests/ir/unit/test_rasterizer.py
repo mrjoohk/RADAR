@@ -233,3 +233,51 @@ def test_glass_layer_only_where_pane_is_in_front():
     with pytest.raises(RenderError) as ei:
         render_view(_two_squares(10.0, 15.0), ground, _pose(), night, 1, 4, 0.1, tau_face=tau[:3])
     assert ei.value.code == "bad_tau_face"
+
+
+def _stack(depths=(2.0, 4.0, 8.0)):
+    """Three overlapping screen triangles at 1/z = 1/2, 1/4, 1/8 over a 16 × 16 grid (two triangles per square)."""
+    tris = []
+    for z in depths:
+        q = 1.0 / z
+        tris += [[(1, 1, q), (15, 1, q), (15, 15, q)], [(1, 1, q), (15, 15, q), (1, 15, q)]]
+    return np.array(tris, dtype=np.float64)
+
+
+def test_rasterize_below_peels_layers():
+    """UF-04-01/02 (REQ-032): Given three stacked squares, When each raster keeps only fragments with q below the
+    previous layer's key (× (1 − 1e-5)), Then the layers come out nearest first (1/2, 1/4, 1/8), a fourth pass is
+    empty, −inf in below empties that sample, and a below of the wrong shape is RenderError(bad_below)."""
+    from irsim.render.raster import rasterize
+    t = _stack()
+    keys, below = [], None
+    for _ in range(4):
+        k, tid = rasterize_cpu(t, 16, 16, below)
+        keys.append((k, tid))
+        below = np.where(tid >= 0, k * np.float32(1 - 1e-5), np.float32(-np.inf)).astype(np.float32)
+    inner = (slice(3, 13), slice(3, 13))
+    for (k, tid), q, pair in zip(keys[:3], (0.5, 0.25, 0.125), ((0, 1), (2, 3), (4, 5))):
+        assert np.all(k[inner] == np.float32(q)) and set(np.unique(tid[inner]).tolist()) <= set(pair)
+    assert np.all(keys[3][1] == -1)
+    cut = np.full((16, 16), np.float32(np.inf))
+    cut[5, 5] = -np.inf
+    k, tid = rasterize_cpu(t, 16, 16, cut)
+    assert tid[5, 5] == -1 and tid[6, 6] >= 0
+    with pytest.raises(RenderError, match="bad_below"):
+        rasterize(t, 16, 16, "cpu", np.zeros((4, 4), np.float32))
+
+
+@pytest.mark.gpu
+def test_rasterize_below_gpu_matches_cpu():
+    """UF-04-02 (REQ-032): Given the three stacked squares peeled four times, When the GPU raster gets the same
+    below arrays, Then its keys and ids equal the CPU's at every pass."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CUDA device")
+    t = _stack()
+    below = None
+    for _ in range(4):
+        k, tid = rasterize_cpu(t, 16, 16, below)
+        kg, tg = rasterize_gpu(t, 16, 16, below)
+        assert np.array_equal(kg, k) and np.array_equal(tg, tid)
+        below = np.where(tid >= 0, k * np.float32(1 - 1e-5), np.float32(-np.inf)).astype(np.float32)

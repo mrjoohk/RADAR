@@ -101,6 +101,7 @@
 | IF-02, 04, 07 | 판 투과율·판 층·햇빛 투과·대역 합성·첫 면 진실(REQ-029) | UF-02-05, UF-04-12, 04-13, UF-07-04, 07-07, 07-08 | PASS |
 | IF-02, 04, 05 | 태양 투과율·판 너머 일사와 산란 단파(REQ-030) | UF-02-07, UF-04-14, UF-04-11, UF-04-10, UF-05-04 | PASS |
 | IF-01, 05 | 닫힌 공간 공기 노드·안쪽 대류·안쪽 장파·환기(REQ-031) | UF-01-02, UF-05-09, 05-10, 05-05, 05-07 | PASS |
+| IF-01, 04, 07 | 판 뒤의 판: 깊이 벗기기 래스터·판 층 사슬·벗긴 판 그림자 지도·뒤에서부터 합성(REQ-032) | UF-01-02, UF-04-01, 04-02, 04-07, 04-12, 04-13, UF-07-07 | PASS |
 
 ## 2. 경고 코드 → 발생 UF
 
@@ -118,6 +119,7 @@
 | THERMAL_DEPTH_SHALLOW | UF-05-03 |
 | UNVALIDATED_MATERIAL | UF-09-03 |
 | BACK_FACES_THROUGH_GLASS(REQ-029) | UF-11-04(실행 조립, 판 층 mask로 FACES_SEEN_FROM_BEHIND와 나눠 셈) |
+| GLASS_LAYERS_TRUNCATED(REQ-032) | UF-04-12(진단 glass_layers_truncated) → UF-11-04(경고) |
 
 if_list 공통 규약의 경고 코드 11개가 모두 발생 UF를 가집니다.
 

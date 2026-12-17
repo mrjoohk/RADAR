@@ -17,7 +17,7 @@
 | sensor | preset ∈ {SW0, MW0, LW0} (없음), aim_point_m [3] (필수), supersample s (4), frame{t0_s (0), frame_rate_hz, n_frames (1), times_utc: list[str] (없음), geometry ∈ {track, fixed} (track)}, spectral{band_um [2] \| response{lambda_um[], value[]}, n_lambda (201, 홀수)}, optics{focal_mm, f_number, tau, t_optics_k (293), aberration_sigma_um (0), jitter_urad (0), cos4 (true), optics_emission (true), weight_t_ref_k (300)}, fpa{nx, ny, pitch_um, fill_factor (1.0)}, detector{kind ∈ {photon, bolometer}, …} |
 | sensor.detector (photon) | qe (스칼라) 또는 qe_table{lambda_um[], value[]}, t_int_s, well_e, read_noise_e, dark_current_eps, adc_bits, fpn_gain_pct (0), fpn_offset_e (0), dead_fraction (0) |
 | sensor.detector (bolometer) | absorptance (스칼라) 또는 absorptance_table, netd_mk, netd_ref_k (300), dn_per_k, adc_bits, fpn_gain_pct (0), fpn_offset_dn (0), dead_fraction (0) |
-| render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)) |
+| render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
 | atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
 | thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5)}] ([], REQ-031) |
@@ -761,13 +761,13 @@
 - Goal: 화면 공간 삼각형들을 표본 격자에 래스터해 표본마다 가장 가까운 삼각형과 키를 구한다(CPU)
 - I/O Contract:
     Input:
-      - tris: float64 [F,3,3](x, y, q), W: int, H: int(표본 격자 크기 ≤ 16384)
+      - tris: float64 [F,3,3](x, y, q), W: int, H: int(표본 격자 크기 ≤ 16384), below: float32 [H,W] | None(REQ-032 깊이 벗기기, q < below인 조각만)
     Output:
       - key: float32 [H,W](빈 표본 −inf), tri_id: int32 [H,W](빈 표본 −1)
 - Algorithm Summary:
     32 × 32 표본 타일로 삼각형 경계 상자를 나눠 담습니다(binning). 타일마다 담긴 삼각형과 타일 표본의 모서리 함수를 벡터화로 계산합니다.
     포함 판정은 세 모서리 함수 ≥ 0(상단-왼쪽 규칙으로 공유 변 중복 방지)입니다. 무게중심 좌표로 q를 보간해 float32로 반올림하고, (key 최대, tri_id 최소) 축약을 합니다.
-    화면 면적 0인 삼각형(옆으로 본 면)은 건너뜁니다.
+    화면 면적 0인 삼각형(옆으로 본 면)은 건너뜁니다. below가 있으면 float32 q < below인 조각만 축약에 넣습니다(모양이 [H,W]가 아니면 RenderError bad_below).
 - Edge Cases:
     - F = 0: key 전부 −inf, tri_id 전부 −1
     - 화면 밖 삼각형·부분 걸침: 경계 상자를 화면으로 잘라 처리
@@ -779,6 +779,7 @@
       - tests/ir/unit/test_rasterizer.py::test_two_triangles_share_edge_no_gap_no_overlap
       - tests/ir/unit/test_rasterizer.py::test_depth_order_and_tie_break
       - tests/ir/unit/test_rasterizer.py::test_coverage_area_converges
+      - tests/ir/unit/test_rasterizer.py::test_rasterize_below_peels_layers
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -789,12 +790,12 @@
 - Goal: UF-04-01과 같은 계약을 GPU(CuPy)에서 수행한다
 - I/O Contract:
     Input:
-      - tris: cupy float64 [F,3,3], W, H
+      - tris: cupy float64 [F,3,3], W, H, below: float32 [H,W] | None(UF-04-01과 같음)
     Output:
       - key: float32 [H,W], tri_id: int32 [H,W](호스트 배열로 반환)
 - Algorithm Summary:
     삼각형마다 스레드 블록 하나가 경계 상자 표본을 돌며 UF-04-01과 같은 모서리 함수·상단-왼쪽 규칙·float32 키를 계산합니다.
-    결과는 64비트 정수 (key 순서 보존 비트 ≪ 32) | (0xFFFFFFFF − tri_id)의 atomicMax로 합칩니다. 끝나면 풀어 key·tri_id로 돌립니다.
+    결과는 64비트 정수 (key 순서 보존 비트 ≪ 32) | (0xFFFFFFFF − tri_id)의 atomicMax로 합칩니다. 끝나면 풀어 key·tri_id로 돌립니다. below가 있으면 float32 키가 below보다 작을 때만 합칩니다.
 - Edge Cases:
     - CUDA 장치 없음·CuPy 미설치: BackendError("gpu")(IF-11이 fallback 판단)
     - 장치 메모리 부족: RenderError("gpu_oom")
@@ -803,6 +804,7 @@
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_rasterizer.py::test_gpu_matches_cpu_bitwise
+      - tests/ir/unit/test_rasterizer.py::test_rasterize_below_gpu_matches_cpu
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -906,12 +908,12 @@
 - Goal: 주어진 방향(태양 또는 하늘 방향) 정사영으로 메시 깊이 지도(그림자 지도)를 만든다
 - I/O Contract:
     Input:
-      - mesh: SceneMesh, w: float64 [3] 단위 방향(w_z > 0; 태양이면 SunState.dir_enu, SVF면 하늘 방향 ω), bbox_points: float64 [P,3](덮어야 할 점들의 경계 상자 꼭짓점), texel_m: float > 0(그림자·SVF 모두 render.shadow_texel_m)
+      - mesh: SceneMesh, w: float64 [3] 단위 방향(w_z > 0; 태양이면 SunState.dir_enu, SVF면 하늘 방향 ω), bbox_points: float64 [P,3](덮어야 할 점들의 경계 상자 꼭짓점), texel_m: float > 0(그림자·SVF 모두 render.shadow_texel_m), faces: bool [F] | None, below: float32 [Hm,Wm] | None(같은 격자의 앞 층 키, REQ-032)
     Output:
       - smap: ShadowMap(u_axis, v_axis, w_axis float64 [3], origin_uv float64 [2], texel_m 실제값, key float32 [Hm,Wm], tri_id int32 [Hm,Wm])
 - Algorithm Summary:
     u = normalize(ẑ × w)(w가 천정 근처면 x̂ × w), v = w × u입니다. 점·메시 꼭짓점의 (u, v) 경계 + 2 텍셀이 범위입니다.
-    텍셀 수가 8192²를 넘으면 texel_m을 키우고 실제값을 기록합니다. 꼭짓점 (u, v, q = w·P)를 텍셀 좌표로 바꿔 UF-04-01/02로 래스터합니다.
+    텍셀 수가 8192²를 넘으면 texel_m을 키우고 실제값을 기록합니다. 꼭짓점 (u, v, q = w·P)를 텍셀 좌표로 바꿔 UF-04-01/02로 래스터합니다(below는 그대로 넘겨 태양에서 다음으로 가까운 층을 얻음).
 - Edge Cases:
     - w_z ≤ 0(태양 수평선 아래): 호출하지 않음(호출되면 RenderError("direction_below_horizon"))
     - F = 0: key 전부 −inf(그림자 없음)
@@ -920,6 +922,7 @@
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_shadow_map.py::test_shadow_map_axes_and_extent
+      - tests/ir/unit/test_shadow_map.py::test_shadow_map_below_peels_toward_the_sun
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1030,13 +1033,13 @@
 - Goal: 한 프레임의 센서 시점 렌더링(광선 → 클리핑 → 래스터 → 가시성 → 그림자 → 진실 레이어)을 조립한다
 - I/O Contract:
     Input:
-      - mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: SunState, s, M, texel_m, engine: str, backend: BackendHandle, tau_face: float64 [F] | None(REQ-029)
+      - mesh: SceneMesh, ground: GroundModel, pose: CameraPose, sun: SunState, s, M, texel_m, engine: str, backend: BackendHandle, tau_face: float64 [F] | None(REQ-029), max_glass_layers: int ≥ 1(기본 4, REQ-032)
     Output:
-      - sample: SampleField(sunlit 포함, 판이 있으면 sun_factor float64 [Hs,Ws]), truth: TruthGeom(판 화소는 판), glass: GlassLayer | None
+      - sample: SampleField(sunlit 포함, 판이 있으면 sun_factor float64 [Hs,Ws]), truth: TruthGeom(판 화소는 첫 판), glass: GlassLayer | None(첫 판, .behind로 다음 판), diag{glass_samples, glass_deeper_samples, glass_layers_truncated}
 - Algorithm Summary:
     UF-04-04 → 면을 카메라 좌표로 변환 → UF-04-03 → 원근 투영(x = f·x_r/(z p)·s + 중심, q = 1/z) → UF-04-01 또는 02 → UF-04-05 → UF-04-06 순서입니다.
     태양이 떠 있으면 UF-04-07(범위 = 표본 교점 경계 + 메시 경계) → UF-04-08로 sunlit을 채우고, 마지막으로 UF-04-09를 합니다.
-    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다.
+    τ > 0 면(판)은 불투명 패스·그림자 지도에서 빼고 따로 래스터해 UF-04-13으로 판 층을 만들며, 서로 다른 τ마다 판만의 그림자 지도로 가려지는 점의 sun_factor에 τ를 곱합니다. 판 층과 판 그림자 지도는 below로 max_glass_layers장까지 벗기고(REQ-032), 더 깊은 판 표본 수를 glass_layers_truncated로 남깁니다.
 - Edge Cases:
     - tau_face 길이 ≠ 면 수: RenderError("bad_tau_face"); 모든 τ가 0: 판 없음과 같은 경로(결과 동일)
     - 등록되지 않은 엔진 이름: ConfigError(key="render.engine", violated_rule="unknown_engine")
@@ -1052,6 +1055,8 @@
       - tests/ir/integration/test_render_truth_integration.py::test_cpu_gpu_render_equivalence
       - tests/ir/integration/test_glass_integration.py::test_sun_passes_through_pane_with_tau
       - tests/ir/integration/test_glass_integration.py::test_band_without_transmittance_keeps_pane_opaque
+      - tests/ir/integration/test_glass_layers_integration.py::test_sun_through_two_panes_of_one_material
+      - tests/ir/integration/test_glass_layers_integration.py::test_run_warns_when_panes_are_truncated
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-13
@@ -1064,7 +1069,7 @@
       - glass: GlassLayer(mask bool [Hs,Ws], sample: SampleField [n], n = mask 수, hit_kind 0), n_fail: int(정확 교차 실패 수)
 - Algorithm Summary:
     UF-04-06에 판 래스터 결과를 넣고 땅 거리 자리에 behind.range_m을 줍니다. 그래서 판이 불투명 면보다 엄밀히 가까운 표본만 hit_kind 0이 되고, 그 표본을 1-D로 뽑습니다.
-    첫 판만 남기고 그 뒤의 판은 보지 않습니다(A19). sunlit·sun_factor는 UF-04-12가 채웁니다.
+    가장 가까운 판 하나를 남깁니다. 더 깊은 판은 UF-04-12가 below로 벗긴 래스터를 다시 넣어 얻습니다(REQ-032). sunlit·sun_factor는 UF-04-12가 채웁니다.
 - Edge Cases:
     - 판이 불투명 면 뒤: mask false(판이 보이지 않음)
     - 판 표본 0개: 빈 GlassLayer(합성 생략)
@@ -1076,6 +1081,8 @@
     Chain Verification:
       - tests/ir/integration/test_glass_integration.py::test_night_pane_shows_what_is_behind
       - tests/ir/integration/test_glass_integration.py::test_glass_layer_cpu_gpu_identical
+      - tests/ir/integration/test_glass_layers_integration.py::test_night_two_panes_composite_back_to_front
+      - tests/ir/integration/test_glass_layers_integration.py::test_glass_layers_cpu_gpu_identical
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-14
@@ -1668,12 +1675,12 @@
 - Goal: 한 프레임의 복사 계산(온도 조회 → P0/P1 분광 적분 → 화소 평균·밝기온도 → 진실 온도)을 조립한다
 - I/O Contract:
     Input:
-      - sample, mesh, ground, materials, (P1) thermal·facets, k, sun, solar, atm, grid, detector_kind, mode ∈ {p0, p1}, backend, glass: GlassLayer | None(REQ-029)
+      - sample, mesh, ground, materials, (P1) thermal·facets, k, sun, solar, atm, grid, detector_kind, mode ∈ {p0, p1}, backend, glass: GlassLayer | None(REQ-029, .behind로 이어진 판 층, REQ-032)
     Output:
       - rad: SampleRadiance, radiance_ap, brightness_temp_k, truth_temperature_k float32 [ny,nx], truth_v_sky float32 [ny,nx] | None
 - Algorithm Summary:
     UF-07-03 → mode가 p0이면 UF-07-04, p1이면 UF-07-05 → UF-07-06 순서이고, 진실 온도·V_sky는 중심 표본에서 뽑습니다. mode는 IF-11이 정합니다(thermal 절이 없고 모든 소재가 band_gray·lambert이면 p0).
-    판 층이 있으면 그 1-D 표본에 UF-07-03 → 04/05를 같은 mode로 돌리고 UF-07-08로 합성한 뒤 UF-07-06을 합니다. 판 화소의 온도·V_sky는 판의 값입니다.
+    판 층이 있으면 층마다 그 1-D 표본에 UF-07-03 → 04/05를 같은 mode로 돌리고, 가장 깊은 층부터 UF-07-08로 합성한 뒤 UF-07-06을 합니다. 판 화소의 온도·V_sky는 첫 판의 값입니다.
 - Edge Cases:
     - mode = p0인데 비회색 소재: RadiometryError("mode_mismatch")
     - 하위 UF 예외: 전파
@@ -1689,6 +1696,7 @@
       - tests/ir/integration/test_glass_integration.py::test_run_scenario_sees_through_pane_in_swir
       - tests/ir/integration/test_glass_integration.py::test_hollow_house_seen_through_glass_roof_warns
       - tests/ir/integration/test_glass_integration.py::test_glass_radiometry_cpu_gpu_agree
+      - tests/ir/integration/test_glass_layers_integration.py::test_day_two_panes_match_analytic
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-07-08

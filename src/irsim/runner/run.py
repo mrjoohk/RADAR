@@ -167,7 +167,8 @@ def run_frame(k: int, ctx: RunContext, backend_kind: str, rng: np.random.Generat
     t0 = time.perf_counter()
     pose, sun = ctx.frames.poses[k], ctx.frames.suns[k]
     rr = render_view(ctx.mesh, ctx.ground, pose, sun, ctx.s, ctx.margin, ctx.texel_m,
-                     ctx.validated.get("render.engine", "builtin"), backend_kind, pane_transmittance(ctx))
+                     ctx.validated.get("render.engine", "builtin"), backend_kind, pane_transmittance(ctx),
+                     int(ctx.validated.get("render.max_glass_layers", 4)))
     t1 = time.perf_counter()
     xp = np
     if backend_kind == "gpu":                                   # pragma: no cover - device dependent
@@ -362,6 +363,10 @@ def _run_once(validated: ValidatedIrConfig, output_dir: Path, state_vectors, bac
                 log.warn("BACK_FACES_THROUGH_GLASS", f"object {obj_id!r}: {behind} samples seen through glass show "
                          "the inner side of a solved face, which takes the outer side's temperature (no interior "
                          "surfaces modelled)")
+        if diag.get("glass_layers_truncated"):
+            log.warn("GLASS_LAYERS_TRUNCATED", f"{diag['glass_layers_truncated']} samples have more than "
+                     f"render.max_glass_layers = {g('render.max_glass_layers', 4)} panes in front of the opaque surface; "
+                     "the deeper panes are left out")
         if sat:
             total = ctx.frames.k * ctx.sensor["ny"] * ctx.sensor["nx"]
             log.warn("PIXELS_SATURATED", f"{sat} pixel-frames ({sat / total:.3%})")

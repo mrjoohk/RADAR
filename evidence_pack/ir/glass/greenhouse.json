@@ -1,6 +1,6 @@
 {
   "clear": {
-    "seconds": 15.8,
+    "seconds": 6.6,
     "glass_samples": 18997,
     "warnings": [
       "SUPERSAMPLING_LOW",
@@ -8,15 +8,15 @@
       "UNVALIDATED_MATERIAL"
     ],
     "mean_radiance_w_m2_sr": {
-      "glass_window": 22.9992,
+      "glass_window": 21.684,
       "marble": 66.4908,
       "armor_olive": 9.0623,
       "rubber_black": 8.547,
-      "soil_dry": 35.1799
+      "soil_dry": 35.1717
     }
   },
   "opaque": {
-    "seconds": 14.9,
+    "seconds": 6.2,
     "glass_samples": 0,
     "warnings": [
       "SUPERSAMPLING_LOW",

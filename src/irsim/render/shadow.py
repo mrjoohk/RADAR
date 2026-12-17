@@ -46,11 +46,13 @@ def shadow_axes(w) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 @traced("irsim.render.build_shadow_map")
 def build_shadow_map(mesh: SceneMesh, w, bbox_points, texel_m: float, backend_kind: str = "cpu",
-                     faces: np.ndarray | None = None) -> ShadowMap:
+                     faces: np.ndarray | None = None, below: np.ndarray | None = None) -> ShadowMap:
     """Orthographic depth map along direction w (w_z > 0), q = w·P (UF-04-07).
 
     faces (bool [F]) limits the occluders; the map extent still covers every mesh vertex, so maps
     of different face subsets share one texel grid. tri_id then indexes the selected faces.
+    below (float32 [Hm, Wm] of the same grid) keeps only surfaces with q < below: the next layer
+    away from the light (depth peeling, REQ-032).
     """
     w = np.asarray(w, dtype=np.float64).reshape(3)
     if w[2] <= 0:
@@ -75,7 +77,7 @@ def build_shadow_map(mesh: SceneMesh, w, bbox_points, texel_m: float, backend_ki
     if sel.shape[0]:
         tv = mesh.vertices[sel]                                      # [F,3,3]
         tris = np.stack([(tv @ u - u0) / tex - 0.5, (tv @ v - v0) / tex - 0.5, tv @ w], axis=-1)
-        key, tid = rasterize(tris, wm, hm, backend_kind)
+        key, tid = rasterize(tris, wm, hm, backend_kind, below)
     else:
         key = np.full((hm, wm), -np.inf, dtype=np.float32)
         tid = np.full((hm, wm), -1, dtype=np.int32)

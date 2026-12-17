@@ -176,6 +176,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
     "render": Section({
         "engine": K("str", "builtin"),
         "shadow_texel_m": K("float", lo=0.0, lo_open=True),
+        "max_glass_layers": K("int", 4, lo=1, hi=16),        # REQ-032; guard
     }),
     "atmosphere": Section({
         "model": K("choice", REQUIRED, choices=("none", "homogeneous", "table")),

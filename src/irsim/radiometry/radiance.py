@@ -338,15 +338,20 @@ def compute_radiometry(sample: SampleField, mesh: SceneMesh, ground: GroundModel
         return mat_l, temp_l, v_l, r, c
 
     mat, temp, v_sky, rad, clamped = layer(sample)
-    if glass is not None and np.any(glass.mask):
-        g_mat, g_temp, g_v, g_rad, g_cl = layer(glass.sample)
+    panes = []                                              # first pane, then the panes behind it (REQ-032)
+    g = glass
+    while g is not None and np.any(g.mask):
+        panes.append(g)
+        g = g.behind
+    for g in reversed(panes):                               # composite from the back: L = L_g + τ·(L_behind − L_path)
+        g_mat, g_temp, g_v, g_rad, g_cl = layer(g.sample)
         clamped += g_cl
-        rad = composite_glass(rad, g_rad, glass.mask, tau_of[g_mat], glass.sample.view_zenith_rad, atm, grid,
+        rad = composite_glass(rad, g_rad, g.mask, tau_of[g_mat], g.sample.view_zenith_rad, atm, grid,
                               detector_kind)
         temp = rad.temperature_k
         if v_sky is not None:
             v_sky = np.array(v_sky, dtype=np.float64, copy=True)
-            v_sky[glass.mask] = g_v
+            v_sky[g.mask] = g_v
     ap, tb = pixel_average_radiance(rad.l_band, s, margin, ny, nx, inv, xp)
     truth_t = centre_samples(temp, s, margin, ny, nx).astype(np.float32)
     truth_v = None if v_sky is None else centre_samples(v_sky, s, margin, ny, nx).astype(np.float32)

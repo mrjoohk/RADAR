@@ -240,6 +240,7 @@ class GlassLayer:
 
     mask: np.ndarray             # bool [Hs,Ws]
     sample: SampleField          # [n] with n = mask.sum()
+    behind: "GlassLayer | None" = None   # next pane behind this one (REQ-032); its mask ⊂ this mask
 
 
 @dataclass(frozen=True)

@@ -85,8 +85,12 @@ def _eval(t, area2, ids, px, py):
 
 
 @traced("irsim.render.rasterize_cpu")
-def rasterize_cpu(tris, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
-    """Nearest triangle per sample (largest q) with 32 × 32 tile binning (UF-04-01)."""
+def rasterize_cpu(tris, W: int, H: int, below: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Nearest triangle per sample (largest q) with 32 × 32 tile binning (UF-04-01).
+
+    below (float32 [H, W], optional): only fragments with q < below count (depth peeling, REQ-032);
+    −inf there leaves the sample empty.
+    """
     t, area2, ok, bx0, bx1, by0, by1 = _prepare(tris, W, H)
     key = np.full((H, W), -np.inf, dtype=np.float32)
     tid = np.full((H, W), -1, dtype=np.int32)
@@ -113,11 +117,14 @@ def rasterize_cpu(tris, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
         px, py = xx.ravel()[None, :], yy.ravel()[None, :]
         best_k = key[r0:r1, c0:c1].ravel().copy()
         best_t = tid[r0:r1, c0:c1].ravel().copy()
+        lim = None if below is None else below[r0:r1, c0:c1].ravel()[None, :]
         group = tri[s:e]
         step = max(1, _PAIR_CHUNK // px.size)
         for g0 in range(0, group.size, step):
             gi = group[g0:g0 + step]
             cov, q = _eval(t, area2, gi, px, py)
+            if lim is not None:
+                cov = cov & (q < lim)
             kk = np.where(cov, q, np.float32(-np.inf))
             kmax = kk.max(axis=0)
             hit = cov & (kk == kmax[None, :])
@@ -143,7 +150,8 @@ __device__ double edge_fn(double ax, double ay, double bx, double by, double px,
 
 extern "C" __global__
 void raster(const double* __restrict__ t, const double* __restrict__ area2, const long long* __restrict__ ids,
-            const long long* __restrict__ bb, int n, int W, unsigned long long* __restrict__ out)
+            const long long* __restrict__ bb, int n, int W, unsigned long long* __restrict__ out,
+            const float* __restrict__ below, int has_below)
 {
     int k = blockIdx.x;
     if (k >= n) return;
@@ -171,6 +179,7 @@ void raster(const double* __restrict__ t, const double* __restrict__ area2, cons
         if (!in) continue;
         double q = (e0 * q0 + e1 * q1 + e2 * q2) / a2;
         float f = (float)q;
+        if (has_below && !(f < below[py_i * (long long)W + px_i])) continue;   // depth peeling (REQ-032)
         unsigned int u = __float_as_uint(f);
         unsigned int ord = (u & 0x80000000u) ? ~u : (u | 0x80000000u);
         unsigned long long packed = ((unsigned long long)ord << 32) | (unsigned long long)(0xFFFFFFFFu - (unsigned int)tri);
@@ -189,8 +198,8 @@ def _kernel(cp):
 
 
 @traced("irsim.render.rasterize_gpu")
-def rasterize_gpu(tris, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
-    """GPU raster with the CPU contract; returns host arrays (UF-04-02)."""
+def rasterize_gpu(tris, W: int, H: int, below: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """GPU raster with the CPU contract (below included); returns host arrays (UF-04-02)."""
     try:
         import cupy as cp
     except Exception as exc:                                   # pragma: no cover - depends on install
@@ -205,9 +214,11 @@ def rasterize_gpu(tris, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
     bb = np.stack([bx0[ids], bx1[ids], by0[ids], by1[ids]], axis=1).astype(np.int64)
     try:
         d_out = cp.zeros(H * W, dtype=cp.uint64)
+        d_below = cp.zeros(1, dtype=cp.float32) if below is None else cp.asarray(
+            np.ascontiguousarray(below, dtype=np.float32).reshape(-1))
         _kernel(cp)((int(ids.size),), (256,),
                     (cp.asarray(np.ascontiguousarray(t)), cp.asarray(area2), cp.asarray(ids), cp.asarray(bb),
-                     np.int32(ids.size), np.int32(W), d_out))
+                     np.int32(ids.size), np.int32(W), d_out, d_below, np.int32(below is not None)))
         packed = d_out.get().reshape(H, W)
     except cp.cuda.memory.OutOfMemoryError as exc:             # pragma: no cover - device dependent
         raise RenderError("gpu_oom", str(exc)) from exc
@@ -221,8 +232,13 @@ def rasterize_gpu(tris, W: int, H: int) -> tuple[np.ndarray, np.ndarray]:
     return key, tid
 
 
-def rasterize(tris, W: int, H: int, backend_kind: str = "cpu") -> tuple[np.ndarray, np.ndarray]:
-    return rasterize_gpu(tris, W, H) if backend_kind == "gpu" else rasterize_cpu(tris, W, H)
+def rasterize(tris, W: int, H: int, backend_kind: str = "cpu", below: np.ndarray | None = None
+              ) -> tuple[np.ndarray, np.ndarray]:
+    if below is not None:
+        below = np.asarray(below, dtype=np.float32)
+        if below.shape != (H, W):
+            raise RenderError("bad_below", f"below {below.shape} for a {H} x {W} grid")
+    return rasterize_gpu(tris, W, H, below) if backend_kind == "gpu" else rasterize_cpu(tris, W, H, below)
 
 
 # ------------------------------------------------------------------ UF-04-03

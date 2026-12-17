@@ -1038,6 +1038,40 @@
 
 ---
 
+### REQ-032 — 판 뒤의 판(영상)
+- ID: REQ-032
+- Title: 시선과 햇빛이 여러 장의 판을 지날 때 판마다 보이고 판마다 τ만큼 줄어든다
+- Context: REQ-029는 첫 판만 보았습니다. 온실의 지붕 너머 먼 벽, 차의 앞유리 너머 뒷유리는 감쇠 없이 지나가, 시연 그림에서 두 판이 겹치는 띠가 오히려 밝았습니다.
+- Inputs:
+    render.max_glass_layers: int ∈ [1, 16], 기본 4
+- Outputs:
+    GlassLayer.behind: 그 뒤의 판 층(GlassLayer | None), mask는 앞 판 mask의 부분집합
+    sun_factor: 태양 쪽으로 지나는 판마다 τ를 곱한 값
+    진단 glass_deeper_samples, glass_layers_truncated, 경고 GLASS_LAYERS_TRUNCATED
+- Constraints:
+    판 층 k는 판만의 래스터에서 1/z가 층 k−1의 (1 − 1e-5)배보다 작은 조각만 남겨 구합니다(깊이 벗기기). 태양 쪽은 τ가 같은 판끼리 그림자 지도를 같은 방법(1 mm + 2⁻²⁰|q| 간격)으로 벗깁니다.
+    합성은 뒤에서부터 L ← L_k + τ_k·(L − L_path)입니다. 진실 레이어는 첫 판입니다. max_glass_layers = 1이면 REQ-029와 같습니다.
+    열 모델(REQ-030)의 판 가림은 바꾸지 않습니다(A19).
+- Acceptance Criteria:
+    Given 350 K 판(ε 0.9) 위 판 A(ε 0.25, τ 0.5, 300 K)와 그 위 판 B(ε 0.3, τ 0.4, 310 K)를 밤에 MW로 볼 때,
+    When  렌더링·합성하면,
+    Then  가운데 표본이 ε_B·B̄(310) + τ_B·(ε_A·B̄(300) + τ_A·ε·B̄(350))와 1e-9 안에서 같고, max_glass_layers = 1이면 A가 빠지며 잘림이 세어진다.
+    Given 같은 τ(0.7)의 두 판을 정오에 SW로 볼 때,
+    When  렌더링하면,
+    Then  햇빛이 두 판을 지나는 판 표본의 sun_factor가 0.49, 한 판이면 0.7, 없으면 1이다(모서리 어긋남 ≤ 2 %). CPU·GPU의 판 층과 sun_factor가 같다.
+    Given render.max_glass_layers가 0 또는 17,
+    When  config를 검사하면,
+    Then  ConfigError(out_of_range)가 난다.
+- Tests:
+    Unit:        tests/ir/unit/test_rasterizer.py::test_rasterize_below_peels_layers, ::test_rasterize_below_gpu_matches_cpu, tests/ir/unit/test_shadow_map.py::test_shadow_map_below_peels_toward_the_sun
+    Integration: tests/ir/integration/test_glass_layers_integration.py
+    E2E:         evidence_pack/ir/glass/greenhouse.py (SWIR 시연, 다시 실행)
+- Evidence:
+    evidence_pack/ir/glass/greenhouse.json, greenhouse_swir.png
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

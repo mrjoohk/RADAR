@@ -99,3 +99,36 @@ def test_no_self_shadow_acne_on_lit_faces(tmp_path):
     lit, n_out = lit_by_shadow_map(sm, np.array([[1e5, 0.0, 0.0]]), np.array([[0, 0, 1.0]]), sm.w_axis)
     assert lit[0] == 1 and n_out == 1
     assert lit_by_shadow_map(sm, np.empty((0, 3)), np.empty((0, 3)), sm.w_axis)[0].shape == (0,)
+
+
+def test_shadow_map_below_peels_toward_the_sun():
+    """UF-04-07 (REQ-032): Given squares at z 6 and z 3 (the lower one wider) and a zenith sun, When the map is
+    rebuilt with below = key − 1 mm each time, Then the first layer holds z 6 where both overlap, the second
+    z 3 there, a third is empty, and a point at z 0 under the overlap is dark in both layers."""
+    def sq(h, z):
+        return [(-h, -h, z), (h, -h, z), (h, h, z), (-h, h, z)]
+    v = np.array(sq(2.0, 6.0) + sq(4.0, 3.0), dtype=float)
+    f = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]], dtype=np.int32)
+    tri = v[f]
+    cross = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    area = np.linalg.norm(cross, axis=1) / 2
+    k = np.zeros(4, np.int16)
+    mesh = SceneMesh(v, f, cross / (2 * area[:, None]), area, k, k, k, np.full(4, 300.0), ("sq",))
+    w = np.array([0.0, 0.0, 1.0])
+    box = np.array([[-5, -5, 0], [5, 5, 0]], dtype=float)
+    maps, below = [], None
+    for _ in range(3):
+        m = build_shadow_map(mesh, w, box, 0.25, "cpu", below=below)
+        maps.append(m)
+        below = (m.key - np.float32(1e-3)).astype(np.float32)
+
+    def key_at(m, x, y):
+        p = np.array([[x, y, 0.0]])
+        jj = int(np.floor((p @ m.u_axis - m.origin_uv[0]) / m.texel_m)[0])
+        ii = int(np.floor((p @ m.v_axis - m.origin_uv[1]) / m.texel_m)[0])
+        return float(m.key[ii, jj])
+    assert key_at(maps[0], 0.3, 0.3) == pytest.approx(6.0) and key_at(maps[1], 0.3, 0.3) == pytest.approx(3.0)
+    assert key_at(maps[0], 3.3, 3.3) == pytest.approx(3.0) and key_at(maps[1], 3.3, 3.3) == -np.inf
+    assert not np.any(np.isfinite(maps[2].key))
+    pt, up = np.array([[0.3, 0.3, 0.0]]), np.array([[0.0, 0.0, 1.0]])
+    assert lit_by_shadow_map(maps[0], pt, up, w)[0][0] == 0 and lit_by_shadow_map(maps[1], pt, up, w)[0][0] == 0

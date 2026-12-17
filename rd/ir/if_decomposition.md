@@ -173,11 +173,11 @@ Output: frames (FrameSet), solar (SolarSpectrum), sun_at, project, pixel_ray
 Input:  mesh, ground, pose, sun, s, M, backend
 Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 
-[→ sequential] UF-04-04 → UF-04-03 → UF-04-01/02 → UF-04-05 → UF-04-06 → (판이 있으면 UF-04-13) → UF-04-07(범위가 렌더 표본점에 의존) → UF-04-08 → UF-04-09 → UF-04-12
+[→ sequential] UF-04-04 → UF-04-03 → UF-04-01/02 → UF-04-05 → UF-04-06 → (판이 있으면 [UF-04-01/02(below) → UF-04-13] × 판 층 수) → UF-04-07(범위가 렌더 표본점에 의존) → UF-04-08 → UF-04-09 → UF-04-12
 
 ├── UF-04-01: raster_triangles_cpu
 │     Input:  tris float64 [F,3,3] (화면 x, y, q), W, H → Output: key float32 [H,W](빈 −inf), tri_id int32 [H,W](빈 −1)
-│     Note: 경계 상자 + 모서리 함수, 표본 중심 판정, 상단-왼쪽 규칙, q 최대(float32 키) + 같은 키는 작은 tri_id
+│     Note: 경계 상자 + 모서리 함수, 표본 중심 판정, 상단-왼쪽 규칙, q 최대(float32 키) + 같은 키는 작은 tri_id, 선택 below로 q < below만(깊이 벗기기, REQ-032)
 │     Verification Owner: UF-local
 │
 ├── UF-04-02: raster_triangles_gpu
@@ -207,7 +207,7 @@ Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 │
 ├── UF-04-07: build_shadow_map             [depends on UF-04-06]
 │     Input:  mesh, 방향 w(태양 또는 하늘), 범위 상자, texel → Output: ShadowMap(axes, origin, texel, key [Hm,Wm], tri_id)
-│     Note: 방향 정사영 + UF-04-01/02, 범위는 렌더 표본점 + 객체 경계 상자
+│     Note: 방향 정사영 + UF-04-01/02, 범위는 렌더 표본점 + 객체 경계 상자, 면 부분집합·below(판 층 벗기기, REQ-032)
 │     Verification Owner: UF-local
 │
 ├── UF-04-08: query_shadow                 [depends on UF-04-07]
@@ -231,8 +231,8 @@ Output: SampleField, TruthGeom, shadow_query, sky_view_factor, lit_fraction
 │     Verification Owner: UF-local
 │
 ├── UF-04-12: render_view                  [depends on UF-04-03 ~ 09, 13]
-│     Input:  mesh, ground, pose, sun, s, M, backend, tau_face? → Output: (SampleField, TruthGeom, GlassLayer | None)
-│     Note: 조립, 엔진 선택, 판은 불투명 패스에서 빼고 판별 그림자 지도로 sun_factor(REQ-029)
+│     Input:  mesh, ground, pose, sun, s, M, backend, tau_face?, max_glass_layers → Output: (SampleField, TruthGeom, GlassLayer | None(.behind 사슬))
+│     Note: 조립, 엔진 선택, 판은 불투명 패스에서 빼고 판별 그림자 지도로 sun_factor(REQ-029), 판 층·판 그림자 지도를 max_glass_layers장까지 벗김(REQ-032)
 │     Verification Owner: guard-rail + IF-chain
 │
 ├── UF-04-13: glass_layer                  [depends on UF-04-01/02, UF-04-06]  (REQ-029)
