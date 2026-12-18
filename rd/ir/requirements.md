@@ -1251,7 +1251,7 @@
     When  끝나면,
     Then  경고와 report.unconverged에 "plate/slab" 2면과 "ground"가 있고, spinup_needed_h로 다시 실행하면 경고 없이 init_sensitivity_k ≤ 0.1 K이다.
 - Tests:
-    Unit:        tests/ir/unit/test_thermal_conduction.py::test_not_converged_report_groups_facets_and_estimates_the_spinup, ::test_facet_labels_name_object_parts_backs_and_ground
+    Unit:        tests/ir/unit/test_thermal_conduction.py::test_not_converged_report_groups_facets_and_estimates_the_spinup, ::test_facet_labels_name_object_parts_backs_and_ground, ::test_spinup_estimate_of_a_barely_shrinking_tail_is_none_without_overflow_warnings
     Integration: tests/ir/integration/test_thermal_solver_integration.py::test_not_converged_warning_names_the_parts_and_a_spinup_that_converges
     E2E:         N/A (시연: evidence_pack/ir/layout/village.json, evidence_pack/ir/glass/greenhouse_air.json)
 - Evidence:

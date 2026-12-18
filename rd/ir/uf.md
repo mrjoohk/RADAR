@@ -1339,6 +1339,7 @@
     - 모든 면이 고정 온도: 적분 생략, 고정값을 결과로(경고 없음)
     - ThermalError: 그대로 전파
     - 미수렴 면의 차가 줄지 않음(p ≤ 0)·첫 읽기 없음: 그 묶음과 실행의 spinup_needed_h = None, 경고 본문은 "no estimate"
+    - 차가 거의 줄지 않아 어림이 부동소수 범위를 넘음: None(넘침 경고를 내지 않음)
     - 묶음이 다섯보다 많음: 경고 본문은 다섯까지와 "and <n> more", report에는 전부
     - 예열 이틀 미만(D < 2) 또는 단열·고정 뒷면 열이 없음: 리셋 없음(mean_resets = 0)
 - Verification Plan:
@@ -1352,6 +1353,7 @@
       - tests/ir/unit/test_thermal_conduction.py::test_facet_labels_name_object_parts_backs_and_ground
       - tests/ir/unit/test_thermal_conduction.py::test_mean_reset_replaces_the_day_mean_profile_and_keeps_the_swing
       - tests/ir/unit/test_thermal_conduction.py::test_start_scale_grows_with_the_start_error_and_never_shrinks
+      - tests/ir/unit/test_thermal_conduction.py::test_spinup_estimate_of_a_barely_shrinking_tail_is_none_without_overflow_warnings
     Chain Verification:
       - tests/ir/integration/test_thermal_solver_integration.py::test_energy_residual_and_convergence_warning
       - tests/ir/integration/test_thermal_solver_integration.py::test_not_converged_warning_names_the_parts_and_a_spinup_that_converges

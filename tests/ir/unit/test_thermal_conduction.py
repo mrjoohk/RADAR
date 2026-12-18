@@ -289,3 +289,17 @@ def test_start_scale_grows_with_the_start_error_and_never_shrinks():
     np.testing.assert_allclose(_start_scale(acc, False, 330.0, lambda a: a, 3), [4.0, 2.0, 1.0])   # below start
     np.testing.assert_array_equal(_start_scale({"s": None, "a": None, "n": 0}, True, 290.0, lambda a: a, 5),
                                   np.ones(5))
+
+
+def test_spinup_estimate_of_a_barely_shrinking_tail_is_none_without_overflow_warnings():
+    """REQ-038: a difference that hardly shrank extrapolates past float range; that is "no estimate", quietly."""
+    import warnings
+
+    from irsim.thermal.model import _unconverged
+
+    day = 86400.0
+    names = np.array(["slabs/slab_inside"], dtype=object)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                       # any RuntimeWarning (overflow in exp) fails
+        groups, need_h = _unconverged(np.array([0.2]), (2 * day, np.array([0.2 * (1 + 1e-12)])), 4 * day, names)
+    assert need_h is None and groups[0]["spinup_needed_h"] is None

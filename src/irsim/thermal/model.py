@@ -795,7 +795,7 @@ def _unconverged(d_b: np.ndarray, probe_a, t_b: float, names: np.ndarray, t_0: f
     need_s = np.full(d_b.shape, np.nan)
     if probe_a is not None and t_0 < probe_a[0] < t_b:
         t_a, t_b = probe_a[0] - t_0, t_b - t_0
-        with np.errstate(divide="ignore", invalid="ignore"):
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):   # a barely shrinking tail → inf
             p = np.log(probe_a[1] / d_b) / math.log(t_b / t_a)
             ok = bad & np.isfinite(p) & (p > 0.0)
             need_s[ok] = t_0 + t_b * np.exp(np.log(d_b[ok] / CONVERGED_K) / p[ok])
