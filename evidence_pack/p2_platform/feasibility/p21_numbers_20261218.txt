@@ -1,0 +1,17 @@
+ENU z of h=5000 above E(-1000,5000): 4997.958
+ellipsoid drop at E(0,8000): 5.032 m
+ENU z of h=5000 above E(-1000,13000): 4986.644
+2 km tangent rise (east, prime-vertical radius + h): 0.3129 m
+crab asin(5.234/100): 3.0002 deg
+turn radius V^2/(g tan20): 2801.6 m
+X beamwidths az/el deg: 1.577 10.51
+elevation offset 1 deg: one-way -0.10 dB, two-way -0.20 dB
+elevation offset 3 deg: one-way -0.93 dB, two-way -1.86 dB
+elevation offset 5 deg: one-way -2.70 dB, two-way -5.39 dB
+effective squint of a 3 deg crab at look 45: 2.121 deg
+azimuth gain at broadside with 3 deg crab: one-way -16.4 dB
+Doppler centroid at 3 deg crab, look 45: 237.9 Hz (PRF 300)
+ECEF ulp 9.31e-10 m; round-trip phase of 1e-8 m at X: 4.0e-06 rad
+SLERP bound roll: 4.31e-05 rad
+SLERP bound pitch: 9.30e-06 rad
+SLERP bound yaw: 2.20e-05 rad

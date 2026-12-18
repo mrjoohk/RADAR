@@ -2,7 +2,8 @@
 
 > 입력: `rd/problem_statement.md`, `rd/clarification_log.md`, `rd/assumptions_and_constraints.md`
 > 범위: 검토 문서(`review_docs/261128_sar_reference_review.md`) §5.2의 P0와, Q-01~Q-04 답변으로 앞당긴 항목(raw 산출, 2D 파라미터형 안테나, 분포 표적 σ⁰).
-> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. P1-2 물리 산란 모델과 편파(2026-12-07~)는 REQ-026 ~ REQ-030입니다. P1-1 메시 레이트레이싱(2026-12-10~)은 REQ-031 ~ REQ-036입니다. P1-4 장면 정답 데이터 경로(2026-12-14~)는 REQ-037 ~ REQ-042입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
+> P1 확장(2026-12-05~): P1-3 원인 수준 스페클과 탈상관은 REQ-014 ~ REQ-019입니다. P1-2 물리 산란 모델과 편파(2026-12-07~)는 REQ-026 ~ REQ-030입니다. P1-1 메시 레이트레이싱(2026-12-10~)은 REQ-031 ~ REQ-036입니다. P1-4 장면 정답 데이터 경로(2026-12-14~)는 REQ-037 ~ REQ-042입니다. P1-5 체적 산란과 수면 산란(2026-12-17~)은 REQ-043 ~ REQ-049입니다. 추가 가정은 `rd/assumptions_and_constraints_p1.md`에 있습니다.
+> P2 확장(2026-12-18~): P2-1 지구 곡률, 항공기 기동·난류 궤적, 자세와 안테나 지향은 REQ-050 ~ REQ-056입니다. 추가 가정은 `rd/assumptions_and_constraints_p2.md`에 있습니다.
 > 표기: θ_az/θ_el = 3 dB 단방향 빔폭, R = 경사거리, λ = c/f_c, k = 볼츠만 상수, T0 = 290 K.
 > 기준 대역 시험 세트 **BANDSET** = { L: 1.3 GHz / 80 MHz, C: 5.4 GHz / 300 MHz, X: 9.65 GHz / 600 MHz }.
 > 기준 기하 **GEOM0** = 고도 5 km, look 45°, 속도 100 m/s, 직선 수평 비행, 방위각 0°.
@@ -1365,6 +1366,201 @@
 
 ---
 
+## Functional Requirements — P2-1 지구 곡률, 항공기 기동·난류 궤적, 자세와 안테나 지향 (2026-12-18)
+
+> 입력: `rd/problem_statement.md` P2-1 절, `rd/clarification_log.md` Q-56 ~ Q-59, `rd/assumptions_and_constraints_p2.md` P2-1 절(P2-A1 ~ P2-A10).
+> 공통 조건: 따로 적지 않으면 X 대역, look 45°, right, PRF 300 Hz, 잡음 off입니다. frame은 lat0 37.5°, lon0 127.0°, h0 0 m입니다. 평가는 IF-08의 독립 기준식(측지 변환, 회전식, 선회·크랩 식, Dryden 해석 스펙트럼, 레이더 방정식 × 왕복 이득, ACCC 도플러 중심)이고, 예측은 사슬 모듈을 import하지 않습니다.
+> 기호와 키: 자세 기준, 안테나 장착(b_b, a_b, e_b), 비행 계획, 난류 모델, 처리 개구 중심, 타원체 장면의 정의는 `rd/assumptions_and_constraints_p2.md` Constraints에 있습니다. 새 키(이름은 IF 설계에서 확정)는 다음과 같습니다.
+> - 외부 npz의 frame·자세 열
+> - platform.mode = flight_plan과 flight_plan 블록(시작점, χ0, V_a, 바람, 구간, 난류, 표본율)
+> - platform.attitude.antenna ∈ {velocity(기본, 지금의 A9), body_fixed, stabilized}
+> - radar.mount_squint_deg(s_m, 기본 0)
+> - scene.earth_curvature(bool, 기본 false)
+> 기준 비행 **LEVEL0** = flight_plan, level 구간 하나(60 s), 시작점은 E (−1000, 5000) m 위 타원체 높이 5000 m, χ0 = 90°(동쪽), V_a = 100 m/s, 무풍, attitude.antenna body_fixed입니다. 빔 중심이 시작 약 10 s 뒤 원점 근처를 지나는 GEOM0 상당 기하이고, 타원체 곡률 때문에 ENU z는 약 4998 m입니다. 펄스 범위는 따로 적지 않으면 기본값(격자 중심의 빔 중심 통과 펄스를 처리 개구 중심으로, P2-1 제약 "처리 개구와 펄스 범위")입니다. BP 격자 간격은 GEOM0 규칙(해상도 단위 / 2, 지거리 약 0.177 m)입니다.
+> 기준 장면:
+> - **ATT0** = LEVEL0 궤적을 측지 npz로 쓰고 자세 열을 더한 외부 궤적입니다. 자세는 롤 3° + 2° sin(2π·0.2 t), 피치 0.5°, 요 90° + 0.5° sin(2π·0.1 t)(50 Hz 표본)입니다. 원점에 점 표적(σ 1 m²) 하나를 두고, 펄스는 원점 표적의 3 dB 빔 통과 전체를 덮도록 n_pulses 900(3 s)이고 t0는 기본값입니다. 산출물은 raw, slc입니다.
+> - **ATT0S** = ATT0을 stabilized로 바꾼 것입니다.
+> - **CRAB0** = LEVEL0에 바람 5.234 m/s(항적에 수직, 크랩 약 3.0°)를 더한 것입니다. 원점 점 표적에 aperture_fraction 0.5를 씁니다. 도플러 중심용으로 빔 자국을 덮는 균일 거친 면(sigma0_db −10 dB, density 10)을 따로 둡니다.
+> - **TURB0** = LEVEL0 + 난류 σ_u = σ_v = σ_w = 1.5 m/s, L 533.4 m, T_r 1 s, T_ap 10 s, 자세 섭동 0입니다. 점 표적 5개(원점과 거리·방위 ±20 m)에 aperture_fraction 0.5를 씁니다.
+> - **TURB0A** = TURB0에 자세 섭동 σ_att(롤 1°, 피치 0.5°, 요 0.3°)와 τ_att 2 s를 더한 것입니다.
+> - **CURV0** = earth_curvature true입니다. 점 표적은 E (0, 8000) m, z = 0(타원체 높이 h0)에 두고, 비행은 LEVEL0과 같되 시작점이 E (−1000, 13000) m 위 타원체 높이 5000 m입니다. BP 격자는 표적 둘레이고 z는 타원체를 따릅니다.
+
+### REQ-050 — 측지·ECEF 상태 벡터와 자세를 가진 외부 궤적
+- ID: REQ-050
+- Title: 외부 상태 벡터를 ENU·ECEF·측지 좌표로 받고 자세 열을 함께 받아, 같은 궤적이면 좌표 형식과 무관하게 같은 PlatformState와 SLC를 만든다
+- Context: GNSS/INS 기록과 외부 비행 모델은 위치를 측지나 ECEF로, 자세를 NED 기준 오일러 각으로 줍니다. 지금은 ENU 위치·속도만 받고 자세가 없습니다(REQ-013, L-06, D-E).
+- Inputs:
+    npz: t_s float64 s [M](단조 증가, ≥ 50 Hz), frame ∈ {enu, ecef, geodetic}(없으면 enu)
+    enu·ecef: pos_m float64 m [M,3], vel_mps float64 m/s [M,3]
+    geodetic: lat_deg, lon_deg float64 deg [M], h_m float64 m [M](타원체 높이), vel_ned_mps float64 m/s [M,3]
+    선택: roll_deg, pitch_deg, yaw_deg float64 deg [M](NED(a) 기준 ZYX)
+- Outputs:
+    PlatformState: t_k [K], 위치·속도 E [K,3], 자세가 있으면 attitude_rad [K,3](롤, 피치, 요, 내부 rad 규약. 산출물은 deg)
+- Constraints:
+    위치·속도는 E로 옮긴 뒤 지금의 3차 Hermite 보간을 씁니다. 자세는 단위 사원수 SLERP입니다. 외삽은 하지 않습니다(REQ-013). 속도·고도 검사는 E로 옮긴 뒤 ENU 값으로 합니다(입력 형식과 무관). 자세 열이 없는 npz와 frame이 없는 npz는 지금과 같게 동작합니다.
+- Acceptance Criteria:
+    Given LEVEL0 궤적(100 Hz 표본)을 ENU, ECEF, 측지 npz로 각각 쓴 세 config,
+    When  PlatformState를 만들고 GEOM0 원점 점 표적을 결상하면,
+    Then  E로 옮긴 표본점이 위치 1e-8 m, 속도 1e-9 m/s 안에서 같고, 펄스 위치가 1e-8 m, 펄스 속도가 1e-6 m/s 안에서 같으며(Hermite 미분의 반올림 증폭), 세 SLC의 ‖ΔSLC‖/‖SLC‖가 ≤ 1e-5이다.
+    Given 롤 5° sin(2π·0.5 t), 피치 3° sin(2π·0.3 t), 요 90° + 4° sin(2π·0.4 t)를 50 Hz로 표본화한 자세 열,
+    When  PRF 300 Hz 펄스 시각으로 보간하면,
+    Then  보간한 자세로 회전한 시선 방향(b_b, s_m = 0)이 해석 자세의 시선 방향과 최대 1e-4 rad 안이다.
+    Given 자세 열이 둘만 있는 npz, frame = "utm"인 npz, geodetic인데 h_m이 없는 npz, 롤 70°인 표본이 있는 npz,
+    When  config를 검증하거나 PlatformState를 만들면,
+    Then  차례로 ConfigError("missing_required"), ConfigError("invalid_choice"), ConfigError("missing_required"), 그 시각을 담은 TrajectoryError가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_geodetic_trajectory.py
+    Integration: tests/integration/test_external_geodetic_integration.py
+    E2E:         N/A — 통합 시험이 파일 → 궤적 → 합성 → 결상을 실행함
+- Evidence:
+    evidence_pack/p2_platform/external/
+
+### REQ-051 — 비행 계획 생성: 등고도 측지선, 정상 선회, 상승·하강, 바람과 크랩
+- ID: REQ-051
+- Title: 비행 계획(구간 목록, 대기 속도, 바람)으로 타원체 위 궤적과 공칭 자세를 생성하고, 선회 반경·크랩 각·높이가 해석식과 맞는다
+- Context: 지금 내장 궤적은 ENU 평면 위의 직선뿐이라 지구 곡률, 기동, 측풍 크랩을 만들 수 없습니다(L-06). 시작점의 접선 방향으로 곧게 날면 2 km 뒤 등고도보다 약 0.31 m 높아집니다.
+- Inputs:
+    flight_plan: start {lat_deg, lon_deg, h_m} 또는 position_m(E), course_deg χ0, airspeed_mps V_a ∈ [50, 300], wind {speed_mps, from_deg}(선택), segments [{kind ∈ {level, turn, climb}, duration_s, bank_deg(turn), roll_rate_deg_s(turn, 기본 10), path_angle_deg(climb), pitch_rate_deg_s(climb, 기본 1)}], sample_rate_hz(기본 100), t0_s(선택)
+- Outputs:
+    StateVectors(E, 표본율 간격) + 공칭 자세 [M,3], 이어서 REQ-050과 같은 보간으로 PlatformState
+- Constraints:
+    정의는 P2-1 제약 "비행 계획"입니다. 속도는 비행 높이에서 잰 항공기 위치의 3차원 속도입니다. turn·climb의 판정 창은 진입 끝 ~ 이탈 시작입니다. g = 9.80665 m/s²입니다(P2-A2). 비행 계획의 각도는 북에서 시계 방향이고, straight_line의 heading_deg(동쪽에서 반시계 방향)는 그대로 둡니다. 측지선은 IF-08에서 독립 식(Vincenty 역해)으로 대조합니다.
+- Acceptance Criteria:
+    Given level 구간을 120 s로 늘린 LEVEL0,
+    When  궤적을 생성하면,
+    Then  모든 표본의 타원체 높이가 5000 m ± 1 mm이고, 3차원 속도 크기가 100 m/s 대비 상대 1e-6 안이며, 시작점에서 100 m 넘게 떨어진 표본마다 발밑점까지 Vincenty 역해의 도착 방위각이 그 표본의 항적각과 1e-6 rad 안이며, 시작점의 초기 속도 방향 직선에서 잰 궤적의 아래쪽 거리가 2 km 지점에서 0.31 ± 0.01 m이다.
+    Given LEVEL0에 이어 turn(φ_c 20°, 60 s), 무풍,
+    When  궤적을 생성하면,
+    Then  판정 창(롤 진입 끝 ~ 롤 이탈 시작)에서 비행 높이의 국부 수평면에서 잰 선회 반경이 V_a²/(g tan 20°) = 2802 m 대비 상대 1e-4 안이고, 공칭 자세의 롤이 20°이며, 구간 경계에서 위치 불연속이 ≤ 1e-9 m이다.
+    Given level 구간을 120 s로 늘린 LEVEL0에 바람 5.234 m/s(시작점 항적에 수직, 북 기준 방향 고정)와 이어지는 climb(γ 3°, 30 s),
+    When  궤적을 생성하면,
+    Then  level 구간의 표본마다 요와 항적의 차가 asin(W_⊥(t)/100) 대비 1e-9 rad 안이고(W_⊥(t)는 그 시각 항적에 수직인 바람 성분), 발밑점이 시작 측지선에서 벗어남이 ≤ 1 mm이며, climb 판정 창에서 높이 변화율이 V_a sin 3° 대비 상대 1e-6, 피치가 3°이고, 구간 경계에서 위치·속도가 연속이다(위치 ≤ 1e-9 m).
+    Given 경사각 50°, 바람 45 m/s, γ 12°, 구간 길이 합이 펄스 시간보다 짧은 비행 계획,
+    When  config를 검증하거나 궤적을 만들면,
+    Then  차례로 ConfigError("out_of_range") 셋과 외삽을 거부하는 TrajectoryError가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_flight_plan.py
+    Integration: N/A — 궤적 생성은 단위 시험으로 판정하고, 결상 사슬은 REQ-053·REQ-055가 실행함
+    E2E:         N/A — REQ-055가 같은 생성기로 전 사슬을 실행함
+- Evidence:
+    evidence_pack/p2_platform/flight_plan/
+
+### REQ-052 — 대기 난류: Dryden 돌풍에 따른 위치 편차와 자세 섭동
+- ID: REQ-052
+- Title: 난류 블록이 seed로 재현되는 위치 편차와 자세 섭동을 만들고, 그 스펙트럼과 분산이 Dryden × 항공기 응답 × 경로 유지의 해석식과 맞는다
+- Context: 실제 항공기 SAR의 궤적은 난류로 공칭 경로에서 흔들리고, 이 흔들림이 위상 오차와 빔 이동의 원인입니다. 다음 단계의 MoCo·자동초점(P2-5)을 시험하려면 통계가 알려진 흔들림이 필요합니다(L-06, Q-58).
+- Inputs:
+    flight_plan.turbulence: model "dryden", sigma_mps [3](앞, 오른쪽, 아래), length_m [3](기본 533.4), response_tau_s T_r(기본 1), autopilot_tau_s T_ap(기본 10), attitude_sigma_deg [3](롤, 피치, 요, 기본 0), attitude_tau_s [3](기본 1); run.seed
+- Outputs:
+    StateVectors와 자세(공칭 + 섭동), metadata.platform.turbulence(매개변수, 스트림 이름, 실현 통계: 축별 위치 편차·자세 섭동 RMS)
+- Constraints:
+    모델은 P2-1 제약 "난류"입니다(Dryden 길이 규약은 MIL-F-8785C, L_u = L_v = L_w). 정확한 이산화를 쓰고, 난수는 run.seed에서 갈라진 새 난류 전용 스트림에서만 뽑습니다. 그래서 난류를 쓰지 않은 실행의 다른 스트림은 바뀌지 않습니다.
+- Acceptance Criteria:
+    Given σ = [1.5, 1.5, 1.5] m/s, L 533.4 m, T_r 1 s, T_ap 10 s, 자세 σ [1, 0.5, 0.3]°, τ 2 s, V_a 100 m/s, 100 Hz, seed 1 ~ 64로 각 600 s,
+    When  위치 편차와 자세 섭동의 Welch 스펙트럼을 실현에 걸쳐 평균하면,
+    Then  1/3 옥타브 대역 평균이 해석 스펙트럼(S_δp, 1차 Gauss-Markov) 대비 ±1 dB(0.05 Hz ≤ f ≤ 5 Hz)이고, 축별 표준편차가 해석값 대비 ±5 %이다.
+    Given 같은 config와 seed로 두 번,
+    When  궤적을 생성하면,
+    Then  StateVectors와 자세가 비트 동일하고, seed만 바꾼 실현은 위치 편차가 다르다.
+    Given σ = 0, 자세 σ = 0인 난류 블록,
+    When  궤적을 생성하면,
+    Then  난류 블록이 없는 같은 비행 계획과 비트 동일하다.
+    Given σ = 12 m/s, L = 5 m, T_ap = 0.5 s,
+    When  config를 검증하면,
+    Then  각각 ConfigError("out_of_range")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_turbulence.py
+    Integration: N/A — 통계는 생성기 단위에서 판정하고, 결상 효과는 REQ-055가 봄
+    E2E:         N/A — REQ-055
+- Evidence:
+    evidence_pack/p2_platform/turbulence/
+
+### REQ-053 — 자세에 따른 안테나 지향(기체 고정·안정화)과 빔 중심 처리 개구
+- ID: REQ-053
+- Title: 안테나 시선이 자세와 장착 각에서 나오고, 펄스별 점 표적 세기와 도플러 중심이 그 지향의 예측과 맞으며, 결상이 빔 중심을 따라 처리 개구를 잡는다
+- Context: 지금 빔은 속도를 따르는 broadside에 고정되어(A9) 지향 오차, 스퀸트 변동, 빔 이동을 모의할 수 없습니다(L-07, D-E). 측풍 크랩은 기체 고정 안테나를 스퀸트시키고, 처리 개구가 broadside에 남으면 표적이 빔 밖에 있게 됩니다(X 대역 1 m 안테나의 방위 빔폭 1.58°, 크랩 3°는 look 45°에서 실효 스퀸트 asin(sin 3° · sin 45°) = 2.1°).
+- Inputs:
+    platform.attitude.antenna ∈ {velocity(기본), body_fixed, stabilized}, radar.mount_squint_deg s_m, radar.look_angle_deg L(장착 시선각), 자세 출처(REQ-050 자세 열 또는 REQ-051 비행 계획)
+- Outputs:
+    펄스별 안테나 좌표계(a, e, d) E [K,3,3], raw·SLC, metadata.platform.attitude(모드, 장착, 자세·시선 통계, 처리 개구 중심 스퀸트), 선택 배열 산출물 platform_attitude_deg [K,3]
+- Constraints:
+    정의는 P2-1 제약 "자세 기준", "안정화", "자세 모드", "처리 개구와 펄스 범위"입니다. 패턴 모양은 지금의 분리형 sinc입니다(REQ-003). IF-06 보정도 같은 지향과 처리 개구를 씁니다. 예측은 IF-08이 metadata의 펄스 위치·자세와 독립 회전식으로 구합니다. 예측 피크 세기 비는 (Σ_k w_k G_k / R_k²)²의 비입니다(G_k 단방향 전력 이득, w_k 방위 창 가중, R_k 거리).
+- Acceptance Criteria:
+    Given 무작위 자세 10⁴ 표본(롤 ±60°, 피치 ±30°, 요 0 ~ 360°)과 항공기 위치(frame에서 50 km 안), L ∈ {30°, 45°, 60°}, s_m ∈ {0°, 10°}, look_side ∈ {right, left} 가운데 빔 중심이 지평선 아래(아래 성분 ≥ sin 5°)인 표본,
+    When  안테나 좌표계를 구하면,
+    Then  시선·길이·높이 방향이 독립 회전식 대비 ≤ 1e-12 rad이고, body_fixed에 롤 = 피치 = 0, 요 = 속도 방향, s_m = 0을 주면 A9 식의 연직축을 항공기 위치의 타원체 법선으로 바꾼 좌표계와 1e-12 rad 안에서 같다.
+    Given ATT0과 ATT0S,
+    When  raw를 거리 압축하고(REQ-005) 펄스별 점 표적 피크 세기를 재면,
+    Then  예측 왕복 이득이 최댓값 −6 dB 이상인 펄스에서 측정이 예측(레이더 방정식 × 왕복 이득) 대비 ±0.2 dB이다. 또 ATT0S의 측정이 롤·피치를 넣은 body_fixed 예측과 다른 펄스(차 ≥ 1 dB)가 있다(안정화가 실제로 작동한다는 대조).
+    Given CRAB0과 같은 config의 무풍 실행,
+    When  결상하고 도플러 중심을 ACCC로 재면,
+    Then  두 실행의 점 표적 피크가 참 위치에서 ≤ 0.1 화소이고, 방위 IRW가 이론값 ±2 %이며, 피크 세기 비가 예측 비 대비 ±0.3 dB이다. 균일 면의 도플러 중심은 예측 2 v·d / λ(PRF로 접음) 대비 ±0.02 PRF이고, 균일 면의 σ⁰ 평균이 무풍 실행 대비 ±0.3 dB이다(보정이 지향을 따른다는 확인).
+    Given attitude.antenna = stabilized인데 자세 출처가 없는 config, s_m = 50°, body_fixed와 processing.subaperture를 함께 쓴 config, 빔 중심이 지평선 위로 가는 자세(right, look 75°, 롤 −20°),
+    When  config를 검증하거나 실행하면,
+    Then  차례로 ConfigError("missing_required"), ConfigError("out_of_range"), ConfigError("conflicting_fields"), 그 시각을 담은 TrajectoryError가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_attitude_pointing.py
+    Integration: tests/integration/test_attitude_pointing_integration.py
+    E2E:         N/A — 통합 시험이 궤적 → 합성 → 거리 압축·결상 → 평가를 실행함
+- Evidence:
+    evidence_pack/p2_platform/pointing/
+
+### REQ-054 — 타원체를 따르는 합성 장면과 결상 격자
+- ID: REQ-054
+- Title: earth_curvature를 켜면 합성 표적과 BP 격자가 타원체면을 따르고, 영상 속 표적 위치가 측지 기준 참 위치와 맞는다
+- Context: 합성 표적과 격자는 지금 frame 접평면 위에 있습니다. 접평면은 원점에서 8 km 떨어진 곳에서 타원체보다 약 5.0 m 높고, look 45°에서는 이것이 약 5 m의 지거리 오차가 됩니다(GEOM0 지거리 해상도 단위 0.35 m). geo 표적은 이미 정확 변환입니다(P1-4).
+- Inputs:
+    scene.earth_curvature bool(기본 false), 합성 표적(point, canonical, surface, building, mesh, volume), grid.z_m(타원체 높이 − h0)
+- Outputs:
+    E 좌표로 옮긴 표적·격자, metadata.scene.earth_curvature와 표적별 기준점의 측지 좌표
+- Constraints:
+    정의는 P2-1 제약 "타원체 장면"입니다. geo 표적은 바뀌지 않습니다. 표적 기준점은 frame 원점에서 수평 50 km 안이어야 합니다.
+- Acceptance Criteria:
+    Given 점 표적과 격자 화소의 (x, y, z) 10⁴ 표본(수평 50 km 안, z −100 ~ 3000 m),
+    When  earth_curvature로 옮기면,
+    Then  옮긴 점의 측지 높이(IF-08 독립 측지 변환)가 h0 + z 대비 ≤ 1e-6 m이고, 수평 E 좌표가 그대로이다.
+    Given 한 변 200 m 정사각 다각형 표적(기준점 E (0, 8000))과 상자 건물,
+    When  earth_curvature로 옮기면,
+    Then  기준점의 측지 높이가 h0 + z 대비 ≤ 1e-6 m이고, 다각형 법선이 기준점의 타원체 법선과 1e-9 rad 안이며, 꼭짓점 사이 거리가 그대로이다(1e-9 m).
+    Given CURV0,
+    When  결상하면,
+    Then  피크가 참 E 위치(측지 변환으로 독립 계산)에서 ≤ 0.1 화소이다. 같은 raw를 z = 0 접평면 격자에 결상하면 피크가 지거리 방향으로 ≥ 4 m 옮겨진다(예측 약 5.0 m, 곡률이 실제로 들어갔다는 대조).
+    Given earth_curvature = "yes", 기준점이 frame에서 60 km인 표적,
+    When  config를 검증하면,
+    Then  차례로 ConfigError("type_mismatch"), ConfigError("out_of_range")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_earth_curvature.py
+    Integration: tests/integration/test_earth_curvature_integration.py
+    E2E:         N/A — 통합 시험이 장면 → 합성 → 결상 → 평가를 실행함
+- Evidence:
+    evidence_pack/p2_platform/curvature/
+
+### REQ-055 — 난류·자세 궤적의 장면 → 영상 사슬
+- ID: REQ-055
+- Title: 난류와 자세 섭동이 있는 비행에서 참 궤적으로 결상한 점 표적이 이론 PSF로 초점이 맞고, 세기가 지향 예측을 따른다
+- Context: P2-1의 궤적·자세·지향이 합성·결상 사슬 전체에서 함께 맞아야 합니다. 이 결과(참 궤적 결상)는 P2-5의 항법 오차·MoCo 시험의 기준이 됩니다.
+- Inputs:
+    TURB0, TURB0A, 비교용 LEVEL0(난류 없음)의 같은 점 표적 5개 장면, run.backend cpu
+- Outputs:
+    raw, slc, metadata.platform(난류 실현 통계, 자세), 평가 기록 evidence_pack/p2_platform/turbulent_focus/
+- Constraints:
+    결상은 참 궤적과 참 자세를 씁니다(P2-1 제약 "결상"). IRW·PSLR 이론값은 REQ-012 규약과 처리 창에서 구합니다.
+- Acceptance Criteria:
+    Given TURB0,
+    When  CPU에서 장면 → raw → SLC를 실행하면,
+    Then  다섯 점 표적의 피크가 참 위치에서 ≤ 0.1 화소이고, 거리·방위 IRW가 이론값 ±2 %, PSLR이 이론값 ±0.3 dB이며, 피크 세기가 LEVEL0 대비 예측 비((Σ_k w_k G_k / R_k²)²의 비) ±0.3 dB이다. 같은 raw를 공칭 궤적(난류 없는 비행 계획)으로 결상하면 피크 세기가 3 dB 넘게 떨어진다(난류가 실제로 들어갔다는 대조).
+    Given TURB0A,
+    When  같은 사슬을 실행하면,
+    Then  다섯 피크가 참 위치에서 ≤ 0.1 화소이고, 피크 세기가 TURB0 대비 예측 비((Σ_k w_k G_k / R_k²)²의 비, G_k 단방향 전력 이득) ±0.3 dB이다.
+- Tests:
+    Unit:        N/A — 전 사슬에서만 의미가 있음(생성·지향 단위 시험은 REQ-051 ~ REQ-053)
+    Integration: N/A — E2E가 전 사슬을 실행함
+    E2E:         tests/e2e/test_turbulent_flight_e2e.py
+- Evidence:
+    evidence_pack/p2_platform/turbulent_focus/
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-020 — PSF 정확도, 전 대역 (Accuracy)
@@ -1635,4 +1831,33 @@
     E2E:         tests/e2e/test_geo_landcover_e2e.py
 - Evidence:
     evidence_pack/p1_volume/regression/
+    reports/performance/
+
+### REQ-056 — P2-1 회귀 불변, CPU/GPU 등가와 시간 기록 (Regression, Performance)
+- ID: REQ-056
+- Title: P2-1 키를 쓰지 않은 config는 P1-5 결과와 비트 동일하고, 자세·난류·곡률 장면은 CPU/GPU가 등가이며, 생성·합성 시간을 기록한다
+- Context: 새 궤적·지향 경로가 기존 장면을 바꾸면 안 되고(REQ-049와 같은 방침), GPU 경로도 같은 결과를 내야 합니다(REQ-023). 시간 상한 대신 기록을 둡니다(Q-34).
+- Inputs:
+    회귀: P1-5 회귀 기준 16종, GEOREG0(max_order 1), FOREST0(VV), WATER0(U10 10 m/s, VV), REQ-013 외부 곡선 궤적 장면, REQ-015 부개구 장면. 해시는 P2-1 코드 변경 전에 기록
+    등가: ATT0, CRAB0, TURB0A, CURV0, run.backend ∈ {cpu, gpu}(gpu_fallback = forbid)
+- Outputs:
+    회귀 기록 evidence_pack/p2_platform/regression/, reports/performance/p2_platform.json: {장면, backend, 측정 환경, 단계별 시간 s(궤적 생성·자세 보간·장면·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B}
+- Constraints:
+    시간 상한은 두지 않습니다. 메모리는 기준 하드웨어 8 GB(REQ-024) 안입니다.
+- Acceptance Criteria:
+    Given 회귀 config 전부,
+    When  P2-1 코드로 실행하면,
+    Then  raw(있으면)·SLC·σ⁰ sha256과 GEOREG0 정답 지도 다섯의 sha256이 변경 전 기록과 모두 같다.
+    Given 등가 config 각각,
+    When  CPU와 GPU로 실행하고 GPU를 한 번 더 실행하면,
+    Then  ‖SLC_gpu − SLC_cpu‖ / ‖SLC_cpu‖ ≤ 1e-4이고, GPU 두 실행의 SLC sha256이 같으며, 궤적·자세(PlatformState)가 두 백엔드에서 비트 동일하다.
+    Given 등가 config 각각,
+    When  실행하면,
+    Then  p2_platform.json에 위 항목이 모두 기록되고 최대 호스트 메모리가 8 GB 이하이다.
+- Tests:
+    Unit:        N/A — 회귀·등가·성능은 장면 실행에서만 의미가 있음
+    Integration: tests/integration/test_p21_regression_integration.py
+    E2E:         N/A — 통합 시험이 장면 실행을 포함함
+- Evidence:
+    evidence_pack/p2_platform/regression/
     reports/performance/

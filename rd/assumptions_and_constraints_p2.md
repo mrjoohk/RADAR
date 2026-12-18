@@ -1,0 +1,122 @@
+# Assumptions and Constraints — P2 (시스템·플랫폼 충실도와 운용 모드)
+
+> P0 가정·제약(`rd/assumptions_and_constraints.md`)과 P1 추가(`rd/assumptions_and_constraints_p1.md`)는 그대로 적용합니다. 이 파일은 P2에서 더하는 항목만 둡니다.
+
+# P2-1 — 지구 곡률, 항공기 기동·난류 궤적, 자세와 안테나 지향 (2026-12-18)
+
+> 근거: `rd/problem_statement.md`의 P2-1 절, `rd/clarification_log.md` Q-56 ~ Q-59, `review_docs/261128_sar_reference_review.md` §5.2 P2-1(L-06, L-07), PROJECT_RULES의 D-E.
+> 기호:
+> - E = 장면 ENU 좌표(frame의 lat0, lon0, h0에 접함, 지금과 같음).
+> - 측지 좌표(φ, λ, h)는 WGS84 위도·경도·타원체 높이입니다.
+> - NED(a) = 항공기 위치의 측지 북·동·아래 좌표입니다.
+> - 기체 좌표 b: x = 기수, y = 오른쪽 날개, z = 아래.
+> - 자세는 ZYX 오일러 각(요 ψ, 피치 θ_p, 롤 φ_r)이고 C_b^n = R_z(ψ) R_y(θ_p) R_x(φ_r)입니다.
+> - χ = 대지 항적각(북에서 시계 방향), V_a = 대기 속도, V_g = 대지 속도, W = 바람, β_c = 크랩 각(기수 방향과 대지 항적의 차).
+> - L = radar.look_angle_deg(기체 아래축에서 잰 장착 시선각), s_m = 장착 스퀸트(기수 쪽 +), σ = +1(right) / −1(left).
+> - Ω = 공간 주파수(rad/m), ω = 시간 각주파수, ω = Ω V_a.
+> 출처: Dryden 돌풍 스펙트럼은 MIL-F-8785C(1980)의 길이 규약(L_u = L_v = L_w, 2000 ft 위 1750 ft = 533.4 m)으로 쓴 형식입니다. MIL-HDBK-1797(MIL-STD-1797A) 형식은 L_u = 2L_v = 2L_w이고, 그 Φ_v,w(2L_v/π · (1 + 12(L_vΩ)²)/(1 + 4(L_vΩ)²)²)에 L = 2L_v를 넣으면 아래 식과 같습니다. 1797의 L_v(875 ft)를 아래 식에 그대로 넣으면 안 됩니다. 2차 출처 대조(2026-12-18): Wikipedia "Dryden Wind Turbulence Model"(MIL-STD-1797A 식), MathWorks Dryden 블록 설명, NASA NTRS 20190000875. 원문 대조는 구현 전에 하고 evidence에 기록합니다(P2-A3). 측지 변환은 지금 코드(`calibration/geodesy.py`, WGS84)를 씁니다.
+
+## Constraints
+
+- **좌표:** 신호·결상 계산은 장면 ENU 직교 좌표에서 합니다. 측지·ECEF 입력과 타원체 지면은 정확한 측지 ↔ ECEF ↔ ENU 변환으로 옮깁니다(Q-59). 근사식(d²/2R 등)은 쓰지 않습니다.
+- **Regression:** 새 키를 쓰지 않은 config는 P1-5 구현과 raw·SLC·σ⁰가 비트 동일해야 합니다. 새 키는 플랫폼 측지·자세·비행 계획·바람·난류, 안테나 장착, earth_curvature입니다. 판정 기준은 다음 해시이고, P2-1 코드 변경 전에 기록합니다.
+  - P1-5 회귀 기준 16종과 GEOREG0(max_order 1)
+  - FOREST0, WATER0
+  - REQ-013 외부 곡선 궤적 장면(`tests/e2e/test_curved_trajectory_focus_e2e.py`의 config)과 REQ-015 부개구 장면(`tests/integration/test_subaperture_decorrelation_integration.py`의 config). P2-1이 바꾸는 외부 npz 경로와 처리 개구 경로를 지나는 기존 장면입니다
+- **자세 기준(Q-57):** 자세는 항공기 위치의 NED(a) 기준입니다. 펄스 k의 안테나 시선 방향은 d_E = R_{E←ECEF} · R_{ECEF←NED(a_k)} · C_b^n(k) · b_b입니다.
+  - 기체 좌표의 시선 단위 벡터는 b_b = (sin s_m, σ cos s_m sin L, cos s_m cos L)입니다.
+  - 안테나 길이 방향 a_b = ∂b_b/∂s_m, 높이 방향 e_b = b_b × a_b입니다. A9의 u_el = u_bore × u_along과 같은 규약이라 look_side에 따라 e의 위·아래가 바뀌지만, sinc² 패턴은 v의 부호와 무관합니다.
+  - 패턴은 지금의 분리형 sinc입니다. 방향 코사인 u = d·a, v = d·e로 G = G0 sinc²(L_a u/λ) sinc²(H_a v/λ)입니다(REQ-003).
+- **안정화(Q-57):** attitude.antenna = stabilized이면 C_b^n 대신 R_z(ψ)를 씁니다. 롤·피치는 완전히 보상되고, 요(크랩·요 섭동)는 빔을 그대로 움직입니다.
+- **자세 모드:** platform.attitude.antenna ∈ {velocity, body_fixed, stabilized}이고 기본은 velocity입니다.
+  - velocity는 지금의 A9 좌표계를 그대로 씁니다. 외부 자세 열이나 flight_plan의 자세가 있어도 지향에는 쓰지 않고 기록만 합니다.
+  - body_fixed·stabilized는 자세 출처(외부 자세 열 또는 flight_plan)가 있어야 합니다.
+  - 연속성: body_fixed에 롤 = 피치 = 0, 요 = 속도 방향, s_m = 0을 주면, 안테나 좌표계는 A9 식의 연직축을 항공기 위치의 타원체 법선(NED(a)의 위쪽)으로 바꾼 좌표계와 1e-12 rad 안에서 같습니다.
+  - A9는 frame의 ENU 연직축을 쓰므로, 위 좌표계와 A9 자체는 frame 원점에서의 수평 거리 / R만큼 다릅니다(5 km에서 약 7.9e-4 rad). 이 차는 곡률을 넣은 결과이고 결함이 아닙니다.
+- **외부 상태 벡터(REQ-050):** 지금의 npz(t_s, pos_m, vel_mps, ENU)는 그대로 둡니다. 선택 필드는 다음과 같습니다.
+  - frame ∈ {enu, ecef, geodetic}
+  - ecef: pos_m, vel_mps가 ECEF
+  - geodetic: lat_deg, lon_deg, h_m, vel_ned_mps(NED(a))
+  - 자세 열 roll_deg, pitch_deg, yaw_deg(NED(a), t_s와 같은 시각)
+  - 위치·속도는 E로 옮긴 뒤 지금의 3차 Hermite 보간을 씁니다. 자세는 단위 사원수의 구면 선형 보간(SLERP)입니다.
+  - 속도·고도 검사는 E로 옮긴 뒤 지금처럼 ENU 속도와 ENU z로 합니다. 그래서 입력 형식과 무관하게 판정이 같습니다.
+- **비행 계획(REQ-051):** platform.mode = flight_plan입니다. 시작점(측지 또는 E), 초기 항적각 χ0, V_a, 바람(W, 불어오는 방향)과 구간 목록(level, turn, climb)으로 궤적을 만듭니다.
+  - 속도는 모두 비행 높이에서 잰 항공기 위치의 3차원 속도입니다(발밑점 속도가 아님). V_a는 대기 기준, V_g는 대지 기준입니다.
+  - level: 일정 타원체 높이에서 타원체 측지선을 따릅니다. 측지선의 방위각은 진행하면서 바뀝니다. 바람은 북 기준 방향이 고정입니다. 그래서 표본마다 그 시각 항적 기준 성분 W_⊥(t), W_∥(t)로 크랩 sin β_c(t) = W_⊥(t)/V_a를 잡아 측지선을 지키고, V_g(t) = V_a cos β_c(t) + W_∥(t)입니다.
+  - turn: 대기 기준 정상 선회입니다. 경사각 φ_c이고, 선회율은 측지선에 대한 진행 방향 변화율 ψ̇ = g tan φ_c / V_a입니다(지역 북 기준 방위의 변화율이 아님). 무풍 반경은 비행 높이에서 V_a² / (g tan φ_c)입니다. 진입·이탈은 일정 롤 속도(기본 10°/s)로 합니다. 구간 시간은 진입(φ_c / 롤 속도) + 정상 + 이탈(진입과 같은 시간)이고 모두 duration_s 안에 들어갑니다. 판정 창은 진입 끝 ~ 이탈 시작입니다.
+  - climb: 경로각을 일정 피치율(기본 1°/s)로 0에서 γ로 올립니다. 정상 구간에서는 타원체 높이 변화율 V_a sin γ, 수평 대기 속도 V_a cos γ로 납니다. 끝에서 같은 피치율로 0으로 돌아옵니다. 진입·이탈은 duration_s 안이고, 판정 창은 진입 끝 ~ 이탈 시작입니다.
+  - 공칭 자세는 요 = 대기 속도 방향, 피치 = 그 시각의 경로각, 롤 = 그 시각의 경사각입니다(받음각·옆미끄럼 없음, P2-A2).
+  - 생성 표본율은 50 ~ 1000 Hz(기본 100 Hz)입니다. 구간 경계에서 위치·속도는 연속입니다.
+  - 각도 기준이 둘입니다. 비행 계획의 χ·풍향은 항공 관례(북에서 시계 방향)이고, straight_line의 platform.heading_deg는 지금처럼 동쪽에서 반시계 방향입니다.
+  - 시간 원점은 비행 계획의 시작(t = 0)입니다. flight_plan 모드에서는 platform.position_m·speed_mps·heading_deg를 쓰지 않으며, 주면 ConfigError(conflicting_fields)입니다. 관측 쪽·수신창·펄스 수 검사는 생성한 궤적으로 합니다.
+- **난류(REQ-052, Q-58):** flight_plan의 선택 블록입니다. 축(항적 앞, 항적 오른쪽, 아래)마다 돌풍 속도 w_g가 Dryden 공간 스펙트럼을 따릅니다. 세 축은 서로 독립입니다.
+  - Φ_u(Ω) = σ_u² (2L_u/π) / (1 + (L_u Ω)²)
+  - Φ_v,w(Ω) = σ² (L/π) (1 + 3(LΩ)²) / (1 + (LΩ)²)²(한쪽 스펙트럼, ∫₀^∞ Φ dΩ = σ²)
+  - 항공기 응답은 시정수 T_r의 1차 저역 통과입니다. 자동조종의 경로 유지는 시정수 T_ap의 1차 복원입니다. 그래서 위치 편차는 δṗ = H_r * w_g − δp / T_ap(H_r = 1/(1 + T_r s))입니다.
+  - 위치 편차의 해석 스펙트럼은 S_δp(ω) = S_w(ω) / ((1 + ω²T_r²)(ω² + T_ap⁻²))입니다. 시간 스펙트럼은 S_w(ω) = Φ(ω/V_a)/V_a입니다.
+  - 자세 섭동은 축마다 1차 Gauss-Markov(표준편차 σ_att, 시정수 τ_att)이고 공칭 자세에 더합니다.
+  - 연속계는 정확한 이산화(행렬 지수와 Van Loan 공분산)로 표본화합니다. 난수는 run.seed에서 갈라진 새 난류 전용 스트림(IF-09)에서 뽑습니다. 그래서 장면 seed를 공유하는 반복 촬영 쌍(Q-16)도 난류 실현은 서로 다릅니다.
+- **처리 개구와 펄스 범위(REQ-053):** 아래 규칙은 flight_plan 모드이거나 attitude.antenna ≠ velocity일 때만 씁니다. 그 밖(straight_line, external + velocity)은 지금의 펄스별 u_along 경로와 지금의 펄스 기본값(표적 방위 범위 + r_center·Ψ, t = 0 중심) 그대로입니다.
+  - 기준 방향 u_ref는 실행 전체 펄스의 수평 속도 방향 평균(단위 벡터)입니다. 개구 각도 ψ는 u_ref에 수직인 면에서 잰 사각입니다. 그래서 난류의 펄스별 속도 흔들림이 개구 범위를 흔들지 않습니다.
+  - 빔 중심 통과 펄스 k_c는 화소마다 방위 방향 코사인 |u_k| = |d̂_k(화소)·a_k|가 가장 작은 펄스입니다(같으면 앞 펄스). 그 펄스의 빔 시선 d_{k_c}가 u_ref에 수직인 면과 이루는 사각 ψ_c를 처리 개구의 중심으로 둡니다. 자세를 써도 u가 여러 번 0을 지나는 경우가 있어, 통과가 아니라 최소로 정합니다.
+  - 펄스 기본값: platform.t0_s·n_pulses를 주지 않으면, 격자 중심의 k_c 시각을 처리 개구 중심으로 하고 그 처리 개구를 덮게 정합니다.
+  - IF-06 보정(K_cal의 이득과 창)도 같은 안테나 좌표계와 처리 개구를 씁니다.
+  - attitude.antenna ≠ velocity와 processing.subaperture, truth_maps 산출물(영 도플러 가정 P1-A35)을 함께 쓰면 ConfigError(conflicting_fields)입니다. 이 단계에서는 지원하지 않습니다.
+- **타원체 장면(REQ-054, Q-59):** scene.earth_curvature = true이면 합성 표적과 BP 격자의 z를 frame 높이 h0 기준 타원체 높이(h − h0)로 해석합니다.
+  - 점 표적과 격자 화소는 수평 ENU 좌표(x, y)를 그대로 두고, 측지 높이가 h0 + z가 되는 ENU z를 구합니다(ENU 연직선 위 Newton 풀이, 잔차 ≤ 1e-6 m).
+  - 나머지 표적은 기준점에서 타원체 국부 접평면으로 강체 변환(평행 이동 + 회전)합니다. 기준점은 surface·volume이 꼭짓점 평균(z는 그 표적의 z), building이 바닥 윤곽 꼭짓점 평균(바닥 높이), mesh가 메시 원점, canonical이 position_m입니다. canonical의 방향(orientation)도 같은 회전을 받습니다.
+  - geo 표적은 이미 정확 변환이므로 바뀌지 않습니다.
+- **결상:** BP는 참 궤적과 참 자세(PlatformState)를 씁니다. 왕복 지연은 지금의 일정 속도 모델입니다(P2-2에서 다룸).
+- **패키지:** 새 패키지를 설치하지 않습니다. numpy·scipy만 씁니다.
+- **Accuracy (P2-1 수락 허용치, 가정 P2-A9):**
+  - 측지·ECEF 왕복: 표본점 위치 ≤ 1e-8 m, 표본점 속도 ≤ 1e-9 m/s(변환만). 펄스 시각 보간 위치 ≤ 1e-8 m, 속도 ≤ 1e-6 m/s(Hermite 미분이 ECEF 반올림 4.7e-10 m를 1.5/h배 키움). 같은 궤적을 ENU·ECEF·측지 파일로 준 세 실행의 SLC 상대 차 ≤ 1e-5(X 대역에서 위치 1e-8 m의 왕복 위상 4e-6 rad).
+  - 자세 보간: 50 Hz 표본 정현 자세에서 시선 방향 오차 ≤ 1e-4 rad.
+  - 비행 계획: level 타원체 높이 편차 ≤ 1 mm, 대지 속도 상대 오차 ≤ 1e-6, 무풍 선회 반경(비행 높이의 국부 수평면) 상대 오차 ≤ 1e-4, 크랩 각 오차 ≤ 1e-9 rad(표본별 asin(W_⊥(t)/V_a) 대비), 구간 경계 위치 불연속 ≤ 1e-9 m.
+  - 난류: 64 실현 × 600 s의 위치 편차·자세 섭동 스펙트럼이 해석 스펙트럼 대비 1/3 옥타브 대역 평균으로 ±1 dB(0.05 Hz ≤ f ≤ 5 Hz). 표준편차는 해석값 대비 ±5 %.
+  - 지향: 펄스별 시선 방향이 독립 회전식 대비 ≤ 1e-12 rad.
+  - 점 표적의 펄스별 거리 압축 피크 세기: 예측(레이더 방정식 × 왕복 이득) 대비 ±0.2 dB(예측 왕복 이득이 최댓값 −6 dB 이상인 펄스).
+  - 도플러 중심(ACCC): 예측 대비 ±0.02 PRF(PRF로 접은 값).
+  - 결상: 피크 위치 오차 ≤ 0.1 화소, 피크 세기 비가 예측 비 대비 ±0.3 dB, IRW 이론값 ±2 %, PSLR 이론값 ±0.3 dB(자세 섭동 없는 난류). 예측 피크 세기 비는 (Σ_k w_k G_k / R_k²)²의 비입니다. G_k는 펄스 k에서 표적 방향의 단방향 전력 이득, w_k는 처리 개구의 방위 창 가중, R_k는 거리입니다.
+  - 보정: 균일 면의 σ⁰ 평균이 지향을 바꾼 실행과 기준 실행 사이에서 ±0.3 dB.
+
+## Boundary Conditions
+
+| 항목 | 범위 | 범위 밖 동작 |
+|---|---|---|
+| 속도·고도 | E로 옮긴 뒤 속도 50 ~ 300 m/s, ENU z 500 ~ 15,000 m(입력 형식과 무관) | TrajectoryError(그 시각, 지금과 같음) |
+| 롤 / 피치 | \|φ_r\| ≤ 60°, \|θ_p\| ≤ 30° | TrajectoryError(그 시각) |
+| 장착 스퀸트 s_m | \|s_m\| ≤ 45° | ConfigError(out_of_range) |
+| 빔 중심 | 시선의 아래 성분 ≥ sin 5°(지평선 아래) | TrajectoryError(그 시각) |
+| 외부 자세 열 | 셋 모두 있거나 모두 없음, 유한, t_s와 같은 길이 | ConfigError(missing_required / type_mismatch) |
+| attitude.antenna | {velocity, body_fixed, stabilized}, 기본 velocity. body_fixed·stabilized는 자세 출처(외부 자세 열 또는 flight_plan)가 있어야 함 | ConfigError(invalid_choice / missing_required) |
+| 지원하지 않는 조합 | attitude.antenna ≠ velocity와 processing.subaperture·truth_maps 산출물. flight_plan과 platform.position_m·speed_mps·heading_deg | ConfigError(conflicting_fields) |
+| 외부 frame | {enu, ecef, geodetic}. 필요한 필드가 모두 있음 | ConfigError(invalid_choice / missing_required) |
+| 선회 경사각 φ_c | 0 < \|φ_c\| ≤ 45° | ConfigError(out_of_range) |
+| 롤 속도 | 1 ~ 30 °/s | ConfigError(out_of_range) |
+| 비행 경로각 γ | \|γ\| ≤ 10° | ConfigError(out_of_range) |
+| 피치율(climb) | 0.1 ~ 5 °/s(기본 1) | ConfigError(out_of_range) |
+| turn·climb 진입 + 이탈 시간 | ≤ duration_s | ConfigError(out_of_range) |
+| 구간 길이 | > 0 s | ConfigError(out_of_range) |
+| 구간 합 | 펄스 시간 범위를 덮음 | TrajectoryError(외삽 없음, 지금과 같음) |
+| 바람 W | 0 ≤ W ≤ 40 m/s, 크랩 \|β_c\| ≤ 30° | ConfigError(out_of_range) |
+| 난류 σ_u,v,w | 0 ≤ σ ≤ 10 m/s | ConfigError(out_of_range) |
+| Dryden L | 10 ~ 2000 m(기본 533.4 m = 1750 ft) | ConfigError(out_of_range) |
+| T_r / T_ap | 0.1 ~ 10 s(기본 1 s) / 1 ~ 100 s(기본 10 s) | ConfigError(out_of_range) |
+| 자세 섭동 σ_att / τ_att | 0 ~ 5°(기본 0) / 0.1 ~ 100 s(기본 1 s) | ConfigError(out_of_range) |
+| 생성 표본율 | 50 ~ 1000 Hz(기본 100 Hz) | ConfigError(out_of_range) |
+| earth_curvature | bool. 표적 기준점의 frame 원점 수평 거리 ≤ 50 km | ConfigError(type_mismatch / out_of_range) |
+
+## Assumptions
+
+| ID | 가정 | 근거 | 상태 |
+|---|---|---|---|
+| P2-A1 | 높이는 모두 WGS84 타원체 높이입니다. 지오이드 높이(정표고)는 다루지 않습니다. 외부 GNSS 기록이 정표고를 주면 사용자가 바꿔서 넣습니다 | Q-59 | Unvalidated |
+| P2-A2 | 기동은 질점 운동학입니다. 중력 g = 9.80665 m/s²(상수)를 쓰고, 선회는 대기 기준 정상 선회(옆미끄럼 없음)입니다. 피치는 비행 경로각과 같습니다(받음각 0). 롤 진입·이탈은 일정 롤 속도, 상승 진입·이탈은 일정 피치율이고 6자유도 역학은 없습니다 | Q-58 | Unvalidated |
+| P2-A3 | 난류는 얼어붙은 장(Taylor 가설)의 Dryden 스펙트럼입니다. 세 축은 독립이고, L과 σ는 고도와 무관한 config 값입니다(저고도 식 없음). Dryden 식은 기억에서 옮긴 것이라 구현 전에 MIL-HDBK-1797 원문과 대조합니다 | Q-58 | Unvalidated |
+| P2-A4 | 항공기의 돌풍 응답은 1차 저역 통과(T_r), 자동조종의 경로 유지는 1차 복원(T_ap)입니다. 기본값 T_r = 1 s, T_ap = 10 s는 실측에서 정한 값이 아닙니다 | Q-58 | Unvalidated |
+| P2-A5 | 자세 섭동은 축마다 독립인 1차 Gauss-Markov이고, 돌풍·위치 편차와 동역학으로 엮이지 않습니다 | Q-58 | Unvalidated |
+| P2-A6 | 안테나는 강체로 기체에 붙어 있고(휨 없음), 안테나 위상 중심은 플랫폼 위치와 같습니다(레버 암 없음). 레버 암은 P2-5(MoCo)에서 다룹니다 | Q-57 | Unvalidated |
+| P2-A7 | 안정화 짐벌은 롤·피치를 완전히 보상합니다(짐벌 오차 없음) | Q-57 | Unvalidated |
+| P2-A8 | 타원체 장면에서 다각형·메시 표적은 기준점의 접평면으로 강체 변환합니다. 표적 안의 곡률(새그 d²/8R)은 d = 200 m에서 약 0.8 mm라 무시합니다 | Q-59 | Unvalidated |
+| P2-A9 | 위 P2-1 Accuracy 허용치는 제안값입니다. 사용자 확인 전까지 수락 판정에 쓰고, 확인되면 상태를 바꿉니다 | Q-56 ~ Q-59 | Unvalidated |
+| P2-A10 | 왕복 지연은 지금의 일정 속도 모델입니다(송신 위치·속도로 수신 위치를 구함). 난류 가속도에 따른 왕복 중 위치 오차는 P2-2에서 다룹니다 | 범위 밖(P2-2) | Unvalidated |
