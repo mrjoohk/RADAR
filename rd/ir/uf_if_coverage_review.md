@@ -163,11 +163,11 @@ if_list 공통 규약의 경고 코드 11개가 모두 발생 UF를 가집니다
 - 2026-12-14 IF-12(UF-12-01 ~ 08)를 더했습니다. UF 94개. 경고 코드 MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED는 UF-12-03·12-04·12-01/02에서 납니다.
 
 - REQ-019 상한값: Q-06에서 정함(2026-12-18). 상한은 evidence_pack/ir/performance/benchmark.py가 UF-11-06에 넘깁니다.
-- 원문 대조 대기 출처. 구현 전에 확인해 `evidence_pack/ir/`에 기록합니다.
-  - Michalsky 1988 식(A10)
-  - Sæmundsson 굴절식
-  - NREL SPA 예제 값(REQ-004)
-  - McAdams 대류 계수·Swinbank 식(A14)
-  - Spencer 1971 적위 급수(UF-10-06)
-  - Michalsky 원식의 남반구 방위 문제(2차 자료): UF-03-01은 atan2 방위식이라 해당하지 않는 것으로 보지만, 원문 대조 때 확인합니다.
+- 출처 대조(2026-12-19, reports/ir/sources/source_check.md, evidence_pack/ir/source_check/). 원문 서버가 열리지 않아 대부분 2차 자료와 대조했습니다.
+  - Michalsky 1988 상수: sunae.f와 일치. 방위각 꼴(atan2)은 sunae.f와 수치로 같음(1e-10°), 남반구 문제 해당 없음 확인
+  - Sæmundsson 굴절식: Meeus 인용 2차 자료와 일치
+  - NREL SPA 예제 값: pvlib 사본과 일치(방위각 194.340241°)
+  - Spencer 1971: 재수록본과 계수 일치. 하루 기준을 1월 1일 0시로 고침(UF-10-06)
+  - McAdams 대류 계수: 꼴만 2차 확인, 복사 포함 여부 미확인. Swinbank 식: 검색 요약으로만 확인
+  - 남은 원문 대조: Michalsky 본문·정오표, NREL 보고서 표 A5.1, Meeus 16장, McAdams(또는 Duffie & Beckman 3.15절), Swinbank 초록
 - 설계 결정 D-IR1 ~ D-IR8과 감사에서 생긴 설계 선택(`rd/ir/if_list.md` 설계 결정 절)은 2026-12-09 사용자가 승인했습니다.

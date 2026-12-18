@@ -568,7 +568,7 @@
 - Algorithm Summary:
     Michalsky(1988)를 씁니다. 율리우스일 → 평균 경도·평균 근점이각 → 황경·황도 경사 → 적경·적위 → GMST·지방 항성시 → 시간각 → 고도를 구하고, 방위각은 atan2(−sin H, tan δ·cos φ − sin φ·cos H)로 사분면을 정합니다.
     굴절은 Sæmundsson식 R = 1.02/tan(h + 10.3/(h + 5.11)) arcmin × (P/1010)·(283/(273 + T))이고(h는 굴절 전 참고도), 참고도 h > −1°에서만 더합니다.
-    일-지 거리는 1.00014 − 0.01671 cos g − 0.00014 cos 2g(AU)입니다. 식·상수는 구현 전 원문 대조(A10)해 evidence_pack/ir/solar/에 기록합니다.
+    일-지 거리는 1.00014 − 0.01671 cos g − 0.00014 cos 2g(AU)입니다. 상수는 sunae.f와 대조했습니다(A10, evidence_pack/ir/source_check/, 논문 원문 대조는 남음).
 - Edge Cases:
     - 고도 ≤ 0(굴절 후): below_horizon = true, 값은 계산 그대로
     - 극 근처 위도(|φ| = 89°): atan2로 방위 정의 유지
@@ -2219,7 +2219,7 @@
     Output:
       - results: list[{case, dz_deg, daz_deg, pass}]
 - Algorithm Summary:
-    기준 예제(NREL SPA 보고서 예제, 원문 대조 후 상수 확정)와 비교합니다. 하지·동지 사례는 sun_fn으로 그날 천정각 최솟값을 1분 간격 탐색해 구하고(굴절 끔), 독립 적위 근사(Spencer 1971 급수, 원문 대조 필요)로 만든 |φ − δ|와 ≤ 0.1°로 비교합니다.
+    기준 예제(NREL SPA 보고서 예제, pvlib 사본과 대조)와 비교합니다. 하지·동지 사례는 sun_fn으로 그날 천정각 최솟값을 1분 간격 탐색해 구하고(굴절 끔), 독립 적위 근사(Spencer 1971 급수, 재수록본과 대조, d = 0은 1월 1일 0시)로 만든 |φ − δ|와 ≤ 0.1°로 비교합니다.
 - Edge Cases:
     - 기준값 출처가 Unvalidated: 결과에 status = unvalidated 표시(판정은 함)
     - 천정각 ≥ 80° 사례: 허용치 밖으로 기록만(판정 제외)

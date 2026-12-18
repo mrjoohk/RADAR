@@ -1,0 +1,47 @@
+{
+ "azimuth_vs_sunae": {
+  "n": 20000,
+  "max_del_deg": 1.4210854715202004e-13,
+  "max_daz_deg": 9.973177839128766e-11
+ },
+ "nrel_spa_example": {
+  "zenith_ref": 50.11162,
+  "azimuth_ref": 194.340241,
+  "dz_deg": -0.0007840339212208391,
+  "daz_deg": -0.003272630239479213
+ },
+ "spencer_vs_michalsky_declination": {
+  "2024_d_from_0h": {
+   "max_deg": 0.0435,
+   "mean_deg": 0.0232
+  },
+  "2024_d_from_12h": {
+   "max_deg": 0.2381,
+   "mean_deg": 0.1485
+  },
+  "2025_d_from_0h": {
+   "max_deg": 0.3385,
+   "mean_deg": 0.2146
+  },
+  "2025_d_from_12h": {
+   "max_deg": 0.5332,
+   "mean_deg": 0.3429
+  },
+  "2026_d_from_0h": {
+   "max_deg": 0.2443,
+   "mean_deg": 0.1525
+  },
+  "2026_d_from_12h": {
+   "max_deg": 0.439,
+   "mean_deg": 0.2808
+  },
+  "2027_d_from_0h": {
+   "max_deg": 0.1501,
+   "mean_deg": 0.0905
+  },
+  "2027_d_from_12h": {
+   "max_deg": 0.3447,
+   "mean_deg": 0.2186
+  }
+ }
+}

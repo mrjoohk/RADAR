@@ -1,8 +1,8 @@
 """Independent solar references for evaluation (part of UF-10-06).
 
 Must not import irsim chain modules (scene, geometry, render, thermal, atmosphere,
-radiometry, sensor). Spencer (1971) coefficients are the commonly cited form, pending
-comparison with the original (rd/ir/uf_if_coverage_review.md).
+radiometry, sensor). Spencer (1971) coefficients were checked against a reprint of the paper
+(reports/ir/sources/source_check.md).
 """
 from __future__ import annotations
 
@@ -10,23 +10,33 @@ import math
 from datetime import datetime, timezone
 
 
+SPENCER_DEC = (0.006918, -0.399912, 0.070257, -0.006758, 0.000907, -0.002697, 0.00148)
+
+
 def spencer_declination_rad(t_utc: datetime) -> float:
-    """Solar declination by the Spencer (1971) Fourier series (literature max error ≈ 0.035°)."""
+    """Solar declination by the Spencer (1971) Fourier series [rad].
+
+    Day angle Γ = 2π·d/365 with d counted from 0 h UT on 1 January (Spencer: d = 0 on 1 January, from the
+    1950 Nautical Almanac). Spencer's maximum error is 0.0006 rad (0.034°) for his data; for 2024–2027 the
+    series departs from the Michalsky declination by up to 0.34° (leap-cycle phase and the calendar's
+    drift since 1950), least near the solstices (evidence_pack/ir/source_check/solar_check.json).
+    """
     t = t_utc.astimezone(timezone.utc)
     doy = t.timetuple().tm_yday
     hour = t.hour + t.minute / 60.0 + t.second / 3600.0
-    g = 2.0 * math.pi / 365.0 * (doy - 1 + (hour - 12.0) / 24.0)
-    return (0.006918 - 0.399912 * math.cos(g) + 0.070257 * math.sin(g)
-            - 0.006758 * math.cos(2 * g) + 0.000907 * math.sin(2 * g)
-            - 0.002697 * math.cos(3 * g) + 0.00148 * math.sin(3 * g))
+    g = 2.0 * math.pi / 365.0 * (doy - 1 + hour / 24.0)
+    c = SPENCER_DEC
+    return (c[0] + c[1] * math.cos(g) + c[2] * math.sin(g) + c[3] * math.cos(2 * g) + c[4] * math.sin(2 * g)
+            + c[5] * math.cos(3 * g) + c[6] * math.sin(3 * g))
 
 
 # ------------------------------------------------------------------ UF-10-06
-# NREL SPA report example (values from IR:REQ-004; status unvalidated until compared with the original)
+# NREL SPA report example. Inputs and outputs match pvlib tests/test_spa.py (a secondary copy); the report
+# itself was not reachable, so the status stays unvalidated (reports/ir/sources/source_check.md).
 REFERENCE_CASES = (
     {"case": "nrel_spa_example", "t_utc": "2003-10-17T19:30:30+00:00", "lat_deg": 39.742476, "lon_deg": -105.1786,
-     "h_m": 1830.14, "p_hpa": 820.0, "t_c": 11.0, "zenith_ref": 50.11162, "azimuth_ref": 194.34024,
-     "status": "unvalidated", "source": "NREL SPA report example (IR:REQ-004, pending original check)"},
+     "h_m": 1830.14, "p_hpa": 820.0, "t_c": 11.0, "zenith_ref": 50.11162, "azimuth_ref": 194.340241,
+     "status": "unvalidated", "source": "NREL SPA report example as reproduced in pvlib tests/test_spa.py"},
 )
 SOLSTICE_CASES = tuple((day, lat) for day in ("2026-06-21", "2026-12-21") for lat in (0.0, 36.0, 60.0))
 

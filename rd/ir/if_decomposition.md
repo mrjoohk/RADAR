@@ -506,7 +506,7 @@ Output: metrics.json, 독립 기준 함수
 │
 ├── UF-10-06: sun_position_reference
 │     Input:  기준 예제 목록 → Output: 비교 결과
-│     Note: 기준값은 출처 표기 상수(원문 대조 후 확정), Spencer(1971) 적위 급수 + 천정각 최솟값 탐색
+│     Note: 기준값은 출처 표기 상수(2차 자료와 대조, reports/ir/sources/source_check.md), Spencer(1971) 적위 급수 + 천정각 최솟값 탐색
 │     Verification Owner: UF-local
 │
 ├── UF-10-07: dhr_quadrature_reference

@@ -1,7 +1,7 @@
 """UF-03-01 solar_position (IR:REQ-004).
 
-The NREL SPA example values are taken from the requirement text; REQ-004 notes they are to be
-confirmed against the original report.
+The NREL SPA example values match pvlib tests/test_spa.py (a secondary copy of the report's example;
+reports/ir/sources/source_check.md).
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def test_spa_reference_case():
     t = datetime(2003, 10, 17, 12, 30, 30, tzinfo=timezone(timedelta(hours=-7)))
     s = solar_position(t, math.radians(39.742476), math.radians(-105.1786), 820.0, 11.0)
     assert abs(math.degrees(s.zenith_rad) - 50.11162) <= 0.02
-    assert abs(math.degrees(s.azimuth_rad) - 194.34024) <= 0.02
+    assert abs(math.degrees(s.azimuth_rad) - 194.340241) <= 0.02
     assert not s.below_horizon
     assert s.dir_enu == pytest.approx([math.sin(s.zenith_rad) * math.sin(s.azimuth_rad),
                                        math.sin(s.zenith_rad) * math.cos(s.azimuth_rad),
@@ -48,6 +48,23 @@ def test_solstice_noon_zenith():
             z, t = _min_zenith(day, lat)
             expected = abs(lat - math.degrees(spencer_declination_rad(t)))
             assert abs(math.degrees(z) - expected) <= 0.1, (day, lat)
+
+
+def test_spencer_reference_counts_days_from_0h_on_1_january():
+    """Spencer's d is 0 on 1 January: at 2024-01-01T00Z the day angle is 0, and over 2024 (hourly) the series
+    stays within 0.05° of the chain's Michalsky declination (counting d from noon gives 0.24°)."""
+    from irsim.evaluation.solar_reference import SPENCER_DEC
+
+    assert spencer_declination_rad(datetime(2024, 1, 1, tzinfo=UTC)) == pytest.approx(
+        SPENCER_DEC[0] + SPENCER_DEC[1] + SPENCER_DEC[3] + SPENCER_DEC[5], abs=1e-15)
+    worst = 0.0
+    for k in range(366 * 24):
+        t = datetime(2024, 1, 1, tzinfo=UTC) + timedelta(hours=k)
+        s = solar_position(t, 0.0, 0.0, refraction=False)
+        # at latitude 0: sin δ = cos(elevation)·cos(azimuth) = sin(zenith)·cos(azimuth)
+        dec = math.degrees(math.asin(math.sin(s.zenith_rad) * math.cos(s.azimuth_rad)))
+        worst = max(worst, abs(math.degrees(spencer_declination_rad(t)) - dec))
+    assert worst <= 0.05
 
 
 def test_below_horizon_and_errors():

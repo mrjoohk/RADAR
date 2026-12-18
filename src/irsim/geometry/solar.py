@@ -2,8 +2,10 @@
 
 UF-03-01 solar_position     UF-03-02 build_solar_spectrum
 
-The Michalsky (1988) constants below are the commonly cited Astronomical-Almanac form;
-they are pending comparison with the original paper (A10, rd/ir/uf_if_coverage_review.md).
+The Michalsky (1988) constants below match sunae.f (Michalsky's corrected Fortran); the atan2 azimuth
+equals sunae.f's asin + quadrant branch to 1e-10° (southern hemisphere included). Refraction is
+Sæmundsson's formula with the Meeus pressure/temperature factor, not sunae.f's fixed-atmosphere one.
+The paper itself is still to be read (A10, reports/ir/sources/source_check.md).
 """
 from __future__ import annotations
 
