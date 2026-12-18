@@ -342,6 +342,16 @@ def _frame_air_temperature(validated: ValidatedIrConfig, frames: FrameSet):
     return tuple(weather.at((t - weather.t0).total_seconds())["t_air_k"] for t in frames.t_utc)
 
 
+def _frame_dhi(validated: ValidatedIrConfig, frames: FrameSet):
+    """Weather diffuse horizontal irradiance at each frame when the sky takes it (REQ-041), else None."""
+    if validated.get("atmosphere.homogeneous.diffuse_sun", "none") != "weather":
+        return None
+    from ..thermal.model import load_weather
+
+    weather = load_weather(validated.get("thermal.weather_path"), frames.t_utc[0], frames.t_utc[-1])
+    return tuple(weather.at((t - weather.t0).total_seconds())["dhi_wm2"] for t in frames.t_utc)
+
+
 def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend_kind: str = "cpu") -> RunContext:
     g = validated.get
     frames = build_frame_set(validated, state_vectors)
@@ -352,7 +362,7 @@ def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend
     solar = build_solar_spectrum(g("solar.spectrum.model", "blackbody"), g("solar.spectrum.table_path"), grid)
     atm = build_atmosphere_model(validated.values, grid, float(frames.pos_m[:, 2].mean()),
                                  validated.derived.view_zenith_range_rad, frames.suns, log,
-                                 _frame_air_temperature(validated, frames))
+                                 _frame_air_temperature(validated, frames), _frame_dhi(validated, frames))
     sp = sensor_params(validated.values)
     w = weight_spectrum(grid, validated.derived.band, sp["kind"], sp["weight_t_ref_k"])
     mtf = build_system_mtf(sp["f_number"], sp["focal_m"], sp["aberration_sigma_m"], sp["jitter_rad"], sp["pitch_m"],

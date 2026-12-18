@@ -216,3 +216,33 @@ def test_homogeneous_air_temperature_per_frame():
     assert atm.source["t_air_source"] == "weather" and atm.source["t_air_k"] == [285.0, 301.5]
     with pytest.raises(ConfigError):                                     # weather source without the frame values
         build_atmosphere_model(vals, MW, 3000.0, th, [_sun(30)])
+
+
+def test_homogeneous_diffuse_sun_from_weather_dhi():
+    """REQ-041: with diffuse_sun = weather the sky irradiance gains DHI shaped like the 5772 K sun spectrum (over the
+    whole solar spectrum it integrates back to DHI); night frames (DHI 0) and the default add nothing."""
+    from irsim.atmosphere.models import diffuse_sun_spectrum
+    from irsim.constants import SIGMA_SB, T_SUN_K
+
+    lam = np.linspace(0.1e-6, 100e-6, 200001)
+    assert np.trapezoid(diffuse_sun_spectrum(lam, 120.0), lam) == pytest.approx(120.0, rel=2e-3)
+    sw, _ = build_spectral_grid({"band_um": (0.9e-6, 1.7e-6), "n_lambda": 41}, {"kind": "photon", "qe": 0.8})
+    th = (math.radians(40), math.radians(50))
+    base = {"atmosphere.model": "homogeneous", "atmosphere.homogeneous.extinction_per_km": 0.1,
+            "atmosphere.homogeneous.t_air_k": 290.0}
+    suns = [_sun(30), _sun(100, below=True)]
+    plain = build_atmosphere_model(_vals(base), sw, 3000.0, th, suns)
+    lit = build_atmosphere_model(_vals({**base, "atmosphere.homogeneous.diffuse_sun": "weather"}), sw, 3000.0,
+                                 th, suns, dhi_frames=(120.0, 0.0))
+    assert lit.source["diffuse_sun"] == "weather" and lit.source["dhi_wm2"] == [120.0, 0.0]
+    assert "diffuse_sun" not in plain.source
+    add = lit.frame_state(suns[0], 3000.0, 0).e_sky - plain.frame_state(suns[0], 3000.0, 0).e_sky
+    shape = math.pi * planck_radiance(sw.lam_m, np.array([T_SUN_K]))[0] / (SIGMA_SB * T_SUN_K ** 4)
+    np.testing.assert_allclose(add, 120.0 * shape, rtol=1e-12)
+    assert np.all(add > 0)
+    night = lit.frame_state(suns[1], 3000.0, 1).e_sky - plain.frame_state(suns[1], 3000.0, 1).e_sky
+    assert np.all(night == 0.0)
+    with pytest.raises(ConfigError) as ei:
+        build_atmosphere_model(_vals({**base, "atmosphere.homogeneous.diffuse_sun": "weather"}), sw, 3000.0, th,
+                               suns)
+    assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"

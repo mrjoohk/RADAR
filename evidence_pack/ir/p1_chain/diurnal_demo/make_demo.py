@@ -108,7 +108,8 @@ def config(band, work):
         "sensor": {"preset": band, "aim_point_m": [0.0, 0.0, 0.0], "fpa": {"nx": 448, "ny": 320},
                    "frame": {"times_utc": TIMES, "geometry": "fixed"}, **SENSOR[band]},
         "atmosphere": {"model": "homogeneous",
-                       "homogeneous": {"extinction_per_km": EXTINCTION[band], "t_air_source": "weather"}},
+                       "homogeneous": {"extinction_per_km": EXTINCTION[band], "t_air_source": "weather",
+                                       "diffuse_sun": "weather"}},                     # REQ-041
         "thermal": {"weather_path": str(WEATHER_CSV), "dt_s": 60.0, "spinup_h": SPINUP_H, "ground_cell_m": 0.25,
                     "ground_extent_m": [-20.0, 20.0, -14.0, 14.0], "max_facet_m": 0.3},
     }

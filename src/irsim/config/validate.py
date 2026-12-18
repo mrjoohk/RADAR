@@ -404,6 +404,9 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
                 raise ConfigError("thermal.weather_path", "missing_required", "t_air_source = weather")
         elif t_key not in n:
             raise ConfigError(t_key, "missing_required", "model = homogeneous")
+        dif = n.get("atmosphere.homogeneous.diffuse_sun")
+        if dif is not None and dif.value == "weather" and "thermal.weather_path" not in n:
+            raise ConfigError("thermal.weather_path", "missing_required", "diffuse_sun = weather")   # REQ-041
     for i, obj in enumerate(n["scene.objects"].value):
         where = f"scene.objects[{i}]"
         if Path(obj["mesh_path"]).suffix.lower() == ".obj":

@@ -78,7 +78,7 @@ def planck(lam, t):
     return 2 * H * C ** 2 / lam ** 5 / np.expm1(H * C / (lam * KB * t))
 
 
-def brightness(band, eps, t, when, t_air):
+def brightness(band, eps, t, when, t_air, dhi=0.0):
     lam = np.linspace(*BAND[band], 801)
     f = lambda y: float(np.sum((y[1:] + y[:-1]) / 2 * np.diff(lam)))   # noqa: E731
     beta = np.interp(lam * 1e6, EXTINCTION[band]["lambda_um"], EXTINCTION[band]["value"]) * 1e-3
@@ -89,6 +89,8 @@ def brightness(band, eps, t, when, t_air):
     if zen < math.pi / 2:
         sun = planck(lam, T_SUN) * math.pi * (R_SUN / (au * AU)) ** 2 * np.exp(-beta * hs / math.cos(zen)) * math.cos(zen)
     sky = math.pi * (1 - np.exp(-1.66 * beta * hs)) * air
+    if zen < math.pi / 2:                                   # diffuse sunlight: DHI with the sun's spectral shape
+        sky = sky + dhi * math.pi * planck(lam, T_SUN) / (SIGMA * T_SUN ** 4)
     target = f(tau * (eps * planck(lam, t) + (1 - eps) / math.pi * (sun + sky)) + (1 - tau) * air)
     lo, hi = 200.0, 500.0
     for _ in range(60):
@@ -116,6 +118,8 @@ def main():
     rows = list(csv.DictReader(WEATHER_CSV.open(encoding="utf-8")))
     t_air = np.interp([utc(s).timestamp() for s in TIMES], [utc(r["time_utc"]).timestamp() for r in rows],
                       [float(r["t_air_k"]) for r in rows])
+    dhi = np.interp([utc(s).timestamp() for s in TIMES], [utc(r["time_utc"]).timestamp() for r in rows],
+                    [float(r["dhi_wm2"]) for r in rows])
     doc, worst = {"times_utc": TIMES, "roof": {}}, {"temperature_k": 0.0, "brightness_k": 0.0}
     for vid, (mat, *_rest) in VEHICLES.items():
         rec = doc["roof"][vid] = {}
@@ -126,7 +130,8 @@ def main():
             rec[band] = {"n_pixels": int(m.sum()), "truth_mean_k": truth.mean(1).tolist(),
                          "truth_spread_k": np.ptp(truth, axis=1).tolist(), "brightness_mean_k": bt.mean(1).tolist()}
             if mat in PROPS:
-                pred = [brightness(band, PROPS[mat][2][band], t, w, ta) for t, w, ta in zip(truth.mean(1), TIMES, t_air)]
+                pred = [brightness(band, PROPS[mat][2][band], t, w, ta, dh)
+                        for t, w, ta, dh in zip(truth.mean(1), TIMES, t_air, dhi)]
                 rec[band]["brightness_predicted_k"] = pred
                 worst["brightness_k"] = max(worst["brightness_k"], float(np.max(np.abs(np.array(pred) - bt.mean(1)))))
         if mat in PROPS:

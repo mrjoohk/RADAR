@@ -99,3 +99,49 @@ def test_air_temperature_follows_weather(tmp_path):
         fixed, m = run(f"f{k}", t_air_k=t_air[k])
         assert np.array_equal(fixed[k], rad[k])
         assert not np.array_equal(fixed[1 - k], rad[1 - k]) and m["atmosphere_source"]["t_air_k"] == t_air[k]
+
+
+def test_diffuse_sun_lights_the_swir_shadow(tmp_path):
+    """REQ-041: in the afternoon in SW0, ground in a pole's shadow sees almost nothing but its own (tiny) emission
+    without diffuse sunlight; with atmosphere.homogeneous.diffuse_sun = weather it reflects the weather DHI, so the
+    shadow-to-sunlit radiance ratio (medians) rises to roughly V_sky·DHI / (DNI·cos θs + DHI)."""
+    import json
+    from datetime import datetime
+
+    import numpy as np
+
+    from irsim.runner.run import run_ir_scenario
+    from irsim.thermal.model import load_weather
+    from ir_support import p1_config, write_box_obj
+
+    noon = "2026-06-21T06:00:00Z"                                   # 15 h local, sun about 45° up in the west
+    out = {}
+    for mode in ("none", "weather"):
+        d = tmp_path / mode
+        d.mkdir()
+        pole = write_box_obj(d / "pole.obj", 1, 1, 10, material="p")
+        cfg = p1_config(d, preset="SW0", times=(noon,), n=128, objects=[
+            {"id": "pole", "mesh_path": str(pole), "axes": "z_up", "parts": {"p": {"material": "paint_black_metal"}}}])
+        cfg["atmosphere"] = {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.05, "t_air_k": 293.0,
+                                                                      "diffuse_sun": mode}}
+        cfg["output"] = {"truth": ["sunlit", "material_id"]}
+        run_ir_scenario(cfg, d / "run", backend="cpu")
+        meta = json.loads((d / "run" / "metadata.json").read_text(encoding="utf-8"))
+        rad = np.load(d / "run" / "radiance_ap.npy")[0]
+        lit = np.load(d / "run" / "truth_sunlit.npy")[0]
+        mat = np.load(d / "run" / "truth_material_id.npy")[0]
+        soil = next(v["index"] for k, v in meta["material_sources"].items() if k.startswith("soil_dry"))
+        ground = mat == soil
+        out[mode] = (np.median(rad[ground & (lit == 1)]), rad[ground & (lit == 0)], meta["atmosphere_source"], cfg)
+    (lit0, shade0, src0, cfg), (lit1, shade1, src1, _) = out["none"], out["weather"]
+    assert shade0.size >= 10 and "diffuse_sun" not in src0 and src1["diffuse_sun"] == "weather"
+    t = datetime.fromisoformat(noon.replace("Z", "+00:00"))
+    series = load_weather(cfg["thermal"]["weather_path"], t, t)
+    w = series.at((t - series.t0).total_seconds())
+    assert src1["dhi_wm2"][0] == w["dhi_wm2"] > 0
+    assert np.median(shade0) < 0.01 * lit0                           # no diffuse light: the shadow is black
+    ratio = np.median(shade1) / lit1
+    print(f"DHI {w['dhi_wm2']:.1f} DNI {w['dni_wm2']:.1f} lit {lit0:.3f}->{lit1:.3f} shade median "
+          f"{np.median(shade0):.2e}->{np.median(shade1):.3f} ratio {ratio:.4f} n_shade {shade1.size}")
+    assert 0.3 * w["dhi_wm2"] / (w["dni_wm2"] + w["dhi_wm2"]) < ratio < 1.5 * w["dhi_wm2"] / w["dni_wm2"], ratio
+    assert lit1 > lit0

@@ -185,6 +185,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "t_air_k": K("float", lo=200.0, hi=330.0),
             "t_air_source": K("choice", choices=("config", "weather")),      # absent = config
             "scale_height_m": K("float", 2000.0, lo=0.0, lo_open=True),
+            "diffuse_sun": K("choice", "none", choices=("none", "weather")),  # REQ-041: weather DHI in the sky
         }, conditional=True),
         "table": Section({"path": K("str", REQUIRED)}, conditional=True),
     }),

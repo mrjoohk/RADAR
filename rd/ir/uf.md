@@ -18,7 +18,7 @@
 | sensor.detector (photon) | qe (스칼라) 또는 qe_table{lambda_um[], value[]}, t_int_s, well_e, read_noise_e, dark_current_eps, adc_bits, fpn_gain_pct (0), fpn_offset_e (0), dead_fraction (0) |
 | sensor.detector (bolometer) | absorptance (스칼라) 또는 absorptance_table, netd_mk, netd_ref_k (300), dn_per_k, adc_bits, fpn_gain_pct (0), fpn_offset_dn (0), dead_fraction (0) |
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
-| atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000)}; table{path} |
+| atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000), diffuse_sun ∈ {none, weather} (none, REQ-041)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
 | thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), mean_reset (true, REQ-039), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
 
@@ -1479,12 +1479,12 @@
 - Goal: 균질 등온층 근사로 프레임 대기 상태를 만든다
 - I/O Contract:
     Input:
-      - beta: float64 [L] 1/m(지면 소광계수, config _per_km에서 ×1e-3 변환, 스칼라는 상수 배열), t_air_k: float ∈ [200, 330], H_s: float m > 0, h_sensor_m: float, sun: SunState, grid: SpectralGrid
+      - beta: float64 [L] 1/m(지면 소광계수, config _per_km에서 ×1e-3 변환, 스칼라는 상수 배열), t_air_k: float ∈ [200, 330], H_s: float m > 0, h_sensor_m: float, sun: SunState, grid: SpectralGrid, dhi_wm2: float ≥ 0(기본 0, REQ-041)
     Output:
       - state: AtmosphereState(tau_v(θ_v), l_path(θ_v), tau_s [L], e_sky [L])
 - Algorithm Summary:
     소광계수 β·e^{−z/H_s} 한 연직 분포에서 τ_v(θ) = exp(−β·H_s·(1 − e^{−h_sensor/H_s})/cos θ), L_path = (1 − τ_v)·B_λ(T_air)입니다. τ_s = exp(−β·H_s/cos θ_s)(전층)이고 태양 아래면 0입니다.
-    E_sky = π·(1 − exp(−1.66·β·H_s))·B_λ(T_air)입니다. B는 UF-07-01입니다.
+    E_sky = π·(1 − exp(−1.66·β·H_s))·B_λ(T_air) + DHI·π·B_λ(λ, 5772 K)/(σ·5772⁴)(REQ-041, 산란 햇빛, 회색 모양)입니다. B는 UF-07-01입니다.
 - Edge Cases:
     - β = 0: τ = 1, L_path = 0, E_sky = 0(none과 같음)
     - h_sensor ≫ H_s(15 km, H_s 2 km): 시선 광학 두께가 전층 β·H_s/cos θ에 다가가고 넘지 않음(시험)
@@ -1496,6 +1496,7 @@
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_isothermal_identity
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_zero_extinction_equals_none
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_high_sensor_bounded_by_column
+      - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_diffuse_sun_from_weather_dhi
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1531,7 +1532,7 @@
 - Goal: atmosphere 절에 따라 대기 모델을 만들고 피복·고도 검사와 출처 정리를 한다
 - I/O Contract:
     Input:
-      - atmosphere: 정규화 절, grid: SpectralGrid, h_sensor_m: float(프레임 평균 고도), theta_v_range: (float, float), sun_zenith_range: (float, float)(프레임들), t_air_frames: 프레임별 기온 K(t_air_source = weather일 때)
+      - atmosphere: 정규화 절, grid: SpectralGrid, h_sensor_m: float(프레임 평균 고도), theta_v_range: (float, float), sun_zenith_range: (float, float)(프레임들), t_air_frames: 프레임별 기온 K(t_air_source = weather일 때), dhi_frames: 프레임별 날씨 DHI W/m²(diffuse_sun = weather일 때, REQ-041)
     Output:
       - model: AtmosphereModel(kind, source dict, frame_state(sun, h_sensor_m, frame = 0) → AtmosphereState)
 - Algorithm Summary:
@@ -1541,6 +1542,7 @@
     - θ_v 범위 미피복: ConfigError("table_coverage")
     - 야간 프레임(solar.enabled = false 포함)이 하나라도 있음: 표의 최대 θ_s 행 ≥ 90°인지 검사, 아니면 ConfigError("table_coverage")(야간 행 없음). 모든 프레임이 야간이면 태양 위 피복 검사는 생략
     - t_air_source = weather인데 t_air_frames 없음: ConfigError("missing_required")
+    - diffuse_sun = weather인데 dhi_frames 없음: ConfigError(key="thermal.weather_path", "missing_required"). 태양 아래 프레임은 DHI를 더하지 않음
     - 하위 UF 예외: 전파
 - Verification Plan:
     Ownership: guard-rail+chain
@@ -1551,6 +1553,7 @@
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_air_temperature_follows_weather
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_table_coverage_and_altitude_warning
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_isothermal_blackbody_through_chain
+      - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_diffuse_sun_lights_the_swir_shadow
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---

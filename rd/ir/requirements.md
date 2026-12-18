@@ -1318,6 +1318,31 @@
 - Evidence:
     reports/ir/p1_chain/spinup_convergence.md
 
+### REQ-041 — 균질 대기 하늘에 날씨의 산란 햇빛(DHI)
+- ID: REQ-041
+- Title: atmosphere.homogeneous.diffuse_sun = weather이면 프레임 시각 날씨 DHI를 태양 스펙트럼 모양으로 하늘 조도에 더해, 그늘이 산란 햇빛을 반사한다
+- Context: homogeneous 대기의 하늘 조도 E_sky는 기온 흑체 복사뿐이라 SWIR에서 그늘이 거의 0(검정)이었습니다(일주기 시연 보고서의 한계). 열 모델은 이미 날씨의 DHI를 씁니다.
+- Inputs:
+    atmosphere.homogeneous.diffuse_sun ∈ {none, weather}(기본 none), weather이면 thermal.weather_path의 dhi_wm2를 프레임 시각에 선형 보간
+- Outputs:
+    E_sky(λ) += DHI · π·B_λ(λ, 5772 K) / (σ·5772⁴)(태양이 위에 있을 때, 전 태양 스펙트럼 적분이 DHI), 반사는 기존 하늘 항 ρ·E_sky/π·V_sky를 그대로 씀
+    메타데이터 atmosphere_source에 diffuse_sun: weather와 프레임별 dhi_wm2
+- Constraints:
+    모양이 회색(직달과 같음)이라, 맑은 하늘의 실제 산란광(더 파람)보다 SWIR·MWIR 몫을 크게 잡음. 직달은 여전히 대기 모델(대기 꼭대기 햇빛 × τ_s)이라 그늘/햇빛 비가 날씨의 DHI/DNI와 정확히 같지 않음. table 대기는 표의 sky_irradiance를 그대로 씀. weather인데 thermal.weather_path가 없으면 ConfigError(missing_required).
+- Acceptance Criteria:
+    Given SW 격자, DHI 120 W/m²(낮)과 0(밤),
+    When  diffuse_sun = weather로 대기 상태를 만들면,
+    Then  E_sky의 증가가 120·πB(5772 K)/(σ·5772⁴)와 1e-12 상대 안에서 같고, 0.1 ~ 100 µm 적분이 120 W/m²의 0.2 % 안이며, 밤과 기본(none)은 더하지 않는다.
+    Given SW0, 15시(현지) 10 m 기둥 그림자가 진 흙 지면,
+    When  diffuse_sun none과 weather로 실행하면,
+    Then  none의 그늘 복사휘도 중앙값은 햇빛 받는 흙의 1 % 미만이고, weather의 그늘/햇빛 비는 0.3·DHI/(DNI + DHI)보다 크고 1.5·DHI/DNI보다 작다.
+- Tests:
+    Unit:        tests/ir/unit/test_atmosphere_models.py::test_homogeneous_diffuse_sun_from_weather_dhi
+    Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py::test_diffuse_sun_lights_the_swir_shadow
+    E2E:         N/A (시연: evidence_pack/ir/p1_chain/diurnal_demo/)
+- Evidence:
+    reports/ir/p1_chain/diurnal_demo.md
+
 ---
 
 ## Non-Functional Requirements

@@ -15,6 +15,7 @@ import numpy as np
 from radarsim.products.metadata import sha256_file
 from radarsim.trace import traced
 
+from ..constants import SIGMA_SB, T_SUN_K
 from ..errors import ConfigError, IrRunLog, RadiometryError
 from ..numerics import interp_knots, interp_last_axis
 from ..radiometry.planck import planck_radiance
@@ -122,13 +123,24 @@ class _DeviceCache:
         return self._dev[key]
 
 
+def diffuse_sun_spectrum(lam_m: np.ndarray, dhi_wm2: float) -> np.ndarray:
+    """Diffuse sunlight on a horizontal surface, W/(m²·m): DHI shaped like the 5772 K sun (REQ-041).
+
+    E_d(λ) = DHI · π·B_λ(λ, T_sun) / (σ·T_sun⁴), so it integrates to DHI over the whole solar spectrum. The shape is
+    grey (the same as the direct beam): real clear-sky diffuse light is bluer, so this overstates it in the SWIR.
+    """
+    b = planck_radiance(np.asarray(lam_m, dtype=np.float64), np.array([T_SUN_K]))[0]
+    return float(dhi_wm2) * math.pi * b / (SIGMA_SB * T_SUN_K ** 4)
+
+
 @traced("irsim.atmosphere.homogeneous_state", assumptions=("A6",))
 def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_sensor_m: float,
-                      sun: SunState, grid: SpectralGrid) -> AtmosphereState:
+                      sun: SunState, grid: SpectralGrid, dhi_wm2: float = 0.0) -> AtmosphereState:
     """Exponential-extinction isothermal layer (UF-06-03).
 
     τ_v(θ) = exp(−β·H_s·(1 − e^{−h/H_s})/cos θ), L_path = (1 − τ_v)·B(T_air),
-    τ_s = exp(−β·H_s/cos θ_s) (0 below the horizon), E_sky = π·(1 − exp(−1.66·β·H_s))·B(T_air).
+    τ_s = exp(−β·H_s/cos θ_s) (0 below the horizon), E_sky = π·(1 − exp(−1.66·β·H_s))·B(T_air)
+    + diffuse_sun_spectrum(λ, DHI) (REQ-041; DHI 0 unless atmosphere.homogeneous.diffuse_sun = weather).
     """
     L = grid.n
     beta = np.broadcast_to(np.asarray(beta_per_m, dtype=np.float64), (L,)).copy()
@@ -140,6 +152,8 @@ def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_senso
     else:
         tau_s = np.exp(-col / math.cos(sun.zenith_rad))
     e_sky = math.pi * (-np.expm1(-DIFFUSIVITY * col)) * b_air
+    if dhi_wm2 > 0.0:
+        e_sky = e_sky + diffuse_sun_spectrum(grid.lam_m, dhi_wm2)
 
     dc = _DeviceCache(col_v=col_v, b_air=b_air)
 
@@ -230,11 +244,13 @@ class AtmosphereModel:
 def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                            theta_v_range: tuple[float, float], suns: Sequence[SunState],
                            log: IrRunLog | None = None,
-                           t_air_frames: Sequence[float] | None = None) -> AtmosphereModel:
+                           t_air_frames: Sequence[float] | None = None,
+                           dhi_frames: Sequence[float] | None = None) -> AtmosphereModel:
     """Dispatch on atmosphere.model, check coverage/altitude, record the source (UF-06-05).
 
     values: normalized config mapping (IrConfigValue values). t_air_frames: air temperature (K) of
-    each frame, needed when atmosphere.homogeneous.t_air_source = weather.
+    each frame, needed when atmosphere.homogeneous.t_air_source = weather. dhi_frames: weather diffuse
+    horizontal irradiance (W/m²) of each frame, needed when atmosphere.homogeneous.diffuse_sun = weather (REQ-041).
     """
     log = log if log is not None else IrRunLog()
 
@@ -265,12 +281,19 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
             extra = {"t_air_source": "weather"}
         else:
             t_air, extra = g("atmosphere.homogeneous.t_air_k"), {}
+        dhi = None
+        if g("atmosphere.homogeneous.diffuse_sun", "none") == "weather":
+            if dhi_frames is None:
+                raise ConfigError("thermal.weather_path", "missing_required", "diffuse_sun = weather")
+            dhi = [max(0.0, float(x)) for x in dhi_frames]
+            extra = {**extra, "diffuse_sun": "weather", "dhi_wm2": dhi}
         hs = g("atmosphere.homogeneous.scale_height_m", 2000.0)
         src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs,
                **extra}
         return AtmosphereModel("homogeneous", src,
                                lambda sun, h, frame=0: homogeneous_state(
-                                   beta, t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid))
+                                   beta, t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid,
+                                   0.0 if dhi is None or sun.below_horizon else dhi[frame]))
     if kind == "table":
         path = Path(g("atmosphere.table.path"))
         tab = resample_atm_table(load_atm_table(path), grid)
