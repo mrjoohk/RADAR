@@ -62,8 +62,10 @@ def wind_sea_spectrum(u10_m_s: float, k_rad_per_m, phi_rad, xp=np):
     if k.size == 0:
         z = xp.zeros(k.shape, dtype=xp.float64)
         return z, z.copy(), z.copy()
-    if not bool(xp.all(xp.isfinite(k))) or bool(xp.any(k <= 0.0)) or not bool(xp.all(xp.isfinite(phi))):
-        raise ValueError("k must be finite and > 0, phi finite")
+    bad = ~(xp.isfinite(k) & (k > 0.0) & xp.isfinite(phi))
+    if bool(xp.any(bad)):
+        i = int(xp.argmax(bad.ravel()))
+        raise ValueError(f"k must be finite and > 0, phi finite: first bad element {i}")
     k0 = G / u ** 2
     kp = k0 * OMEGA ** 2
     cp = math.sqrt(G / kp * (1.0 + (kp / K_M) ** 2))

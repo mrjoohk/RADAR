@@ -126,8 +126,12 @@ def sample_volume_scatterers(region, h_v, kappa_np_per_m: float, gamma0_v: float
     phase = np.where(phase >= TWO_PI, 0.0, phase)
     hv = h_v(ground[:, :2]) if callable(h_v) else np.full(n, float(h_v))
     hv = np.asarray(hv, dtype=np.float64)
-    if hv.shape != (n,) or not np.all(np.isfinite(hv)) or np.any(hv <= 0.0):
-        raise SceneError("canopy height must be finite and > 0", target_id)
+    if hv.shape != (n,):
+        raise SceneError(f"canopy height shape {hv.shape} != ({n},)", target_id)
+    bad = ~(np.isfinite(hv) & (hv > 0.0))
+    if np.any(bad):
+        i = int(np.argmax(bad))
+        raise SceneError(f"canopy height must be finite and > 0: {hv[i]!r} at {ground[i].tolist()}", target_id)
     z = hv * s
     sz = np.sqrt(np.maximum(1.0 - cz * cz, 0.0))
     u = np.column_stack([sz * np.cos(phu), sz * np.sin(phu), cz])

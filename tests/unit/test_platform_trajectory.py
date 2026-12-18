@@ -266,3 +266,22 @@ def test_bragg_incidence_rechecked_on_real_track():
     with pytest.raises(ConfigError) as ei:
         _recheck_face_incidence(high, vc)
     assert (ei.value.key, ei.value.violated_rule) == ("scene.targets[0].scattering", "model_out_of_validity")
+
+
+def test_volume_ground_rechecked_on_actual_trajectory():
+    """UF-02-05 P1-5 (3-Gate 2026-12-18): the bragg ground of a kind volume target is rechecked on the actual trajectory
+    like a bragg surface; the key names the ground."""
+    import copy
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p15_support import WATER0, look_config, volume_target
+    from radarsim.config import validate_config
+    from radarsim.trajectory import _recheck_face_incidence
+    ground = {"surface": "rough", "density": 10, "scattering": copy.deepcopy(WATER0["scattering"]),
+              "material": copy.deepcopy(WATER0["material"])}
+    vc = validate_config(look_config(45.0, [volume_target(half=40.0, ground=ground)], 60.0))
+    pos = np.array([[0.0, 400.0, 5000.0], [10.0, 400.0, 5000.0]])          # theta_loc ~ 5 deg
+    with pytest.raises(ConfigError) as e:
+        _recheck_face_incidence(pos, vc)
+    assert e.value.violated_rule == "model_out_of_validity" and e.value.key == "scene.targets[0].ground.scattering"

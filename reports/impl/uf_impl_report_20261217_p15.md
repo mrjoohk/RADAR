@@ -64,7 +64,7 @@ Scope: the 14 new UFs (UF-01-12, UF-03-24 ~ 27, UF-04-17, UF-08-39 ~ 43, UF-11-0
 | 049 | land-cover GEOREG0, CPU vs GPU; GPU repeat; seven truth maps | 1.2e-8; SLC sha256 equal; all seven bit-identical | ≤ 1e-4; equal; bit-identical |
 | 049 | peak host memory CPU / GPU | 2.55 / 2.55 GB (GPU device 4.09 GB) | ≤ 8 GB |
 | 048 | warnings; sub-scatterers | MESH_FACE_GRAZING, WORKERS_CAPPED only; 4,010,486 + 382,542 volume (no water) | allowed list; ≤ 1e7 |
-| 048 | vegetation σ⁰ vs prediction (after the slope fix below) | −0.51 dB over 12,703 pixels | ±1 dB, ≥ 1e3 |
+| 048 | vegetation σ⁰ vs prediction (after the slope fix below) | −0.51 dB over 12,703 pixels (3-Gate 2026-12-18, after F-05/F-07: −0.51 dB over 12,576 pixels) | ±1 dB, ≥ 1e3 |
 | 048 | share of 4 among the {1, 4, 5} pixels whose terrain point is inside the region vs an independent land-cover lookup at the same points (Q-55) | 22.87 % vs 23.19 % over 304,157 pixels; 99.4 % of pixels agree | ±2 %p |
 
 Performance record `reports/performance/p1_volume_georeg0.json` (second run, the machine otherwise idle):

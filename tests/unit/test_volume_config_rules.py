@@ -84,3 +84,32 @@ def test_config_without_p15_keys_skips_rules():
     vc = validate_config(geom0_config("X"))
     assert vc.derived.geo_scene is None
     assert not any(t.get("kind") == "volume" for t in vc["scene.targets"])
+
+
+# ---------------------------------------------------------------- 3-Gate 2026-12-18
+def test_overlap_rule_includes_3d_polygon_surfaces():
+    """UF-01-12: a distributed surface given as a 3D polygon overlapping a volume target is conflicting_fields too."""
+    import copy
+    from p15_support import look_config, volume_target
+    from radarsim.config import validate_config
+    s = {"id": "s", "kind": "surface", "polygon_m": [[-5.0, -5.0, 0.0], [5.0, -5.0, 0.0], [5.0, 5.0, 0.0],
+                                                     [-5.0, 5.0, 0.0]], "sigma0_db": -15.0, "density": 10}
+    with pytest.raises(ConfigError) as e:
+        validate_config(look_config(45.0, [volume_target(half=20.0), copy.deepcopy(s)], 30.0))
+    assert e.value.violated_rule == "conflicting_fields"
+
+
+def test_land_cover_class_keys_and_water_parameters():
+    """UF-01-02 / UF-01-12: a non-integer class key is type_mismatch (no truncation of 10.7); a land-cover water class
+    without water parameters is missing_required at validation; land-cover keys carry the target path."""
+    from radarsim.config.volume import normalize_land_cover, _check_bragg
+    base = {"file": "lc.tif", "classes": {"50": {"kind": "ground"}}}
+    for bad in (10.7, "1e1", True):
+        with pytest.raises(ConfigError) as e:
+            normalize_land_cover({**base, "classes": {bad: {"kind": "ground"}}}, "scene.targets[0].land_cover")
+        assert e.value.violated_rule == "type_mismatch"
+    assert set(normalize_land_cover({**base, "classes": {10: {"kind": "ground"}, " 20 ": {"kind": "ground"}}},
+                                    "w")["classes"]) == {10, 20}
+    with pytest.raises(ConfigError) as e:
+        _check_bragg({"u10_m_s": 5.0, "wind_dir_deg": 0.0}, {"name": "water"}, "scene.targets[0].land_cover.classes.80")
+    assert e.value.violated_rule == "missing_required" and e.value.key.endswith("classes.80.material.water")

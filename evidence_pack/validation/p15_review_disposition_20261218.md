@@ -1,0 +1,34 @@
+# P1-5 3-Gate review — findings and disposition (2026-12-18)
+
+Two read-only reviewers without the session context compared the P1-5 code with `rd/uf.md` (baseline commit 71d57ab).
+Reviewer A: config and scene side (IF-01, IF-02, IF-03, IF-10, IF-11, IF-12). Reviewer B: signal, evaluation, products and
+runner (IF-04, IF-07, IF-08, IF-09). Their reports came back as text; probe scripts are in the session scratchpad
+(`review_a/`, `review_b/`). Every FAIL was reproduced here before it was accepted. Each fix has a unit test that fails on
+71d57ab and passes now (red check by stashing only the changed `src/radarsim` files).
+
+| ID | Sev. | UF | Finding | Disposition | Test |
+|---|---|---|---|---|---|
+| A1 | FAIL | UF-11-07, 01-12, 03-27, 12-05 | The terrain mesh reaches past the region square, but land cover was checked only in the square: nodata outside it became a SceneError, a raster covering only the square raised an uncaught ValueError, and a volume class found only outside skipped the channel rule and gave canopy-attenuated rows without volume rows. | FIXED. `geo/landcover.py::check_terrain_vertices`: coverage, nodata and class table at every terrain vertex; the vertex codes join `codes_in_region`. UF-03-27 raises SceneError for a row class outside the checked codes. GEOREG0 unchanged (vertex and row codes are the region codes). | `test_land_cover_input.py::test_terrain_vertices_outside_the_region_are_checked`, `::test_raster_must_cover_the_terrain_mesh`, `::test_assign_models_rejects_rows_outside_the_checked_codes` |
+| A2 | FAIL | UF-02-05 | The real-trajectory incidence recheck skipped the ground of kind volume targets. | FIXED. `trajectory.py` checks the expanded ground; key `scene.targets[i].ground.scattering`. | `test_platform_trajectory.py::test_volume_ground_rechecked_on_actual_trajectory` |
+| A3 | FAIL | UF-01-12 | The volume overlap rule ignored distributed surfaces given as 3D polygons. | FIXED. xy projection of every surface polygon. | `test_volume_config_rules.py::test_overlap_rule_includes_3d_polygon_surfaces` |
+| A4 | WARN | UF-01-12 | Rules run in passes, not strictly in target order. | DOC. uf.md states the pass order. | — |
+| A5 | WARN | UF-01-12 | Land-cover error keys lacked the target path. | FIXED. `scene.targets[i].land_cover.classes.<code>…`. | `test_volume_config_rules.py::test_land_cover_class_keys_and_water_parameters` |
+| A6 | WARN | UF-03-27 | Volume-stream use (per triangle and class, only region classes) differs from the uf.md text. | DOC. Per-class calls are needed because κ, γ⁰ and density are per class; uf.md now describes the implemented order. | covered by existing determinism tests |
+| A7 | WARN | UF-03-25 | RNG order and position transform differ from uf.md. | DOC. uf.md now gives the implemented order (triangle selection, random(2N) as 2 × N with the UF-03-21 fold). | existing `test_volume_scattering.py` |
+| A8 / F-03 | WARN | UF-03-26, 04-17, 08-39, 08-40, 08-41 | Errors are SignalError / EvaluationError where uf.md says ValueError. | DOC. The project error classes are kept (consistent with the other IFs); uf.md names them. | existing error tests |
+| A9 | WARN | UF-10-09 | Land-cover water rows entered mixed paths of order ≥ 2 as 0 dB sigma0 rows without their Bragg model. | FIXED. `raytracing/mixed.py::_surfaces` gives each water class its own surface with the bragg_wind model and water material. Found with it: the geo record carried the land-cover record only when volume rows existed; now always (`scene.py`). | `test_land_cover_input.py::test_land_cover_water_rows_are_bragg_surfaces_in_mixed_paths` |
+| A10 | INFO | UF-03-24, 03-25 | Error details lacked the location. | FIXED. First bad index / position in the detail. | — |
+| A11 | INFO | UF-01-03 | Land-cover canopy tops are not scene regions of the receive window (the spec lists only kind volume targets). | OPEN, design question; noted in the 3-Gate report. GEOREG0 canopy (≤ 24 m) is far inside its window. | — |
+| A12 | INFO | UF-01-02 | Non-integer class keys were truncated (10.7 → 10). | FIXED. int or decimal-digit string only, else type_mismatch. | `test_volume_config_rules.py::test_land_cover_class_keys_and_water_parameters` |
+| F-01 | WARN | UF-07-01 | A land-cover run without volume or canopy rows lost the land-cover sentences and kept the one-material ground sentence of P1-A34; water classes had no Bragg sentence. | FIXED. `land_cover` flag whenever land cover is used, new `land_cover_water` flag and sentence (P1-A42, P1-A43). | `test_product_metadata.py::test_land_cover_flags_without_volume_rows`, `::test_land_cover_flag_is_set_by_the_scene_without_volume_rows` |
+| F-02 | WARN | UF-08-41, 08-12 | The water metric measured over pixels whose prediction is NaN (latent: validation rejects such faces). | FIXED. NaN pixels left out of both means, `n_nan_excluded`. | `test_bragg_wind_sea.py::test_water_metric_leaves_out_pixels_outside_the_model_range` |
+| F-04 | WARN | UF-08-42 | Class mismatch was checked only on judged pixels; skip reason wording. | FIXED. Every material-4 pixel; "too few vegetation pixels: 0 < 1000". | `test_vegetation_consistency.py::test_class_mismatch_on_any_vegetation_pixel_and_skip_reason` |
+| F-05 | WARN | UF-08-42 | Range erosion used h_v·cot of the median angle instead of the maximum over pixels. | FIXED. max(h_v·cot θ_i) over the vegetation pixels. | `test_vegetation_consistency.py::test_range_margin_uses_each_pixels_incidence` |
+| F-06 | WARN | UF-08-30 | The volume-region prediction includes the ground term; uf.md gave the volume-only constants. | DOC. The code's model is the right one for a ground under the canopy; uf.md now gives the formula. | existing `test_volume_polarimetry_integration.py` (dark ground: −4.81 dB, 0.336) |
+| F-07 | INFO | UF-08-42 | The azimuth slope read from the truth map is scaled by the same shift as the range slope (s_a = g_a / (1 + g_r cot θ)); the earlier note said it is unchanged. | FIXED (code and uf.md). Matters only through a model ground σ⁰(θ_n). | `test_vegetation_consistency.py::test_azimuth_slope_is_deshifted_too` |
+| F-08 | INFO | UF-08-40 | The RVoG closed form lost precision for tiny κ. | FIXED. expm1. | `test_volume_predictions.py::test_rvog_small_extinction_keeps_precision` |
+| F-09 | INFO | UF-01-12 | A land-cover water class without water parameters passed validation and failed in the scene. | FIXED. material.water missing_required. | `test_volume_config_rules.py::test_land_cover_class_keys_and_water_parameters` |
+
+Found in this validation outside the reviews:
+- `check_contract_fields.py` did not search `geo.landcover` (LandCover now 11/11). `VolumeSpec` in `rd/if_list.md` is the normalized config sub-dictionary in config units, not a class; recorded there.
+- `rd/if_list.md` had been rewritten with CRLF endings and `tests/p15_support.py` was committed with mixed endings; both are LF again.

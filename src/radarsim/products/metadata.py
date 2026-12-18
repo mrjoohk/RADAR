@@ -166,6 +166,10 @@ def _volume_assumptions(fl: dict) -> dict:
                                     "layer top parallel to the ground; side entry at canopy edges ignored (P1-A39)")
         out["volume_first_order"] = ("first-order volume and attenuated ground only; no trunk-ground double bounce or "
                                      "volume-ground terms; canopies neither block nor attenuate other paths (P1-A41, Q-54)")
+    if fl.get("land_cover_water"):
+        out["land_cover_water"] = ("land-cover water classes " + ", ".join(fl["land_cover_water"]) + ": first-order "
+                                   "Bragg with the Elfouhaily 1997 spectrum, theta_loc 20-70 deg; no tilt modulation, "
+                                   "breaking or upwind/downwind asymmetry (P1-A42, P1-A43)")
     if fl.get("land_cover"):
         out["land_cover_data"] = ("ESA WorldCover 2021 classes and ETH 2020 canopy height (10 m pixels) differ in year and "
                                   "mix at edges; low vegetation takes the class height (P1-A44); class parameters are "

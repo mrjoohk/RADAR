@@ -97,3 +97,18 @@ def test_volume_shadow_zones_skip_when_canopy_too_tall():
     assert out == {"skipped": "no fully shadowed zone"}
     with pytest.raises(EvaluationError):
         measure_volume_shadow_zones(b[:5], x, y, -5.0, (-30.0, 30.0), 15.0, -65.0, 5.0, math.radians(45.0), 0.354, 1.13)
+
+
+def test_rvog_small_extinction_keeps_precision():
+    """UF-08-40 (3-Gate 2026-12-18): for tiny kappa the closed form (expm1) still matches the quadrature to 1e-9."""
+    import math
+    import numpy as np
+    from radarsim.evaluation.volume_pred import predict_rvog_coherence
+    h, kz = 15.0, 0.2
+    for kappa in (1e-6, 1e-12, 1e-14):
+        g, _ = predict_rvog_coherence(h, kappa, math.radians(40.0), 0.0, kz, 0.0)
+        a = 2 * kappa / math.cos(math.radians(40.0))
+        z = np.linspace(0.0, h, 200001)
+        w = np.exp(a * z)
+        ref = np.trapezoid(w * np.exp(1j * kz * z), z) / np.trapezoid(w, z)
+        assert abs(g - ref) < 1e-9, (kappa, abs(g - ref))

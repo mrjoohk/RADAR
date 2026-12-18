@@ -65,11 +65,12 @@ def assemble_geo_scene(geo: dict, frame: EnuFrame, base_dir=None, where: str = "
     t3 = time.perf_counter()
     lc = None
     if geo.get("land_cover") is not None:                  # P1-5 (UF-11-08, REQ-043)
-        from .landcover import read_land_cover_rasters, summarize_region
+        from .landcover import check_terrain_vertices, read_land_cover_rasters, summarize_region
         try:
             _c, _h, sq = region_enu(region, frame)
             lc = summarize_region(read_land_cover_rasters(geo["land_cover"], base_dir, key="land_cover"), sq, frame,
                                   "land_cover")
+            lc = check_terrain_vertices(lc, terrain.vertices_m, frame, "land_cover")
         except ConfigError as exc:
             raise _prefixed(exc, where, "land_cover.file") from exc
     t4 = time.perf_counter()

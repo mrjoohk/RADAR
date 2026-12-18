@@ -64,7 +64,21 @@ def _surfaces(scatterers: Scatterers, mesh: SceneMesh) -> list:
     for r in scatterers.targets:
         for rec in (r.faces if r.faces is not None else (r,)):
             if rec.kind == "surface" and rec.id in ids and rec.index.stop > rec.index.start:
-                out.append(_Surface(rec.id, np.arange(rec.index.start, rec.index.stop), rec.scattering, rec.material))
+                rows = np.arange(rec.index.start, rec.index.stop)
+                if rec.land_cover is not None or r.land_cover is not None:   # P1-5 (3-Gate 2026-12-18): water rows
+                    pid = np.asarray(scatterers.pattern_id)[rows]
+                    water = {}
+                    for k in np.unique(pid):
+                        pat = scatterers.patterns[int(k)]
+                        spec = getattr(pat, "spec", None)
+                        if spec is not None and spec.model == "bragg_wind":
+                            water.setdefault((pat.name.split("#")[0]), []).append(int(k))
+                    for name, ks in sorted(water.items()):
+                        pat = scatterers.patterns[ks[0]]
+                        out.append(_Surface(rec.id, rows[np.isin(pid, ks)], pat.spec, pat.material))
+                    if water:
+                        rows = rows[~np.isin(pid, [k for ks in water.values() for k in ks])]
+                out.append(_Surface(rec.id, rows, rec.scattering, rec.material))
     return out
 
 

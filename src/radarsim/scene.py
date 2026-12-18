@@ -616,6 +616,10 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
     if has_mesh:
         tri = np.concatenate(tri_parts).astype(np.int32) if tri_parts else np.zeros(0, np.int32)
         sc = dataclasses.replace(_collapse_mesh_records(sc, all_targets, vc.derived.meshes, tri_map), tri_id=_ro(tri))
+        if lc is not None:                               # 3-Gate 2026-12-18: the geo record carries the land-cover record
+            sc = dataclasses.replace(sc, targets=tuple(                 # also without volume rows
+                dataclasses.replace(r, land_cover=next((f.land_cover for f in r.faces if f.land_cover is not None),
+                                                       r.land_cover)) if r.faces else r for r in sc.targets))
     if epoch is not None:
         if rng_epoch is None:
             rng_epoch = np.random.Generator(np.random.PCG64(np.random.SeedSequence(int(epoch["seed"])).spawn(3)[2]))
@@ -625,6 +629,9 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
         sc = sv.append_volume_rows(sc, canopy_parts, blocks, pol)
         set_flag("volume_s", vol_s + time.perf_counter() - t_v)          # profile stage "volume" (UF-09-02)
         set_flag("volume", [{"target": b.target_id, "pattern": b.pattern_name, "n": b.rows.n} for b in blocks])
-        if lc is not None:
-            set_flag("land_cover", sorted(str(k) for k in lc.codes_in_region))
+    if lc is not None:                                   # 3-Gate 2026-12-18: also without volume or canopy rows
+        set_flag("land_cover", sorted(str(k) for k in lc.codes_in_region))
+        water = sorted(str(k) for k in lc.codes_in_region if lc.class_table[k]["kind"] == "water")
+        if water:
+            set_flag("land_cover_water", water)
     return sc, mesh

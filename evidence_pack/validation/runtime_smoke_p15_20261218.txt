@@ -1,0 +1,60 @@
+runtime smoke P1-5 | python 3.14.3 numpy 2.4.3 | backends ['cpu', 'gpu', 'gpu']
+scene A cpu: 19.2 s, warnings ['DIELECTRIC_EXTRAPOLATED']
+  ok   only allowed warnings
+  ok   finite non-zero SLC
+  ok   profile stages ['bp', 'calibration', 'config', 'evaluation', 'products', 'raw', 'raytracing', 'scene', 'trajectory', 'volume']
+  ok   volume records with rows
+  ok   volume targets ['behind', 'front']
+  ok   volume metric measured or skipped: [('behind', -0.25), ('front', 2.29)]
+  ok   water metric measured or skipped: [('sea', 0.1)]
+scene A gpu: 4.2 s, warnings ['DIELECTRIC_EXTRAPOLATED']
+  ok   only allowed warnings
+  ok   finite non-zero SLC
+  ok   profile stages ['bp', 'calibration', 'config', 'evaluation', 'products', 'raw', 'raytracing', 'scene', 'trajectory', 'volume']
+  ok   volume records with rows
+  ok   volume targets ['behind', 'front']
+  ok   volume metric measured or skipped: [('behind', -0.25), ('front', 2.29)]
+  ok   water metric measured or skipped: [('sea', 0.1)]
+scene A gpu: 2.5 s, warnings ['DIELECTRIC_EXTRAPOLATED']
+  ok   only allowed warnings
+  ok   finite non-zero SLC
+  ok   profile stages ['bp', 'calibration', 'config', 'evaluation', 'products', 'raw', 'raytracing', 'scene', 'trajectory', 'volume']
+  ok   volume records with rows
+  ok   volume targets ['behind', 'front']
+  ok   volume metric measured or skipped: [('behind', -0.25), ('front', 2.29)]
+  ok   water metric measured or skipped: [('sea', 0.1)]
+scene A: CPU vs GPU |dSLC|/|SLC| = 1.42e-08
+  ok   CPU vs GPU within 1e-4
+  ok   GPU runs bit-identical
+scene B cpu: 35.3 s, warnings []
+  ok   only allowed warnings
+  ok   finite non-zero SLC
+  ok   profile stages ['bp', 'calibration', 'config', 'evaluation', 'geo', 'land_cover', 'products', 'raw', 'raytracing', 'scene', 'trajectory', 'truth_maps', 'volume']
+  ok   volume records with rows
+  ok   seven truth maps
+  ok   materials [0, 1, 2, 3, 4, 5]
+  ok   scene_geo.land_cover {'10': 24, '50': 12, '80': 12} {'clipped': 0, 'data': 23, 'default': 1}
+  ok   vegetation_consistency {'measured_mean_db': -14.142450317613937, 'predicted_mean_db': -13.974204470189449, 'diff_db': -0.16824584742448856, 'n_pixels': 6236, 'n_sidelobe_excluded': 2, 'n_nan_excluded': 0}
+scene B gpu: 16.3 s, warnings []
+  ok   only allowed warnings
+  ok   finite non-zero SLC
+  ok   profile stages ['bp', 'calibration', 'config', 'evaluation', 'geo', 'land_cover', 'products', 'raw', 'raytracing', 'scene', 'trajectory', 'truth_maps', 'volume']
+  ok   volume records with rows
+  ok   seven truth maps
+  ok   materials [0, 1, 2, 3, 4, 5]
+  ok   scene_geo.land_cover {'10': 24, '50': 12, '80': 12} {'clipped': 0, 'data': 23, 'default': 1}
+  ok   vegetation_consistency {'measured_mean_db': -14.142450317460053, 'predicted_mean_db': -13.974204470189449, 'diff_db': -0.16824584727060454, 'n_pixels': 6236, 'n_sidelobe_excluded': 2, 'n_nan_excluded': 0}
+scene B gpu: 7.7 s, warnings []
+  ok   only allowed warnings
+  ok   finite non-zero SLC
+  ok   profile stages ['bp', 'calibration', 'config', 'evaluation', 'geo', 'land_cover', 'products', 'raw', 'raytracing', 'scene', 'trajectory', 'truth_maps', 'volume']
+  ok   volume records with rows
+  ok   seven truth maps
+  ok   materials [0, 1, 2, 3, 4, 5]
+  ok   scene_geo.land_cover {'10': 24, '50': 12, '80': 12} {'clipped': 0, 'data': 23, 'default': 1}
+  ok   vegetation_consistency {'measured_mean_db': -14.142450317460053, 'predicted_mean_db': -13.974204470189449, 'diff_db': -0.16824584727060454, 'n_pixels': 6236, 'n_sidelobe_excluded': 2, 'n_nan_excluded': 0}
+scene B: CPU vs GPU |dSLC|/|SLC| = 8.43e-10
+  ok   CPU vs GPU within 1e-4
+  ok   GPU runs bit-identical
+  ok   truth maps bit-identical on every run
+PASS

@@ -92,10 +92,11 @@ def normalize_land_cover(obj, where: str) -> dict:
     if not isinstance(classes, dict) or not classes:
         raise ConfigError(f"{where}.classes", "type_mismatch", "expected {code: class}", classes)
     for key, cs in classes.items():
-        try:
-            code = int(key)
-        except (TypeError, ValueError):
-            raise ConfigError(f"{where}.classes", "type_mismatch", f"class code {key!r} is not an integer", key) from None
+        ok = (isinstance(key, int) and not isinstance(key, bool)) or (isinstance(key, str) and key.strip().isascii()
+                                                                       and key.strip().isdigit())
+        if not ok:                                      # no silent truncation of 10.7 (3-Gate 2026-12-18)
+            raise ConfigError(f"{where}.classes", "type_mismatch", f"class code {key!r} is not an integer", key)
+        code = int(key)
         w = f"{where}.classes.{code}"
         if not 1 <= code <= 254:
             raise ConfigError(w, "out_of_range", "class codes are 1 .. 254", code)
@@ -194,6 +195,8 @@ def _check_bragg(sc: dict, mt: dict | None, w: str) -> None:
     if mt is None or mt.get("name") != "water":
         raise ConfigError(f"{w}.material.name", "invalid_choice", "bragg_wind needs material water",
                           None if mt is None else mt.get("name"))
+    if "water" not in mt:                               # salinity and temperature (3-Gate 2026-12-18)
+        raise ConfigError(f"{w}.material.water", "missing_required", "water parameters")
     _range(f"{w}.scattering.u10_m_s", sc["u10_m_s"], U10_RANGE[0] <= sc["u10_m_s"] <= U10_RANGE[1], "not in [2, 20] m/s")
     _range(f"{w}.scattering.wind_dir_deg", sc["wind_dir_deg"], 0.0 <= sc["wind_dir_deg"] < 360.0, "not in [0, 360) deg")
 
@@ -215,8 +218,8 @@ def check_volume_water_rules(V, derived) -> None:
                 raise ConfigError(f"{w}.ground.surface", "conflicting_fields", "the ground under a canopy must be rough",
                                   t["ground"]["surface"])
             polys.append((w, t["id"], np.asarray(t["vertices"], np.float64), True))
-        elif t.get("kind") == "surface" and len(t["polygon_m"][0]) == 2:
-            polys.append((w, t["id"], np.asarray(t["polygon_m"], np.float64), False))
+        elif t.get("kind") == "surface":                  # 2D or 3D polygon: its xy projection (3-Gate 2026-12-18)
+            polys.append((w, t["id"], np.asarray(t["polygon_m"], np.float64)[:, :2], False))
     for a in range(len(polys)):
         for b in range(a + 1, len(polys)):
             (wa, ia, pa, va), (wb, ib, pb, vb) = polys[a], polys[b]
@@ -241,13 +244,14 @@ def check_volume_water_rules(V, derived) -> None:
     gs = getattr(derived, "geo_scene", None)
     lc = getattr(gs, "land_cover", None) if gs is not None else None
     if lc is not None:
+        gi = next(i for i, t in enumerate(targets) if t.get("kind") == "geo" and t.get("land_cover") is not None)
         for code in lc.codes_in_region:
             cs = lc.class_table[code]
+            wc = f"scene.targets[{gi}].land_cover.classes.{code}"
             if cs["kind"] == "volume":
-                _check_volume_params(cs, f"land_cover.classes.{code}")
+                _check_volume_params(cs, wc)
             if cs["kind"] == "water":
-                _check_bragg({"u10_m_s": cs["u10_m_s"], "wind_dir_deg": cs["wind_dir_deg"]}, cs["material"],
-                             f"land_cover.classes.{code}")
+                _check_bragg({"u10_m_s": cs["u10_m_s"], "wind_dir_deg": cs["wind_dir_deg"]}, cs["material"], wc)
             if cs["kind"] in ("volume", "water") and pol is None:
                 raise ConfigError("radar.polarization", "missing_required",
                                   f"land-cover class {code} ({cs['kind']}) needs a channel")

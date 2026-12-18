@@ -466,3 +466,38 @@ def test_truth_maps_seven_arrays_with_land_cover(land_cover_run):
     assert set(np.unique(mat)) <= {0, 1, 2, 3, 4} and (mat == 4).any()
     assert np.all(code[mat == 4] == 10) and np.all(h[mat == 4] > 0) and np.all(h[mat != 4] == 0)
     assert md["truth_maps"]["legend"]["4"] == "vegetation"
+
+
+def test_land_cover_flags_without_volume_rows():
+    """UF-07-01 (3-Gate 2026-12-18): a land-cover run with only ground and water classes still gets the land-cover
+    sentences, the water class gets the Bragg sentence, and the one-material ground of P1-A34 is not claimed."""
+    fl = {**FLAGS, "geo": {"floor_m": 2.8, "default_levels": {"house": 2}, "truth_maps": True},
+          "land_cover": ["50", "80"], "land_cover_water": ["80"]}
+    a = build_model_assumptions(ExecutionTrace(flags=fl))
+    assert "land_cover_data" in a and "P1-A42" in a["land_cover_water"] and "80" in a["land_cover_water"]
+    assert "land-cover classes 50, 80" in a["geo_ground"] and "volume_dipoles" not in a
+
+
+def test_land_cover_flag_is_set_by_the_scene_without_volume_rows(tmp_path):
+    """UF-03-05 (3-Gate 2026-12-18): the scene sets land_cover and land_cover_water although no volume or canopy row
+    exists (classes 50 ground and 80 water only)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p14_support import geo_config
+    from p15_support import tiny_land_cover_geo
+    from radarsim.config import validate_config
+    from radarsim.errors import RunLog
+    from radarsim.scene import build_scene_and_mesh
+    from radarsim.scenarios import grid_cells_for
+    from radarsim.trace import trace_context
+    geo = tiny_land_cover_geo(tmp_path)
+    geo["land_cover"]["classes"]["10"] = {"kind": "water", "u10_m_s": 6.0, "wind_dir_deg": 0.0,
+                                          "material": {"name": "water", "water": {"salinity_ppt": 0.0, "temp_c": 15.0}}}
+    del geo["land_cover"]["canopy_height"]
+    vc = validate_config(geo_config(geo, aperture_fraction=0.25, h0=40.0, polarization="VV",
+                                    grid_cells=grid_cells_for(25.0, 25.0, 0.25)))
+    with trace_context() as tr:
+        build_scene_and_mesh(vc, np.random.default_rng(0), RunLog())
+    assert tr.flags["land_cover"] == ["10", "50"] and tr.flags["land_cover_water"] == ["10"]
+    assert "volume" not in tr.flags

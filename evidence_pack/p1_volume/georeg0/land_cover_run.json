@@ -10,12 +10,12 @@
  "n_volume_subscatterers": 382542,
  "vegetation_area_share": 0.1963353807174198,
  "vegetation_consistency": {
-  "diff_db": -0.50774622459942,
-  "measured_mean_db": -7.474219831590392,
+  "diff_db": -0.5132589357706321,
+  "measured_mean_db": -7.469104643659997,
   "n_nan_excluded": 0,
-  "n_pixels": 12703,
+  "n_pixels": 12576,
   "n_sidelobe_excluded": 0,
-  "predicted_mean_db": -6.966473606990972
+  "predicted_mean_db": -6.955845707889365
  },
  "vegetation_share": {
   "n_pixels": 304157,

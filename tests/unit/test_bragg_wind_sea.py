@@ -114,3 +114,31 @@ def test_bragg_branch_with_gaussian_spectrum_matches_spm(monkeypatch):
         np.testing.assert_allclose(getattr(got, a), getattr(ref, a), rtol=1e-12)
     with pytest.raises(Exception):
         surface_backscatter(spec, m, k, th)                       # no wind angle
+
+
+def test_water_metric_leaves_out_pixels_outside_the_model_range():
+    """UF-08-12 / UF-08-41 (3-Gate 2026-12-18): pixels with theta outside 20-70 deg are left out of the measured mean
+    as well as the predicted one, and counted in n_nan_excluded."""
+    import types
+    from radarsim.evaluation import volume_eval as ve
+    from radarsim.evaluation.pol_eval import reference_eps
+
+    class VC(dict):
+        def get(self, k, d=None):
+            return dict.get(self, k, d)
+    pos = np.array([[0.0, 0.0, 1000.0]] * 3)
+    x, y = np.arange(-100.0, 100.0, 2.0), np.arange(1100.0, 4100.0, 2.0)
+    tgt = {"id": "sea", "polygon_m": [[-80, 1200, 0], [80, 1200, 0], [80, 4000, 0], [-80, 4000, 0]],
+           "material": {"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}},
+           "scattering": {"model": "bragg_wind", "u10_m_s": 7.0, "wind_dir_deg": 0.0}}
+    vc = VC({"scene.targets": [tgt], "radar.f_c_hz": 9.6e9, "radar.polarization": "VV"})
+    vc.derived = types.SimpleNamespace(ground_res_unit_m=2.0, az_res_unit_m=2.0)
+    th, los = ve._pixel_angles(pos[1], x, y, 0.0)
+    eps, _ = reference_eps(tgt["material"], 9.6e9)
+    lh = los[..., :2].reshape(-1, 2)
+    phi = np.arccos(np.clip(lh @ np.array([0.0, 1.0]) / np.linalg.norm(lh, axis=1), -1, 1)).reshape(th.shape)
+    pr, _, _ = predict_wind_sea_sigma0(7.0, eps, 2 * math.pi * 9.6e9 / 299792458.0, th.ravel(), phi.ravel(), "VV")
+    pr = pr.reshape(th.shape)
+    s0 = np.where(np.isfinite(pr), 10 * np.log10(np.where(np.isfinite(pr), pr, 1.0)), -10.0)
+    r = ve.water_metric(types.SimpleNamespace(id="sea"), vc, s0, pos, x, y, 0.0, np.array([1.0, 0.0]))
+    assert abs(r["sigma0_mean_db"] - r["predicted_sigma0_db"]) < 1e-9 and r["n_nan_excluded"] > 0, r

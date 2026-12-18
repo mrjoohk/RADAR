@@ -203,6 +203,33 @@ def summarize_region(lc: LandCover, region_square_xy, frame: EnuFrame, key: str)
     return dataclasses.replace(lc, class_pixels=pixels, codes_in_region=tuple(sorted(pixels)), canopy_height_source=srcs)
 
 
+def check_terrain_vertices(lc: LandCover, vertices_enu, frame: EnuFrame, key: str) -> LandCover:
+    """UF-11-07 (3-Gate 2026-12-18): the raster must cover every terrain vertex (the terrain mesh reaches past the region
+    square), no vertex may fall on nodata, and every vertex code needs a class. The vertex codes join codes_in_region,
+    so the UF-01-12 rules and the volume rows of UF-03-27 see every class the terrain rows can take at a vertex.
+
+    Raises:
+        ConfigError: out_of_range (raster does not cover the terrain, nodata at a vertex), missing_required.
+    """
+    import dataclasses
+    v = np.asarray(vertices_enu, dtype=np.float64)
+    if not len(v):
+        return lc
+    try:
+        codes, _h, _s = lookup_land_cover(lc, v, frame)
+    except ValueError:
+        raise ConfigError(f"{key}.file", "out_of_range", "the land-cover raster does not cover the terrain mesh",
+                          lc.files[0]["path"]) from None
+    if np.any(codes == 0):
+        raise ConfigError(f"{key}.file", "out_of_range", "nodata land-cover class at terrain vertices",
+                          int(np.sum(codes == 0)))
+    found = sorted({int(k) for k in np.unique(codes)})
+    missing = [k for k in found if k not in lc.class_table]
+    if missing:
+        raise ConfigError(f"{key}.classes", "missing_required", f"codes {missing} of the terrain have no class", missing)
+    return dataclasses.replace(lc, codes_in_region=tuple(sorted(set(lc.codes_in_region) | set(found))))
+
+
 def gamma0_linear(db: float) -> float:
     return 10.0 ** (float(db) / 10.0)
 

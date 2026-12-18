@@ -101,6 +101,10 @@ def assign_land_cover_models(part: Scatterers, tri_id: np.ndarray, mesh, land_co
     unknown = sorted({int(c) for c in np.unique(codes)} - set(table))
     if unknown:
         raise SceneError(f"land-cover codes {unknown} have no class", geo_id)
+    unchecked = sorted({int(c) for c in np.unique(codes)} - set(land_cover.codes_in_region))
+    if unchecked:                                      # 3-Gate 2026-12-18: no class the UF-01-12 rules did not see
+        raise SceneError(f"land-cover codes {unchecked} of terrain rows are neither in the region nor at a terrain vertex",
+                         geo_id)
     canopy = CanopyPart.none(n)
     nrm = mesh.tri_normal[tri_id] if n else np.zeros((0, 3))
     pid = np.asarray(part.pattern_id, np.int32).copy()

@@ -79,7 +79,7 @@ def predict_rvog_coherence(h_v: float, kappa_np_per_m: float, theta_n: float, al
     elif a * h_v > 700.0:                       # divide numerator and denominator by e^{a h}
         gv = a * (np.exp(1j * k_z * h_v) - np.exp(-a * h_v)) / ((a + 1j * k_z) * (1.0 - np.exp(-a * h_v)))
     else:
-        gv = a * (np.exp((a + 1j * k_z) * h_v) - 1.0) / ((a + 1j * k_z) * (math.exp(a * h_v) - 1.0))
+        gv = a * np.expm1((a + 1j * k_z) * h_v) / ((a + 1j * k_z) * math.expm1(a * h_v))   # small kappa
     g = complex((gv + mu) / (1.0 + mu))
     return g, (float(np.angle(g)) / k_z if k_z > 0.0 else float("nan"))
 

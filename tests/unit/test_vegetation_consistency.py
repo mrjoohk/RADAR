@@ -101,3 +101,65 @@ def test_sloped_forest_uses_local_geometry(slope_deg):
                                           (1.0, 0.0))
     assert abs(out["diff_db"]) < 0.05, out
     assert (out["predicted_mean_db"] - flat["predicted_mean_db"]) * slope_deg > 1.0       # > 1 dB brighter when facing
+
+
+# ---------------------------------------------------------------- 3-Gate 2026-12-18
+def test_class_mismatch_on_any_vegetation_pixel_and_skip_reason():
+    """UF-08-42: a vegetation pixel with a non-volume code is a class mismatch even in shadow; no vegetation at all is
+    'too few vegetation pixels'."""
+    s0, mat, sh, lay, code, h, t, x, y = _maps()
+    sh2, code2 = sh.copy(), code.copy()
+    rows = np.flatnonzero((mat == 4).any(axis=1))[:5]
+    sh2[rows] = 1
+    code2[rows] = np.where(mat[rows] == 4, 50, code2[rows])
+    with pytest.raises(EvaluationError, match="class mismatch"):
+        measure_vegetation_consistency(s0, mat, sh2, lay, code2, h, t, x, y, 0.0, PC, CLASSES, GROUND, "VV", 9.65e9,
+                                       0.354, 2.0, (1.0, 0.0))
+    with pytest.raises(Skipped, match="too few vegetation pixels"):
+        measure_vegetation_consistency(s0, np.ones_like(mat), sh, lay, code, h, t, x, y, 0.0, PC, CLASSES, GROUND, "VV",
+                                       9.65e9, 0.354, 2.0, (1.0, 0.0))
+
+
+def test_range_margin_uses_each_pixels_incidence():
+    """UF-08-42: the range erosion is max(h_v cot theta_i) over the pixels, not h_v cot of the median angle: at near
+    range (steeper cot) the kept forest is narrower."""
+    pc_near = np.array([0.0, 1000.0, 3000.0])                    # theta 17 .. 20 deg: cot 3.3 .. 2.7
+    s0, mat, sh, lay, code, h, t, x, y = _maps(h=15.0, ny=800, dy=0.25, half=(60.0, 90.0))
+    out = measure_vegetation_consistency(s0, mat, sh, lay, code, h, t, x, y, 0.0, pc_near, CLASSES, GROUND, "VV",
+                                         9.65e9, 0.354, 2.0, (1.0, 0.0))
+    xx, yy = np.meshgrid(x, y)
+    th = np.arccos(pc_near[2] / np.linalg.norm(pc_near - np.stack([xx, yy, 0 * xx], axis=-1), axis=-1))
+    veg = mat == 4
+    m_pix = float(np.max(15.0 / np.tan(th[veg])))
+    m_med = 15.0 / math.tan(float(np.median(th[veg])))
+    assert m_pix > m_med + 3.0
+    inner = int(((np.abs(xx) < 60 - 4.0 - 1.0) & (np.abs(yy) < 90 - m_pix - 0.708)).sum())
+    assert abs(out["n_pixels"] - inner) / inner < 0.05, (out["n_pixels"], inner)
+
+
+@pytest.mark.parametrize("slope_r_deg, slope_a_deg", [(10.0, 25.0), (-8.0, 20.0)])
+def test_azimuth_slope_is_deshifted_too(slope_r_deg, slope_a_deg):
+    """UF-08-42 (3-Gate 2026-12-18): with range and azimuth slope, the map gradients are s_r/(1 - s_r cot) and
+    s_a/(1 - s_r cot). For a LOS in the range plane cos(theta_n)/cos(alpha) does not depend on the azimuth slope, so it
+    reaches sigma0 only through a model ground sigma0(theta_n): a thin canopy over SPM soil."""
+    from radarsim.evaluation.volume_eval import _reference_ground
+    ground = {"scattering": {"model": "spm", "rms_height_m": 0.003, "corr_length_m": 0.01, "correlation": "exponential"},
+              "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}}
+    thin = {10: {"kind": "volume", "canopy_height_m": 2.0, "extinction_db_per_m": 0.1, "gamma0_db": -25.0}}
+    s0, mat, sh, lay, code, h, _t, x, y = _maps(h=2.0)
+    sr, sa = math.tan(math.radians(slope_r_deg)), math.tan(math.radians(slope_a_deg))
+    xx, yy = np.meshgrid(x, y)
+    den = 1.0 - sr * 1.0                                         # cot(45 deg) = 1
+    terr = (-(sr / den) * yy + (sa / den) * xx).astype(np.float32)   # range away from the radar is -y; azimuth +x
+    n = np.array([-sa, sr, 1.0]) / math.sqrt(1 + sa * sa + sr * sr)   # true plane z = -sr y + sa x
+    d = PC - np.stack([xx, yy, 0 * xx], axis=-1)
+    u = d / np.linalg.norm(d, axis=-1)[..., None]
+    tn = np.arccos(u @ n).ravel()
+    ti = np.arccos(PC[2] / np.linalg.norm(d, axis=-1)).ravel()
+    sg = _reference_ground(ground, "VV", tn, 9.65e9)
+    p, _ = predict_volume_sigma0(np.full(xx.size, 2.0), 0.1 / (10 * math.log10(math.e)), 10 ** -2.5, "VV", tn,
+                                 np.full(xx.size, math.acos(n[2])), np.full(xx.size, math.atan(sr)), ti, sg)
+    s0 = np.where(mat == 4, 10 * np.log10(p.reshape(xx.shape)), -20.0).astype(np.float32)
+    out = measure_vegetation_consistency(s0, mat, sh, lay, code, h, terr, x, y, 0.0, PC, thin, ground, "VV", 9.65e9,
+                                         0.354, 2.0, (1.0, 0.0))
+    assert abs(out["diff_db"]) < 0.05, out

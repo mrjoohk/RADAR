@@ -140,7 +140,11 @@ def _recheck_face_incidence(pos_m: np.ndarray, vc: ValidatedConfig) -> None:
     from .config.incidence import face_incidence_range
     from .config.validate import INCIDENCE_DEG
     from .scene_structure import face_frame
+    from .config.volume import expand_volume_target
     for i, t in enumerate(vc["scene.targets"]):
+        w = f"scene.targets[{i}]"
+        if t["kind"] == "volume":                      # P1-5: the ground of a volume target (UF-01-08, 3-Gate 2026-12-18)
+            t, w = expand_volume_target(t), f"{w}.ground"
         sc = t.get("scattering")
         if t["kind"] != "surface" or sc is None:
             continue
@@ -148,7 +152,7 @@ def _recheck_face_incidence(pos_m: np.ndarray, vc: ValidatedConfig) -> None:
         rng, _ = face_incidence_range(face_frame(poly, t["id"], t.get("z_m") if poly.shape[1] == 2 else None), pos_m)
         lo, hi = INCIDENCE_DEG[sc["model"]]
         if rng is not None and (rng[0] < math.radians(lo) * (1 - 1e-12) or rng[1] > math.radians(hi) * (1 + 1e-12)):
-            raise ConfigError(f"scene.targets[{i}].scattering", "model_out_of_validity",
+            raise ConfigError(f"{w}.scattering", "model_out_of_validity",
                               f"face {t['id']}: theta_loc [{math.degrees(rng[0]):.3f}, {math.degrees(rng[1]):.3f}] "
                               f"deg outside [{lo}, {hi}] on the actual trajectory", rng)
     if vc.derived.meshes or vc.derived.mesh_face_incidence_rad:      # P1-1: mesh faces, lower limit only

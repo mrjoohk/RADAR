@@ -23,6 +23,7 @@ CLASSES = {
     "WaveformSpec": None, "RangeGain": T.RangeGain, "BPGrid": T.BPGrid, "SLCImage": T.SLCImage,
     "CalibratedImage": T.CalibratedImage, "ProductBundle": T.ProductBundle, "RunResult": T.RunResult,
     "AspectPattern": None,  # protocol; implementations checked below
+    "VolumeSpec": None,     # P1-5: the normalized config sub-dict (config units), not a class (if_list.md note)
 }
 
 
@@ -33,7 +34,8 @@ def find(name):
     import radarsim.signal.request as rq
     import radarsim.scene as sc
     import radarsim.scattering as scat  # P1-2 ChannelPattern (2026-12-09)
-    for mod in (rq, sc, scat):
+    import radarsim.geo.landcover as lcm  # P1-5 LandCover (2026-12-18)
+    for mod in (rq, sc, scat, lcm):
         if hasattr(mod, name):
             return getattr(mod, name)
     return None

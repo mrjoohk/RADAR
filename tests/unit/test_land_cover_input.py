@@ -198,3 +198,106 @@ def test_assign_models_rejects_unknown_code(tmp_path):
     with pytest.raises(SceneError):
         assign_land_cover_models(part, np.asarray(sc.tri_id[rec.index]), mesh, lc, gs.frame, 1.0, (),
                                  np.random.default_rng(0), "HH", {"sigma0_db": -10.0}, None, 1.0, sc.patterns, "g")
+
+
+# ---------------------------------------------------------------- 3-Gate 2026-12-18 (UF-11-07, UF-03-27)
+def _relabel(tmp_path, inside_code, outside_code, drop_outside=False):
+    """The tiny land-cover geo with its class raster rewritten: inside_code where the pixel centre is within the
+    40 m region square, outside_code elsewhere (the terrain mesh reaches about 30 m from the centre)."""
+    from p14_support import geo_config
+    from p15_support import landcover_tif, tiny_land_cover_geo
+    from radarsim.calibration.geodesy import convert_enu_geodetic
+    from radarsim.config import validate_config
+    from radarsim.scenarios import grid_cells_for
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    geo = tiny_land_cover_geo(tmp_path)
+    kw = dict(aperture_fraction=0.25, h0=40.0, products=("slc",), polarization="HH",
+              grid_cells=grid_cells_for(25.0, 25.0, 0.25))
+    gs = validate_config(geo_config(geo, **kw)).derived.geo_scene
+    lc, fr = gs.land_cover, gs.frame
+    n = lc.classes.shape[0]
+    rr, cc = np.mgrid[0:n, 0:n]
+    lat = lc.lat0_deg - (rr + 0.5) * lc.step_deg
+    lon = lc.lon0_deg + (cc + 0.5) * lc.step_deg
+    enu = convert_enu_geodetic(np.column_stack([lat.ravel(), lon.ravel(), np.full(lat.size, fr.h0_m)]), fr, "to_enu")
+    ins = ((np.abs(enu[:, 0]) <= 20.0) & (np.abs(enu[:, 1]) <= 20.0)).reshape(n, n)
+    landcover_tif(tmp_path / "lc.tif", np.where(ins, inside_code, outside_code).astype(np.uint8), lc.lon0_deg,
+                  lc.lat0_deg)
+    return geo_config(geo, **kw)
+
+
+def test_terrain_vertices_outside_the_region_are_checked(tmp_path):
+    """UF-11-07 (3-Gate 2026-12-18): nodata at a terrain vertex outside the region square is out_of_range at validation
+    (not a SceneError later); a volume class met only outside the region joins codes_in_region, so a run without a
+    channel is rejected (UF-01-12)."""
+    from radarsim.config import validate_config
+    with pytest.raises(ConfigError) as e:
+        validate_config(_relabel(tmp_path / "a", 50, 0))
+    assert e.value.violated_rule == "out_of_range" and e.value.key.endswith("land_cover.file")
+    cfg = _relabel(tmp_path / "b", 50, 10)
+    assert validate_config(cfg).derived.geo_scene.land_cover.codes_in_region == (10, 50)
+    del cfg["radar"]["polarization"]
+    with pytest.raises(ConfigError) as e:
+        validate_config(cfg)
+    assert e.value.key == "radar.polarization" and e.value.violated_rule == "missing_required"
+
+
+def test_raster_must_cover_the_terrain_mesh(tmp_path):
+    """UF-11-07 (3-Gate 2026-12-18): a raster that covers the region square but not the whole terrain mesh is
+    out_of_range at validation (it was an uncaught ValueError in the scene)."""
+    from p14_support import geo_config
+    from p15_support import STEP, landcover_tif, tiny_land_cover_geo
+    from p14_support import GEOREG0_LAT, GEOREG0_LON
+    from radarsim.config import validate_config
+    from radarsim.scenarios import grid_cells_for
+    geo = tiny_land_cover_geo(tmp_path)
+    landcover_tif(tmp_path / "lc.tif", np.full((6, 6), 50, np.uint8), GEOREG0_LON - 3 * STEP, GEOREG0_LAT + 3 * STEP)
+    geo["land_cover"]["canopy_height"] = None
+    del geo["land_cover"]["canopy_height"]
+    with pytest.raises(ConfigError) as e:
+        validate_config(geo_config(geo, aperture_fraction=0.25, h0=40.0, polarization="HH",
+                                   grid_cells=grid_cells_for(25.0, 25.0, 0.25)))
+    assert e.value.violated_rule == "out_of_range" and "terrain" in str(e.value)
+
+
+def test_assign_models_rejects_rows_outside_the_checked_codes(tmp_path):
+    """UF-03-27 (3-Gate 2026-12-18): a terrain row whose class is not in codes_in_region is a SceneError instead of a
+    canopy-attenuated row without volume rows."""
+    import dataclasses
+    from p11_support import scene_of
+    from p14_support import geo_config
+    from p15_support import tiny_land_cover_geo
+    from radarsim.config import validate_config
+    from radarsim.errors import SceneError
+    from radarsim.scene_volume import assign_land_cover_models
+    from radarsim.scenarios import grid_cells_for
+    cfg = geo_config(tiny_land_cover_geo(tmp_path), aperture_fraction=0.25, h0=40.0, polarization="HH",
+                     grid_cells=grid_cells_for(25.0, 25.0, 0.25))
+    gs = validate_config(cfg).derived.geo_scene
+    sc, mesh = scene_of(cfg)
+    lc = dataclasses.replace(gs.land_cover, codes_in_region=(50,))
+    rec = next(r for r in sc.targets if r.id == "g")
+    part = dataclasses.replace(sc, pos_m=sc.pos_m[rec.index], targets=())
+    with pytest.raises(SceneError, match="neither in the region"):
+        assign_land_cover_models(part, np.asarray(sc.tri_id[rec.index]), mesh, lc, gs.frame, 1.0, (),
+                                 np.random.default_rng(0), "HH", {"sigma0_db": -10.0}, None, 1.0, sc.patterns, "g")
+
+
+def test_land_cover_water_rows_are_bragg_surfaces_in_mixed_paths(tmp_path):
+    """UF-10-09 (3-Gate 2026-12-18): land-cover water rows enter mixed paths with their bragg_wind model and water
+    material; the other terrain rows keep the ground model, and every terrain row is in exactly one surface."""
+    from p11_support import scene_of
+    from radarsim.raytracing.mixed import _surfaces
+    cfg = _relabel(tmp_path, 80, 80)
+    cfg["scene"]["targets"][0]["land_cover"]["classes"]["80"] = {
+        "kind": "water", "u10_m_s": 6.0, "wind_dir_deg": 0.0,
+        "material": {"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}}}
+    sc, mesh = scene_of(cfg)
+    rec = next(r for r in sc.targets if r.id == "g")
+    terr = [f for f in rec.faces if f.id.endswith(":ground")][0]
+    sfs = [s for s in _surfaces(sc, mesh) if s.face_id == terr.id]
+    water = [s for s in sfs if s.scattering is not None and s.scattering.model == "bragg_wind"]
+    assert water and all(s.material.name == "water" for s in water)
+    rows = np.concatenate([s.rows for s in sfs])
+    assert np.array_equal(np.sort(rows), np.arange(terr.index.start, terr.index.stop))
+    assert sum(len(s.rows) for s in water) > 0.9 * (terr.index.stop - terr.index.start)
