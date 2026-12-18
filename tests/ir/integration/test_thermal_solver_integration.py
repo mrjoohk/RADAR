@@ -62,3 +62,37 @@ def test_not_converged_warning_names_the_parts_and_a_spinup_that_converges(tmp_p
     th2, warn2 = run(float(need), tmp_path / "long")
     assert th2["converged"] and not warn2 and th2["init_sensitivity_k"] <= 0.1
     assert "unconverged" not in th2
+
+
+def test_mean_reset_converges_a_short_spinup_towards_a_long_one(tmp_path):
+    """REQ-039: with a 96 h spin-up, mean resets after days 1 and 2 leave the concrete slab and the soil settled
+    (no warning) and the image closer to a 720 h spin-up without resets than the same 96 h without resets."""
+    import numpy as np
+    from datetime import datetime, timedelta
+
+    frame = datetime(2026, 7, 21, 3, 30)
+
+    def run(spin_h, reset, name):
+        d = tmp_path / name
+        d.mkdir()
+        plate = write_plate_obj(d / "plate.obj", 4.0, 1.0, material="slab")
+        objs = [{"id": "plate", "mesh_path": str(plate), "axes": "z_up",
+                 "parts": {"slab": {"material": "concrete_pavement"}}}]
+        cfg = p1_config(d, objects=objs, dlw=None, times=(frame.strftime("%Y-%m-%dT%H:%M:%SZ"),),
+                        weather_hours=800.0, thermal_over={"max_facet_m": 10.0, "spinup_h": spin_h,
+                                                           "mean_reset": reset})
+        r = run_ir_scenario(cfg, d / "out", backend=BACKEND)
+        th = json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))["thermal"]
+        codes = [c for c, _ in r.warnings]
+        return np.load(d / "out" / "brightness_temp_k.npy")[0], th, codes
+
+    ref, th_ref, _ = run(720.0, False, "ref")
+    plain, th_p, codes_p = run(96.0, False, "plain")
+    reset, th_r, codes_r = run(96.0, True, "reset")
+    assert th_p["mean_resets"] == 0 and not th_p["converged"] and "THERMAL_NOT_CONVERGED" in codes_p
+    assert th_r["mean_resets"] == 2 and th_r["converged"] and "THERMAL_NOT_CONVERGED" not in codes_r
+    assert th_r["init_sensitivity_k"] < 0.2 * th_p["init_sensitivity_k"], (th_r["init_sensitivity_k"],
+                                                                           th_p["init_sensitivity_k"])
+    err_p, err_r = np.abs(plain - ref).max(), np.abs(reset - ref).max()
+    assert err_r < 0.7 * err_p, (err_r, err_p)
+    assert th_r["energy_residual_rel"] <= 1e-6                    # a reset is outside the step balance

@@ -160,12 +160,21 @@ def test_run_thermal_gpu_matches_cpu(cp):
         return np.where(np.arange(fac.n) % 3 == 0, 0.5, 1.0).astype(np.float32)
 
     frames = [t0 + timedelta(days=2, hours=h) for h in (0, 9, 15)]
-    runs = {}
-    for be in ("cpu", "gpu"):
-        g = build_layer_grid(fac, mats, len(frames))
-        runs[be] = run_thermal(fac, np.zeros((fac.n, 4, 3)), g, mats, weather, sun_at, lit_at, np.full(fac.n, 0.8),
-                               frames, 120.0, 48.0, (5.7, 3.8), "scene_mean", backend=be)
-    c, gp = runs["cpu"], runs["gpu"]
+    cpu = {}
+    for reset in (False, True):                     # REQ-039: the mean reset (one, after day 1) on both backends
+        runs = {}
+        for be in ("cpu", "gpu"):
+            g = build_layer_grid(fac, mats, len(frames))
+            runs[be] = run_thermal(fac, np.zeros((fac.n, 4, 3)), g, mats, weather, sun_at, lit_at,
+                                   np.full(fac.n, 0.8), frames, 120.0, 48.0, (5.7, 3.8), "scene_mean", backend=be,
+                                   mean_reset=reset)
+        _check_backends(runs["cpu"], runs["gpu"])
+        assert runs["cpu"].report["mean_resets"] == runs["gpu"].report["mean_resets"] == int(reset)
+        cpu[reset] = runs["cpu"]
+    assert np.abs(cpu[True].t_frames_k - cpu[False].t_frames_k).max() > 0.01          # the reset did act
+
+
+def _check_backends(c, gp):
     assert gp.t_frames_k.dtype == np.float32 and isinstance(gp.t_frames_k, np.ndarray)
     np.testing.assert_allclose(gp.t_frames_k, c.t_frames_k, atol=1e-4, rtol=0)
     np.testing.assert_allclose(gp.t_env_k, c.t_env_k, atol=1e-6)

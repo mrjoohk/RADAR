@@ -1,0 +1,128 @@
+{
+ "frame_utc": "2026-08-30T03:30:00Z",
+ "plate": {
+  "reference_1500h": {
+   "resets": 0,
+   "init_sensitivity_k": 0.0151,
+   "warning": []
+  },
+  "48h_plain": {
+   "resets": 0,
+   "init_sensitivity_k": 0.6095,
+   "warning": [
+    "579 facets, max difference 0.610 K; plate/slab 2 (0.610 K), ground 576 (0.440 K), far ground 1 (0.417 K); a spin-up of about 967 h would bring them under 0.1 K"
+   ],
+   "bt_err_max_k": 0.125,
+   "bt_err_mean_k": 0.083
+  },
+  "48h_reset": {
+   "resets": 1,
+   "init_sensitivity_k": 0.1007,
+   "warning": [
+    "2 facets, max difference 0.101 K; plate/slab 2 (0.101 K); a spin-up of about 51 h would bring them under 0.1 K"
+   ],
+   "bt_err_max_k": 0.068,
+   "bt_err_mean_k": 0.029
+  },
+  "96h_plain": {
+   "resets": 0,
+   "init_sensitivity_k": 0.3554,
+   "warning": [
+    "579 facets, max difference 0.355 K; plate/slab 2 (0.355 K), ground 576 (0.312 K), far ground 1 (0.295 K); a spin-up of about 950 h would bring them under 0.1 K"
+   ],
+   "bt_err_max_k": 0.091,
+   "bt_err_mean_k": 0.061
+  },
+  "96h_reset": {
+   "resets": 2,
+   "init_sensitivity_k": 0.0036,
+   "warning": [],
+   "bt_err_max_k": 0.03,
+   "bt_err_mean_k": 0.007
+  },
+  "168h_plain": {
+   "resets": 0,
+   "init_sensitivity_k": 0.2497,
+   "warning": [
+    "579 facets, max difference 0.250 K; plate/slab 2 (0.250 K), ground 576 (0.236 K), far ground 1 (0.223 K); a spin-up of about 933 h would bring them under 0.1 K"
+   ],
+   "bt_err_max_k": 0.069,
+   "bt_err_mean_k": 0.047
+  },
+  "168h_reset": {
+   "resets": 3,
+   "init_sensitivity_k": 0.001,
+   "warning": [],
+   "bt_err_max_k": 0.021,
+   "bt_err_mean_k": 0.004
+  }
+ },
+ "greenhouse": {
+  "reference_2000h": {
+   "resets": 0,
+   "init_sensitivity_k": 0.0139,
+   "warning": [],
+   "k": {
+    "glass_roof": 303.08,
+    "glass_south_wall": 304.11,
+    "slab_inside": 324.49,
+    "slab_open": 307.89,
+    "air": 308.85
+   }
+  },
+  "48h_plain": {
+   "resets": 0,
+   "init_sensitivity_k": 1.5346,
+   "warning": [
+    "2913 facets, max difference 1.535 K; slabs/slab_inside 256 (1.535 K), ground 2400 (0.980 K), slabs/slab_open 256 (0.610 K), far ground 1 (0.417 K); the difference did not shrink over the last part of the spin-up, no estimate"
+   ],
+   "minus_reference_k": {
+    "glass_roof": -0.44,
+    "glass_south_wall": -0.48,
+    "slab_inside": -4.32,
+    "slab_open": -0.06,
+    "air": -1.23
+   }
+  },
+  "48h_reset": {
+   "resets": 1,
+   "init_sensitivity_k": 0.7737,
+   "warning": [
+    "656 facets, max difference 0.774 K; slabs/slab_inside 256 (0.774 K), ground 144 (0.152 K), slabs/slab_open 256 (0.101 K); the difference did not shrink over the last part of the spin-up, no estimate"
+   ],
+   "minus_reference_k": {
+    "glass_roof": -0.27,
+    "glass_south_wall": -0.29,
+    "slab_inside": -2.91,
+    "slab_open": -0.08,
+    "air": -0.76
+   }
+  },
+  "168h_plain": {
+   "resets": 0,
+   "init_sensitivity_k": 0.5538,
+   "warning": [
+    "2913 facets, max difference 0.554 K; slabs/slab_inside 256 (0.554 K), ground 2400 (0.527 K), slabs/slab_open 256 (0.250 K), far ground 1 (0.223 K); a spin-up of about 4741 h would bring them under 0.1 K"
+   ],
+   "minus_reference_k": {
+    "glass_roof": -0.21,
+    "glass_south_wall": -0.23,
+    "slab_inside": -1.79,
+    "slab_open": -0.04,
+    "air": -0.58
+   }
+  },
+  "168h_reset": {
+   "resets": 3,
+   "init_sensitivity_k": 0.0219,
+   "warning": [],
+   "minus_reference_k": {
+    "glass_roof": -0.03,
+    "glass_south_wall": -0.03,
+    "slab_inside": -0.28,
+    "slab_open": -0.02,
+    "air": -0.08
+   }
+  }
+ }
+}

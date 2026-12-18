@@ -201,6 +201,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
         "weather_path": K("str", REQUIRED),
         "dt_s": K("float", 60.0, lo=10.0, hi=900.0),
         "spinup_h": K("float", 48.0, lo=24.0),
+        "mean_reset": K("bool", True),                       # REQ-039: steady deep profiles in the spin-up
         "ground_cell_m": K("float", 0.5, lo=0.0, lo_open=True),
         "ground_extent_m": K("vec", length=4),
         "max_facet_m": K("float", 1.0, lo=0.0, lo_open=True),

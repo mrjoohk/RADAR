@@ -34,6 +34,7 @@ MEM_FRAMES_B = 1 * 1024 ** 3
 SWINBANK = 5.31e-13
 PROBE_K = 10.0                 # spin-up probe: initial offset of the probe copy (UF-05-07)
 CONVERGED_K = 0.1              # probe difference at the first frame above which the run is not converged
+ESTIMATE_MAX_X = 100.0         # REQ-038: a spin-up estimate above this multiple of the spin-up is no estimate
 PROBE_RATE_DAY_S = 86400.0     # REQ-038: the two probe readings are whole days apart (same time of day)
 LIMITS = {"t_air_k": (200.0, 330.0), "wind_mps": (0.0, 60.0), "dni_wm2": (0.0, 1500.0), "dhi_wm2": (0.0, 1500.0),
           "dlw_wm2": (50.0, 600.0)}
@@ -496,7 +497,7 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 lit_at: Callable[[SunState], np.ndarray], v_sky: np.ndarray, frame_times: Sequence[datetime],
                 dt_s: float, spinup_h: float, convection: tuple, t_env_mode: str,
                 log: IrRunLog | None = None, backend: str = "cpu", v_sky_sw: np.ndarray | None = None,
-                enclosures=None, labels: Sequence[str] | None = None) -> ThermalResult:
+                enclosures=None, labels: Sequence[str] | None = None, mean_reset: bool = False) -> ThermalResult:
     """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation.
 
     backend "gpu" keeps the layer states, forcing and step arithmetic on the device (thermal/gpu.py); the
@@ -505,6 +506,10 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     with their new temperatures; the facets see the node's value from the step before.
     labels (REQ-038): one name per facet (object/part, ground); a not-converged run reports its facets by name
     with the spin-up that would bring each under CONVERGED_K. None groups the facets by kind.
+    mean_reset (REQ-039): at the end of each of the first floor(D/2) whole spin-up days (D = whole days of
+    spin-up), the day-mean node profile of every adiabatic- or fixed-back column is replaced by its steady profile
+    (uniform at the day-mean surface temperature; linear in thermal resistance to a fixed back), the diurnal swing
+    kept. The probe copy gets the same treatment, so the convergence check still measures what is left.
     """
     log = log if log is not None else IrRunLog()
     nf = facets.n
@@ -625,11 +630,16 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     prev_probe = None if probe_state is None else stepper.surface(probe_state)
     prev_air = enc.t_air.copy()
     air_frames = np.zeros((len(frame_times), enc.n))
+    # REQ-039: mean-profile resets at the end of spin-up days 1 … n_reset (first half of the spin-up)
+    resets = _ResetPlan(stepper.groups, xp) if mean_reset else None
+    n_reset = math.floor(tf[0] / PROBE_RATE_DAY_S + 1e-9) // 2 if resets and resets.any else 0
+    t_c = n_reset * PROBE_RATE_DAY_S
     # REQ-038: first of the two probe readings, whole days before the first frame (same time of day) and near the
-    # middle of the spin-up; half the spin-up when it is shorter than two days
-    days = math.floor(0.5 * tf[0] / PROBE_RATE_DAY_S)
-    t_rate = tf[0] - days * PROBE_RATE_DAY_S if days >= 1 else 0.5 * tf[0]
+    # middle of what follows the last reset; the middle itself when that is shorter than two days
+    days = math.floor(0.5 * (tf[0] - t_c) / PROBE_RATE_DAY_S)
+    t_rate = tf[0] - days * PROBE_RATE_DAY_S if days >= 1 else 0.5 * (t_c + tf[0])
     probe_a = None
+    report["mean_resets"] = n_reset
     for step in range(n_steps):
         f_n1 = forcing_with_air(step + 1)
         state, q_s, q_b, stored = advance(state, f_n, f_n1)
@@ -637,6 +647,10 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         gross += xp.abs(q_s) * dt_s
         if probe_state is not None:
             probe_state = advance(probe_state, f_n, f_n1)[0]
+        if n_reset and (step + 1) * dt_s <= t_c + 1e-9:
+            resets.add(state, probe_state)
+            if (step + 1) * dt_s >= resets.done * PROBE_RATE_DAY_S + PROBE_RATE_DAY_S - 1e-9:
+                resets.apply(state, probe_state)
         surf = fixed_at(f_n1.t_air)
         surf[rows_x] = stepper.surface(state)
         b_idx, b_val = stepper.back_surface(state)
@@ -661,7 +675,7 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 if worst > CONVERGED_K:
                     report["converged"] = False
                     names = _facet_groups(facets, labels)[solved_rows]
-                    groups, need_h = _unconverged(diff, probe_a, float(tf[0]), names)
+                    groups, need_h = _unconverged(diff, probe_a, float(tf[0]), names, t_c)
                     report["unconverged"], report["spinup_needed_h"] = groups, need_h
                     log.warn("THERMAL_NOT_CONVERGED", _not_converged_detail(diff, groups, need_h))
                 probe_state = None
@@ -678,6 +692,51 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     return ThermalResult(t_frames, env_frames, v_sky, report)
 
 
+class _ResetPlan:
+    """Day-mean node profiles of the adiabatic- and fixed-back groups, and their reset (REQ-039).
+
+    The time mean of a periodic conduction state is the steady profile: uniform behind an adiabatic back, linear
+    in thermal resistance to a fixed back. A reset shifts each node by (steady − day mean), so the diurnal swing
+    stays and only the slow part, still carrying the start temperature, is replaced.
+    """
+
+    def __init__(self, groups, xp):
+        self.xp, self.idx, self.weight = xp, [], {}
+        for i, g in enumerate(groups):
+            if g.back.type == "adiabatic":
+                self.idx.append(i)
+            elif g.back.type == "fixed_temp":
+                r = np.concatenate([[0.0], np.cumsum(1.0 / g.G)])
+                self.idx.append(i)
+                self.weight[i] = (xp.asarray((r / r[-1])[:, None]), float(g.back.t_k))
+        self.any = bool(self.idx)
+        self.sums, self.n, self.done = {}, 0, 0
+
+    def add(self, state, probe):
+        for k, xs in (("s", state), ("p", probe)):
+            if xs is None:
+                continue
+            for i in self.idx:
+                acc = self.sums.get((k, i))
+                self.sums[(k, i)] = xs[i].copy() if acc is None else acc + xs[i]
+        self.n += 1
+
+    def apply(self, state, probe):
+        for k, xs in (("s", state), ("p", probe)):
+            if xs is None:
+                continue
+            for i in self.idx:
+                mean = self.sums[(k, i)] / self.n
+                if i in self.weight:
+                    w, t_back = self.weight[i]
+                    steady = mean[0:1] + (t_back - mean[0:1]) * w
+                else:
+                    steady = mean[0:1]
+                xs[i] += steady - mean
+        self.sums, self.n = {}, 0
+        self.done += 1
+
+
 def _facet_groups(facets: ThermalFacets, labels) -> np.ndarray:
     """Name of each facet for the convergence report: the given labels, else its kind."""
     if labels is not None:
@@ -686,22 +745,25 @@ def _facet_groups(facets: ThermalFacets, labels) -> np.ndarray:
     return kinds[np.asarray(facets.kind, dtype=np.int64)]
 
 
-def _unconverged(d_b: np.ndarray, probe_a, t_b: float, names: np.ndarray):
+def _unconverged(d_b: np.ndarray, probe_a, t_b: float, names: np.ndarray, t_0: float = 0.0):
     """Not-converged facets grouped by name, and the spin-up that would bring them under CONVERGED_K (REQ-038).
 
-    The probe difference is read twice, d_a at t_a and d_b at the first frame t_b (times from the spin-up start).
-    The tail is fitted as d ∝ t^(−p), p = ln(d_a / d_b) / ln(t_b / t_a): heat soaking into deep ground falls as
-    t^(−1/2), and an exponential tail is overestimated, never underestimated. A facet then needs a spin-up of
-    t_b · (d_b / CONVERGED_K)^(1/p). A facet whose difference did not shrink has no estimate (None), and then neither
-    has its group nor the run.
+    The probe difference is read twice, d_a at t_a and d_b at the first frame t_b; times count from t_0, the spin-up
+    start or the last mean reset (REQ-039). The tail is fitted as d ∝ t^(−p), p = ln(d_a / d_b) / ln(t_b / t_a):
+    heat soaking into deep ground falls as t^(−1/2), and an exponential tail is overestimated, never
+    underestimated. A facet then needs a spin-up of t_0 + t_b · (d_b / CONVERGED_K)^(1/p). A facet whose
+    difference did not shrink, or that would need more than ESTIMATE_MAX_X times the spin-up, has no estimate
+    (None), and then neither has its group nor the run.
     """
     bad = d_b > CONVERGED_K
     need_s = np.full(d_b.shape, np.nan)
-    if probe_a is not None and 0.0 < probe_a[0] < t_b:
+    if probe_a is not None and t_0 < probe_a[0] < t_b:
+        t_a, t_b = probe_a[0] - t_0, t_b - t_0
         with np.errstate(divide="ignore", invalid="ignore"):
-            p = np.log(probe_a[1] / d_b) / math.log(t_b / probe_a[0])
+            p = np.log(probe_a[1] / d_b) / math.log(t_b / t_a)
             ok = bad & np.isfinite(p) & (p > 0.0)
-            need_s[ok] = t_b * np.exp(np.log(d_b[ok] / CONVERGED_K) / p[ok])
+            need_s[ok] = t_0 + t_b * np.exp(np.log(d_b[ok] / CONVERGED_K) / p[ok])
+        need_s[need_s > ESTIMATE_MAX_X * (t_0 + t_b)] = np.nan          # a barely shrinking tail: no estimate
     groups = []
     for name in np.unique(names[bad]):
         sel = bad & (names == name)

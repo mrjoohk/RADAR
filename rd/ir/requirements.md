@@ -1236,7 +1236,7 @@
 - Title: 수렴 경고가 덜 가라앉은 면을 물체/부품 이름별로 묶어 알리고, 0.1 K 아래로 들어갈 예열 시간을 어림한다
 - Context: 시연마다 THERMAL_NOT_CONVERGED가 났지만(마을 0.278 K, 온실 0.55 K) 면 수와 최대 차만 있어 어느 물체 때문인지, 예열을 얼마나 늘려야 하는지 알 수 없었습니다.
 - Inputs:
-    예열 탐침(초기 + 10 K 사본)과 본 해의 표면 온도 차 |d|를 두 번 읽음: 첫 프레임 시각 t_b, 그보다 하루의 정수 배 앞이며 예열의 가운데에 가장 가까운 시각 t_a(예열이 이틀보다 짧으면 t_b/2). 시각은 예열 시작부터 잼
+    예열 탐침(초기 + 10 K 사본)과 본 해의 표면 온도 차 |d|를 두 번 읽음: 첫 프레임 시각 t_b, 그보다 하루의 정수 배 앞이며 t_0와 t_b의 가운데에 가장 가까운 시각 t_a(둘 사이가 이틀보다 짧으면 그 가운데). 시각 원점 t_0는 예열 시작, REQ-039의 리셋이 있으면 마지막 리셋 시각
     면 이름: 물체 면 "<물체>/<부품>"(노출 뒷면은 앞면과 층 열 하나를 같이 써서 앞면 이름), 지면 셀 "ground", 먼 지면 "far ground". 탐침은 풀이 열의 앞 표면 온도를 비교함
 - Outputs:
     report.unconverged: [{group, facets, max_k, spinup_needed_h}] (max_k 큰 순서, |d_b| > 0.1 K인 면만), report.spinup_needed_h(묶음 최댓값, 하나라도 어림이 없으면 None)
@@ -1256,6 +1256,37 @@
     E2E:         N/A (시연: evidence_pack/ir/layout/village.json, evidence_pack/ir/glass/greenhouse_air.json)
 - Evidence:
     reports/ir/p1_chain/spinup_convergence.md
+
+### REQ-039 — 예열 중 깊은 층의 평균 분포를 정상 분포로 바꿈
+- ID: REQ-039
+- Title: 예열 앞 절반의 하루마다, 단열·고정 뒷면 층 열의 하루 평균 분포를 정상 분포로 바꾸고 하루 출렁임은 남긴다
+- Context: 모든 절점이 예열 시작 시각의 기온에서 출발해, 땅과 축열 바닥은 수백 ~ 수천 시간 예열이 필요했습니다(REQ-038 어림: 마을 1606 h, 유리 온실 안 4326 h). 날씨 자료는 10일뿐입니다.
+- Inputs:
+    thermal.mean_reset: bool (기본 true)
+    예열 길이 tf0, 하루 = 86400 s, D = floor(tf0 / 하루), 리셋 수 n = floor(D / 2)
+- Outputs:
+    k = 1 … n일 끝(예열 시작부터 k일)에 단열·고정 온도 뒷면 층 열마다 x_j ← x_j − x̄_j + s_j. x̄_j는 그 하루 동안 절점 j의 평균, s_j는 정상 분포: 단열이면 x̄_0(표면 하루 평균)으로 균일, 고정이면 x̄_0에서 뒷면 온도까지 열저항에 따라 직선. 대류·노출 뒷면 열은 그대로
+    탐침 사본도 자기 하루 평균으로 같게 바꿈. report.mean_resets = n
+    REQ-038의 두 읽기와 꼬리 맞춤의 시각 원점은 마지막 리셋 시각 t_c = n일(리셋이 없으면 예열 시작)
+- Constraints:
+    주기 정상 상태의 시간 평균은 층 안에서 정상 전도 분포라는 성질에 기댐. 리셋은 한 단계의 에너지 수지 밖이라 energy_residual_rel에 들지 않음. 리셋 수를 앞 절반으로 둔 것은 뒤 절반에서 REQ-038의 감소를 읽기 위해서임. 어림이 예열의 ESTIMATE_MAX_X(100)배를 넘으면 어림 없음(None).
+- Acceptance Criteria:
+    Given 단열 뒷면 열, 고정 뒷면(280 K) 열, 대류 뒷면 열의 하루 표본,
+    When  리셋하면,
+    Then  단열 열의 평균은 표면 평균으로 균일, 고정 열의 평균은 열저항에 따른 직선이고, 마지막 표본의 출렁임은 그대로이며, 대류 열은 바뀌지 않는다.
+    Given 콘크리트 판과 흙 지면의 P1 장면, 예열 96 h,
+    When  리셋 있이·없이 실행하고 리셋 없는 720 h 예열과 비교하면,
+    Then  리셋 있는 실행은 리셋 2번, 경고 없음, init_sensitivity_k가 리셋 없는 실행의 0.2배 미만이고, 720 h 영상과의 최대 밝기온도 차가 리셋 없는 실행의 0.7배 미만이다.
+    Given 같은 작은 장면을 CPU와 GPU로 48 h 예열할 때,
+    When  리셋을 켜면,
+    Then  두 백엔드의 프레임 온도가 1e-4 K 안에서 같고 둘 다 리셋 1번이며, 리셋이 결과를 0.01 K 넘게 바꾼다.
+- Tests:
+    Unit:        tests/ir/unit/test_thermal_conduction.py::test_mean_reset_replaces_the_day_mean_profile_and_keeps_the_swing, tests/ir/unit/test_thermal_gpu.py::test_run_thermal_gpu_matches_cpu
+    Integration: tests/ir/integration/test_thermal_solver_integration.py::test_mean_reset_converges_a_short_spinup_towards_a_long_one
+    E2E:         N/A (시연: evidence_pack/ir/thermal_spinup/mean_reset.py, greenhouse_air.json, village.json)
+- Evidence:
+    reports/ir/p1_chain/spinup_convergence.md
+    evidence_pack/ir/thermal_spinup/mean_reset.json
 
 ---
 

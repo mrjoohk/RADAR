@@ -228,46 +228,46 @@
   -25.762792,
   23.882533
  ],
- "run_seconds": 157.5,
+ "run_seconds": 63.8,
  "backend": "gpu",
  "materials": {
   "steel_galvanized": {
    "00h": {
-    "bt_mean_k": 283.61,
+    "bt_mean_k": 283.63,
     "pixels": 659
    },
    "12h": {
-    "bt_mean_k": 314.77,
+    "bt_mean_k": 314.79,
     "pixels": 659
    }
   },
   "concrete_wall": {
    "00h": {
-    "bt_mean_k": 290.04,
+    "bt_mean_k": 290.06,
     "pixels": 12027
    },
    "12h": {
-    "bt_mean_k": 300.27,
+    "bt_mean_k": 300.3,
     "pixels": 12027
    }
   },
   "roof_tile_clay": {
    "00h": {
-    "bt_mean_k": 286.08,
+    "bt_mean_k": 286.09,
     "pixels": 24650
    },
    "12h": {
-    "bt_mean_k": 317.08,
+    "bt_mean_k": 317.09,
     "pixels": 24650
    }
   },
   "wood_pine": {
    "00h": {
-    "bt_mean_k": 286.86,
+    "bt_mean_k": 286.89,
     "pixels": 653
    },
    "12h": {
-    "bt_mean_k": 301.06,
+    "bt_mean_k": 301.09,
     "pixels": 653
    }
   },
@@ -277,34 +277,32 @@
     "pixels": 29671
    },
    "12h": {
-    "bt_mean_k": 298.84,
+    "bt_mean_k": 298.85,
     "pixels": 29671
    }
   },
   "asphalt": {
    "00h": {
-    "bt_mean_k": 289.61,
+    "bt_mean_k": 289.83,
     "pixels": 15338
    },
    "12h": {
-    "bt_mean_k": 314.5,
+    "bt_mean_k": 314.7,
     "pixels": 15338
    }
   },
   "soil_dry": {
    "00h": {
-    "bt_mean_k": 286.67,
+    "bt_mean_k": 286.87,
     "pixels": 224202
    },
    "12h": {
-    "bt_mean_k": 318.14,
+    "bt_mean_k": 318.31,
     "pixels": 224202
    }
   }
  },
- "warnings": [
-  "THERMAL_NOT_CONVERGED: 10302 facets, max difference 0.278 K; far ground 2 (0.278 K), ground 10300 (0.278 K); a spin-up of about 1606 h would bring them under 0.1 K"
- ],
+ "warnings": [],
  "enclosures": {
   "house_w": {
    "volume_m3": 182.4,
@@ -315,8 +313,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.68,
-    "12h": 303.2
+    "00h": 292.7,
+    "12h": 303.22
    }
   },
   "house_c": {
@@ -328,8 +326,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.62,
-    "12h": 303.23
+    "00h": 292.64,
+    "12h": 303.25
    }
   },
   "house_e": {
@@ -341,8 +339,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.65,
-    "12h": 303.34
+    "00h": 292.67,
+    "12h": 303.36
    }
   },
   "house_s": {
@@ -354,8 +352,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.68,
-    "12h": 303.32
+    "00h": 292.7,
+    "12h": 303.34
    }
   }
  },
@@ -363,20 +361,7 @@
   "00h": 288.69,
   "12h": 298.71
  },
- "init_sensitivity_k": 0.278,
- "unconverged": [
-  {
-   "group": "far ground",
-   "facets": 2,
-   "max_k": 0.278,
-   "spinup_needed_h": 1602
-  },
-  {
-   "group": "ground",
-   "facets": 10300,
-   "max_k": 0.278,
-   "spinup_needed_h": 1606
-  }
- ],
- "spinup_needed_h": 1606
+ "init_sensitivity_k": 0.001,
+ "unconverged": [],
+ "spinup_needed_h": null
 }

@@ -285,7 +285,7 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
     result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
                          g("thermal.t_env_mode"), log, backend_kind, v_sky_sw, enclosures,
-                         _facet_labels(facets, mesh))
+                         _facet_labels(facets, mesh), bool(g("thermal.mean_reset", True)))
     return facets, result
 
 

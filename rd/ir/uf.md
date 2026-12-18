@@ -20,7 +20,7 @@
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
 | atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
-| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
+| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), mean_reset (true, REQ-039), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
 
 ---
 
@@ -1326,12 +1326,12 @@
 - Goal: (P1) 예열부터 마지막 프레임까지 열 모델을 시간 적분하고 프레임 시각 면 온도와 진단을 낸다
 - I/O Contract:
     Input:
-      - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode, backend: "cpu" | "gpu"(기본 cpu, 실행 백엔드를 따름), enclosures: Enclosures | None(UF-05-09, REQ-031), labels: str [N_f] | None(REQ-038, 면 이름 "<물체>/<부품>"(노출 뒷면은 앞면 이름)·"ground"·"far ground", 실행기가 만듦; None이면 면 종류)
+      - facets, points, grid: LayerGrid, materials, weather: WeatherSeries, sun_at: Callable, render 질의(UF-04-07/10/11), frames.t_utc [K], dt_s, spinup_h, convection, t_env_mode, backend: "cpu" | "gpu"(기본 cpu, 실행 백엔드를 따름), enclosures: Enclosures | None(UF-05-09, REQ-031), labels: str [N_f] | None(REQ-038, 면 이름 "<물체>/<부품>"(노출 뒷면은 앞면 이름)·"ground"·"far ground", 실행기가 만듦; None이면 면 종류), mean_reset: bool(REQ-039, 실행기는 thermal.mean_reset, 함수 기본 false)
     Output:
-      - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps, lit_queries(태양이 떠 있을 때 새로 푼 일사 질의 수), enclosures(있을 때만: <id> → volume_m3, air_changes_per_hour, inside_fronts, inward_backs, air_k [K]), 미수렴이면 unconverged [{group, facets, max_k, spinup_needed_h}](max_k 큰 순서)·spinup_needed_h(REQ-038)})
+      - result: ThermalResult(t_frames_k float32 [K, N_f], t_env_k [K], v_sky [N_f], report{converged, init_sensitivity_k, energy_residual_rel, n_steps, lit_queries(태양이 떠 있을 때 새로 푼 일사 질의 수), enclosures(있을 때만: <id> → volume_m3, air_changes_per_hour, inside_fronts, inward_backs, air_k [K]), 미수렴이면 unconverged [{group, facets, max_k, spinup_needed_h}](max_k 큰 순서)·spinup_needed_h(REQ-038), mean_resets(REQ-039)})
 - Algorithm Summary:
     V_sky를 한 번 구합니다(UF-04-10). t_start = t_first − spinup에서 dt 간격으로 진행하며, 단계마다 sun_at → lit(지금 쓰는 방향, 없으면 이미 푼 어느 방향이든 0.25° 안이면 재사용: 예열 날마다 같은 길을 되밟는 태양. 512 MiB까지 보관) → UF-05-04 → UF-05-05 → UF-05-06 → (공간이 있으면) UF-05-10을 합니다. 공간 안 면의 forcing은 한 걸음 전 공기 온도로, 안쪽 앞면의 하늘 아닌 장파는 T_mrt(복사 전도 가중 평균)로, 안을 향한 convective 뒷면의 뒤쪽 온도는 작용 온도 (h_c·T_a + h_r·T_mrt)/h로 덮어씁니다(REQ-031).
-    본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각 t_b의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림). 차를 하루의 정수 배 앞 t_a(예열 가운데에 가장 가까움, 이틀 미만이면 t_b/2)에도 읽어 d ∝ t^(−p)로 맞추고, 0.1 K 넘는 면을 이름별로 묶어 필요한 예열 t_b·(d_b/0.1)^(1/p)의 최댓값을 냅니다(REQ-038).
+    본 해는 모든 절점을 t_start의 T_air로 두고 시작합니다(고정 온도 면 제외). 예열 구간에서는 초기 T_air + 10 K인 탐침 사본을 같은 일괄 풀이에 붙여 함께 풀고, 첫 프레임 시각 t_b의 최대 차가 init_sensitivity_k입니다(> 0.1 K면 경고 THERMAL_NOT_CONVERGED, 탐침은 그 뒤 버림). mean_reset이면 예열 첫 floor(D/2)일(D = 예열 일수)의 끝마다 단열·고정 뒷면 열의 하루 평균 분포를 정상 분포(표면 평균 균일 / 열저항 직선)로 바꾸고 출렁임은 남깁니다(본 해·탐침 모두, REQ-039). 차를 하루의 정수 배 앞 t_a(t_0 = 마지막 리셋 또는 시작과 t_b의 가운데에 가장 가까움, 이틀 미만이면 가운데)에도 읽어 d ∝ (t − t_0)^(−p)로 맞추고, 0.1 K 넘는 면을 이름별로 묶어 필요한 예열의 최댓값을 냅니다(REQ-038, 예열의 100배 넘으면 None).
     고정 온도 면 중 기온을 따르는 것(UF-01-08)은 단계마다 그 시각 기온 + 차이로 둡니다. 프레임 시각 온도는 앞뒤 단계의 선형 보간이고, 에너지 잔차는 Σ(q_surf_mean + q_back_mean)·dt − Σ C ΔT(J/m², 유입 +, UF-05-05 출력)를 면별로 누적해 상대값 최대를 기록합니다. backend = gpu이면 절점 상태, forcing(UF-05-04), 기온 따르기, 장면 평균 환경 온도(UF-05-06)를 장치 배열로 두고 UF-05-05의 GPU 풀이를 씁니다. 햇빛 질의 결과와 프레임 온도만 호스트를 오갑니다.
 - Edge Cases:
     - 기상 구간 미피복: UF-05-02의 ConfigError 전파
@@ -1340,6 +1340,7 @@
     - ThermalError: 그대로 전파
     - 미수렴 면의 차가 줄지 않음(p ≤ 0)·첫 읽기 없음: 그 묶음과 실행의 spinup_needed_h = None, 경고 본문은 "no estimate"
     - 묶음이 다섯보다 많음: 경고 본문은 다섯까지와 "and <n> more", report에는 전부
+    - 예열 이틀 미만(D < 2) 또는 단열·고정 뒷면 열이 없음: 리셋 없음(mean_resets = 0)
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
@@ -1349,9 +1350,11 @@
       - tests/ir/unit/test_enclosure.py::test_enclosure_air_overrides_inside_forcing_and_tracks_surface_means
       - tests/ir/unit/test_thermal_conduction.py::test_not_converged_report_groups_facets_and_estimates_the_spinup
       - tests/ir/unit/test_thermal_conduction.py::test_facet_labels_name_object_parts_backs_and_ground
+      - tests/ir/unit/test_thermal_conduction.py::test_mean_reset_replaces_the_day_mean_profile_and_keeps_the_swing
     Chain Verification:
       - tests/ir/integration/test_thermal_solver_integration.py::test_energy_residual_and_convergence_warning
       - tests/ir/integration/test_thermal_solver_integration.py::test_not_converged_warning_names_the_parts_and_a_spinup_that_converges
+      - tests/ir/integration/test_thermal_solver_integration.py::test_mean_reset_converges_a_short_spinup_towards_a_long_one
       - tests/ir/integration/test_thermal_geometry_integration.py::test_shadowed_ground_cools
       - tests/ir/integration/test_enclosure_integration.py::test_enclosed_air_warms_the_glasshouse
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha

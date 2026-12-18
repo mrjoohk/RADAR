@@ -241,3 +241,39 @@ def test_facet_labels_name_object_parts_backs_and_ground():
                            part_names=(("M_Walls", "M_Canopy"), ()), object_ids=("house_1", "rock"))
     assert list(_facet_labels(facets, mesh)) == ["house_1/M_Walls", "house_1/M_Canopy", "rock", "ground", "ground",
                                                  "far ground", "house_1/M_Canopy"]
+
+
+def test_mean_reset_replaces_the_day_mean_profile_and_keeps_the_swing():
+    """REQ-039: adiabatic columns get a uniform day mean at the surface mean, fixed-back columns a mean linear in
+    thermal resistance to the back temperature; the diurnal swing about the mean is kept; other backs are left."""
+    from irsim.thermal.model import _ResetPlan
+
+    adi = SimpleNamespace(back=BackSpec("adiabatic"), G=np.array([2.0, 2.0]))
+    fix = SimpleNamespace(back=BackSpec("fixed_temp", t_k=280.0), G=np.array([1.0, 3.0]))     # R = 0, 1, 4/3
+    conv = SimpleNamespace(back=BackSpec("convective", t_k=293.15, h_wm2k=7.7), G=np.array([1.0]))
+    plan = _ResetPlan([adi, fix, conv], np)
+    assert plan.any and plan.idx == [0, 1]
+    # day of 4 samples: node j of column c swings by s(t) · (1 − j/3) about a slow mean m_j
+    swing = np.array([3.0, -1.0, -3.0, 1.0])
+    slow = {0: np.array([300.0, 295.0, 290.0]), 1: np.array([300.0, 290.0, 285.0])}
+    amp = np.array([1.0, 2.0 / 3.0, 1.0 / 3.0])[:, None]
+    states = []
+    for s_t in swing:
+        xs = [np.repeat(slow[0][:, None], 2, axis=1) + s_t * amp, np.repeat(slow[1][:, None], 2, axis=1) + s_t * amp,
+              np.full((2, 1), 291.0)]
+        plan.add(xs, None)
+        states.append(xs)
+    last = [x.copy() for x in states[-1]]
+    plan.apply(last, None)
+    # the last sample's swing (s = 1) is kept, its slow part replaced
+    np.testing.assert_allclose(last[0], np.full((3, 2), 300.0) + 1.0 * amp)
+    w = np.array([0.0, 1.0, 4.0 / 3.0]) / (4.0 / 3.0)
+    np.testing.assert_allclose(last[1], np.repeat((300.0 + (280.0 - 300.0) * w)[:, None] + 1.0 * amp, 2, axis=1))
+    np.testing.assert_array_equal(last[2], 291.0)                         # convective back: untouched
+    assert plan.done == 1 and plan.n == 0 and plan.sums == {}
+    # the probe copy is reset against its own day mean (here a one-sample day: uniform at its surface value)
+    probe = [x + 10.0 for x in states[-1]]
+    plan.add(states[-1], probe)
+    plan.apply([x.copy() for x in states[-1]], probe)
+    np.testing.assert_allclose(probe[0], np.full((3, 2), 311.0))
+    assert not _ResetPlan([conv], np).any
