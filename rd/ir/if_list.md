@@ -77,7 +77,7 @@
 | `FocalPlaneImage` | IF-08 | `irr_px: float64 [ny,nx]`(능동 면적 평균 초점면 조도, l_det 단위 × sr); `mtf: SystemMtf`(`eval(nu_x, nu_y) → float64`, 성분별 파라미터) |
 | `DetectorOutput` | IF-08 | `dn: uint16 [ny,nx]`; `signal_ideal: float64 [ny,nx]`; `saturated: uint8 [ny,nx]`; 공유 `dead: uint8 [ny,nx]`, `fpn: FpnMaps(gain, offset: float64 [ny,nx])` |
 | `ThermalFacets` | IF-05 | `n_object: int`(= SceneMesh F, 객체 면과 1:1); `ground_grid: (x0, y0, cell_m, nx_c, ny_c)`; `far_ground: region_idx → facet`(지면 영역마다 1개, −1 = 배경 1개); `center_m`, `normal: float64 [N_f,3]`; `area_m2: float64 [N_f]`; `material_idx: int16 [N_f]`; `kind: int8 {0 object, 1 ground_cell, 2 far_ground}`; `fixed_temperature_k: float64 [N_f]`(NaN = 풂); `facet_of(sample: SampleField) → int32 [Hs,Ws]` |
-| `ThermalResult` | IF-05 | `t_frames_k: float32 [K, N_f]`; `t_env_k: float64 [K]`; `v_sky: float64 [N_f]`; `report: {converged: bool, init_sensitivity_k, energy_residual_rel, n_steps}` |
+| `ThermalResult` | IF-05 | `t_frames_k: float32 [K, N_f]`; `t_env_k: float64 [K]`; `v_sky: float64 [N_f]`; `report: {converged: bool, init_sensitivity_k, energy_residual_rel, n_steps}`; 미수렴이면 `unconverged: [{group, facets, max_k, spinup_needed_h}]`, `spinup_needed_h`(REQ-038) |
 | `IrProductBundle` | IF-09 | `output_dir: Path`; `files: list[IrFileEntry(name, path, shape, dtype, unit, sha256)]`(irsim 자체 형. radarsim FileEntry에는 unit이 없음); `metadata_path: Path` |
 | `IrRunResult` | IF-11 | `bundle`; `config_hash`; `input_hash: str`(외부 궤적이 있으면 상태벡터 바이트 포함); `backend_used ∈ {cpu, gpu}`; `warnings: list[(code, detail)]`; `benchmark_path: Path \| None` |
 
@@ -220,8 +220,8 @@
     - enclosures의 물체가 장면에 없음·두 번 적음·부피 ≤ 0 → ConfigError(unknown_object / duplicate_enclosure / enclosure_not_closed)
     - 격자 셀 수 > 4×10⁶ → ConfigError(thermal_grid_too_large), 열 상태(N_f·J_max·8 B × 8) > 4 GB 또는 프레임 온도(K·N_f·4 B) > 1 GB → ConfigError(thermal_memory_too_large)(층 격자 구성 직후, 시간 적분 전)
     - 풀이 중 비유한 온도·음의 온도 → ThermalError(facet_index)
-    - 예열 미수렴 → 경고 THERMAL_NOT_CONVERGED, dlw 없음 → 경고 SKY_LW_ESTIMATED, 얕은 지면층 → 경고 THERMAL_DEPTH_SHALLOW
-- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030, REQ-031, REQ-037
+    - 예열 미수렴 → 경고 THERMAL_NOT_CONVERGED(덜 가라앉은 면의 물체/부품 묶음과 0.1 K 아래로 들 예열 어림, REQ-038), dlw 없음 → 경고 SKY_LW_ESTIMATED, 얕은 지면층 → 경고 THERMAL_DEPTH_SHALLOW
+- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030, REQ-031, REQ-037, REQ-038
 
 ---
 
@@ -434,6 +434,7 @@
 | REQ-035 | IF-02, IF-04 | COVERED |
 | REQ-036 | IF-02, IF-07 | COVERED |
 | REQ-037 | IF-01, IF-05, IF-12 | COVERED |
+| REQ-038 | IF-05 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

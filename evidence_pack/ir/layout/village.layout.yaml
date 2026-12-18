@@ -1,11 +1,12 @@
 # Village from the Blender handoff kit's example assets (REQ-028). assets_root is the kit project folder;
-# village.py passes it on the command line.
+# village.py passes it on the command line. The houses hold indoor air (REQ-037): the rooms are the parts in
+# the asset's enclosure_parts, so the porch canopy stays outside.
 assets_root: KIT_ROOT
 place:
-  - {asset: example_house_a, id: house_w, at_m: [-14.0, 6.0], yaw_deg: 0}
-  - {asset: example_house_a, id: house_c, at_m: [-2.0, 6.0], yaw_deg: 0}
-  - {asset: example_house_a, id: house_e, at_m: [10.0, 6.0], yaw_deg: 15}
-  - {asset: example_house_a, id: house_s, at_m: [16.0, -10.0], yaw_deg: 90}
+  - {asset: example_house_a, id: house_w, at_m: [-14.0, 6.0], yaw_deg: 0, enclosure: {air_changes_per_hour: 0.5}}
+  - {asset: example_house_a, id: house_c, at_m: [-2.0, 6.0], yaw_deg: 0, enclosure: {air_changes_per_hour: 0.5}}
+  - {asset: example_house_a, id: house_e, at_m: [10.0, 6.0], yaw_deg: 15, enclosure: {air_changes_per_hour: 0.5}}
+  - {asset: example_house_a, id: house_s, at_m: [16.0, -10.0], yaw_deg: 90, enclosure: {air_changes_per_hour: 0.5}}
   - asset: example_conifer_a
     id: grove
     scatter:

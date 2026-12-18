@@ -21,10 +21,10 @@
     291.42
   ],
   "opaque": {
-    "seconds": 24.4,
+    "seconds": 48.5,
     "backend": "gpu",
     "warnings": [
-      "THERMAL_NOT_CONVERGED: 2913 facets, max difference 0.278 K"
+      "THERMAL_NOT_CONVERGED: 2913 facets, max difference 0.278 K; far ground 1 (0.278 K), ground 2400 (0.278 K), slabs/slab_inside 256 (0.270 K), slabs/slab_open 256 (0.269 K); a spin-up of about 1604 h would bring them under 0.1 K"
     ],
     "face_temperature_k": {
       "glass_roof": [
@@ -70,10 +70,10 @@
     }
   },
   "clear": {
-    "seconds": 24.7,
+    "seconds": 31.8,
     "backend": "gpu",
     "warnings": [
-      "THERMAL_NOT_CONVERGED: 2913 facets, max difference 0.278 K"
+      "THERMAL_NOT_CONVERGED: 2913 facets, max difference 0.278 K; far ground 1 (0.278 K), ground 2400 (0.278 K), slabs/slab_open 256 (0.269 K), slabs/slab_inside 256 (0.267 K); a spin-up of about 1602 h would bring them under 0.1 K"
     ],
     "face_temperature_k": {
       "glass_roof": [
@@ -119,10 +119,10 @@
     }
   },
   "enclosed": {
-    "seconds": 31.4,
+    "seconds": 39.2,
     "backend": "gpu",
     "warnings": [
-      "THERMAL_NOT_CONVERGED: 2913 facets, max difference 0.554 K"
+      "THERMAL_NOT_CONVERGED: 2913 facets, max difference 0.554 K; slabs/slab_inside 256 (0.554 K), ground 2400 (0.541 K), far ground 1 (0.278 K), slabs/slab_open 256 (0.269 K); a spin-up of about 4326 h would bring them under 0.1 K"
     ],
     "face_temperature_k": {
       "glass_roof": [

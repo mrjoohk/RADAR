@@ -187,3 +187,57 @@ def test_sunlit_fractions_reused_across_spinup_days():
     assert 0.3 * per_day < len(up) <= 1.1 * per_day + 2
     assert len(set(up)) == len(up)                   # never the same direction twice
     assert np.all(np.isfinite(r.t_frames_k))
+
+
+def test_not_converged_report_groups_facets_and_estimates_the_spinup():
+    """REQ-038: the probe difference read twice gives each group a spin-up that brings it under 0.1 K."""
+    from irsim.thermal.model import CONVERGED_K, _not_converged_detail, _unconverged
+
+    day = 86400.0
+    t_a, t_b = 3 * day, 7 * day
+    # ground falls as t^(-1/2) (heat soaking into deep soil), wall as an exponential with a 2-day time constant
+    d_ground = lambda t: 0.6 * math.sqrt(day / t)                             # noqa: E731
+    d_wall = lambda t: 10.0 * math.exp(-t / (2 * day))                        # noqa: E731
+    names = np.array(["ground", "ground", "house/M_Walls", "house/M_Roof"], dtype=object)
+    d_a = np.array([d_ground(t_a), 0.5 * d_ground(t_a), d_wall(t_a), 0.01])
+    d_b = np.array([d_ground(t_b), 0.5 * d_ground(t_b), d_wall(t_b), 0.01])
+    groups, need_h = _unconverged(d_b, (t_a, d_a), t_b, names)
+    by = {g["group"]: g for g in groups}
+    assert set(by) == {"ground", "house/M_Walls"}                              # the roof is already under 0.1 K
+    assert [g["group"] for g in groups] == ["house/M_Walls", "ground"]          # worst first
+    assert by["ground"]["facets"] == 2 and by["ground"]["max_k"] == pytest.approx(d_ground(t_b), abs=1e-3)
+    # exact for the t^(-1/2) tail: 0.6 sqrt(day / t) = 0.1 at t = 36 days
+    assert by["ground"]["spinup_needed_h"] == math.ceil(36 * 24)
+    # an exponential tail is overestimated, never under: the true time is 2 days ln(100) = 9.2 days
+    true_wall_h = 2 * 24 * math.log(10.0 / CONVERGED_K)
+    assert true_wall_h <= by["house/M_Walls"]["spinup_needed_h"] <= 3 * true_wall_h
+    assert need_h == max(g["spinup_needed_h"] for g in groups)
+    text = _not_converged_detail(d_b, groups, need_h)
+    assert text.startswith("3 facets, max difference ")
+    assert "house/M_Walls 1 (" in text and "ground 2 (" in text and f"about {need_h} h" in text
+
+    # a difference that did not shrink has no estimate, and then neither has the run
+    grow = d_b.copy()
+    grow[2] = d_a[2] * 1.5
+    groups, need_h = _unconverged(grow, (t_a, d_a), t_b, names)
+    assert {g["group"]: g["spinup_needed_h"] for g in groups}["house/M_Walls"] is None and need_h is None
+    assert "no estimate" in _not_converged_detail(grow, groups, need_h)
+    # no first reading (spin-up shorter than one step): groups without estimates
+    groups, need_h = _unconverged(d_b, None, t_b, names)
+    assert len(groups) == 2 and need_h is None
+    # more than five groups are cut in the text
+    many = np.array([f"o{i}/p" for i in range(7)], dtype=object)
+    g7, _ = _unconverged(np.full(7, 0.5), (t_a, np.full(7, 0.7)), t_b, many)
+    assert " and 2 more; " in _not_converged_detail(np.full(7, 0.5), g7, None)
+
+
+def test_facet_labels_name_object_parts_backs_and_ground():
+    """REQ-038: object faces are "<object>/<part>"; the back of an exposed face takes its face's name."""
+    from irsim.runner.run import _facet_labels
+
+    facets = SimpleNamespace(n=7, n_object=3, kind=np.array([0, 0, 0, 1, 1, 2, 3], dtype=np.int8),
+                             back_of=np.array([-1, 6, -1, -1, -1, -1, -1]))
+    mesh = SimpleNamespace(object_idx=np.array([0, 0, 1]), part_idx=np.array([0, 1, 0]),
+                           part_names=(("M_Walls", "M_Canopy"), ()), object_ids=("house_1", "rock"))
+    assert list(_facet_labels(facets, mesh)) == ["house_1/M_Walls", "house_1/M_Canopy", "rock", "ground", "ground",
+                                                 "far ground", "house_1/M_Canopy"]

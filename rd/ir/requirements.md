@@ -1226,9 +1226,36 @@
 - Tests:
     Unit:        tests/ir/unit/test_layout.py::test_layout_enclosures_become_thermal_enclosures, ::test_asset_enclosure_parts_fill_in_missing_parts, tests/ir/unit/test_enclosure.py::test_enclosure_parts_leave_out_a_canopy
     Integration: tests/ir/integration/test_layout_integration.py::test_layout_enclosure_reaches_the_thermal_report
-    E2E:         N/A (마을 시연은 다시 돌리지 않음; 쓰는 법은 reports/ir/interop/layout.md)
+    E2E:         N/A (시연: evidence_pack/ir/layout/village.py, 인계 키트 주택 넷에 enclosure)
 - Evidence:
     reports/ir/interop/layout.md
+    evidence_pack/ir/layout/village.json
+
+### REQ-038 — 예열 부족을 부품별로 알리고 필요한 예열을 어림
+- ID: REQ-038
+- Title: 수렴 경고가 덜 가라앉은 면을 물체/부품 이름별로 묶어 알리고, 0.1 K 아래로 들어갈 예열 시간을 어림한다
+- Context: 시연마다 THERMAL_NOT_CONVERGED가 났지만(마을 0.278 K, 온실 0.55 K) 면 수와 최대 차만 있어 어느 물체 때문인지, 예열을 얼마나 늘려야 하는지 알 수 없었습니다.
+- Inputs:
+    예열 탐침(초기 + 10 K 사본)과 본 해의 표면 온도 차 |d|를 두 번 읽음: 첫 프레임 시각 t_b, 그보다 하루의 정수 배 앞이며 예열의 가운데에 가장 가까운 시각 t_a(예열이 이틀보다 짧으면 t_b/2). 시각은 예열 시작부터 잼
+    면 이름: 물체 면 "<물체>/<부품>"(노출 뒷면은 앞면과 층 열 하나를 같이 써서 앞면 이름), 지면 셀 "ground", 먼 지면 "far ground". 탐침은 풀이 열의 앞 표면 온도를 비교함
+- Outputs:
+    report.unconverged: [{group, facets, max_k, spinup_needed_h}] (max_k 큰 순서, |d_b| > 0.1 K인 면만), report.spinup_needed_h(묶음 최댓값, 하나라도 어림이 없으면 None)
+    경고 THERMAL_NOT_CONVERGED 본문: "<n> facets, max difference <x> K; <묶음 다섯까지> (<k> K)…; a spin-up of about <h> h would bring them under 0.1 K"
+- Constraints:
+    꼬리는 d ∝ t^(−p), p = ln(d_a/d_b)/ln(t_b/t_a)로 맞춤: 깊은 땅으로 스미는 열은 t^(−1/2)로 줄고, 지수 꼬리는 길게(안전 쪽으로) 어림됨. 면마다 필요한 예열 t_b·(d_b/0.1)^(1/p)의 묶음 최댓값을 시간으로 올림. 줄지 않은 면(p ≤ 0)이나 첫 읽기가 없으면 어림 없음(None). 수렴한 실행은 report에 unconverged를 두지 않음.
+- Acceptance Criteria:
+    Given t^(−1/2)로 줄어드는 차(1일에 0.6 K)와 시정수 2일의 지수로 줄어드는 차, t_a = 3일, t_b = 7일,
+    When  어림하면,
+    Then  t^(−1/2)는 정확히 36일(864 h)이고, 지수는 참값(2일·ln 100 = 221 h) 이상 그 3배 이하이며, 0.1 K 아래인 면의 묶음은 없다.
+    Given 4 × 1 m 콘크리트 판(concrete_pavement)을 예열 24 h로 P1 실행할 때,
+    When  끝나면,
+    Then  경고와 report.unconverged에 "plate/slab" 2면과 "ground"가 있고, spinup_needed_h로 다시 실행하면 경고 없이 init_sensitivity_k ≤ 0.1 K이다.
+- Tests:
+    Unit:        tests/ir/unit/test_thermal_conduction.py::test_not_converged_report_groups_facets_and_estimates_the_spinup, ::test_facet_labels_name_object_parts_backs_and_ground
+    Integration: tests/ir/integration/test_thermal_solver_integration.py::test_not_converged_warning_names_the_parts_and_a_spinup_that_converges
+    E2E:         N/A (시연: evidence_pack/ir/layout/village.json, evidence_pack/ir/glass/greenhouse_air.json)
+- Evidence:
+    reports/ir/p1_chain/spinup_convergence.md
 
 ---
 

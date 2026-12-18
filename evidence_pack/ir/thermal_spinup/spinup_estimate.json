@@ -1,0 +1,107 @@
+[
+ {
+  "spinup_h": 24.0,
+  "init_sensitivity_k": 1.1925,
+  "unconverged": [
+   {
+    "group": "plate/slab",
+    "facets": 2,
+    "max_k": 1.193,
+    "spinup_needed_h": 371
+   },
+   {
+    "group": "ground",
+    "facets": 576,
+    "max_k": 0.618,
+    "spinup_needed_h": 809
+   },
+   {
+    "group": "far ground",
+    "facets": 1,
+    "max_k": 0.581,
+    "spinup_needed_h": 427
+   }
+  ],
+  "spinup_needed_h": 809,
+  "warning": [
+   "579 facets, max difference 1.193 K; plate/slab 2 (1.193 K), ground 576 (0.618 K), far ground 1 (0.581 K); a spin-up of about 809 h would bring them under 0.1 K"
+  ],
+  "rerun": {
+   "spinup_h": 809.0,
+   "init_sensitivity_k": 0.0625,
+   "unconverged": [],
+   "spinup_needed_h": null,
+   "warning": []
+  }
+ },
+ {
+  "spinup_h": 72.0,
+  "init_sensitivity_k": 0.4324,
+  "unconverged": [
+   {
+    "group": "plate/slab",
+    "facets": 2,
+    "max_k": 0.432,
+    "spinup_needed_h": 423
+   },
+   {
+    "group": "ground",
+    "facets": 576,
+    "max_k": 0.359,
+    "spinup_needed_h": 946
+   },
+   {
+    "group": "far ground",
+    "facets": 1,
+    "max_k": 0.337,
+    "spinup_needed_h": 833
+   }
+  ],
+  "spinup_needed_h": 946,
+  "warning": [
+   "579 facets, max difference 0.432 K; plate/slab 2 (0.432 K), ground 576 (0.359 K), far ground 1 (0.337 K); a spin-up of about 946 h would bring them under 0.1 K"
+  ],
+  "rerun": {
+   "spinup_h": 946.0,
+   "init_sensitivity_k": 0.0466,
+   "unconverged": [],
+   "spinup_needed_h": null,
+   "warning": []
+  }
+ },
+ {
+  "spinup_h": 168.0,
+  "init_sensitivity_k": 0.2479,
+  "unconverged": [
+   {
+    "group": "plate/slab",
+    "facets": 2,
+    "max_k": 0.248,
+    "spinup_needed_h": 711
+   },
+   {
+    "group": "ground",
+    "facets": 576,
+    "max_k": 0.235,
+    "spinup_needed_h": 927
+   },
+   {
+    "group": "far ground",
+    "facets": 1,
+    "max_k": 0.221,
+    "spinup_needed_h": 818
+   }
+  ],
+  "spinup_needed_h": 927,
+  "warning": [
+   "579 facets, max difference 0.248 K; plate/slab 2 (0.248 K), ground 576 (0.235 K), far ground 1 (0.221 K); a spin-up of about 927 h would bring them under 0.1 K"
+  ],
+  "rerun": {
+   "spinup_h": 927.0,
+   "init_sensitivity_k": 0.0492,
+   "unconverged": [],
+   "spinup_needed_h": null,
+   "warning": []
+  }
+ }
+]

@@ -32,6 +32,9 @@ LIT_CACHE_BYTES = 512 * 1024 ** 2
 MEM_STATE_B = 4 * 1024 ** 3
 MEM_FRAMES_B = 1 * 1024 ** 3
 SWINBANK = 5.31e-13
+PROBE_K = 10.0                 # spin-up probe: initial offset of the probe copy (UF-05-07)
+CONVERGED_K = 0.1              # probe difference at the first frame above which the run is not converged
+PROBE_RATE_DAY_S = 86400.0     # REQ-038: the two probe readings are whole days apart (same time of day)
 LIMITS = {"t_air_k": (200.0, 330.0), "wind_mps": (0.0, 60.0), "dni_wm2": (0.0, 1500.0), "dhi_wm2": (0.0, 1500.0),
           "dlw_wm2": (50.0, 600.0)}
 
@@ -493,13 +496,15 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 lit_at: Callable[[SunState], np.ndarray], v_sky: np.ndarray, frame_times: Sequence[datetime],
                 dt_s: float, spinup_h: float, convection: tuple, t_env_mode: str,
                 log: IrRunLog | None = None, backend: str = "cpu", v_sky_sw: np.ndarray | None = None,
-                enclosures=None) -> ThermalResult:
+                enclosures=None, labels: Sequence[str] | None = None) -> ThermalResult:
     """Integrate from first frame − spin-up to the last frame; frame temperatures by linear interpolation.
 
     backend "gpu" keeps the layer states, forcing and step arithmetic on the device (thermal/gpu.py); the
     sun visibility queries and the frame temperatures stay on the host.
     enclosures (thermal/enclosure.py, REQ-031): each enclosure's air is one node, stepped after the facets
     with their new temperatures; the facets see the node's value from the step before.
+    labels (REQ-038): one name per facet (object/part, ground); a not-converged run reports its facets by name
+    with the spin-up that would bring each under CONVERGED_K. None groups the facets by kind.
     """
     log = log if log is not None else IrRunLog()
     nf = facets.n
@@ -555,7 +560,7 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     if np.any(fixed_back):
         T[np.nonzero(fixed_back)[0], lastn[fixed_back]] = [grid.back[r].t_k for r in solved_rows[fixed_back]]
     probe_on = tf[0] > 0
-    Tp = T + 10.0 if probe_on else None
+    Tp = T + PROBE_K if probe_on else None
     if Tp is not None and np.any(fixed_back):
         Tp[np.nonzero(fixed_back)[0], lastn[fixed_back]] = T[np.nonzero(fixed_back)[0], lastn[fixed_back]]
     surf = np.where(air_h, fixed_h - AIR_BASE_K + float(w0["t_air_k"]), fixed_h)
@@ -620,6 +625,11 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     prev_probe = None if probe_state is None else stepper.surface(probe_state)
     prev_air = enc.t_air.copy()
     air_frames = np.zeros((len(frame_times), enc.n))
+    # REQ-038: first of the two probe readings, whole days before the first frame (same time of day) and near the
+    # middle of the spin-up; half the spin-up when it is shorter than two days
+    days = math.floor(0.5 * tf[0] / PROBE_RATE_DAY_S)
+    t_rate = tf[0] - days * PROBE_RATE_DAY_S if days >= 1 else 0.5 * tf[0]
+    probe_a = None
     for step in range(n_steps):
         f_n1 = forcing_with_air(step + 1)
         state, q_s, q_b, stored = advance(state, f_n, f_n1)
@@ -631,10 +641,12 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         surf[rows_x] = stepper.surface(state)
         b_idx, b_val = stepper.back_surface(state)
         surf[b_idx] = b_val
+        t1 = (step + 1) * dt_s
+        if probe_state is not None and probe_a is None and t1 >= t_rate - 1e-9:
+            probe_a = (t1, host(xp.abs(stepper.surface(probe_state) - surf[rows_x])))
         env_new = env_temperature(surf, dev, t_env_mode, f_n1.t_air)
         if enc.n:
             enc.advance(surf, stepper.last_node(state), f_n1.t_air)
-        t1 = (step + 1) * dt_s
         while k_next < len(frame_times) and tf[k_next] <= t1 + 1e-9:
             w = 1.0 - (t1 - tf[k_next]) / dt_s
             t_frames[k_next] = host(((1.0 - w) * prev_surf + w * surf).astype(np.float32))
@@ -643,13 +655,15 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
             if k_next == 0 and probe_state is not None:
                 probe = (1.0 - w) * prev_probe + w * stepper.surface(probe_state)
                 main = (1.0 - w) * prev_surf[rows_x] + w * surf[rows_x]
-                diff = xp.abs(probe - main)
+                diff = host(xp.abs(probe - main))
                 worst = float(diff.max())
                 report["init_sensitivity_k"] = worst
-                if worst > 0.1:
+                if worst > CONVERGED_K:
                     report["converged"] = False
-                    log.warn("THERMAL_NOT_CONVERGED", f"{int(xp.sum(diff > 0.1))} facets, max difference "
-                                                      f"{worst:.3f} K")
+                    names = _facet_groups(facets, labels)[solved_rows]
+                    groups, need_h = _unconverged(diff, probe_a, float(tf[0]), names)
+                    report["unconverged"], report["spinup_needed_h"] = groups, need_h
+                    log.warn("THERMAL_NOT_CONVERGED", _not_converged_detail(diff, groups, need_h))
                 probe_state = None
             k_next += 1
         prev_probe = None if probe_state is None else stepper.surface(probe_state)
@@ -662,6 +676,52 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     if enc.n:
         report["enclosures"] = enc.report(air_frames)
     return ThermalResult(t_frames, env_frames, v_sky, report)
+
+
+def _facet_groups(facets: ThermalFacets, labels) -> np.ndarray:
+    """Name of each facet for the convergence report: the given labels, else its kind."""
+    if labels is not None:
+        return np.asarray(labels, dtype=object)
+    kinds = np.array(["object", "ground", "far ground", "back"], dtype=object)
+    return kinds[np.asarray(facets.kind, dtype=np.int64)]
+
+
+def _unconverged(d_b: np.ndarray, probe_a, t_b: float, names: np.ndarray):
+    """Not-converged facets grouped by name, and the spin-up that would bring them under CONVERGED_K (REQ-038).
+
+    The probe difference is read twice, d_a at t_a and d_b at the first frame t_b (times from the spin-up start).
+    The tail is fitted as d ∝ t^(−p), p = ln(d_a / d_b) / ln(t_b / t_a): heat soaking into deep ground falls as
+    t^(−1/2), and an exponential tail is overestimated, never underestimated. A facet then needs a spin-up of
+    t_b · (d_b / CONVERGED_K)^(1/p). A facet whose difference did not shrink has no estimate (None), and then neither
+    has its group nor the run.
+    """
+    bad = d_b > CONVERGED_K
+    need_s = np.full(d_b.shape, np.nan)
+    if probe_a is not None and 0.0 < probe_a[0] < t_b:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            p = np.log(probe_a[1] / d_b) / math.log(t_b / probe_a[0])
+            ok = bad & np.isfinite(p) & (p > 0.0)
+            need_s[ok] = t_b * np.exp(np.log(d_b[ok] / CONVERGED_K) / p[ok])
+    groups = []
+    for name in np.unique(names[bad]):
+        sel = bad & (names == name)
+        e = need_s[sel]
+        need = None if np.any(~np.isfinite(e)) else int(math.ceil(float(e.max()) / 3600.0))
+        groups.append({"group": str(name), "facets": int(sel.sum()), "max_k": round(float(d_b[sel].max()), 3),
+                       "spinup_needed_h": need})
+    groups.sort(key=lambda g: -g["max_k"])
+    needs = [g["spinup_needed_h"] for g in groups]
+    return groups, (None if None in needs else max(needs))
+
+
+def _not_converged_detail(diff: np.ndarray, groups: list, need_h) -> str:
+    """Warning text: count and worst difference, the worst groups, the spin-up estimate."""
+    top = ", ".join(f"{g['group']} {g['facets']} ({g['max_k']:.3f} K)" for g in groups[:5])
+    more = f" and {len(groups) - 5} more" if len(groups) > 5 else ""
+    tail = (f"a spin-up of about {need_h} h would bring them under {CONVERGED_K} K" if need_h is not None
+            else "the difference did not shrink over the last part of the spin-up, no estimate")
+    return (f"{int(np.sum(diff > CONVERGED_K))} facets, max difference {float(diff.max()):.3f} K; "
+            f"{top}{more}; {tail}")
 
 
 class _EnclosureAir:

@@ -284,8 +284,29 @@ def _thermal(validated: ValidatedIrConfig, frames: FrameSet, mesh, ground, mats,
             log.warn(code, detail)
     result = run_thermal(facets, points, grid, mats, weather, sun_at, lit_at, v_sky, frames.t_utc,
                          g("thermal.dt_s"), spin / 3600.0, (g("thermal.convection.a"), g("thermal.convection.b")),
-                         g("thermal.t_env_mode"), log, backend_kind, v_sky_sw, enclosures)
+                         g("thermal.t_env_mode"), log, backend_kind, v_sky_sw, enclosures,
+                         _facet_labels(facets, mesh))
     return facets, result
+
+
+def _facet_labels(facets, mesh) -> np.ndarray:
+    """Name of each thermal facet for the convergence report (REQ-038): "<object>/<part>" for object faces and
+    the backs of exposed faces (a back shares its face's layer column), "ground" and "far ground" for the rest."""
+    kinds = np.array(["", "ground", "far ground", ""], dtype=object)
+    out = kinds[np.asarray(facets.kind, dtype=np.int64)]
+    n = facets.n_object
+    if n:
+        obj = np.asarray(mesh.object_idx[:n], dtype=np.int64)
+        part = np.asarray(mesh.part_idx[:n], dtype=np.int64)
+        for o, p in set(zip(obj.tolist(), part.tolist())):
+            names = mesh.part_names[o] if o < len(mesh.part_names) else ()
+            label = f"{mesh.object_ids[o]}/{names[p]}" if 0 <= p < len(names) else mesh.object_ids[o]
+            out[:n][(obj == o) & (part == p)] = label
+        if facets.back_of is not None:
+            back = np.asarray(facets.back_of[:n], dtype=np.int64)
+            has = back >= 0
+            out[back[has]] = out[:n][has]
+    return out
 
 
 def _solar_tau_at(mats, mesh):

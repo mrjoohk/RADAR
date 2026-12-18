@@ -5,8 +5,9 @@ Usage: python village.py <kit_root> <work_dir> <out_dir>
 kit_root is a handoff project folder with assets/example_house_a and assets/example_conifer_a built by the kit
 (scripts/build_example.py). village.layout.yaml places four houses and scatters 20 conifers; the base config is
 the diurnal demo's day (NASA POWER, 36 N 127 E, 2026-06-12) at local 00:00 and 12:00, LW0, seen from the south
-at 45 degrees. Outputs: out_dir/village_lwir.png, village.json (placements, run time, mean brightness
-temperature per material, warnings).
+at 45 degrees. The houses hold indoor air (REQ-037). Outputs: out_dir/village_lwir.png, village.json (placements,
+run time, mean brightness temperature per material, indoor air per house, the facets the spin-up left unsettled
+(REQ-038), warnings).
 """
 from __future__ import annotations
 
@@ -23,7 +24,9 @@ sys.path[:0] = [str(REPO / "src"), str(REPO / "evidence_pack/ir/p1_chain/diurnal
 from make_demo import EXTINCTION, SENSOR, TIMES, WEATHER_CSV  # noqa: E402
 
 from irsim.interop.layout import place_assets, write_config  # noqa: E402
+from irsim.config.validate import parse_utc  # noqa: E402
 from irsim.runner.run import run_ir_scenario  # noqa: E402
+from irsim.thermal.model import load_weather  # noqa: E402
 
 RUN_TIMES = {"00h": TIMES[0], "12h": TIMES[4]}
 
@@ -84,6 +87,15 @@ def main():
              "backend": meta.get("backend_used"), "materials": {},
              "warnings": [w["code"] + ": " + w["detail"] for w in meta["warnings"]
                           if w["code"] != "UNVALIDATED_MATERIAL"]}
+    th = meta["thermal"]
+    stats["enclosures"] = {k: {"volume_m3": round(v["volume_m3"], 2), "parts": next(
+        e.get("parts") for e in cfg["thermal"]["enclosures"] if e["object"] == k),
+        "air_k": dict(zip(RUN_TIMES, (round(x, 2) for x in v["air_k"])))} for k, v in th.get("enclosures", {}).items()}
+    w = load_weather(WEATHER_CSV, parse_utc("time", RUN_TIMES["00h"]), parse_utc("time", RUN_TIMES["12h"]))
+    stats["outdoor_air_k"] = {k: round(w.at((parse_utc("time", t) - w.t0).total_seconds())["t_air_k"], 2)
+                              for k, t in RUN_TIMES.items()}
+    stats["init_sensitivity_k"] = round(th["init_sensitivity_k"], 3)
+    stats["unconverged"], stats["spinup_needed_h"] = th.get("unconverged", []), th.get("spinup_needed_h")
     for f, key in enumerate(RUN_TIMES):
         for i in np.unique(mid[f]):
             if i < 0:
