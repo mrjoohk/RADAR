@@ -510,6 +510,9 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     spin-up), the day-mean node profile of every adiabatic- or fixed-back column is replaced by its steady profile
     (uniform at the day-mean surface temperature; linear in thermal resistance to a fixed back), the diurnal swing
     kept. The probe copy gets the same treatment, so the convergence check still measures what is left.
+    The probe copy has its own enclosure air nodes, also started PROBE_K warmer, and they are compared with the
+    facets (REQ-040). The check scales each probe difference by max(1, |last-day mean − start| / PROBE_K): the
+    start error a value actually had, so report.start_memory_k (and the warning) is never below init_sensitivity_k.
     """
     log = log if log is not None else IrRunLog()
     nf = facets.n
@@ -546,7 +549,8 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     t_start = t_first - timedelta(hours=spinup_h)
     tf = np.array([(t - t_start).total_seconds() for t in frame_times])
     n_steps = int(math.ceil(tf[-1] / dt_s - 1e-9))
-    report = {"converged": True, "init_sensitivity_k": 0.0, "energy_residual_rel": 0.0, "n_steps": n_steps}
+    report = {"converged": True, "init_sensitivity_k": 0.0, "start_memory_k": 0.0, "energy_residual_rel": 0.0,
+              "n_steps": n_steps}
     if solved_rows.size == 0:
         air = [weather.at((t - weather.t0).total_seconds())["t_air_k"] for t in frame_times]
         t_frames = np.stack([fixed_at(a) for a in air]).astype(np.float32)
@@ -612,12 +616,17 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                                convection, log, report, v_sw_x)
 
     enc = _EnclosureAir(enclosures, facets, grid, solved_rows, w0["t_air_k"], dt_s, xp, v_sky_x, eps)
+    # REQ-040: the probe copy has its own air nodes, started PROBE_K warmer like its layers
+    enc_p = (_EnclosureAir(enclosures, facets, grid, solved_rows, w0["t_air_k"] + PROBE_K, dt_s, xp, v_sky_x, eps)
+             if enc.n and probe_on else None)
 
-    def forcing_with_air(step):
-        return enc.apply(forcing_at(step), t_env)
+    def forcing_pair(step):
+        """(forcing of the main solution, forcing of the probe copy or None) at one step."""
+        base = forcing_at(step)
+        return enc.apply(base, t_env), (None if enc_p is None else enc_p.apply(base, t_env))
 
     stepper = Stepper(grid, solved_rows, eps, dt_s, back_index)
-    f_n = forcing_with_air(0)
+    f_n, fp_n = forcing_pair(0)
     t_frames = np.zeros((len(frame_times), nf), dtype=np.float32)
     env_frames = np.zeros(len(frame_times))
     resid = xp.zeros(R)
@@ -640,13 +649,18 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
     t_rate = tf[0] - days * PROBE_RATE_DAY_S if days >= 1 else 0.5 * (t_c + tf[0])
     probe_a = None
     report["mean_resets"] = n_reset
+    prev_air_p = None if enc_p is None else enc_p.t_air.copy()
+    air_names = [f"{n} (air)" for n in enc.e.names] if enc.n else []
+    # REQ-040: surface (and air) means over the last day before the first frame, to size the start error
+    t_mean0 = tf[0] - min(PROBE_RATE_DAY_S, tf[0])
+    mean_acc = {"s": None, "a": None, "n": 0}
     for step in range(n_steps):
-        f_n1 = forcing_with_air(step + 1)
+        f_n1, fp_n1 = forcing_pair(step + 1)
         state, q_s, q_b, stored = advance(state, f_n, f_n1)
         resid += (q_s + q_b) * dt_s - stored
         gross += xp.abs(q_s) * dt_s
         if probe_state is not None:
-            probe_state = advance(probe_state, f_n, f_n1)[0]
+            probe_state = advance(probe_state, f_n if fp_n is None else fp_n, f_n1 if fp_n1 is None else fp_n1)[0]
         if n_reset and (step + 1) * dt_s <= t_c + 1e-9:
             resets.add(state, probe_state)
             if (step + 1) * dt_s >= resets.done * PROBE_RATE_DAY_S + PROBE_RATE_DAY_S - 1e-9:
@@ -656,11 +670,23 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
         b_idx, b_val = stepper.back_surface(state)
         surf[b_idx] = b_val
         t1 = (step + 1) * dt_s
-        if probe_state is not None and probe_a is None and t1 >= t_rate - 1e-9:
-            probe_a = (t1, host(xp.abs(stepper.surface(probe_state) - surf[rows_x])))
         env_new = env_temperature(surf, dev, t_env_mode, f_n1.t_air)
         if enc.n:
             enc.advance(surf, stepper.last_node(state), f_n1.t_air)
+        if enc_p is not None and probe_state is not None:
+            surf_p = fixed_at(f_n1.t_air)
+            surf_p[rows_x] = stepper.surface(probe_state)
+            pb_idx, pb_val = stepper.back_surface(probe_state)
+            surf_p[pb_idx] = pb_val
+            enc_p.advance(surf_p, stepper.last_node(probe_state), f_n1.t_air)
+        if probe_state is not None and t_mean0 + 1e-9 < t1 <= tf[0] + 1e-9:
+            s_now = surf[rows_x]
+            mean_acc["s"] = s_now.copy() if mean_acc["s"] is None else mean_acc["s"] + s_now
+            mean_acc["a"] = enc.t_air.copy() if mean_acc["a"] is None else mean_acc["a"] + enc.t_air
+            mean_acc["n"] += 1
+        if probe_state is not None and probe_a is None and t1 >= t_rate - 1e-9:
+            d_air = np.abs(enc_p.t_air - enc.t_air) if enc_p is not None else np.empty(0)
+            probe_a = (t1, np.concatenate([host(xp.abs(stepper.surface(probe_state) - surf[rows_x])), d_air]))
         while k_next < len(frame_times) and tf[k_next] <= t1 + 1e-9:
             w = 1.0 - (t1 - tf[k_next]) / dt_s
             t_frames[k_next] = host(((1.0 - w) * prev_surf + w * surf).astype(np.float32))
@@ -670,21 +696,31 @@ def run_thermal(facets: ThermalFacets, points: np.ndarray, grid: LayerGrid, mate
                 probe = (1.0 - w) * prev_probe + w * stepper.surface(probe_state)
                 main = (1.0 - w) * prev_surf[rows_x] + w * surf[rows_x]
                 diff = host(xp.abs(probe - main))
-                worst = float(diff.max())
-                report["init_sensitivity_k"] = worst
+                if enc_p is not None:                       # REQ-040: the air nodes are compared too
+                    air_p = (1.0 - w) * prev_air_p + w * enc_p.t_air
+                    diff = np.concatenate([diff, np.abs(air_p - air_frames[k_next])])
+                report["init_sensitivity_k"] = float(diff.max())
+                scale = _start_scale(mean_acc, enc_p is not None, float(w0["t_air_k"]), host, diff.size)
+                memory = diff * scale
+                worst = float(memory.max())
+                report["start_memory_k"] = worst
                 if worst > CONVERGED_K:
                     report["converged"] = False
-                    names = _facet_groups(facets, labels)[solved_rows]
-                    groups, need_h = _unconverged(diff, probe_a, float(tf[0]), names, t_c)
+                    names = np.concatenate([_facet_groups(facets, labels)[solved_rows],
+                                            np.array(air_names if enc_p is not None else [], dtype=object)])
+                    scaled_a = None if probe_a is None else (probe_a[0], probe_a[1] * scale)
+                    groups, need_h = _unconverged(memory, scaled_a, float(tf[0]), names, t_c)
                     report["unconverged"], report["spinup_needed_h"] = groups, need_h
-                    log.warn("THERMAL_NOT_CONVERGED", _not_converged_detail(diff, groups, need_h))
-                probe_state = None
+                    log.warn("THERMAL_NOT_CONVERGED", _not_converged_detail(memory, groups, need_h,
+                                                                            report["init_sensitivity_k"]))
+                probe_state, enc_p = None, None
             k_next += 1
         prev_probe = None if probe_state is None else stepper.surface(probe_state)
         prev_surf, prev_env = surf.copy(), env_new
         prev_air = enc.t_air.copy()
+        prev_air_p = None if enc_p is None else enc_p.t_air.copy()
         t_env = env_new
-        f_n = f_n1
+        f_n, fp_n = f_n1, (None if enc_p is None else fp_n1)
     rel = xp.abs(resid) / xp.maximum(gross, 1e-300)
     report["energy_residual_rel"] = float(rel.max())
     if enc.n:
@@ -776,13 +812,27 @@ def _unconverged(d_b: np.ndarray, probe_a, t_b: float, names: np.ndarray, t_0: f
     return groups, (None if None in needs else max(needs))
 
 
-def _not_converged_detail(diff: np.ndarray, groups: list, need_h) -> str:
-    """Warning text: count and worst difference, the worst groups, the spin-up estimate."""
+def _start_scale(acc: dict, with_air: bool, t_start: float, host, size: int) -> np.ndarray:
+    """max(1, |last-day mean − start temperature| / PROBE_K) per compared value (REQ-040).
+
+    The probe tells how much of a PROBE_K start error is left; a facet whose start was off by more (a slab under
+    glass starts at the air temperature, some 35 K below its mean) keeps proportionally more of it.
+    """
+    if not acc["n"]:
+        return np.ones(size)
+    parts = [host(acc["s"]) / acc["n"]] + ([acc["a"] / acc["n"]] if with_air else [])
+    off = np.abs(np.concatenate(parts) - t_start)
+    return np.maximum(1.0, off / PROBE_K)
+
+
+def _not_converged_detail(diff: np.ndarray, groups: list, need_h, probe_k: float | None = None) -> str:
+    """Warning text: count and worst start memory, the worst groups, the spin-up estimate."""
     top = ", ".join(f"{g['group']} {g['facets']} ({g['max_k']:.3f} K)" for g in groups[:5])
     more = f" and {len(groups) - 5} more" if len(groups) > 5 else ""
     tail = (f"a spin-up of about {need_h} h would bring them under {CONVERGED_K} K" if need_h is not None
             else "the difference did not shrink over the last part of the spin-up, no estimate")
-    return (f"{int(np.sum(diff > CONVERGED_K))} facets, max difference {float(diff.max()):.3f} K; "
+    probe = "" if probe_k is None else f" (probe {probe_k:.3f} K for a {PROBE_K:g} K start offset)"
+    return (f"{int(np.sum(diff > CONVERGED_K))} facets, max remaining start error {float(diff.max()):.3f} K{probe}; "
             f"{top}{more}; {tail}")
 
 

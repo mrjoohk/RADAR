@@ -8,8 +8,9 @@ Scenes
   plate       P1 test scene: 4 x 1 m concrete_pavement plate on soil_dry (1 m cells, 24 x 24 m), dt 300 s
   greenhouse  greenhouse_air.py's glass shell with its air (1 change per hour) and two concrete slabs, dt 300 s
 Runs: reference spin-up (plate 1500 h, greenhouse 2000 h) without resets; 48 and 168 h (plate also 96 h) with and
-without resets. Outputs: out_dir/mean_reset.json (per run: resets, init_sensitivity_k, warning; plate: max and mean
-|brightness temperature - reference|; greenhouse: face means and enclosure air minus reference).
+without resets. Outputs: out_dir/mean_reset.json (per run: resets, init_sensitivity_k, start_memory_k (REQ-040),
+warning; plate: max and mean |brightness temperature - reference|; greenhouse: face means and enclosure air minus
+reference).
 """
 from __future__ import annotations
 
@@ -62,6 +63,7 @@ def greenhouse(weather: Path, spin: float, reset: bool):
 
 def summary(th, warnings):
     return {"resets": th["mean_resets"], "init_sensitivity_k": round(th["init_sensitivity_k"], 4),
+            "start_memory_k": round(th["start_memory_k"], 4),
             "warning": [x for c, x in warnings if c == "THERMAL_NOT_CONVERGED"]}
 
 

@@ -21,7 +21,7 @@
     291.42
   ],
   "opaque": {
-    "seconds": 35.9,
+    "seconds": 35.7,
     "backend": "gpu",
     "warnings": [],
     "face_temperature_k": {
@@ -68,7 +68,7 @@
     }
   },
   "clear": {
-    "seconds": 35.5,
+    "seconds": 32.8,
     "backend": "gpu",
     "warnings": [],
     "face_temperature_k": {
@@ -115,9 +115,11 @@
     }
   },
   "enclosed": {
-    "seconds": 46.0,
+    "seconds": 49.9,
     "backend": "gpu",
-    "warnings": [],
+    "warnings": [
+      "THERMAL_NOT_CONVERGED: 324 facets, max remaining start error 0.183 K (probe 0.078 K for a 10 K start offset); slabs/slab_inside 256 (0.183 K), ground 68 (0.108 K); a spin-up of about 311 h would bring them under 0.1 K"
+    ],
     "face_temperature_k": {
       "glass_roof": [
         287.17,

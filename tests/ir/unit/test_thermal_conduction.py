@@ -213,7 +213,7 @@ def test_not_converged_report_groups_facets_and_estimates_the_spinup():
     assert true_wall_h <= by["house/M_Walls"]["spinup_needed_h"] <= 3 * true_wall_h
     assert need_h == max(g["spinup_needed_h"] for g in groups)
     text = _not_converged_detail(d_b, groups, need_h)
-    assert text.startswith("3 facets, max difference ")
+    assert text.startswith("3 facets, max remaining start error ")
     assert "house/M_Walls 1 (" in text and "ground 2 (" in text and f"about {need_h} h" in text
 
     # a difference that did not shrink has no estimate, and then neither has the run
@@ -277,3 +277,15 @@ def test_mean_reset_replaces_the_day_mean_profile_and_keeps_the_swing():
     plan.apply([x.copy() for x in states[-1]], probe)
     np.testing.assert_allclose(probe[0], np.full((3, 2), 311.0))
     assert not _ResetPlan([conv], np).any
+
+
+def test_start_scale_grows_with_the_start_error_and_never_shrinks():
+    """REQ-040: max(1, |last-day mean − start| / 10 K) per facet and per air node; no samples → 1."""
+    from irsim.thermal.model import _start_scale
+
+    acc = {"s": np.array([2 * 290.0, 2 * 310.0, 2 * 325.0]), "a": np.array([2 * 305.0]), "n": 2}
+    np.testing.assert_allclose(_start_scale(acc, True, 290.0, lambda a: a, 4), [1.0, 2.0, 3.5, 1.5])
+    np.testing.assert_allclose(_start_scale(acc, False, 290.0, lambda a: a, 3), [1.0, 2.0, 3.5])
+    np.testing.assert_allclose(_start_scale(acc, False, 330.0, lambda a: a, 3), [4.0, 2.0, 1.0])   # below start
+    np.testing.assert_array_equal(_start_scale({"s": None, "a": None, "n": 0}, True, 290.0, lambda a: a, 5),
+                                  np.ones(5))

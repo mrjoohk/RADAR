@@ -1240,7 +1240,7 @@
     면 이름: 물체 면 "<물체>/<부품>"(노출 뒷면은 앞면과 층 열 하나를 같이 써서 앞면 이름), 지면 셀 "ground", 먼 지면 "far ground". 탐침은 풀이 열의 앞 표면 온도를 비교함
 - Outputs:
     report.unconverged: [{group, facets, max_k, spinup_needed_h}] (max_k 큰 순서, |d_b| > 0.1 K인 면만), report.spinup_needed_h(묶음 최댓값, 하나라도 어림이 없으면 None)
-    경고 THERMAL_NOT_CONVERGED 본문: "<n> facets, max difference <x> K; <묶음 다섯까지> (<k> K)…; a spin-up of about <h> h would bring them under 0.1 K"
+    경고 THERMAL_NOT_CONVERGED 본문: "<n> facets, max difference <x> K; <묶음 다섯까지> (<k> K)…; a spin-up of about <h> h would bring them under 0.1 K"(REQ-040부터 차는 시작 오차로 키운 값이고 "max remaining start error"로 적음)
 - Constraints:
     꼬리는 d ∝ t^(−p), p = ln(d_a/d_b)/ln(t_b/t_a)로 맞춤: 깊은 땅으로 스미는 열은 t^(−1/2)로 줄고, 지수 꼬리는 길게(안전 쪽으로) 어림됨. 면마다 필요한 예열 t_b·(d_b/0.1)^(1/p)의 묶음 최댓값을 시간으로 올림. 줄지 않은 면(p ≤ 0)이나 첫 읽기가 없으면 어림 없음(None). 수렴한 실행은 report에 unconverged를 두지 않음.
 - Acceptance Criteria:
@@ -1287,6 +1287,36 @@
 - Evidence:
     reports/ir/p1_chain/spinup_convergence.md
     evidence_pack/ir/thermal_spinup/mean_reset.json
+
+### REQ-040 — 탐침의 공기 노드와 시작 오차로 키운 수렴 판정
+- ID: REQ-040
+- Title: 탐침 사본이 자기 공간 공기를 갖고, 수렴 판정은 탐침 차를 실제 시작 오차의 크기로 키워서 한다
+- Context: REQ-039 뒤 유리 온실(예열 168 h)은 경고가 없었지만 긴 예열 기준보다 안 바닥이 0.28 K 낮았습니다. 탐침은 공기 노드를 본 해와 같이 써서 바닥·공기가 함께 데워지는 몫을 못 보았고(탐침 차 0.022 K), 탐침의 10 K 시작 오차는 그 바닥의 실제 시작 오차(기온 대 평형, 약 35 K)보다 작았습니다.
+- Inputs:
+    thermal.enclosures가 있을 때 탐침 사본의 공간 공기 노드(시작 T_air + 10 K), 탐침 힘은 그 공기와 탐침의 T_mrt로 덮어씀
+    첫 프레임 앞 하루(예열이 하루보다 짧으면 예열 전체)의 표면·공기 평균 m, 시작 온도 T_0(예열 시작 시각 기온)
+- Outputs:
+    비교 값: 풀이 열의 앞 표면과 공간 공기 노드("<공간> (air)" 묶음)
+    report.init_sensitivity_k = 탐침 차 d의 최댓값(그대로), report.start_memory_k = max(d·max(1, |m − T_0| / 10 K))
+    경고 THERMAL_NOT_CONVERGED와 REQ-038의 묶음·어림은 d·max(1, |m − T_0| / 10 K)로 판정(> 0.1 K), 본문 "<n> facets, max remaining start error <x> K (probe <y> K for a 10 K start offset); …"
+- Constraints:
+    배율은 1 아래로 내려가지 않아 판정이 REQ-039보다 느슨해지지 않음. m은 아직 덜 가라앉은 값이라 실제 시작 오차를 작게 잡을 수 있음(시연에서 실제 차의 0.5 ~ 0.9배).
+- Acceptance Criteria:
+    Given 표면 하루 평균 290·310·325 K와 공기 평균 305 K, 시작 290 K,
+    When  배율을 구하면,
+    Then  1, 2, 3.5, 1.5이고 표본이 없으면 모두 1이다.
+    Given 유리 껍질 공간과 콘크리트 판의 P1 장면, 예열 24 h,
+    When  실행하면,
+    Then  경고와 report.unconverged에 "glasshouse (air)"와 "slab/slab"이 있고 start_memory_k ≥ init_sensitivity_k > 0.1 K이다. 예열 96 h(리셋 2번)이면 판의 남은 시작 오차가 탐침 차의 1.5배를 넘는다.
+    Given 같은 장면을 CPU와 GPU로,
+    When  실행하면,
+    Then  init_sensitivity_k와 start_memory_k가 1e-6 K 안에서 같고 미수렴 묶음이 같다.
+- Tests:
+    Unit:        tests/ir/unit/test_thermal_conduction.py::test_start_scale_grows_with_the_start_error_and_never_shrinks
+    Integration: tests/ir/integration/test_enclosure_integration.py::test_probe_has_its_own_air_and_the_start_error_sizes_the_warning, ::test_enclosed_air_cpu_gpu_identical
+    E2E:         N/A (시연: evidence_pack/ir/thermal_spinup/mean_reset.json, greenhouse_air.json)
+- Evidence:
+    reports/ir/p1_chain/spinup_convergence.md
 
 ---
 

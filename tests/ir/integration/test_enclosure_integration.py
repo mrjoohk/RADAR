@@ -79,6 +79,10 @@ def test_enclosed_air_cpu_gpu_identical(tmp_path):
     assert np.max(np.abs(fc - fg)) <= 1e-4
     a, b = mc["thermal"]["enclosures"]["glasshouse"]["air_k"], mg["thermal"]["enclosures"]["glasshouse"]["air_k"]
     assert np.max(np.abs(np.array(a) - np.array(b))) <= 1e-9
+    for key in ("init_sensitivity_k", "start_memory_k"):            # REQ-040: the probe's air on both backends
+        assert mg["thermal"][key] == pytest.approx(mc["thermal"][key], abs=1e-6)
+    assert [g["group"] for g in mc["thermal"].get("unconverged", [])] == \
+        [g["group"] for g in mg["thermal"].get("unconverged", [])]
 
 
 def test_enclosure_of_unknown_object_is_a_config_error(tmp_path):
@@ -87,3 +91,29 @@ def test_enclosure_of_unknown_object_is_a_config_error(tmp_path):
     with pytest.raises(ConfigError, match="unknown_object") as e:
         _run(tmp_path, "bad", [{"object": "barn", "air_changes_per_hour": 1.0}])
     assert e.value.key == "thermal.enclosures[0].object"
+
+
+def test_probe_has_its_own_air_and_the_start_error_sizes_the_warning(tmp_path):
+    """REQ-040: the probe copy carries its own glasshouse air (+10 K at the start) and the air is compared like a
+    facet ("glasshouse (air)", 24 h spin-up). The warning uses the probe difference scaled by how far each value's
+    last-day mean is from the start temperature, never below the probe difference: after a 96 h spin-up the slab
+    under glass, which starts at the air temperature far below its mean, keeps more than 1.5 times the probe's."""
+    _, meta, _ = _run(tmp_path, "air", ENC)
+    th = meta["thermal"]
+    assert not th["converged"]
+    groups = {g["group"]: g for g in th["unconverged"]}
+    assert "glasshouse (air)" in groups and "slab/slab" in groups
+    assert th["start_memory_k"] >= th["init_sensitivity_k"] > 0.1
+    warn = [w["detail"] for w in meta["warnings"] if w["code"] == "THERMAL_NOT_CONVERGED"]
+    assert len(warn) == 1 and "glasshouse (air)" in warn[0] and "for a 10 K start offset" in warn[0]
+
+    d = tmp_path / "long"
+    d.mkdir()
+    cfg = p1_config(d, times=("2026-06-23T03:30:00Z",), objects=_scene(tmp_path), weather_hours=108.0)
+    cfg["thermal"].update(enclosures=ENC, spinup_h=96.0)
+    run_ir_scenario(cfg, d / "run", backend="cpu")
+    th = json.loads((d / "run" / "metadata.json").read_text(encoding="utf-8"))["thermal"]
+    groups = {g["group"]: g for g in th["unconverged"]}
+    assert th["mean_resets"] == 2
+    assert groups["slab/slab"]["max_k"] == pytest.approx(th["start_memory_k"], abs=1e-3)
+    assert th["start_memory_k"] > 1.5 * th["init_sensitivity_k"], (th["start_memory_k"], th["init_sensitivity_k"])

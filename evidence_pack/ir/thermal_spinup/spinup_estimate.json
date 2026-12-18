@@ -24,7 +24,7 @@
   ],
   "spinup_needed_h": 809,
   "warning": [
-   "579 facets, max difference 1.193 K; plate/slab 2 (1.193 K), ground 576 (0.618 K), far ground 1 (0.581 K); a spin-up of about 809 h would bring them under 0.1 K"
+   "579 facets, max remaining start error 1.193 K (probe 1.193 K for a 10 K start offset); plate/slab 2 (1.193 K), ground 576 (0.618 K), far ground 1 (0.581 K); a spin-up of about 809 h would bring them under 0.1 K"
   ],
   "rerun": {
    "spinup_h": 809.0,
@@ -59,7 +59,7 @@
   ],
   "spinup_needed_h": 946,
   "warning": [
-   "579 facets, max difference 0.432 K; plate/slab 2 (0.432 K), ground 576 (0.359 K), far ground 1 (0.337 K); a spin-up of about 946 h would bring them under 0.1 K"
+   "579 facets, max remaining start error 0.432 K (probe 0.432 K for a 10 K start offset); plate/slab 2 (0.432 K), ground 576 (0.359 K), far ground 1 (0.337 K); a spin-up of about 946 h would bring them under 0.1 K"
   ],
   "rerun": {
    "spinup_h": 946.0,
@@ -94,7 +94,7 @@
   ],
   "spinup_needed_h": 927,
   "warning": [
-   "579 facets, max difference 0.248 K; plate/slab 2 (0.248 K), ground 576 (0.235 K), far ground 1 (0.221 K); a spin-up of about 927 h would bring them under 0.1 K"
+   "579 facets, max remaining start error 0.248 K (probe 0.248 K for a 10 K start offset); plate/slab 2 (0.248 K), ground 576 (0.235 K), far ground 1 (0.221 K); a spin-up of about 927 h would bring them under 0.1 K"
   ],
   "rerun": {
    "spinup_h": 927.0,
