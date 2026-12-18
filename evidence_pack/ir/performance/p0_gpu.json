@@ -1,0 +1,33 @@
+{
+ "stages": {
+  "prepare": 0.24805860000196844,
+  "render": 1.4015118000097573,
+  "radiometry": 0.7198158000246622,
+  "sensor": 0.2108870999654755,
+  "write": 0.002569599950220436,
+  "total": 2.665060400031507
+ },
+ "total_s": 2.665060400031507,
+ "peak_rss_bytes": 3701870592,
+ "gpu_pool_bytes": 3044575232,
+ "hardware": {
+  "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+  "logical_cpus": 16,
+  "ram_bytes": 66095271936,
+  "gpu": true,
+  "gpu_name": "NVIDIA GeForce RTX 5080",
+  "gpu_memory_bytes": 17066360832
+ },
+ "limits": {
+  "total": 5.0,
+  "peak_rss_bytes": 8589934592
+ },
+ "pass": true,
+ "n_warmup": 1,
+ "n_repeat": 5,
+ "backend_used": "gpu",
+ "case": "p0_gpu",
+ "phase": "P0",
+ "backend_requested": "gpu",
+ "box_material": "armor_olive"
+}

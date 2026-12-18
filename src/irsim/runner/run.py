@@ -8,11 +8,11 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import math
 import re
 import shutil
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
@@ -520,6 +520,55 @@ def run_ir_scenario(config: dict | Path | str, output_dir: Path | str, state_vec
 
 
 # ------------------------------------------------------------------ UF-11-06
+def _hardware(device_probe: Callable[[], bool]) -> dict:
+    """CPU name, logical CPUs, RAM and (if probed) the GPU name and memory, for benchmark.json (REQ-019)."""
+    import os
+    import platform
+
+    cpu = platform.processor()
+    ram = 0
+    if sys.platform == "win32":
+        import ctypes
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"HARDWARE\DESCRIPTION\System\CentralProcessor\0") as k:
+                cpu = str(winreg.QueryValueEx(k, "ProcessorNameString")[0]).strip()
+        except OSError:
+            pass
+
+        class _Mem(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + \
+                       [(n, ctypes.c_ulonglong) for n in ("total", "avail", "tp", "ap", "tv", "av", "ext")]
+        m = _Mem()
+        m.length = ctypes.sizeof(_Mem)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(m)):
+            ram = int(m.total)
+    elif hasattr(os, "sysconf"):
+        try:
+            ram = int(os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES"))
+        except (ValueError, OSError):
+            ram = 0
+    hw = {"cpu": cpu or "unknown", "logical_cpus": os.cpu_count() or 0, "ram_bytes": ram, "gpu": bool(device_probe())}
+    if hw["gpu"]:
+        import cupy as cp
+        p = cp.cuda.runtime.getDeviceProperties(0)
+        name = p["name"]
+        hw.update(gpu_name=name.decode() if isinstance(name, bytes) else str(name), gpu_memory_bytes=int(p["totalGlobalMem"]))
+    return hw
+
+
+def judge_benchmark(stages: dict, peak_rss_bytes: int | None, limits: dict | None) -> bool | None:
+    """REQ-019 verdict: every limited stage median (s) and peak_rss_bytes within its limit; None without limits.
+
+    limits maps stage names (prepare, render, …, total) to seconds and may hold peak_rss_bytes. A limited value
+    that was not measured fails.
+    """
+    if not limits:
+        return None
+    measured = dict(stages, peak_rss_bytes=peak_rss_bytes)
+    return all(measured.get(k) is not None and measured[k] <= v for k, v in limits.items())
+
+
 def run_benchmark(config: dict | Path | str, output_dir: Path | str, n_warmup: int = 1, n_repeat: int = 5,
                   limits: dict | None = None, device_probe: Callable[[], bool] = probe_gpu) -> Path:
     """Median stage times and peak RSS over repeated runs → benchmark.json (UF-11-06; limits pend Q-06)."""
@@ -528,21 +577,24 @@ def run_benchmark(config: dict | Path | str, output_dir: Path | str, n_warmup: i
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     samples: dict[str, list] = {}
+    hw = _hardware(device_probe)
+    pool_peak = 0
     with tempfile.TemporaryDirectory() as tmp:
         for i in range(n_warmup + n_repeat):
             r = run_ir_scenario(config, Path(tmp) / f"run{i}", device_probe=device_probe)
+            if hw["gpu"] and r.backend_used == "gpu":
+                import cupy as cp
+                pool_peak = max(pool_peak, int(cp.get_default_memory_pool().total_bytes()))
             if i >= n_warmup:
                 t = json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))["timing_s"]
                 for k, v in t.items():
                     samples.setdefault(k, []).append(v)
     stages = {k: statistics.median(v) for k, v in samples.items()}
     rss = _peak_rss()
-    verdict = None
-    if limits:
-        verdict = all(stages.get(k, math.inf) <= v for k, v in limits.items())
+    verdict = judge_benchmark(stages, rss or None, limits)
     doc = {"stages": stages, "total_s": stages.get("total"), "peak_rss_bytes": rss or None,
-           "hardware": {"gpu": bool(device_probe())}, "limits": limits, "pass": verdict,
-           "n_warmup": n_warmup, "n_repeat": n_repeat}
+           "gpu_pool_bytes": pool_peak or None, "hardware": hw, "limits": limits, "pass": verdict,
+           "n_warmup": n_warmup, "n_repeat": n_repeat, "backend_used": r.backend_used}
     path = out / "benchmark.json"
     path.write_text(json.dumps(doc, indent=1), encoding="utf-8")
     return path

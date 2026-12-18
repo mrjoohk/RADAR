@@ -1,0 +1,167 @@
+{
+ "p0_gpu": {
+  "total_s": 2.67,
+  "stages_s": {
+   "prepare": 0.25,
+   "render": 1.4,
+   "radiometry": 0.72,
+   "sensor": 0.21,
+   "write": 0.0,
+   "total": 2.67
+  },
+  "peak_rss_gb": 3.45,
+  "gpu_pool_gb": 2.84,
+  "backend_used": "gpu",
+  "runs": "1+5",
+  "box_material": "armor_olive",
+  "limits": {
+   "total": 5.0,
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ },
+ "p0_cpu": {
+  "total_s": 33.36,
+  "stages_s": {
+   "prepare": 0.26,
+   "render": 5.79,
+   "radiometry": 19.35,
+   "sensor": 7.85,
+   "write": 0.0,
+   "total": 33.36
+  },
+  "peak_rss_gb": 1.73,
+  "gpu_pool_gb": 0.0,
+  "backend_used": "cpu",
+  "runs": "1+5",
+  "box_material": "armor_olive",
+  "limits": {
+   "total": 120.0,
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ },
+ "p1_gpu_steel": {
+  "total_s": 60.93,
+  "stages_s": {
+   "prepare": 9.8,
+   "render": 24.07,
+   "radiometry": 23.76,
+   "sensor": 2.4,
+   "write": 0.08,
+   "total": 60.93
+  },
+  "peak_rss_gb": 3.58,
+  "gpu_pool_gb": 4.62,
+  "backend_used": "gpu",
+  "runs": "1+5",
+  "box_material": "armor_olive",
+  "limits": {
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ },
+ "p1_gpu_concrete": {
+  "total_s": 66.68,
+  "stages_s": {
+   "prepare": 12.26,
+   "render": 25.14,
+   "radiometry": 25.67,
+   "sensor": 2.48,
+   "write": 0.09,
+   "total": 66.68
+  },
+  "peak_rss_gb": 3.58,
+  "gpu_pool_gb": 4.82,
+  "backend_used": "gpu",
+  "runs": "1+5",
+  "box_material": "concrete_pavement",
+  "limits": {
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ },
+ "p1_cpu_steel": {
+  "total_s": 1280.98,
+  "stages_s": {
+   "prepare": 404.74,
+   "render": 93.99,
+   "radiometry": 770.14,
+   "sensor": 11.13,
+   "write": 0.08,
+   "total": 1280.98
+  },
+  "peak_rss_gb": 2.13,
+  "gpu_pool_gb": 0.0,
+  "backend_used": "cpu",
+  "runs": "0+1",
+  "box_material": "armor_olive",
+  "limits": {
+   "prepare": 600.0,
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ },
+ "p1_cpu_concrete": {
+  "total_s": 1550.99,
+  "stages_s": {
+   "prepare": 676.68,
+   "render": 93.94,
+   "radiometry": 768.4,
+   "sensor": 11.01,
+   "write": 0.08,
+   "total": 1550.99
+  },
+  "peak_rss_gb": 2.14,
+  "gpu_pool_gb": 0.0,
+  "backend_used": "cpu",
+  "runs": "0+1",
+  "box_material": "concrete_pavement",
+  "limits": {
+   "prepare": 600.0,
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": false
+ },
+ "p1_gpu_slab20": {
+  "total_s": 62.08,
+  "stages_s": {
+   "prepare": 10.62,
+   "render": 23.94,
+   "radiometry": 24.17,
+   "sensor": 2.36,
+   "write": 0.08,
+   "total": 62.08
+  },
+  "peak_rss_gb": 3.58,
+  "gpu_pool_gb": 4.65,
+  "backend_used": "gpu",
+  "runs": "1+5",
+  "box_material": "bench_slab20",
+  "limits": {
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ },
+ "p1_cpu_slab20": {
+  "total_s": 1443.46,
+  "stages_s": {
+   "prepare": 524.99,
+   "render": 99.92,
+   "radiometry": 806.1,
+   "sensor": 11.46,
+   "write": 0.08,
+   "total": 1443.46
+  },
+  "peak_rss_gb": 2.14,
+  "gpu_pool_gb": 0.0,
+  "backend_used": "cpu",
+  "runs": "0+1",
+  "box_material": "bench_slab20",
+  "limits": {
+   "prepare": 600.0,
+   "peak_rss_bytes": 8589934592
+  },
+  "pass": true
+ }
+}

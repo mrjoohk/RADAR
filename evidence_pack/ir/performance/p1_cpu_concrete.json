@@ -1,0 +1,31 @@
+{
+ "stages": {
+  "prepare": 676.6806618000264,
+  "render": 93.9373761000461,
+  "radiometry": 768.4042069999268,
+  "sensor": 11.00538180017611,
+  "write": 0.0787034000386484,
+  "total": 1550.9910060000257
+ },
+ "total_s": 1550.9910060000257,
+ "peak_rss_bytes": 2297253888,
+ "gpu_pool_bytes": null,
+ "hardware": {
+  "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+  "logical_cpus": 16,
+  "ram_bytes": 66095271936,
+  "gpu": false
+ },
+ "limits": {
+  "prepare": 600.0,
+  "peak_rss_bytes": 8589934592
+ },
+ "pass": false,
+ "n_warmup": 0,
+ "n_repeat": 1,
+ "backend_used": "cpu",
+ "case": "p1_cpu_concrete",
+ "phase": "P1",
+ "backend_requested": "cpu",
+ "box_material": "concrete_pavement"
+}

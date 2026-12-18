@@ -1406,22 +1406,23 @@
 
 ---
 
-### REQ-019 — 처리 성능 (Performance) [GATE-BLOCKED: Q-06]
+### REQ-019 — 처리 성능 (Performance)
 - ID: REQ-019
 - Title: 기준 장면의 프레임 생성과 열 모델 실행이 정해진 시간·메모리 상한 안에 끝난다
-- Context: 일주기 영상열과 다수 장면 생성에서 실행 시간이 활용 범위를 정합니다. 상한은 사용자가 정합니다(Q-06).
+- Context: 일주기 영상열과 다수 장면 생성에서 실행 시간이 활용 범위를 정합니다. 상한은 사용자가 정했습니다(Q-06, 2026-12-18 제안값 수락). 측정값은 reports/ir/performance/benchmark.md에 있습니다.
 - Inputs:
-    기준 장면(Q-06 제안: 640 × 512, s = 4, 삼각형 10⁵개, 분광 201점, P1 면 10⁵개 × 층 20개 × 48 h 예열 + 프레임 24장(geometry = fixed))
+    기준 장면(Q-06: 640 × 512, s = 4, 삼각형 10⁵개, 분광 201점, P1 면 10⁵개 × 층 20개 × 48 h 예열 + 프레임 24장(geometry = fixed)). irsim.scenarios.benchmark_config가 만들며, 층 20개는 절점 20개 열(bench_slab20)입니다.
 - Outputs:
-    benchmark.json: 단계별 벽시계 시간, 피크 메모리, 하드웨어 사양, 판정
+    benchmark.json: 단계별 벽시계 시간, 피크 메모리(호스트 RSS, GPU 풀), 하드웨어 사양(CPU, 논리 코어, RAM, GPU 이름·메모리), 사용한 백엔드, 판정
 - Constraints:
-    호스트 피크 메모리 ≤ 8 GB(A17)입니다. 측정은 워밍업 1회 뒤 5회 반복의 중앙값입니다.
+    호스트 피크 메모리 ≤ 8 GB(A17, 8 × 2³⁰ 바이트로 판정)입니다. 측정은 워밍업 1회 뒤 5회 반복의 중앙값입니다. 다만 P1 CPU는 한 번에 20분이 넘어 워밍업 없이 1회 잽니다.
+    "P1 열 모델"은 단계 prepare(장면 준비 + 열 모델: 예열, 프레임 구간 적분, 시작 온도 탐침)입니다. 24프레임의 영상 계산은 넣지 않습니다.
 - Acceptance Criteria:
-    Given 기준 장면(Q-06 확정 후),
+    Given 기준 장면(Q-06),
     When  벤치마크를 실행하면,
-    Then  P0 1프레임 GPU ≤ [Q-06] s, CPU 8코어 ≤ [Q-06] s, P1 열 모델 CPU 8코어 ≤ [Q-06] min이고, 피크 메모리 ≤ 8 GB이다(제안: 5 s, 120 s, 10 min).
+    Then  P0 1프레임 GPU ≤ 5 s, CPU 8코어 ≤ 120 s, P1 열 모델(prepare) CPU 8코어 ≤ 10 min이고, 모든 경우의 피크 메모리 ≤ 8 GB이며, benchmark.json의 pass가 true이다.
 - Tests:
-    Unit:        N/A
+    Unit:        tests/ir/unit/test_benchmark_scene.py (기준 장면 OBJ·설정·절점 20개 열이 Q-06과 같은지, 하드웨어 기록, 상한 판정)
     Integration: N/A
     E2E:         tests/ir/e2e/test_ir_benchmark_e2e.py
 - Evidence:

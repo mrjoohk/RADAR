@@ -1,0 +1,31 @@
+{
+ "stages": {
+  "prepare": 404.7374608000391,
+  "render": 93.99281629995676,
+  "radiometry": 770.1408778000041,
+  "sensor": 11.125846799986903,
+  "write": 0.07871770020574331,
+  "total": 1280.9765872000135
+ },
+ "total_s": 1280.9765872000135,
+ "peak_rss_bytes": 2290585600,
+ "gpu_pool_bytes": null,
+ "hardware": {
+  "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+  "logical_cpus": 16,
+  "ram_bytes": 66095271936,
+  "gpu": false
+ },
+ "limits": {
+  "prepare": 600.0,
+  "peak_rss_bytes": 8589934592
+ },
+ "pass": true,
+ "n_warmup": 0,
+ "n_repeat": 1,
+ "backend_used": "cpu",
+ "case": "p1_cpu_steel",
+ "phase": "P1",
+ "backend_requested": "cpu",
+ "box_material": "armor_olive"
+}

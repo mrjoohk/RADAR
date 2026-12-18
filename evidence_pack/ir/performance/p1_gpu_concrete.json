@@ -1,0 +1,32 @@
+{
+ "stages": {
+  "prepare": 12.261327100044582,
+  "render": 25.13639190036338,
+  "radiometry": 25.670980900002178,
+  "sensor": 2.4833432001178153,
+  "write": 0.0859036999172531,
+  "total": 66.6794893000042
+ },
+ "total_s": 66.6794893000042,
+ "peak_rss_bytes": 3842551808,
+ "gpu_pool_bytes": 5172044800,
+ "hardware": {
+  "cpu": "AMD Ryzen 7 9700X 8-Core Processor",
+  "logical_cpus": 16,
+  "ram_bytes": 66095271936,
+  "gpu": true,
+  "gpu_name": "NVIDIA GeForce RTX 5080",
+  "gpu_memory_bytes": 17066360832
+ },
+ "limits": {
+  "peak_rss_bytes": 8589934592
+ },
+ "pass": true,
+ "n_warmup": 1,
+ "n_repeat": 5,
+ "backend_used": "gpu",
+ "case": "p1_gpu_concrete",
+ "phase": "P1",
+ "backend_requested": "gpu",
+ "box_material": "concrete_pavement"
+}

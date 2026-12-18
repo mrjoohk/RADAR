@@ -565,7 +565,7 @@ Output: IrRunResult
 │
 └── UF-11-06: run_ir_benchmark             [depends on UF-11-05]
       Input:  config, output_dir, n_warmup, n_repeat → Output: benchmark.json
-      Note: 단계별 시간·피크 RSS·하드웨어, 판정 필드(Q-06 확정 전 null)
+      Note: 단계별 시간·피크 RSS·하드웨어, 판정 필드(상한 없이 부르면 null)
       Verification Owner: IF-acceptance
 
 ---

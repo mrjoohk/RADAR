@@ -1,9 +1,9 @@
 # Integration Function List — IR 센서 모의기 (irsim) P0·P1
 
-> 입력: `rd/ir/requirements.md`(REQ 20개, Gate G1 PASS — WARN: REQ-019 GATE-BLOCKED Q-06, 미해결 Q-05·Q-07 ~ Q-10은 설계를 막지 않음), `rd/ir/assumptions_and_constraints.md`, `rd/ir/clarification_log.md`
+> 입력: `rd/ir/requirements.md`(REQ 20개, Gate G1 PASS — WARN: REQ-019 GATE-BLOCKED Q-06 — 2026-12-18 해소, 미해결 Q-05·Q-07 ~ Q-10은 설계를 막지 않음), `rd/ir/assumptions_and_constraints.md`, `rd/ir/clarification_log.md`
 > ID 범위: 이 폴더 전용입니다(RADAR `rd/if_list.md`와 별개).
 > 사슬: config 검증 → 장면 구성 ‖ 천문·센서 기하 → (P1) 열 모델 → 프레임마다 [가시성 렌더링 → 대기 → 복사 → 센서(광학·검출기)] → 산출물 기록. 평가(지표·독립 기준모델)는 사슬 밖에서 산출물을 소비합니다.
-> REQ-019(성능)는 Q-06이 정해질 때까지 GATE-BLOCKED입니다. IF-11은 벤치마크 계측 계약만 두고, 상한값은 Q-06 확정 뒤 넣습니다.
+> REQ-019(성능)의 상한은 Q-06에서 정했습니다(2026-12-18). IF-11은 계측과 판정 계약을 두고, 상한값은 호출자(evidence_pack/ir/performance/benchmark.py)가 넘깁니다.
 
 ## 공통 규약 (모든 IF에 적용)
 
@@ -351,7 +351,7 @@
     run.seed: int ≥ 0, run.gpu_fallback ∈ {allow, forbid}(기본 allow)
 - Output Contract:
     IrRunResult
-    benchmark.json(benchmark = True): 단계별 벽시계 시간(검증, 장면, 기하, 열, 렌더, 대기, 복사, 센서, 기록), 피크 RSS, 하드웨어 사양, 판정 필드(Q-06 확정 전에는 null)
+    benchmark.json(benchmark = True): 단계별 벽시계 시간(검증, 장면, 기하, 열, 렌더, 대기, 복사, 센서, 기록), 피크 RSS, 하드웨어 사양, 판정 필드(상한을 넘기지 않으면 null)
 - Constraints:
     단계 순서는 IF-01 → IF-02 ‖ IF-03 → IF-06 → (IF-05) → 프레임 k마다 [IF-04 → IF-07 → IF-08] → IF-09입니다.
     프레임 결과는 프레임마다 디스크(.partial)로 내보내고, 메모리에 프레임 전체를 쌓지 않습니다.
@@ -415,7 +415,7 @@
 | REQ-016 | IF-05, IF-07, IF-11 | COVERED |
 | REQ-017 | IF-10 | COVERED |
 | REQ-018 | IF-11 | COVERED |
-| REQ-019 | IF-11 | COVERED (계측 계약만, 상한 GATE-BLOCKED: Q-06) |
+| REQ-019 | IF-11 | COVERED |
 | REQ-020 | IF-09 | COVERED |
 | REQ-021 | IF-12, IF-02 | COVERED |
 | REQ-022 | IF-12, IF-09 | COVERED |

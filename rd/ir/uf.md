@@ -2456,21 +2456,26 @@
 - Goal: 기준 장면으로 단계별 시간·피크 메모리를 재고 benchmark.json을 쓴다
 - I/O Contract:
     Input:
-      - config: dict | Path, output_dir: Path, n_warmup: int ≥ 0(기본 1), n_repeat: int ≥ 1(기본 5), limits: dict | None(Q-06 확정 전 None)
+      - config: dict | Path, output_dir: Path, n_warmup: int ≥ 0(기본 1), n_repeat: int ≥ 1(기본 5), limits: dict | None(단계 이름 → s, peak_rss_bytes → 바이트; REQ-019 값은 Q-06)
     Output:
-      - benchmark.json: {stages: {이름: 중앙값 s}, total_s, peak_rss_bytes, hardware, limits, pass | null}
+      - benchmark.json: {stages: {이름: 중앙값 s}, total_s, peak_rss_bytes, gpu_pool_bytes | null, hardware: {cpu, logical_cpus, ram_bytes, gpu, gpu_name, gpu_memory_bytes}, limits, pass | null, n_warmup, n_repeat, backend_used}
 - Algorithm Summary:
-    워밍업 뒤 반복 실행하며 단계별 벽시계 시간(time.perf_counter)과 피크 RSS(radarsim runner의 측정 함수 재사용)를 기록합니다. limits가 있으면 중앙값으로 판정하고, 없으면 pass = null입니다.
+    워밍업 뒤 반복 실행하며 단계별 벽시계 시간(time.perf_counter)과 피크 RSS(radarsim runner의 측정 함수 재사용), GPU면 CuPy 기본 풀의 최대 바이트를 기록합니다. 하드웨어는 실행 전에 한 번 읽습니다.
+    judge_benchmark: limits의 단계마다 중앙값 ≤ 상한, peak_rss_bytes ≤ 상한이면 pass = true(잰 값이 없으면 false), limits가 없으면 null입니다.
 - Edge Cases:
-    - limits 없음(Q-06 미정): pass = null, 판정 안 함
+    - limits 없음: pass = null, 판정 안 함
+    - limits에 있는데 재지 못한 값(단계 없음, RSS null): 그 항목 불합격
     - 반복 중 실패: 예외 전파, 부분 benchmark.json 없음
     - 피크 RSS 측정 불가 OS: null 기록
+    - GPU 없음 또는 CPU 백엔드: gpu_pool_bytes = null, hardware.gpu = false(이름·메모리 생략). CPU 이름·RAM을 못 읽으면 그 필드만 null
 - Verification Plan:
     Ownership: IF-acceptance
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
       - tests/ir/e2e/test_ir_benchmark_e2e.py::test_benchmark_json_fields_and_null_verdict
+      - tests/ir/unit/test_benchmark_scene.py::test_benchmark_hardware_record_names_cpu_cores_ram_and_gpu (하드웨어 기록 가드)
+      - tests/ir/unit/test_benchmark_scene.py::test_benchmark_verdict_checks_each_limited_stage_and_peak_memory (판정 가드)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---
