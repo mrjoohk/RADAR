@@ -81,7 +81,11 @@ def scatter_vector(sf: _Surface, k: float, normal, k_in, k_out, field, phi, pol_
             f[:, 0, 0], f[:, 1, 1] = -1.0, 1.0
         else:
             th = xp.arccos(xp.clip(-xp.sum(k_in * normal, axis=1), 0.0, 1.0))
-            r = surface_backscatter(sf.scattering, sf.material, k, xp.minimum(th, np.pi / 2 - 1e-9), xp)
+            phi_w = None
+            if sf.scattering.model == "bragg_wind":          # P1-5: wind angle of the incoming leg
+                from ..scattering.wind_sea import wind_angle
+                phi_w = wind_angle(-k_in, sf.scattering.wind_dir_rad, xp)
+            r = surface_backscatter(sf.scattering, sf.material, k, xp.minimum(th, np.pi / 2 - 1e-9), xp, phi_w=phi_w)
             a = xp.abs(r.rho)
             vv = xp.sqrt(r.sigma0_vv) * r.u_vv * (a + xp.sqrt(xp.maximum(1.0 - a * a, 0.0))
                                                   * xp.exp(1j * (pol_phase[:, 0] - phi)))

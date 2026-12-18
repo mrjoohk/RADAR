@@ -838,3 +838,63 @@ def test_geo_scene_extents_enter_receive_window(tmp_path):
     p = np.concatenate(pts)
     r = np.linalg.norm(pos[:, None, :] - p[None], axis=2)
     assert d.r_min_m <= r.min() and d.r_max_m >= r.max()
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_p15_keys_normalised_with_units():
+    """UF-01-02 P1-5: kind volume (canopy_height_m m, extinction_db_per_m dB/m, gamma0_db dB, density) and bragg_wind
+    (u10_m_s m/s, wind_dir_deg -> rad) are normalised; a missing or unknown key is a ConfigError."""
+    import copy
+    import math
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p15_support import look_config, square, volume_target
+    sea = {"id": "sea", "kind": "surface", "polygon_m": [[30.0, -10.0], [50.0, -10.0], [50.0, 10.0], [30.0, 10.0]],
+           "density": 10, "scattering": {"model": "bragg_wind", "u10_m_s": 7.5, "wind_dir_deg": 90.0},
+           "material": {"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}}}
+    cfg = look_config(45.0, [volume_target(half=10.0), sea], 50.0, products=("slc",))
+    vc = validate_config(cfg)
+    tg = {t["id"]: t for t in vc["scene.targets"]}
+    f = tg["forest"]
+    assert (f["canopy_height_m"], f["extinction_db_per_m"], f["gamma0_db"], f["density"]) == (5.0, 0.5, -10.0, 10)
+    assert f["vertices"] == square(10.0) and f["base_z_m"] == 0.0 and f["ground"]["sigma0_db"] == -40.0
+    from radarsim.config.volume import expand_volume_target
+    view = expand_volume_target(f)                                # surface view + "volume" sub-dict (UF-03-25)
+    assert view["volume"]["canopy_height_m"] == 5.0 and view["polygon_m"] == square(10.0)
+    sc = tg["sea"]["scattering"]
+    assert sc == {"model": "bragg_wind", "u10_m_s": 7.5, "wind_dir_deg": 90.0}    # config units in the normalised form
+    from radarsim.mesh import scattering_spec
+    from radarsim.scene_volume import gamma0_lin, kappa_np
+    spec = scattering_spec(sc)                                    # converted where used: deg -> rad, dB -> Np, linear
+    assert spec.u10_m_s == 7.5 and spec.wind_dir_rad == pytest.approx(math.pi / 2) and spec.rms_height_m > 0
+    assert kappa_np(f) == pytest.approx(0.5 / (10 * math.log10(math.e))) and gamma0_lin(f) == pytest.approx(0.1)
+    for bad, rule in (({"canopy_height_m": None}, "missing_required"), ({"leaf": 1}, "unknown_key")):
+        c2 = copy.deepcopy(cfg)
+        t = c2["scene"]["targets"][0]
+        for k, v in bad.items():
+            if v is None:
+                del t[k]
+            else:
+                t[k] = v
+        with pytest.raises(ConfigError) as e:
+            validate_config(c2)
+        assert e.value.violated_rule == rule, e.value
+
+
+def test_volume_target_top_widens_receive_window():
+    """UF-01-03 P1-5: the canopy top (base + h_v) of a volume target is a scene region of the receive window, so the
+    window covers the ground corners and the top corners with the PSF margin."""
+    import sys
+    from pathlib import Path
+    import numpy as np
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p15_support import volume_target
+    tgt = volume_target(half=20.0, h_v=40.0)
+    vv = {"radar": {"polarization": "VV"}}
+    vc = validate_config(geom0_config("X", grid_cells=(10, 10), targets=[tgt], extra=vv))
+    corners = [np.array([x, y, z]) for x in (-20.0, 20.0) for y in (-20.0, 20.0) for z in (0.0, 40.0)]
+    _window_check(vc, corners)
+    flat = validate_config(geom0_config("X", grid_cells=(10, 10), targets=[volume_target(half=20.0, h_v=1.0)],
+                                        extra=vv))
+    assert vc.derived.t_win_s < flat.derived.t_win_s              # the 40 m top is nearer the radar

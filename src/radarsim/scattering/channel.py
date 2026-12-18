@@ -91,7 +91,11 @@ def channel_response(channel: str, spec: ScatteringSpec, material: MaterialRecor
     theta, beta, front = polarization_frame(normal, los, xp)
     if not bool(xp.any(front)):
         return sigma_eff, phase
-    r = surface_backscatter(spec, material, k_rad_per_m, theta[front], xp)
+    phi_w = None
+    if spec.model == "bragg_wind":                           # P1-5: the wind angle of each pair (UF-03-17)
+        from .wind_sea import wind_angle
+        phi_w = wind_angle(los[front], spec.wind_dir_rad, xp)
+    r = surface_backscatter(spec, material, k_rad_per_m, theta[front], xp, phi_w=phi_w)
     ph = phase0[front]
     a = xp.abs(r.rho)
     s_hh = xp.sqrt(r.sigma0_hh) * r.u_hh

@@ -151,7 +151,7 @@ def has_channel_pattern(patterns: tuple) -> bool:
 
 
 def aspect_sigma_phase(sigma_m2: np.ndarray, pattern_id: np.ndarray, patterns: tuple, los_unit: np.ndarray,
-                       phase0_rad: np.ndarray, pol_phase_rad: np.ndarray | None):
+                       phase0_rad: np.ndarray, pol_phase_rad: np.ndarray | None, dipole_u: np.ndarray | None = None):
     """P1-2 (UF-04-07): (sigma_eff [k, n_c], phase [k, n_c] | None).
 
     ChannelPattern ids call evaluate_complex(los, sigma, phase0, pol_phase) and give a per-pair phase; the other
@@ -177,7 +177,13 @@ def aspect_sigma_phase(sigma_m2: np.ndarray, pattern_id: np.ndarray, patterns: t
         s = np.broadcast_to(sig[sel], (k, sel.size)).reshape(-1)
         p0 = np.broadcast_to(ph0[sel], (k, sel.size)).reshape(-1)
         q = np.broadcast_to(pp[sel], (k, sel.size, 2)).reshape(-1, 2)
-        val, ph = patterns[p].evaluate_complex(l, s, p0, q)
+        if getattr(patterns[p], "needs_dipole", False):     # P1-5: VolumePattern rows carry their dipoles
+            if dipole_u is None:
+                raise SignalError("volume pattern requires dipole_u")
+            du = np.broadcast_to(np.asarray(dipole_u, np.float64)[sel], (k, sel.size, 3)).reshape(-1, 3)
+            val, ph = patterns[p].evaluate_complex(l, s, p0, q, dipole_u=du)
+        else:
+            val, ph = patterns[p].evaluate_complex(l, s, p0, q)
         val = np.asarray(val, dtype=np.float64)
         ph = np.asarray(ph, dtype=np.float64)
         if val.shape != s.shape or not np.all(np.isfinite(val)) or np.any(val < 0):

@@ -185,6 +185,8 @@ TARGET_FIELDS = {
     "building": {}, "mesh": {},
     # P1-4 (REQ-037): field rules in config/geo.py (normalize_geo_target)
     "geo": {},
+    # P1-5 (REQ-044): field rules in config/volume.py (normalize_volume_target)
+    "volume": {},
 }
 # P1-3 sub-fields (2026-12-05): field -> (type, unit, required)
 TEXTURE_FIELDS = {"model": ("str", "1", False), "nu": ("float", "1", True), "patch_m": ("float", "m", True)}

@@ -1,0 +1,16 @@
+{
+ "False": {
+  "dark_mean_db": -10.99800356513329,
+  "n_dark": 2163,
+  "n_open": 17922,
+  "open_mean_db": -10.880996457408308,
+  "target": "forest"
+ },
+ "True": {
+  "dark_mean_db": -32.292492678887584,
+  "n_dark": 2163,
+  "n_open": 17922,
+  "open_mean_db": -10.882204815299499,
+  "target": "forest"
+ }
+}

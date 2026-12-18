@@ -285,3 +285,24 @@ def test_mesh_group_incidence_range_is_union_of_triangles():
     out = mesh_face_incidence([t], {"m": load_mesh_source(t)[0]}, pos)
     np.testing.assert_allclose(np.degrees(out["m:up"]), [45.0, 45.0], atol=0.02)
     assert out["m:down"] is None
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_bragg_face_incidence_range_reported():
+    """UF-01-08 P1-5: a bragg_wind face (and the ground of a volume target) reports its theta_loc range."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p15_support import look_config, square, volume_target
+    from radarsim.config import validate_config
+    sea = {"id": "sea", "kind": "surface", "polygon_m": square(20.0), "density": 10,
+           "scattering": {"model": "bragg_wind", "u10_m_s": 10.0, "wind_dir_deg": 0.0},
+           "material": {"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}}}
+    spm_ground = {"surface": "rough", "density": 10,
+                  "scattering": {"model": "spm", "rms_height_m": 1e-3, "corr_length_m": 10e-3, "correlation": "gaussian"},
+                  "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}}
+    forest = volume_target("forest", half=10.0, ground=spm_ground,
+                           vertices=[[30.0, -10.0], [50.0, -10.0], [50.0, 10.0], [30.0, 10.0]])
+    vc = validate_config(look_config(45.0, [sea, forest], 50.0))
+    for tid in ("sea", "forest"):
+        lo, hi = vc.derived.face_incidence_rad[tid]
+        assert 40.0 < math.degrees(lo) < math.degrees(hi) < 50.0, tid

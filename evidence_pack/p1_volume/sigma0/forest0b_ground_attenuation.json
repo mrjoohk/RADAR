@@ -1,0 +1,26 @@
+{
+ "runs": {
+  "forest0": {
+   "channel": "VV",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 21124,
+   "n_pixels": 84500,
+   "predicted_sigma0_db": -12.45266488202134,
+   "sigma0_mean_db": -12.397940259535897,
+   "target": "forest",
+   "tau2_mean_db": -7.071106969940343
+  },
+  "forest0b": {
+   "channel": "VV",
+   "ground_sigma0_mean_db": 0.0,
+   "n_cells": 21124,
+   "n_pixels": 84500,
+   "predicted_sigma0_db": -5.966790975959447,
+   "sigma0_mean_db": -5.993957030661818,
+   "target": "forest",
+   "tau2_mean_db": -7.071106969940343
+  }
+ },
+ "tau2_estimate_db": -7.122284735386613,
+ "tau2_predicted_db": -7.071106969940343
+}

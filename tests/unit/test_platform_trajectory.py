@@ -249,3 +249,20 @@ def test_recheck_includes_geo_scene(tmp_path):
     assert recheck_geometry(ps.pos_m, ps.vel_mps, vc)
     with pytest.raises(ConfigError):
         recheck_geometry(ps.pos_m + np.array([0.0, 400.0, 0.0]), ps.vel_mps, vc)
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_bragg_incidence_rechecked_on_real_track():
+    """UF-02-05 P1-5: a bragg_wind face is rechecked on the actual track against [20, 70] deg."""
+    from radarsim.config.validate import nominal_positions
+    from radarsim.trajectory import _recheck_face_incidence
+    sea = {"id": "sea", "kind": "surface", "polygon_m": [[-5.0, -5.0], [5.0, -5.0], [5.0, 5.0], [-5.0, 5.0]],
+           "density": 10, "scattering": {"model": "bragg_wind", "u10_m_s": 8.0, "wind_dir_deg": 30.0},
+           "material": {"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}}}
+    vc = validate_config(geom0_config("X", targets=[sea], extra={"radar": {"polarization": "VV"}}))
+    pos, _, _ = nominal_positions(vc.values, vc.derived.n_pulses)
+    _recheck_face_incidence(pos, vc)                                   # nominal track: passes
+    high = pos + np.array([0.0, 0.0, 15000.0])                        # incidence ~ 15 deg on the actual track
+    with pytest.raises(ConfigError) as ei:
+        _recheck_face_incidence(high, vc)
+    assert (ei.value.key, ei.value.violated_rule) == ("scene.targets[0].scattering", "model_out_of_validity")

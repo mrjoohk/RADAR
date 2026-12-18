@@ -43,7 +43,7 @@ def _unit(a, xp=np):
 
 
 def surface_backscatter(spec: ScatteringSpec, material: MaterialRecord, k_rad_per_m: float,
-                        theta_loc, xp=np) -> SurfaceBackscatter:
+                        theta_loc, xp=np, phi_w=None) -> SurfaceBackscatter:
     """Local-frame sigma0_pq, unit phasors and co-pol correlation at local incidence angles (UF-03-14).
 
     SPM (1st order): sigma0_pp = 4 k^4 s^2 l^2 cos^4 |alpha_pp|^2 exp(-k^2 l^2 sin^2) (gaussian) or
@@ -57,6 +57,7 @@ def surface_backscatter(spec: ScatteringSpec, material: MaterialRecord, k_rad_pe
         k_rad_per_m: wavenumber 2 pi f_c / c, rad/m.
         theta_loc: float64 [n], rad, in [0, pi/2).
         xp: array module (numpy or cupy).
+        phi_w: float64 [n] rad, wind angle of each pair (bragg_wind only, P1-5; UF-03-17 computes it).
     Returns:
         SurfaceBackscatter with float64 sigma0 arrays (linear, >= 0) and complex128 u_hh, u_vv, rho.
     Raises:
@@ -65,6 +66,21 @@ def surface_backscatter(spec: ScatteringSpec, material: MaterialRecord, k_rad_pe
     th = check_incidence(theta_loc, xp)
     k = float(k_rad_per_m)
     s = float(spec.rms_height_m)
+    if spec.model == "bragg_wind":                  # P1-5 (REQ-046): 16 pi k^4 cos^4 |alpha|^2 Psi(2 k sin, phi_w)
+        from .wind_sea import wind_sea_spectrum
+        if phi_w is None:
+            raise SceneError("bragg_wind needs the wind angle of each pair")
+        a_hh, a_vv = bragg_coefficients(material, th, xp)
+        kb = 2.0 * k * xp.sin(th)
+        ok = kb > 0.0
+        psi, _s, _d = wind_sea_spectrum(spec.u10_m_s, xp.where(ok, kb, 1.0), xp.asarray(phi_w, dtype=xp.float64), xp)
+        base = 16.0 * np.pi * k ** 4 * xp.cos(th) ** 4 * xp.where(ok, psi, 0.0)
+        m_hh, m_vv = xp.abs(a_hh), xp.abs(a_vv)
+        hh = xp.where(m_hh > ALPHA_EPS, base * m_hh ** 2, 0.0)
+        vv = xp.where(m_vv > ALPHA_EPS, base * m_vv ** 2, 0.0)
+        u_hh, u_vv = _unit(a_hh, xp), _unit(a_vv, xp)
+        return SurfaceBackscatter(hh.astype(xp.float64), vv.astype(xp.float64), xp.zeros(th.shape),
+                                  u_hh, u_vv, u_hh * xp.conj(u_vv))
     if spec.model == "spm":
         if spec.corr_length_m is None or spec.correlation not in ("gaussian", "exponential"):
             raise SceneError("spm requires corr_length_m and correlation")

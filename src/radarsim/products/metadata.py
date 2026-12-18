@@ -25,7 +25,9 @@ REQUIRED_FLAGS = ("mode", "noise_enabled", "range_window", "range_compression", 
                   "synthesis_method", "synthesis_engine", "processing_delay_model")
 ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "platform_state",
                # P1-4 truth_maps product (P14-D6)
-               "truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material")
+               "truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material",
+               # P1-5 land-cover truth maps (P15-D7)
+               "truth_canopy_height_m", "truth_land_cover_code")
 H5_NAME = "products.h5"
 H5_BLOCK_BYTES = 64 << 20  # ArrayStore arrays are copied into HDF5 in row blocks of about this size
 
@@ -114,6 +116,11 @@ def _p1_assumptions(fl: dict) -> dict:
     geo = fl.get("geo")
     if geo:
         out.update(_geo_assumptions(geo))
+        if fl.get("land_cover"):                        # P1-5: the one-material ground of P1-A34 no longer holds
+            out["geo_ground"] = ("the terrain is split by land-cover classes " + ", ".join(fl["land_cover"]) +
+                                 "; each terrain point takes the class of the 10 m pixel it lies in (P1-A45)")
+    if fl.get("volume") is not None or fl.get("land_cover"):
+        out.update(_volume_assumptions(fl))
     sm = fl.get("surface_models")
     if sm:
         out["surface_scattering"] = "surface scattering: " + "; ".join(
@@ -146,6 +153,23 @@ def _raytracing_assumptions(rt: dict) -> dict:
         out["raytracing_mixed_paths"] = ("reflector + rough sub-scatterer paths with reciprocal pairs (P1-A23); SPM faces "
                                          "scatter bistatically, Oh and sigma0 faces use the backscatter value at the "
                                          "incoming angle (P1-A22)")
+    return out
+
+
+def _volume_assumptions(fl: dict) -> dict:
+    """P1-5 (2026-12-17): sentences of P1-A38 ~ P1-A46 from the volume and land_cover flags."""
+    out = {}
+    if fl.get("volume"):
+        out["volume_dipoles"] = ("canopy = thin dipoles of uniformly random orientation at uniform heights in the layer "
+                                 "0..h_v; HV/VV 1/3 and |rho_hhvv| 1/3 for the volume alone (P1-A38, P1-A40)")
+        out["volume_extinction"] = ("two-way extinction exp(-2 kappa d / (n.los)) per pulse, polarization independent, "
+                                    "layer top parallel to the ground; side entry at canopy edges ignored (P1-A39)")
+        out["volume_first_order"] = ("first-order volume and attenuated ground only; no trunk-ground double bounce or "
+                                     "volume-ground terms; canopies neither block nor attenuate other paths (P1-A41, Q-54)")
+    if fl.get("land_cover"):
+        out["land_cover_data"] = ("ESA WorldCover 2021 classes and ETH 2020 canopy height (10 m pixels) differ in year and "
+                                  "mix at edges; low vegetation takes the class height (P1-A44); class parameters are "
+                                  "scene parameters (P1-A46)")
     return out
 
 

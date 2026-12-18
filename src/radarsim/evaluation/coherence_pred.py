@@ -97,8 +97,11 @@ def predict_intensity_autocovariance(bandwidth_hz: float, f_c_hz: float, inciden
 # ------------------------------------------------------------------ UF-08-18
 def predict_pair_coherence(bandwidth_hz: float, f_c_hz: float, slant_range_m: float, look_rad: float,
                            local_incidence_rad: float, b_perp_m: float, d_n_m: float, snr_a: float, snr_b: float,
-                           sigma_los_m: float) -> dict:
-    """γ = γ_geo·γ_vol·γ_snr·γ_tmp (uniform range window, spectral-shift model)."""
+                           sigma_los_m: float, canopy: dict | None = None) -> dict:
+    """γ = γ_geo·γ_vol·γ_snr·γ_tmp (uniform range window, spectral-shift model).
+
+    P1-5 (UF-08-18 revision): canopy = {h_v, kappa_np_per_m, mu} of a volume region replaces γ_vol by the RVoG
+    coherence |γ| (UF-08-40) and adds volume_complex and phase_center_height_m."""
     metric = "pair_prediction"
     vals = (bandwidth_hz, f_c_hz, slant_range_m, look_rad, local_incidence_rad, b_perp_m, d_n_m, sigma_los_m)
     if not _finite(*vals) or any(v < 0 for v in vals) or bandwidth_hz <= 0 or f_c_hz <= 0 or slant_range_m <= 0:
@@ -116,10 +119,17 @@ def predict_pair_coherence(bandwidth_hz: float, f_c_hz: float, slant_range_m: fl
     k_z = 4.0 * math.pi * b_perp_m / (lam * slant_range_m * math.sin(look_rad))
     x = k_z * d_n_m / 2.0
     vol = 1.0 if x == 0.0 else abs(math.sin(x) / x)
+    extra = {}
+    if canopy is not None:
+        from .volume_pred import predict_rvog_coherence
+        g, hc = predict_rvog_coherence(canopy["h_v"], canopy["kappa_np_per_m"], local_incidence_rad, 0.0, k_z,
+                                       canopy["mu"])
+        vol = abs(g)
+        extra = {"volume_complex": [g.real, g.imag], "phase_center_height_m": hc}
     snr = 1.0 / math.sqrt((1.0 + 1.0 / snr_a) * (1.0 + 1.0 / snr_b))
     tmp = math.exp(-0.5 * (4.0 * math.pi / lam) ** 2 * sigma_los_m ** 2)
     return {"geo": geo, "volume": vol, "snr": snr, "temporal": tmp, "total": geo * vol * snr * tmp,
-            "k_z_rad_per_m": k_z, "critical_b_perp_m": b_crit, "above_critical": bool(above)}
+            "k_z_rad_per_m": k_z, "critical_b_perp_m": b_crit, "above_critical": bool(above), **extra}
 
 
 # ------------------------------------------------------------------ UF-08-19

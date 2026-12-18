@@ -1,0 +1,178 @@
+{
+ "30/10/0": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 0.9690629215550479,
+   "predicted_sigma0_db": -13.574371695032676,
+   "sigma0_mean_db": -13.589150396673404,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 0.9690629215550479,
+   "predicted_sigma0_db": -9.711783895256463,
+   "sigma0_mean_db": -9.727471012790431,
+   "target": "sea"
+  }
+ },
+ "30/10/90": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 89.99669200047785,
+   "predicted_sigma0_db": -16.580782201078748,
+   "sigma0_mean_db": -16.597561911626492,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 89.99669200047785,
+   "predicted_sigma0_db": -12.71860247875783,
+   "sigma0_mean_db": -12.736287924584623,
+   "target": "sea"
+  }
+ },
+ "30/5/0": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 0.9690629215550479,
+   "predicted_sigma0_db": -19.424491146262465,
+   "sigma0_mean_db": -19.439360313374046,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 0.9690629215550479,
+   "predicted_sigma0_db": -15.562110723781606,
+   "sigma0_mean_db": -15.577887657456005,
+   "target": "sea"
+  }
+ },
+ "30/5/90": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 89.99669200047785,
+   "predicted_sigma0_db": -21.60188151930437,
+   "sigma0_mean_db": -21.618177561033853,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 202.25581799596418,
+   "n_cells": 68334,
+   "n_pixels": 273340,
+   "phi_w_deg": 89.99669200047785,
+   "predicted_sigma0_db": -17.73967821496112,
+   "sigma0_mean_db": -17.756880352673512,
+   "target": "sea"
+  }
+ },
+ "45/10/0": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 0.5594152328496571,
+   "predicted_sigma0_db": -22.238197697840164,
+   "sigma0_mean_db": -22.258683822804926,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 0.5594152328496571,
+   "predicted_sigma0_db": -14.059812070205291,
+   "sigma0_mean_db": -14.08096363131914,
+   "target": "sea"
+  }
+ },
+ "45/10/90": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 89.998090133377,
+   "predicted_sigma0_db": -25.533157933419325,
+   "sigma0_mean_db": -25.554338433824405,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 89.998090133377,
+   "predicted_sigma0_db": -17.35485428897309,
+   "sigma0_mean_db": -17.376699035174596,
+   "target": "sea"
+  }
+ },
+ "45/5/0": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 0.5594152328496571,
+   "predicted_sigma0_db": -28.20612588770913,
+   "sigma0_mean_db": -28.22665715062505,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 0.5594152328496571,
+   "predicted_sigma0_db": -20.027767855195204,
+   "sigma0_mean_db": -20.048964254726517,
+   "target": "sea"
+  }
+ },
+ "45/5/90": {
+  "HH": {
+   "channel": "HH",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 89.998090133377,
+   "predicted_sigma0_db": -30.509153909184107,
+   "sigma0_mean_db": -30.53015215949191,
+   "target": "sea"
+  },
+  "VV": {
+   "channel": "VV",
+   "k_bragg_rad_per_m": 286.01838628405915,
+   "n_cells": 97052,
+   "n_pixels": 388212,
+   "phi_w_deg": 89.998090133377,
+   "predicted_sigma0_db": -22.330831633386673,
+   "sigma0_mean_db": -22.352494407898682,
+   "target": "sea"
+  }
+ }
+}

@@ -1216,8 +1216,8 @@
     When  config를 검증하면,
     Then  차례로 ConfigError(violated_rule="unsupported_crs"), ConfigError("conflicting_fields"), ConfigError("missing_required", detail에 40)이 발생한다.
 - Tests:
-    Unit:        tests/unit/test_land_cover_input.py  (PLANNED P1-5)
-    Integration: tests/integration/test_land_cover_assignment_integration.py  (PLANNED P1-5)
+    Unit:        tests/unit/test_land_cover_input.py
+    Integration: tests/integration/test_land_cover_assignment_integration.py
     E2E:         N/A — REQ-048 E2E가 자료 → 장면 → 영상 전 사슬을 실행함
 - Evidence:
     evidence_pack/p1_volume/land_cover/
@@ -1244,8 +1244,8 @@
     When  config를 검증하면,
     Then  차례로 ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("missing_required")가 발생한다.
 - Tests:
-    Unit:        tests/unit/test_volume_scattering.py  (PLANNED P1-5)
-    Integration: tests/integration/test_volume_sigma0_integration.py  (PLANNED P1-5)
+    Unit:        tests/unit/test_volume_scattering.py
+    Integration: tests/integration/test_volume_sigma0_integration.py
     E2E:         N/A — 통합 시험이 장면 → raw → SLC → σ⁰ → 평가 전 사슬을 실행함
 - Evidence:
     evidence_pack/p1_volume/sigma0/
@@ -1272,8 +1272,8 @@
     Then  |γ|가 예측 대비 ±0.05이고(B⊥ = 0이면 ≥ 0.99), B⊥ = 10·20 m의 h_c가 예측 대비 ±1 m이다.
 - Tests:
     Unit:        N/A — 편파·결맞음은 장면 전체 통계에서만 의미가 있음(쌍극자 행렬 단위 검사는 REQ-044 단위 시험)
-    Integration: tests/integration/test_volume_polarimetry_integration.py  (PLANNED P1-5)
-    E2E:         tests/e2e/test_volume_insar_e2e.py  (PLANNED P1-5)
+    Integration: tests/integration/test_volume_polarimetry_integration.py
+    E2E:         tests/e2e/test_volume_insar_e2e.py
 - Evidence:
     evidence_pack/p1_volume/polarimetry_insar/
 
@@ -1299,8 +1299,8 @@
     When  config를 검증하면,
     Then  차례로 ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("invalid_choice"), ConfigError("model_out_of_validity")가 발생한다.
 - Tests:
-    Unit:        tests/unit/test_bragg_wind_sea.py  (PLANNED P1-5)
-    Integration: tests/integration/test_wind_sea_integration.py  (PLANNED P1-5)
+    Unit:        tests/unit/test_bragg_wind_sea.py
+    Integration: tests/integration/test_wind_sea_integration.py
     E2E:         N/A — 통합 시험이 장면 → raw → SLC → σ⁰ → 평가 전 사슬을 실행함
 - Evidence:
     evidence_pack/p1_volume/water/
@@ -1328,7 +1328,7 @@
     Then  다중 반사 등가 산란체 배열(위치, 경로 길이, 진폭)이 비트 동일하다.
 - Tests:
     Unit:        N/A — 가시성 판정 단위 시험은 REQ-033의 것을 그대로 씀
-    Integration: tests/integration/test_volume_shadow_integration.py  (PLANNED P1-5)
+    Integration: tests/integration/test_volume_shadow_integration.py
     E2E:         N/A — 통합 시험이 전 사슬을 실행함
 - Evidence:
     evidence_pack/p1_volume/shadow/
@@ -1349,7 +1349,7 @@
 - Acceptance Criteria:
     Given 위 config,
     When  CPU에서 실행하면,
-    Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체(체적 포함)가 10⁷개 이하이며, 정답 지도 일곱과 metadata.scene_geo.land_cover가 기록되고, truth_material ∈ {1, 4, 5}인 화소 가운데 4의 비율이 영역 안·건물 윤곽 밖 지형 메시 면적의 volume 분류 비율 대비 ±2 %p이다.
+    Then  허용 목록 {WORKERS_CAPPED, MESH_FACE_GRAZING} 밖의 경고 없이 끝나고, 장면 부산란체(체적 포함)가 10⁷개 이하이며, 정답 지도 일곱과 metadata.scene_geo.land_cover가 기록되고, 지형 점의 실제 위치(결상 위치에서 거리 방향으로 (높이 − 격자 높이)·cot θ_i만큼 되돌린 위치)가 영역 안인 truth_material ∈ {1, 4, 5} 화소 가운데 4의 비율이, 같은 화소의 실제 위치에서 토지 피복 래스터를 독립 조회(UF-11-09)한 volume 분류 비율 대비 ±2 %p이다(2026-12-17 개정, Q-55: 지붕·벽 화소가 가리는 지면은 대부분 건물지라 지형 메시 면적 비율과는 다른 지면 집합임).
     Given 위 실행 결과,
     When  식생 화소의 σ⁰ 평균을 예측과 비교하면,
     Then  diff_db가 ±1 dB 안이고 식생 화소가 10³개 이상이다.
@@ -1359,7 +1359,7 @@
 - Tests:
     Unit:        N/A — 장면 전체에서만 의미가 있음(배정·판독 단위 시험은 REQ-043)
     Integration: N/A — E2E가 전 사슬을 실행함
-    E2E:         tests/e2e/test_geo_landcover_e2e.py  (PLANNED P1-5)
+    E2E:         tests/e2e/test_geo_landcover_e2e.py
 - Evidence:
     evidence_pack/p1_volume/georeg0/
 
@@ -1631,8 +1631,8 @@
     Then  p1_volume_georeg0.json에 위 항목이 모두 기록되고 최대 호스트 메모리가 8 GB 이하이다.
 - Tests:
     Unit:        N/A — 회귀·등가·성능은 장면 실행에서만 의미가 있음
-    Integration: tests/integration/test_p15_regression_integration.py  (PLANNED P1-5)
-    E2E:         tests/e2e/test_geo_landcover_e2e.py  (PLANNED P1-5)
+    Integration: tests/integration/test_p15_regression_integration.py
+    E2E:         tests/e2e/test_geo_landcover_e2e.py
 - Evidence:
     evidence_pack/p1_volume/regression/
     reports/performance/

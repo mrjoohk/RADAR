@@ -1,12 +1,13 @@
 """IF-12 scene truth maps on the SLC grid (P1-4, REQ-040, P14-D4).
 
 UF-12-01 locate_terrain_points     UF-12-02 test_segment_occlusion     UF-12-03 rasterize_building_layover
-UF-12-04 assemble_truth_maps (entry point)
+UF-12-04 assemble_truth_maps (entry point)          UF-12-05 rasterize_land_cover_truth (P1-5)
 
 Geometry: the straight track L(t) = O + t d (O = position of the processed-aperture centre pulse, d its unit velocity,
 taken horizontal). A point X has the zero-Doppler coordinate s(X) = (X - O).d, the range rho(X) = |X - O - s d| and the
 zero-Doppler radar position R(X) = O + s d. A pixel (x, y, grid z) images the points with its s and rho.
-Independent of IF-10 and of the scattering path: no import of raytracing, scattering, signal, scene or mesh.
+Independent of IF-10 and of the scattering path: no import of raytracing, scattering, signal, scene or mesh. P1-5: the
+land-cover classes come from the IF-11 lookup (geo.landcover, a data reader, P15-D5).
 """
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from ..errors import TruthMapError
 from ..types import BPGrid, TruthMaps
 
 LEGEND = {"0": "none", "1": "ground", "2": "roof", "3": "wall"}
+LEGEND_LAND_COVER = {**LEGEND, "4": "vegetation", "5": "water"}
 T_EPS = 1e-9                     # segment parameter below which an intersection belongs to the start point
 LIFT_M = 1e-6                    # terrain start points are lifted this much before the terrain test
 DEDUP_M = 1e-6
@@ -349,5 +351,47 @@ def assemble_truth_maps(geo_scene, grid: BPGrid, track_origin_m, track_dir) -> T
     layover, mat_b = rasterize_building_layover(prisms, tri, grid, tr.o, tr.d)
     material = np.where(mat_b.ravel() > 0, mat_b.ravel(), np.where(valid & (building == 0), 1, 0)).astype(np.uint8)
     hgt = np.where(valid, flat[:, 2], np.nan).astype(np.float32)
-    return TruthMaps(hgt.reshape(Ny, Nx), building.reshape(Ny, Nx), shadow.reshape(Ny, Nx), layover,
-                     material.reshape(Ny, Nx), dict(LEGEND), tr.o.copy(), tr.d.copy(), fold)
+    material = material.reshape(Ny, Nx)
+    lc = getattr(geo_scene, "land_cover", None)
+    if lc is None:
+        return TruthMaps(hgt.reshape(Ny, Nx), building.reshape(Ny, Nx), shadow.reshape(Ny, Nx), layover,
+                         material, dict(LEGEND), tr.o.copy(), tr.d.copy(), fold)
+    material, canopy, code = rasterize_land_cover_truth(point, lc, geo_scene.frame, material)
+    return TruthMaps(hgt.reshape(Ny, Nx), building.reshape(Ny, Nx), shadow.reshape(Ny, Nx), layover, material,
+                     dict(LEGEND_LAND_COVER), tr.o.copy(), tr.d.copy(), fold, canopy_height_m=canopy, land_cover_code=code)
+
+
+# ------------------------------------------------------------------ UF-12-05
+def rasterize_land_cover_truth(points, land_cover, frame, material):
+    """Vegetation / water material, canopy height and class code of the terrain point of each pixel (UF-12-05).
+
+    Args:
+        points: float64 [Ny, Nx, 3] m terrain points (UF-12-01), NaN = none.
+        land_cover: geo.landcover.LandCover; frame: EnuFrame of the GeoScene.
+        material: uint8 [Ny, Nx] in {0, 1, 2, 3}.
+    Returns:
+        (material uint8 [Ny, Nx] with 4 vegetation and 5 water on ground pixels (roof > wall > vegetation/water > ground),
+         canopy_height_m float32 [Ny, Nx] (h_v of vegetation pixels, else 0),
+         land_cover_code uint8 [Ny, Nx] (class code of pixels with material 1, 4 or 5, else 0)).
+    Raises:
+        TruthMapError: shape mismatch or no frame.
+    """
+    from ..geo.landcover import lookup_land_cover
+    p = np.asarray(points, np.float64)
+    m = np.asarray(material, np.uint8)
+    if p.ndim != 3 or p.shape[2] != 3 or p.shape[:2] != m.shape or frame is None:
+        raise TruthMapError("land_cover", "terrain points, material and frame do not match")
+    flat = p.reshape(-1, 3)
+    mat = m.ravel().copy()
+    canopy = np.zeros(mat.shape, np.float32)
+    code = np.zeros(mat.shape, np.uint8)
+    g = np.flatnonzero(np.isfinite(flat[:, 0]) & (mat == 1))
+    if g.size:
+        cds, h, _src = lookup_land_cover(land_cover, flat[g], frame)
+        lut = np.ones(256, np.uint8)                       # class code -> material (ground by default)
+        for k, spec in land_cover.class_table.items():
+            lut[int(k)] = {"volume": 4, "water": 5}.get(spec.get("kind"), 1)
+        mat[g] = lut[cds]
+        canopy[g] = np.where(mat[g] == 4, h, 0.0).astype(np.float32)
+        code[g] = cds
+    return mat.reshape(m.shape), canopy.reshape(m.shape), code.reshape(m.shape)

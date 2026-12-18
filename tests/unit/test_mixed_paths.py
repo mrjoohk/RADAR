@@ -181,3 +181,26 @@ def test_too_many_mixed_paths_is_refused(monkeypatch):
     monkeypatch.setattr(mixed, "MAX_ROWS", 100)
     with pytest.raises(RaytracingError, match="too many mixed paths"):
         _run(_targets())
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_mixed_paths_ignore_volume_rows():
+    """UF-10-09 P1-5 (Q-54): a canopy in front of the wall leaves the multi-bounce equivalents bit-identical to the same
+    polygon surface without canopy (volume rows are no mixed-path candidates, no attenuation on paths)."""
+    import copy
+    from p11_support import traced_of
+    from p15_support import volume_target
+    from radarsim.scenarios import ROUGH_SPM, box_building, mesh_config, rough_sigma0, rough_spm
+    soil = {"surface": "rough", "density": 10, "scattering": copy.deepcopy(ROUGH_SPM),
+            "material": {"name": "soil", "soil": {"mv": 0.2, "sand_pct": 40.0, "clay_pct": 20.0}}}
+    box = box_building("b", (0.0, 0.0), (20.0, 10.0), 10.0, rough_spm({"name": "concrete"}), rough_sigma0(-15.0),
+                       rough_sigma0(-20.0))
+    verts = [[-10.0, 5.0], [10.0, 5.0], [10.0, 15.0], [-10.0, 15.0]]
+    forest = volume_target("front", vertices=verts, h_v=4.0, ground=soil)
+    plain = {"id": "front", "kind": "surface", "polygon_m": verts, "z_m": 0.0, "density": 10,
+             "scattering": copy.deepcopy(ROUGH_SPM), "material": copy.deepcopy(soil["material"])}
+    kw = dict(polarization="HH", aperture_fraction=0.25, grid_cells=(60, 30))
+    eq = [traced_of(mesh_config([box, t], {"max_order": 2}, **kw))[4].equivalents for t in (forest, plain)]
+    assert eq[0].n > 0 and eq[0].n == eq[1].n
+    for a in ("pos_m", "amp_m", "order", "kind", "block_range", "path_tri", "scat_index"):
+        assert np.array_equal(getattr(eq[0], a), getattr(eq[1], a)), a

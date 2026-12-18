@@ -1,0 +1,26 @@
+{
+ "class_area_shares": {
+  "10": 0.17642340348565344,
+  "30": 0.003052640142023306,
+  "40": 0.01685933708974305,
+  "50": 0.8004383451212694,
+  "60": 0.003226274161310641
+ },
+ "n_subscatterers": 4010486,
+ "n_volume_subscatterers": 382542,
+ "vegetation_area_share": 0.1963353807174198,
+ "vegetation_consistency": {
+  "diff_db": -0.50774622459942,
+  "measured_mean_db": -7.474219831590392,
+  "n_nan_excluded": 0,
+  "n_pixels": 12703,
+  "n_sidelobe_excluded": 0,
+  "predicted_mean_db": -6.966473606990972
+ },
+ "vegetation_share": {
+  "n_pixels": 304157,
+  "pixel_agreement": 0.9941839247493893,
+  "share_lookup": 0.23189010938429824,
+  "share_truth_map": 0.2286911036076763
+ }
+}

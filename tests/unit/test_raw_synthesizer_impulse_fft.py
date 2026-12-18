@@ -242,3 +242,31 @@ def test_gpu_illumination_matches_cpu():
     c = np.asarray(run_chain(cfg, "echo", backend="gpu")["echo"].data)
     assert np.linalg.norm(a - b) / np.linalg.norm(a) <= 1e-6
     assert np.array_equal(b, c)
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+@pytest.mark.gpu
+def test_gpu_volume_and_bragg_rows_match_cpu(tmp_path):
+    """UF-04-15 P1-5: canopy attenuation, VolumePattern and the bragg ChannelPattern on the device match the CPU
+    (slc <= 1e-4) and repeat bit-identically."""
+    from radarsim.runner import probe_gpu, run_scenario
+    if not probe_gpu():
+        pytest.skip("no GPU")
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p15_support import look_config, square, volume_target
+    sea = {"id": "sea", "kind": "surface", "polygon_m": square(8.0), "density": 10,
+           "scattering": {"model": "bragg_wind", "u10_m_s": 10.0, "wind_dir_deg": 20.0},
+           "material": {"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}}}
+    forest = volume_target(vertices=[[10.0, -8.0], [26.0, -8.0], [26.0, 8.0], [10.0, 8.0]], h_v=4.0,
+                           ground={"surface": "rough", "sigma0_db": -15.0, "density": 10})
+    for ch in ("HV", "VV"):
+        slc = []
+        for i, be in enumerate(("cpu", "gpu", "gpu")):
+            cfg = look_config(45.0, [sea, forest], 26.0, pol=ch, backend=be, products=("slc",))
+            r = run_scenario(cfg, output_dir=tmp_path / f"{ch}{i}", options={"backend": be, "gpu_fallback": "forbid"})
+            assert r.backend_used == be
+            slc.append(np.load(r.bundle.output_dir / "slc.npy"))
+        assert np.linalg.norm(slc[1] - slc[0]) / np.linalg.norm(slc[0]) <= 1e-4
+        assert np.array_equal(slc[1], slc[2])

@@ -79,7 +79,7 @@ def _spread_kernel(cp):
     return _kernel_cache["spread"]
 
 
-def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz, phase0=None, pol=None):
+def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz, phase0=None, pol=None, dipole=None):
     """(sigma_eff [P, C], phase [P, C] | None) on the device; isotropic/halfspace natively, ChannelPattern with the
     same formula as the CPU (UF-03-13 ~ UF-03-17 evaluated with cupy, P1-2), other patterns via their evaluate()."""
     P = lx.shape[0]
@@ -102,7 +102,13 @@ def _aspect_sigma(cp, sigma, pid, patterns, lx, ly, lz, phase0=None, pol=None):
             los = cp.stack([lx[:, sel], ly[:, sel], lz[:, sel]], axis=-1).reshape(-1, 3)
             p0 = cp.broadcast_to(phase0[sel][None, :], (P, sel.size)).reshape(-1)
             q = cp.broadcast_to(pol[sel][None, :, :], (P, sel.size, 2)).reshape(-1, 2)
-            v, ph = pat.evaluate_complex(los, s.reshape(-1), p0, q, xp=cp)
+            if getattr(pat, "needs_dipole", False):     # P1-5: VolumePattern rows carry their dipoles (UF-03-26)
+                if dipole is None:
+                    raise SignalError("volume pattern requires dipole_u")
+                du = cp.broadcast_to(dipole[sel][None, :, :], (P, sel.size, 3)).reshape(-1, 3)
+                v, ph = pat.evaluate_complex(los, s.reshape(-1), p0, q, xp=cp, dipole_u=du)
+            else:
+                v, ph = pat.evaluate_complex(los, s.reshape(-1), p0, q, xp=cp)
             if v.shape != (los.shape[0],) or not bool(cp.all(cp.isfinite(v))) or bool(cp.any(v < 0)):
                 raise SignalError(f"aspect pattern returned invalid sigma (pattern_id={int(p)})")
             if ph.shape != v.shape or not bool(cp.all(cp.isfinite(ph))):
@@ -189,6 +195,10 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
     # without IF-10 illumination this is the single segment [0, N): the same arrays and chunks as before (P1-1)
     base_rows = (0, N) if sc.illumination is None else (0, int(sc.n_base))
     base_dev = upload(*base_rows)
+    # P1-5: canopy rows and dipoles of the IF-03 rows (UF-04-17, UF-03-26 on the device)
+    cano = None if sc.canopy is None else tuple(cp.asarray(np.asarray(a, dtype=np.float64)) for a in
+                                                (sc.canopy.depth_m, sc.canopy.layer_normal, sc.canopy.kappa_np_per_m))
+    dip = None if sc.dipole_u is None else cp.asarray(np.asarray(sc.dipole_u, dtype=np.float64))
     ill = sc.illumination
     vis_bits = None if ill is None else cp.asarray(ill.visibility.bits)
     eq_rows, eq_dev = None, None
@@ -249,7 +259,13 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
                 keep = ((G / g0) ** 2 >= gate_lin) & (G > 0)
                 n_gated_total += int(cp.count_nonzero(~keep))
             sig, pair_ph = _aspect_sigma(cp, sig_all[lo_n:hi_n], pid_all[lo_n:hi_n], sc.patterns, lx, ly, lz,
-                                         ph_all[lo_n:hi_n], None if pol_all is None else pol_all[lo_n:hi_n])
+                                         ph_all[lo_n:hi_n], None if pol_all is None else pol_all[lo_n:hi_n],
+                                         dip[row_a:row_b] if (dip is not None and is_base) else None)
+            if cano is not None and is_base:         # P1-5 (UF-04-17): single-bounce rows only
+                from .canopy import canopy_attenuation
+                los3 = cp.stack([lx, ly, lz], axis=-1)
+                sig = sig * canopy_attenuation(cano[0][row_a:row_b], cano[1][row_a:row_b], cano[2][row_a:row_b], los3,
+                                               xp=cp)
             if ill is not None:                  # P1-1: visibility bits / block gating (same factor as the CPU path)
                 blk = ill.block_of_pulse[k0:k1]
                 if is_base:

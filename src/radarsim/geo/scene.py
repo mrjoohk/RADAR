@@ -63,5 +63,18 @@ def assemble_geo_scene(geo: dict, frame: EnuFrame, base_dir=None, where: str = "
               "buildings": {"file": geo["buildings"]["file"], "sha256": file_sha256(geo["buildings"]["file"], base_dir),
                             "crs": crs, "table": table}}
     t3 = time.perf_counter()
+    lc = None
+    if geo.get("land_cover") is not None:                  # P1-5 (UF-11-08, REQ-043)
+        from .landcover import read_land_cover_rasters, summarize_region
+        try:
+            _c, _h, sq = region_enu(region, frame)
+            lc = summarize_region(read_land_cover_rasters(geo["land_cover"], base_dir, key="land_cover"), sq, frame,
+                                  "land_cover")
+        except ConfigError as exc:
+            raise _prefixed(exc, where, "land_cover.file") from exc
+    t4 = time.perf_counter()
+    timing = {"read": t1 - t0, "terrain": t2 - t1, "buildings": t3 - t2}
+    if lc is not None:                                     # P1-5: own profile stage (UF-09-02)
+        timing["land_cover"] = t4 - t3
     return GeoScene(gid, terrain, idx, tuple(buildings), tuple(foot), tuple(records), source, copy.deepcopy(region), info,
-                    {"read": t1 - t0, "terrain": t2 - t1, "buildings": t3 - t2})
+                    timing, land_cover=lc, frame=frame)

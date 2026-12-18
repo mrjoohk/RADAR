@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+import time
 from dataclasses import dataclass
 
 import numpy as np
@@ -291,9 +292,10 @@ def _pol_rng(vc: ValidatedConfig) -> np.random.Generator:
 
 def build_scene(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None,
                 rng_epoch: np.random.Generator | None = None,
-                rng_pol: np.random.Generator | None = None) -> Scatterers:
+                rng_pol: np.random.Generator | None = None,
+                rng_volume: np.random.Generator | None = None) -> Scatterers:
     """IF-03: the scatterers of build_scene_and_mesh."""
-    return build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol)[0]
+    return build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol, rng_volume)[0]
 
 
 def _face_targets(t: dict) -> list:
@@ -429,7 +431,8 @@ def _collapse_mesh_records(sc: Scatterers, targets: list, meshes: dict, tri_map:
 
 def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, log: RunLog | None = None,
                          rng_epoch: np.random.Generator | None = None,
-                         rng_pol: np.random.Generator | None = None) -> tuple:
+                         rng_pol: np.random.Generator | None = None,
+                         rng_volume: np.random.Generator | None = None) -> tuple:
     """IF-03 wrapper: config targets -> partials (targets list order) -> (assembled Scatterers, SceneMesh | None).
 
     P1-1: the rough faces of a building run through the P1-3/P1-2 face path as separate 3D faces; inline and file
@@ -439,7 +442,10 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
     after assembly the scene.epoch displacement (epoch stream). A config without P1 keys takes the P0 path.
     P1-2: with radar.polarization, scattering faces get a MaterialRecord and a ChannelPattern (unit sigma0),
     point and canonical targets their channel gain and phase after the microstructure, sigma0_db faces sigma = 0
-    in HV/VH (P1-A16), and after assembly pol_phase_rad from the pol stream (UF-03-16)."""
+    in HV/VH (P1-A16), and after assembly pol_phase_rad from the pol stream (UF-03-16).
+    P1-5: the ground of a volume target is sampled as its polygon surface and gets canopy rows; geo land cover assigns
+    the terrain rows (UF-03-27); the volume rows of every source (volume stream, target order) are appended after all
+    rows (scene_volume.append_volume_rows)."""
     from . import scene_structure as ss
     from .scattering import ChannelPattern, canonical_scattering, material_record, pol_phases
     from .types import ScatteringSpec
@@ -479,12 +485,31 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
         if total > MAX_SUB_SCATTERERS:
             raise SceneError(f"too many sub-scatterers: {total} in the scene (limit {MAX_SUB_SCATTERERS})")
     partials = []
+    canopy_parts: list = []                            # P1-5: canopy rows aligned with the partials
+    blocks: list = []                                  # P1-5: volume rows, appended after every target
+    from . import scene_volume as sv
+    lc = getattr(getattr(vc.derived, "geo_scene", None), "land_cover", None)
+    if rng_volume is None and (lc is not None or any("volume" in t for t in targets)):
+        rng_volume = sv.volume_rng(vc)
     f_c = vc["radar.f_c_hz"]
+    vol_s = 0.0                                          # P1-5: time of the volume and land-cover work
     flat_ids = {t["id"] for t in all_targets}          # flat surface targets keep tri_id -1 (P11-D5)
     for t in targets:
         if t["kind"] == "mesh":
             parts, patterns, tids = _mesh_partials(t, vc.derived.meshes[t["id"]], d.density_cell_slant_m2, rng_scene,
                                                    pol, k_rad, material, patterns, tri_map)
+            if t.get("geo") and lc is not None:          # P1-5 (UF-03-27): one rough group "ground"
+                gs = vc.derived.geo_scene
+                t_v = time.perf_counter()
+                part, cp, patterns, bl, rec = sv.assign_land_cover_models(
+                    parts[0], tids[0], mesh, lc, gs.frame, d.density_cell_slant_m2, gs.footprints_xy, rng_volume, pol,
+                    t["groups"]["ground"], material, k_rad, patterns, t["id"])
+                parts[0] = _with_record(part, land_cover=rec)
+                canopy_parts.append(cp)
+                blocks.extend(bl)
+                vol_s += time.perf_counter() - t_v
+            else:
+                canopy_parts.extend(sv.CanopyPart.none(p.n) for p in parts)
             partials.extend(parts)
             tri_parts.extend(tids)
             continue
@@ -498,6 +523,7 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
                 smat, gain, shift = canonical_scattering(t, pol)
                 part = _with_record(_apply_channel_gain(part, gain, shift), scattering_matrix=smat, channel=pol)
             partials.append(part)
+            canopy_parts.append(sv.CanopyPart.none(part.n))
             tri_parts.append(np.full(part.n, -1, np.int32))
             continue
         cell, rule = ss.select_density_rule(t, seed_given, d) if p1 else (d.resolution_cell_area_m2, None)
@@ -510,8 +536,8 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
             face = ss.face_frame(poly, t["id"], z_m=t["z_m"] if poly.shape[1] == 2 else None)
             part = ss.sample_face(face, None, t["density"], cell, rng_scene, t["id"])
             mat = material(t["material"], t["id"])
-            spec = ScatteringSpec(sc_spec["model"], sc_spec["rms_height_m"], sc_spec.get("corr_length_m"),
-                                  sc_spec.get("correlation"), sc_spec.get("rho_hhvv"))
+            from .mesh import scattering_spec
+            spec = scattering_spec(sc_spec)                # P1-5: bragg_wind too
             name = f"face:{t['id']}"
             name_to_id[name] = len(patterns)
             patterns = patterns + (ChannelPattern(name, pol, spec, mat, k_rad, tuple(face.normal.tolist())),)
@@ -546,6 +572,13 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
                 part = dataclasses.replace(part, sigma_m2=np.asarray(part.sigma_m2, dtype=np.float64) * 0.0)
             part = _with_record(part, channel=pol)
         partials.append(part)
+        if "volume" in t:                                # P1-5: ground under the canopy, then its volume rows
+            t_v = time.perf_counter()
+            canopy_parts.append(sv.ground_canopy(part.n, t["volume"]))
+            blocks.append(sv.polygon_volume_block(t, d.density_cell_slant_m2, rng_volume))
+            vol_s += time.perf_counter() - t_v
+        else:
+            canopy_parts.append(sv.CanopyPart.none(part.n))
         if has_mesh:
             local = part.tri_id if t["id"] in tri_map and t["id"] not in flat_ids else None
             tri_parts.append(np.full(part.n, -1, np.int32) if local is None else tri_map[t["id"]][local])
@@ -559,8 +592,10 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
         sc = dataclasses.replace(sc, pol_phase_rad=_ro(pp))
         set_flag("polarization", pol)
         models = [{"target": r.id, "model": r.scattering.model,
-                   "validity": "ks < 0.3, theta_loc 0-70 deg" if r.scattering.model == "spm"
-                   else "0.1 <= ks <= 6, theta_loc 10-70 deg, soil"} for r in sc.targets if r.scattering is not None]
+                   "validity": {"spm": "ks < 0.3, theta_loc 0-70 deg",
+                                "bragg_wind": "first-order Bragg, Elfouhaily 1997 spectrum, theta_loc 20-70 deg, water"
+                                }.get(r.scattering.model, "0.1 <= ks <= 6, theta_loc 10-70 deg, soil")}
+                  for r in sc.targets if r.scattering is not None]
         if models:
             set_flag("surface_models", models)
             set_flag("dielectric_models", sorted({r.material.model for r in sc.targets if r.material is not None}))
@@ -585,4 +620,11 @@ def build_scene_and_mesh(vc: ValidatedConfig, rng_scene: np.random.Generator, lo
         if rng_epoch is None:
             rng_epoch = np.random.Generator(np.random.PCG64(np.random.SeedSequence(int(epoch["seed"])).spawn(3)[2]))
         sc = ss.apply_epoch_displacement(sc, epoch, rng_epoch)
+    if blocks or any(np.any(cp.depth > 0.0) for cp in canopy_parts):        # P1-5 (UF-03-05)
+        t_v = time.perf_counter()
+        sc = sv.append_volume_rows(sc, canopy_parts, blocks, pol)
+        set_flag("volume_s", vol_s + time.perf_counter() - t_v)          # profile stage "volume" (UF-09-02)
+        set_flag("volume", [{"target": b.target_id, "pattern": b.pattern_name, "n": b.rows.n} for b in blocks])
+        if lc is not None:
+            set_flag("land_cover", sorted(str(k) for k in lc.codes_in_region))
     return sc, mesh

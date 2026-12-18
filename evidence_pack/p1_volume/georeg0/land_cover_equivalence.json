@@ -1,0 +1,13 @@
+{
+ "gpu_repeat_identical": true,
+ "slc_relative_error": 1.2253066018102997e-08,
+ "truth_maps_identical": {
+  "truth_building": true,
+  "truth_canopy_height_m": true,
+  "truth_land_cover_code": true,
+  "truth_layover": true,
+  "truth_material": true,
+  "truth_shadow": true,
+  "truth_terrain_height_m": true
+ }
+}

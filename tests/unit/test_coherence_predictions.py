@@ -145,3 +145,16 @@ def test_microcluster_prediction_matches_monte_carlo():
     mc = abs(np.sum(p1 * np.conj(p2))) / math.sqrt(np.sum(abs(p1) ** 2) * np.sum(abs(p2) ** 2))
     assert 0.3 < pred < 0.95
     assert abs(mc - pred) <= 0.01, (mc, pred)
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_pair_prediction_uses_rvog_for_volume_regions():
+    from radarsim.evaluation.volume_pred import predict_rvog_coherence
+    th = math.radians(45.0)
+    base = predict_pair_coherence(80e6, 1.3e9, 7071.0, th, th, 20.0, 0.0, math.inf, math.inf, 0.0)
+    can = {"h_v": 15.0, "kappa_np_per_m": 0.15 / 4.343, "mu": 0.5}
+    pv = predict_pair_coherence(80e6, 1.3e9, 7071.0, th, th, 20.0, 0.0, math.inf, math.inf, 0.0, can)
+    g, hc = predict_rvog_coherence(15.0, 0.15 / 4.343, th, 0.0, base["k_z_rad_per_m"], 0.5)
+    assert pv["volume"] == pytest.approx(abs(g), rel=1e-12) and pv["phase_center_height_m"] == pytest.approx(hc)
+    assert pv["total"] == pytest.approx(base["geo"] * abs(g), rel=1e-12)
+    assert base["volume"] == 1.0 and "phase_center_height_m" not in base

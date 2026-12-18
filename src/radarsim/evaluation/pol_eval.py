@@ -169,6 +169,57 @@ def _peak_values(slcs: dict, x, y, pos_m, units) -> dict:
     return out
 
 
+def _volume_region(t, rid, want, chans, slc, sig0, pos, pc, x, y, z, res, step, f_c, pol_spec, need, result, skipped):
+    """Channel ratios and HH-VV coherence of a canopy region against the random-volume prediction (REQ-045):
+    sigma0_pq = V w_pq + tau^2 G_pq (UF-08-39), |gamma_hhvv| = (V/3 + tau^2 sqrt(G_hh G_vv)) / sqrt(S_hh S_vv)."""
+    from .volume_eval import _reference_ground
+    from .volume_pred import predict_volume_sigma0
+    hv = float(t["canopy_height_m"])
+    poly = np.asarray(t["vertices"], np.float64)
+    poly3 = np.column_stack([poly, np.full(len(poly), float(t["base_z_m"]))])
+    d0 = pc - poly3.mean(axis=0)
+    th0 = math.acos(d0[2] / float(np.linalg.norm(d0)))
+    inset = max(pol_spec.get("inset_res", 3.0), (hv / math.tan(th0)) / res[0] + 2.0)
+    mask, h = project_face(poly3, pos, x, y, z, res, inset)
+    cells = _cell_mask(mask, step)
+    n = int(np.count_nonzero(cells))
+    reg: dict = {"n_cells": n, "kind": "volume"}
+    result["regions"][rid] = reg
+    if n < MIN_CELLS:
+        skipped.append({"target": rid, "metric": "region", "reason": f"insufficient independent cells: {n} < {MIN_CELLS}"})
+        return
+    q = face_points(cells, h, x, y, z, pos)
+    dd = pc - q
+    th = np.arccos(np.clip(dd[:, 2] / np.linalg.norm(dd, axis=1), -1.0, 1.0))
+    kap = t["extinction_db_per_m"] / (10.0 * math.log10(math.e))
+    g0 = 10.0 ** (t["gamma0_db"] / 10.0)
+    zeros = np.zeros(th.shape)
+    pred, grd = {}, {}
+    for c, e in (("HH", "hh"), ("VV", "vv"), ("HV", "hv")):
+        grd[e] = _reference_ground(t["ground"], c, th, f_c)
+        pred[e] = float(np.mean(predict_volume_sigma0(np.full(th.shape, hv), kap, g0, c, th, zeros, zeros, th,
+                                                      grd[e])[0]))
+    tau2 = np.exp(-2.0 * kap * hv / np.cos(th))
+    vol = g0 * np.cos(th) * (1.0 - tau2)
+    if "channel_ratio" in want:
+        meas = {c: float(np.mean(sig0[c][cells])) for c in chans if c in sig0}
+        reg["sigma0_db"] = {c: _db(v) for c, v in meas.items()}
+        reg["predicted_sigma0_db"] = {c: _db(pred[_ELEM[c]]) for c in chans}
+        ratios, pratios = {}, {}
+        for a, b in (("HH", "VV"), ("HV", "VV"), ("VH", "VV"), ("HV", "HH")):
+            if a in meas and b in meas and meas[b] > 0:
+                ratios[f"{a}/{b}"] = _db(meas[a] / meas[b])
+                pratios[f"{a}/{b}"] = _db(pred[_ELEM[a]] / pred[_ELEM[b]]) if pred[_ELEM[b]] > 0 else None
+        reg["ratio_db"], reg["predicted_ratio_db"] = ratios, pratios
+    if "copol_coherence" in want and need("copol_coherence", "HH", "VV", target=rid):
+        est = coherence(slc["HH"], slc["VV"], cells, (1, 1))
+        reg["copol_coherence"] = {"abs_gamma": est.abs_gamma, "phase_rad": est.mean_phase_rad, "n_cells": est.n_cells}
+        cross = np.mean(vol / 3.0 + tau2 * np.sqrt(grd["hh"] * grd["vv"]))
+        s_hh = np.mean(vol + tau2 * grd["hh"])
+        s_vv = np.mean(vol + tau2 * grd["vv"])
+        reg["predicted_copol"] = {"abs_rho": float(cross / math.sqrt(s_hh * s_vv)), "phase_rad": 0.0, "flat": True}
+
+
 def evaluate_polarimetric_set(pol_set, pol_spec: dict, output_dir) -> Path:
     """UF-08-30: polarimetric metrics of one scene's channel runs and their independent predictions.
 
@@ -234,6 +285,10 @@ def evaluate_polarimetric_set(pol_set, pol_spec: dict, output_dir) -> Path:
 
     for rid in pol_spec.get("regions", ()):
         t = target_spec(vc, rid)
+        if t.get("kind") == "volume":                   # P1-5 (UF-08-30 revision): canopy region
+            _volume_region(t, rid, want, chans, slc, sig0, pos, pc, x, y, z, (rho_g, rho_a), step, f_c, pol_spec,
+                           need, result, skipped)
+            continue
         if t.get("scattering") is None:
             skipped.append({"target": rid, "metric": "region", "reason": "not a scattering face"})
             continue

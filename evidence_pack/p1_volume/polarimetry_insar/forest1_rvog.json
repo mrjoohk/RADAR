@@ -1,0 +1,212 @@
+{
+ "-40/0": {
+  "abs_gamma": 0.9999999999999998,
+  "b_perp_m": 0.0,
+  "canopy": {
+   "h_v": 15.0,
+   "kappa_np_per_m": 0.03453877639491068,
+   "mu": 0.00042480549607381137
+  },
+  "flattened": false,
+  "k_z_rad_per_m": 0.0,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": 0.0,
+  "n_cells": 7081,
+  "phase_center_height_m": null,
+  "phase_per_height_sign": 1.0,
+  "power_a": 0.04554774727875347,
+  "power_b": 0.04554774727875347,
+  "predicted": {
+   "geo": 1.0,
+   "phase_center_height_m": null,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 1.0,
+   "volume": 1.0,
+   "volume_complex": [
+    1.0,
+    0.0
+   ]
+  },
+  "step_px": [
+   2,
+   2
+  ],
+  "warnings": []
+ },
+ "-40/10": {
+  "abs_gamma": 0.8855430730324844,
+  "b_perp_m": 10.000000000000401,
+  "canopy": {
+   "h_v": 15.0,
+   "kappa_np_per_m": 0.03453877639491068,
+   "mu": 0.00042480549607381137
+  },
+  "flattened": false,
+  "k_z_rad_per_m": 0.1089839411414918,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": -1.0185613603517623,
+  "n_cells": 7081,
+  "phase_center_height_m": 9.345976569423042,
+  "phase_per_height_sign": -1.0,
+  "power_a": 0.04554774727875347,
+  "power_b": 0.04588760635200318,
+  "predicted": {
+   "geo": 0.9770190296114363,
+   "phase_center_height_m": 9.33852340318959,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 0.8823115548879165,
+   "volume": 0.9030648617343868,
+   "volume_complex": [
+    0.4743643006049588,
+    0.768443006872283
+   ]
+  },
+  "step_px": [
+   2,
+   2
+  ],
+  "warnings": []
+ },
+ "-40/20": {
+  "abs_gamma": 0.6304728856228367,
+  "b_perp_m": 19.999999999999517,
+  "canopy": {
+   "h_v": 15.0,
+   "kappa_np_per_m": 0.03453877639491068,
+   "mu": 0.00042480549607381137
+  },
+  "flattened": false,
+  "k_z_rad_per_m": 0.21796788228296957,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": -2.0985852388313257,
+  "n_cells": 7081,
+  "phase_center_height_m": 9.627956269754032,
+  "phase_per_height_sign": -1.0,
+  "power_a": 0.04554774727875347,
+  "power_b": 0.04575156607033093,
+  "predicted": {
+   "geo": 0.9540380592228755,
+   "phase_center_height_m": 9.613953543586385,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 0.6233573102534402,
+   "volume": 0.6533883048242376,
+   "volume_complex": [
+    -0.32733787442434115,
+    0.5654787289089176
+   ]
+  },
+  "step_px": [
+   2,
+   2
+  ],
+  "warnings": []
+ },
+ "-9.2/0": {
+  "abs_gamma": 1.0,
+  "b_perp_m": 0.0,
+  "canopy": {
+   "h_v": 15.0,
+   "kappa_np_per_m": 0.03453877639491068,
+   "mu": 0.5107285395595504
+  },
+  "flattened": false,
+  "k_z_rad_per_m": 0.0,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": 0.0,
+  "n_cells": 7081,
+  "phase_center_height_m": null,
+  "phase_per_height_sign": 1.0,
+  "power_a": 0.06830961052623037,
+  "power_b": 0.06830961052623037,
+  "predicted": {
+   "geo": 1.0,
+   "phase_center_height_m": null,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 1.0,
+   "volume": 1.0,
+   "volume_complex": [
+    1.0,
+    0.0
+   ]
+  },
+  "step_px": [
+   2,
+   2
+  ],
+  "warnings": []
+ },
+ "-9.2/10": {
+  "abs_gamma": 0.806587332938058,
+  "b_perp_m": 10.000000000000401,
+  "canopy": {
+   "h_v": 15.0,
+   "kappa_np_per_m": 0.03453877639491068,
+   "mu": 0.5107285395595504
+  },
+  "flattened": false,
+  "k_z_rad_per_m": 0.1089839411414918,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": -0.6725667016453348,
+  "n_cells": 7081,
+  "phase_center_height_m": 6.171245915690956,
+  "phase_per_height_sign": -1.0,
+  "power_a": 0.06830961052623037,
+  "power_b": 0.06729695916871425,
+  "predicted": {
+   "geo": 0.9770190296114363,
+   "phase_center_height_m": 6.081508671877648,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 0.80800582424528,
+   "volume": 0.8270113475339642,
+   "volume_complex": [
+    0.6519169536028029,
+    0.5088733187692044
+   ]
+  },
+  "step_px": [
+   2,
+   2
+  ],
+  "warnings": []
+ },
+ "-9.2/20": {
+  "abs_gamma": 0.36392315876106296,
+  "b_perp_m": 19.999999999999517,
+  "canopy": {
+   "h_v": 15.0,
+   "kappa_np_per_m": 0.03453877639491068,
+   "mu": 0.5107285395595504
+  },
+  "flattened": false,
+  "k_z_rad_per_m": 0.21796788228296957,
+  "local_incidence_rad": 0.7853981633974483,
+  "mean_phase_rad": -1.3008658566908555,
+  "n_cells": 7081,
+  "phase_center_height_m": 5.968153853979503,
+  "phase_per_height_sign": -1.0,
+  "power_a": 0.06830961052623037,
+  "power_b": 0.06722409810439565,
+  "predicted": {
+   "geo": 0.9540380592228755,
+   "phase_center_height_m": 5.772479021136391,
+   "snr": 1.0,
+   "temporal": 1.0,
+   "total": 0.3754495560322043,
+   "volume": 0.3935372938245585,
+   "volume_complex": [
+    0.12101896530286617,
+    0.3744676376775175
+   ]
+  },
+  "step_px": [
+   2,
+   2
+  ],
+  "warnings": []
+ }
+}

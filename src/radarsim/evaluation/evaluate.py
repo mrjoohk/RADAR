@@ -162,6 +162,12 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     metrics["skipped"].append({"target": t.id, "metric": "distributed",
                                                "reason": "3D face: see face_radiometry"})
                     continue
+                if t.scattering is not None and t.scattering.model == "bragg_wind":     # P1-5
+                    metrics["skipped"].append({"target": t.id, "metric": "distributed", "reason": "bragg face: see water"})
+                    continue
+                if t.volume is not None:                                                # P1-5
+                    metrics["skipped"].append({"target": t.id, "metric": "distributed", "reason": "canopy: see volume"})
+                    continue
                 th, _ = _incidence(pos, t.nominal_pos_m)
                 theory = theoretical_psf(vc, rw, aw, th)
                 try:
@@ -235,6 +241,9 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     x, y, vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m, adir, windows=(rw, aw))
             except _Sk as s:
                 metrics["skipped"].append({"metric": "truth_consistency", "reason": s.reason})
+        p15_want = want & {"volume", "water", "volume_shadow", "vegetation_consistency"}
+        if p15_want:   # P1-5 (2026-12-17): optional keys volume / water / volume_shadow / vegetation_consistency
+            _p15_metrics(p15_want, arr, scatterers, vc, pos, x, y, z, adir, (rw, aw), eval_spec, metrics)
     else:
         metrics["skipped"].append({"metric": "image", "reason": "no slc product"})
     if "delay_budget" in want:
@@ -244,6 +253,53 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
     for key, obj in (("metrics", metrics), ("comparison", comparison), ("approximation_budget", budget)):
         names[key].write_text(json.dumps(obj, indent=1, default=float), encoding="utf-8")
     return names
+
+
+def _p15_metrics(want: set, arr: dict, scatterers, vc, pos, x, y, z, adir, windows, eval_spec: dict, metrics: dict):
+    """UF-08-12 P1-5 keys (UF-08-39 ~ UF-08-43)."""
+    from .metrics import Skipped as _Sk
+    from . import volume_eval as ve
+    s0 = arr.get("sigma0_db")
+    for key in ("volume", "water"):
+        if key not in want:
+            continue
+        if s0 is None:
+            metrics["skipped"].append({"metric": key, "reason": "sigma0_db product required"})
+            continue
+        for r in scatterers.targets:
+            pick = (r.volume is not None and r.polygon_m is not None) if key == "volume" else (
+                r.scattering is not None and r.scattering.model == "bragg_wind" and r.polygon_m is not None)
+            if not pick:
+                continue
+            try:
+                fn = ve.volume_metric if key == "volume" else ve.water_metric
+                metrics.setdefault(key, []).append(fn(r, vc, np.asarray(s0), pos, x, y, z, adir))
+            except _Sk as e:
+                metrics["skipped"].append({"target": r.id, "metric": key, "reason": e.reason})
+    if "volume_shadow" in want:
+        if "beta0_db" not in arr:
+            metrics["skipped"].append({"metric": "volume_shadow", "reason": "beta0_db product required"})
+        else:
+            for spec in eval_spec.get("volume_shadow", ()):
+                out = ve.volume_shadow_metric(spec, np.asarray(arr["beta0_db"]), x, y, vc, pos)
+                if "skipped" in out:
+                    metrics["skipped"].append({"target": spec["target"], "metric": "volume_shadow",
+                                               "reason": out["skipped"]})
+                else:
+                    metrics.setdefault("volume_shadow", []).append(out)
+    if "vegetation_consistency" in want:
+        need = ("sigma0_db", "truth_material", "truth_shadow", "truth_layover", "truth_land_cover_code",
+                "truth_canopy_height_m", "truth_terrain_height_m")
+        geo = next((t for t in vc["scene.targets"] if t.get("kind") == "geo"), None)
+        try:
+            if any(k not in arr for k in need) or geo is None or "land_cover" not in geo:
+                raise _Sk("land-cover truth maps required")
+            metrics["vegetation_consistency"] = ve.measure_vegetation_consistency(
+                *(np.asarray(arr[k]) for k in need), x, y, z, pos[len(pos) // 2], geo["land_cover"]["classes"],
+                {k: v for k, v in geo["ground"].items() if k != "surface"}, vc.get("radar.polarization"),
+                vc["radar.f_c_hz"], vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m, adir, windows)
+        except _Sk as e:
+            metrics["skipped"].append({"metric": "vegetation_consistency", "reason": e.reason})
 
 
 def fast_vs_truth_report(truth_metrics: dict, fast_metrics: dict, path: Path | str) -> dict:

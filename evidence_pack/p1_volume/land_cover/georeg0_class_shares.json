@@ -1,0 +1,75 @@
+{
+ "area_share": {
+  "10": 0.17642340348565344,
+  "30": 0.003052640142023306,
+  "40": 0.01685933708974305,
+  "50": 0.8004383451212694,
+  "60": 0.003226274161310641
+ },
+ "canopy_height_source": {
+  "clipped": 0,
+  "data": 555,
+  "default": 28
+ },
+ "class_pixels": {
+  "10": 583,
+  "30": 10,
+  "40": 53,
+  "50": 3014,
+  "60": 12
+ },
+ "measured_share": {
+  "10": 0.1758962671131934,
+  "30": 0.0030289508115808298,
+  "40": 0.016810392980963495,
+  "50": 0.8010757540661093,
+  "60": 0.0031886350281530216
+ },
+ "n_rows": 4393028,
+ "n_volume_rows": 382542,
+ "record": {
+  "class_sub_scatterers": {
+   "10": 354631,
+   "30": 5199,
+   "40": 32605,
+   "50": 1384444,
+   "60": 5052
+  },
+  "class_volume_scatterers": {
+   "10": 345065,
+   "30": 5180,
+   "40": 32297
+  }
+ },
+ "rows_inside": 1584377,
+ "scene_s": 12.496031999995466,
+ "volume": {
+  "classes": {
+   "10": {
+    "canopy_height_m": 15.0,
+    "density": 10,
+    "extinction_db_per_m": 0.8,
+    "gamma0_db": -7.0,
+    "kind": "volume",
+    "n_volume": 345065
+   },
+   "30": {
+    "canopy_height_m": 0.5,
+    "density": 10,
+    "extinction_db_per_m": 3.0,
+    "gamma0_db": -13.0,
+    "kind": "volume",
+    "n_volume": 5180
+   },
+   "40": {
+    "canopy_height_m": 1.0,
+    "density": 10,
+    "extinction_db_per_m": 2.5,
+    "gamma0_db": -11.0,
+    "kind": "volume",
+    "n_volume": 32297
+   }
+  },
+  "n_volume": 382542
+ }
+}

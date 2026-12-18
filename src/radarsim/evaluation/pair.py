@@ -45,6 +45,20 @@ def _sigma_los2(rec_a, rec_b, md_a: dict, md_b: dict, los: np.ndarray) -> float:
     return out
 
 
+def _canopy_mu(rec, vc, h_v: float, theta: float) -> dict:
+    """{h_v, kappa_np_per_m, mu} of a volume region: mu = tau^2 sigma0_ground / sigma0_volume at the region centre."""
+    from .volume_eval import _config_target, _reference_ground
+    t = _config_target(vc, rec.id)
+    v = rec.volume
+    kap = v["extinction_db_per_m"] / (10.0 * math.log10(math.e))
+    ch = vc.get("radar.polarization")
+    tau2 = math.exp(-2.0 * kap * h_v / math.cos(theta))
+    w = 1.0 / 3.0 if ch in ("HV", "VH") else 1.0
+    vol = 10.0 ** (v["gamma0_db"] / 10.0) * w * math.cos(theta) * (1.0 - tau2)
+    g = float(_reference_ground(t["ground"], ch, np.array([theta]), vc["radar.f_c_hz"])[0])
+    return {"h_v": h_v, "kappa_np_per_m": kap, "mu": tau2 * g / vol}
+
+
 @traced("IF-08.evaluate_pair")
 def evaluate_pair(bundle_a: ProductBundle, bundle_b: ProductBundle, scatterers_a, scatterers_b, platform_a,
                   platform_b, config_a, config_b, pair_spec: dict, out_dir: Path | str) -> Path:
@@ -83,7 +97,14 @@ def evaluate_pair(bundle_a: ProductBundle, bundle_b: ProductBundle, scatterers_a
         if rec is None or rid not in ids_b or rec.polygon_m is None:
             raise EvaluationError("pair", f"unknown region {rid!r}")
         poly = face_polygon(rec)
-        mask, h = project_face(poly, pos_a, x, y, z, (rho_g, rho_a), pair_spec.get("inset_res", 3.0))
+        inset = pair_spec.get("inset_res", 3.0)
+        canopy = None
+        if rec.volume is not None:                  # P1-5: margin of the canopy layover, RVoG prediction (UF-08-18)
+            g_c = aperture_geometry(pos_a, platform_a.vel_mps, poly.mean(axis=0))
+            hv = float(rec.volume["canopy_height_m"])
+            inset = max(inset, (hv / math.tan(g_c["incidence"])) / rho_g + 2.0)
+            canopy = _canopy_mu(rec, vc, hv, g_c["incidence"])
+        mask, h = project_face(poly, pos_a, x, y, z, (rho_g, rho_a), inset)
         if not mask.any():
             report["regions"][rid] = {"skipped": "empty region mask"}
             continue
@@ -93,7 +114,7 @@ def evaluate_pair(bundle_a: ProductBundle, bundle_b: ProductBundle, scatterers_a
         bp = _b_perp(g["pc"], pos_b[len(pos_b) // 2], g["los"], g["u_along"])
         d_n = float(rec.microstructure["size_m"][2]) if rec.microstructure is not None else 0.0
         s_los = math.sqrt(_sigma_los2(rec, ids_b[rid], md_a, md_b, g["los"]))
-        pred = predict_pair_coherence(B, f_c, g["R"], g["incidence"], loc, bp, d_n, snr, snr, s_los)
+        pred = predict_pair_coherence(B, f_c, g["R"], g["incidence"], loc, bp, d_n, snr, snr, s_los, canopy)
         sel = np.zeros_like(mask)
         sel[::step[0], ::step[1]] = True
         sel &= mask
@@ -118,6 +139,19 @@ def evaluate_pair(bundle_a: ProductBundle, bundle_b: ProductBundle, scatterers_a
                  "power_b": float(np.mean(np.abs(slc_b[sel].astype(np.complex128)) ** 2)),
                  "predicted": {k: pred[k] for k in ("geo", "volume", "snr", "temporal", "total")},
                  "k_z_rad_per_m": pred["k_z_rad_per_m"]}
+        if canopy is not None:                      # P1-5: phase-centre height (flat ground phase 0, REQ-017)
+            kz = pred["k_z_rad_per_m"]
+            # the echo carries exp(-j 4 pi R / lambda), so arg(s_a s_b*) of a point raised by h along n is
+            # (4 pi / lambda) h n.(l_a - l_b) (l = unit vector point -> antenna): its sign is the sign of the phase per
+            # height (negative when track b looks from higher up)
+            c0 = poly.mean(axis=0)
+            la, lb = g["pc"] - c0, pos_b[len(pos_b) // 2] - c0
+            sgn = 1.0 if float(n @ (la / np.linalg.norm(la) - lb / np.linalg.norm(lb))) >= 0.0 else -1.0
+            entry["phase_per_height_sign"] = sgn
+            entry["phase_center_height_m"] = est.mean_phase_rad / (sgn * kz) if kz > 0 else None
+            entry["predicted"]["phase_center_height_m"] = pred["phase_center_height_m"] if kz > 0 else None
+            entry["predicted"]["volume_complex"] = pred["volume_complex"]
+            entry["canopy"] = canopy
         if pred["above_critical"] and "BASELINE_ABOVE_CRITICAL" not in [w[0] for w in report["warnings"]]:
             report["warnings"].append(["BASELINE_ABOVE_CRITICAL",
                                        f"region {rid}: B_perp {bp:.3f} m >= {pred['critical_b_perp_m']:.3f} m"])

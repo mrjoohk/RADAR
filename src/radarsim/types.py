@@ -91,6 +91,8 @@ class DerivedQuantities:
     mesh_face_incidence_rad: dict = field(default_factory=dict)
     # P1-4 (2026-12-14): the GeoScene of a geo target (IF-11), None without one
     geo_scene: object | None = None
+    # P1-5 (2026-12-17): rho_r * rho_az cell of the volume rows (= density_cell_slant_m2), None without volume rows
+    volume_cell_m2: float | None = None
 
 
 @dataclass(frozen=True)
@@ -185,6 +187,9 @@ class TargetRecord:
     n_triangles: int | None = None
     faces: tuple | None = None            # per-face TargetRecord (id = face_id) of a mesh target
     source: Any = None                    # "building" | "inline" | {file, sha256, units_m, transform}
+    # P1-5 optional fields (2026-12-17): canopy volume rows and land-cover classes
+    volume: dict | None = None            # {canopy_height_m, extinction_db_per_m, gamma0_db, density, n_volume, volume_index}
+    land_cover: dict | None = None        # geo terrain: {class_sub_scatterers, class_volume_scatterers}
 
     def summary(self) -> dict:
         d = {"id": self.id, "kind": self.kind, "index": [self.index.start, self.index.stop],
@@ -226,6 +231,13 @@ class TargetRecord:
             d["faces"] = [f.id for f in self.faces]
         if self.source is not None:
             d["source"] = _plain(self.source)
+        if self.volume is not None:
+            v = dict(self.volume)
+            if isinstance(v.get("volume_index"), slice):
+                v["volume_index"] = [v["volume_index"].start, v["volume_index"].stop]
+            d["volume"] = _plain(v)
+        if self.land_cover is not None:
+            d["land_cover"] = _plain(self.land_cover)
         return d
 
 
@@ -272,14 +284,20 @@ class MaterialRecord:
 
 @dataclass(frozen=True)
 class ScatteringSpec:
-    """Surface roughness model (P1-2 2026-12-07): model in {spm, oh}."""
+    """Surface roughness model (P1-2 2026-12-07): model in {spm, oh}; P1-5 (2026-12-17) bragg_wind (Elfouhaily
+    wind sea, rms_height_m = sqrt(int S dk) of that spectrum, used only by the coherent reflection of IF-10)."""
     model: str
     rms_height_m: float
     corr_length_m: float | None = None
     correlation: str | None = None
     rho_hhvv: complex | None = None
+    u10_m_s: float | None = None              # P1-5 bragg_wind
+    wind_dir_rad: float | None = None         # P1-5 bragg_wind: direction the wind blows from, from north clockwise
 
     def summary(self) -> dict:
+        if self.model == "bragg_wind":
+            return {"model": self.model, "u10_m_s": float(self.u10_m_s),
+                    "wind_dir_deg": float(np.degrees(self.wind_dir_rad)), "rms_height_m": float(self.rms_height_m)}
         d = {"model": self.model, "rms_height_m": float(self.rms_height_m)}
         if self.corr_length_m is not None:
             d["corr_length_m"] = float(self.corr_length_m)
@@ -326,6 +344,10 @@ class Scatterers:
     tri_id: np.ndarray | None = None
     illumination: "Illumination | None" = None
     n_base: int | None = None
+    # P1-5 (2026-12-17): canopy attenuation of single-bounce rows, dipole directions of volume rows, the volume rows
+    canopy: "CanopyRows | None" = None
+    dipole_u: np.ndarray | None = None
+    volume_rows: slice | None = None
 
     @property
     def n(self) -> int:
@@ -334,6 +356,15 @@ class Scatterers:
     @staticmethod
     def empty() -> "Scatterers":
         return Scatterers(np.zeros((0, 3)), np.zeros(0), np.zeros(0), np.zeros(0, np.int32))
+
+
+@dataclass(frozen=True)
+class CanopyRows:
+    """P1-5 (UF-03-05): per-row canopy layer of the IF-03 rows (length N_base). Row n, pulse k: power factor
+    exp(-2 kappa d / (n . los)) (UF-04-17); depth 0 = no canopy."""
+    depth_m: np.ndarray                   # float64 [N] >= 0
+    layer_normal: np.ndarray              # float64 [N, 3] unit
+    kappa_np_per_m: np.ndarray            # float64 [N] >= 0
 
 
 # --------------------------------------------------------------------- P1-1 mesh and ray tracing (2026-12-10)
@@ -576,11 +607,16 @@ class GeoScene:
     region: dict                          # {center_lat_deg, center_lon_deg, size_m}
     terrain_info: dict                    # {n_cells, n_triangles, height_range_m, dem_cells_with_buildings}
     timing_s: dict = field(default_factory=dict, compare=False)   # {read, terrain, buildings}; not in metadata
+    land_cover: Any = None                # P1-5 (UF-11-07): geo.landcover.LandCover of the land_cover key, else None
+    frame: "EnuFrame | None" = None       # P1-5: the frame the GeoScene was built in (land-cover lookups)
 
     def as_metadata(self, frame) -> dict:
-        return {"source": self.source, "origin": {"lat0_deg": frame.lat0_deg, "lon0_deg": frame.lon0_deg,
-                                                  "h0_m": frame.h0_m},
-                "region": self.region, "terrain": self.terrain_info, "buildings": [r.as_dict() for r in self.records]}
+        d = {"source": self.source, "origin": {"lat0_deg": frame.lat0_deg, "lon0_deg": frame.lon0_deg,
+                                              "h0_m": frame.h0_m},
+             "region": self.region, "terrain": self.terrain_info, "buildings": [r.as_dict() for r in self.records]}
+        if self.land_cover is not None:                     # P1-5 (UF-07-02)
+            d["land_cover"] = self.land_cover.as_metadata()
+        return d
 
 
 @dataclass(frozen=True)
@@ -596,12 +632,20 @@ class TruthMaps:
     track_dir: np.ndarray                 # float64 [3]
     terrain_foldover_pixels: int
     omitted_targets: tuple = ()           # ids of the other scene targets, which the maps leave out (IF-12)
+    # P1-5 (UF-12-05): with land cover, material also takes 4 vegetation and 5 water, plus two maps
+    canopy_height_m: np.ndarray | None = None     # float32 [Ny, Nx] m, h_v of the terrain point, 0 outside vegetation
+    land_cover_code: np.ndarray | None = None     # uint8 [Ny, Nx], class code of the terrain point (material 1, 4, 5)
 
     ARRAYS = ("truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material")
+    LAND_COVER_ARRAYS = ("truth_canopy_height_m", "truth_land_cover_code")
 
     def arrays(self) -> dict:
-        return {"truth_terrain_height_m": self.terrain_height_m, "truth_building": self.building,
-                "truth_shadow": self.shadow, "truth_layover": self.layover, "truth_material": self.material}
+        d = {"truth_terrain_height_m": self.terrain_height_m, "truth_building": self.building,
+             "truth_shadow": self.shadow, "truth_layover": self.layover, "truth_material": self.material}
+        if self.canopy_height_m is not None:
+            d["truth_canopy_height_m"] = self.canopy_height_m
+            d["truth_land_cover_code"] = self.land_cover_code
+        return d
 
     def as_metadata(self) -> dict:
         return {"legend": self.legend, "track_origin_m": [float(v) for v in self.track_origin_m],

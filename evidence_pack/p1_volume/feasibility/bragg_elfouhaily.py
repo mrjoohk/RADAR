@@ -1,6 +1,6 @@
 """P1-5 feasibility (requirements stage, 2026-12-17): first-order SPM Bragg backscatter of a wind sea with the
-Elfouhaily et al. (1997) spectrum, written from memory of the paper; constants to be checked against the original
-before implementation. sigma0_pq = 16 pi k^4 cos^4(theta) |alpha_pq|^2 Psi(K_B, phi), K_B = 2 k sin(theta),
+Elfouhaily et al. (1997) spectrum. First written from memory; checked against the original on 2026-12-17
+(evidence_pack/p1_volume/source_check/elfouhaily1997_check.md): F_m corrected to eq. (41). sigma0_pq = 16 pi k^4 cos^4(theta) |alpha_pq|^2 Psi(K_B, phi), K_B = 2 k sin(theta),
 Psi(k, phi) = S(k) Phi(k, phi) / k with int S dk = <h^2> and int Phi dphi = 1 (same convention as the P1-2 SPM:
 gaussian Psi = s^2 l^2 / (4 pi) exp(-K^2 l^2 / 4) gives 4 k^4 s^2 l^2 cos^4 |alpha|^2 exp(-k^2 l^2 sin^2))."""
 import numpy as np
@@ -27,7 +27,7 @@ def elfouhaily(k, u10, omega=0.84):
     fp = lpm * jp * np.exp(-omega / np.sqrt(10) * (np.sqrt(k / kp) - 1))
     bl = 0.5 * alpha_p * cp / c * fp
     alpha_m = 1e-2 * (1 + np.log(ustar / CM)) if ustar < CM else 1e-2 * (1 + 3 * np.log(ustar / CM))
-    fm = lpm * jp * np.exp(-0.25 * (k / KM - 1) ** 2)
+    fm = np.exp(-0.25 * (k / KM - 1) ** 2)                 # eq. (41): no L_PM J_p factor (source check 2026-12-17)
     bh = 0.5 * alpha_m * CM / c * fm
     am = 0.13 * ustar / CM
     delta = np.tanh(np.log(2) / 4 + 4 * (c / cp) ** 2.5 + am * (CM / c) ** 2.5)

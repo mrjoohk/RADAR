@@ -17,6 +17,7 @@ from .core import _peak_rss, code_version, hardware_spec, probe_gpu, run_scenari
 
 RESULT_NAME = "p1_raytracing_urban0.json"
 GEO_RESULT_NAME = "p1_geo_georeg0.json"          # P1-4 GEOREG0 record (REQ-042)
+VOLUME_RESULT_NAME = "p1_volume_georeg0.json"   # P1-5 GEOREG0 + land cover record (REQ-049)
 
 
 def _child(job_path: str) -> None:
@@ -46,6 +47,16 @@ def _child(job_path: str) -> None:
         rec["n_triangles"] = int(sum(s["n_triangles"] for s in mesh))
         rec["n_buildings"] = sum(1 for b in md["scene_geo"]["buildings"] if b["included"])
         rec["stage_s"]["geo"] = wall.get("geo")
+        if "land_cover" in wall:               # P1-5: land-cover and volume stages, volume and water sub-scatterers
+            geo = next(s for s in md["scene_truth"] if s.get("land_cover"))
+            table = md["scene_geo"]["land_cover"]["classes"]
+            by = geo["land_cover"]["class_sub_scatterers"]
+            rec["stage_s"]["land_cover"] = wall["land_cover"]
+            rec["stage_s"]["volume"] = wall.get("volume")
+            rec["n_volume_subscatterers"] = int(sum(s["volume"]["n_volume"] for s in md["scene_truth"]
+                                                    if s.get("volume")))
+            rec["n_water_subscatterers"] = int(sum(n for k, n in by.items() if table[k]["kind"] == "water"))
+            rec["class_sub_scatterers"] = by
     Path(job["result"]).write_text(json.dumps(rec, indent=1), encoding="utf-8")
 
 

@@ -415,3 +415,54 @@ def test_truth_map_arrays_written_with_dtypes(geo_run):
             "truth_layover": "uint8", "truth_material": "uint8"}
     for k, dt in want.items():
         assert p[k]["shape"] == shape and p[k]["dtype"] == dt and len(p[k]["sha256"]) == 64
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+@pytest.fixture(scope="module")
+def land_cover_run(tmp_path_factory):
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+    from p15_support import tiny_land_cover_run
+    res = tiny_land_cover_run(tmp_path_factory.mktemp("p15lc"))
+    md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+    return res, md
+
+
+def test_p15_model_assumptions_from_flags():
+    p0 = build_model_assumptions(ExecutionTrace(flags=dict(FLAGS)))
+    assert not any(k.startswith(("volume_", "land_cover")) for k in p0)
+    a = build_model_assumptions(ExecutionTrace(flags={**FLAGS, "volume": [{"target": "f", "pattern": "volume:f", "n": 5}]}))
+    assert {"volume_dipoles", "volume_extinction", "volume_first_order"} <= set(a)
+    assert "P1-A38" in a["volume_dipoles"] and "Q-54" in a["volume_first_order"]
+    geo = {"floor_m": 2.8, "default_levels": {"house": 2}, "truth_maps": True}
+    b = build_model_assumptions(ExecutionTrace(flags={**FLAGS, "geo": geo, "land_cover": ["10", "50"],
+                                                      "volume": [{"target": "geo", "pattern": "x", "n": 3}]}))
+    assert "land-cover classes 10, 50" in b["geo_ground"] and "P1-A44" in b["land_cover_data"]
+
+
+def test_scene_geo_land_cover_metadata(land_cover_run):
+    _res, md = land_cover_run
+    lc = md["scene_geo"]["land_cover"]
+    assert [f["sha256"][:6] for f in lc["files"]] and set(lc["class_pixels"]) == {"10", "50"}
+    assert lc["canopy_height_source"]["default"] >= 1 and set(lc["classes"]) == {"10", "50"}
+    geo = next(t for t in md["scene_truth"] if t["id"] == "g")              # small_geo id
+    assert set(geo["land_cover"]["class_sub_scatterers"]) == {"10", "50"}
+    assert geo["volume"]["n_volume"] > 0 and geo["volume"]["classes"]["10"]["n_volume"] == geo["volume"]["n_volume"]
+
+
+def test_metadata_schema_accepts_p15_keys(land_cover_run):
+    _res, md = land_cover_run
+    assert validate_metadata(md) is True
+    assert "volume_dipoles" in md["model_assumptions"] and "land_cover_data" in md["model_assumptions"]
+
+
+def test_truth_maps_seven_arrays_with_land_cover(land_cover_run):
+    res, md = land_cover_run
+    names = {"truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material",
+             "truth_canopy_height_m", "truth_land_cover_code"}
+    assert names <= set(md["products"])
+    mat = np.load(res.bundle.output_dir / "truth_material.npy")
+    code = np.load(res.bundle.output_dir / "truth_land_cover_code.npy")
+    h = np.load(res.bundle.output_dir / "truth_canopy_height_m.npy")
+    assert set(np.unique(mat)) <= {0, 1, 2, 3, 4} and (mat == 4).any()
+    assert np.all(code[mat == 4] == 10) and np.all(h[mat == 4] > 0) and np.all(h[mat != 4] == 0)
+    assert md["truth_maps"]["legend"]["4"] == "vegetation"

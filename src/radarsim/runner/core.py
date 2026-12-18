@@ -63,6 +63,13 @@ def make_pol_rng(scene_seed: int) -> np.random.Generator:
     return np.random.Generator(np.random.PCG64(np.random.SeedSequence(s).spawn(4)[3]))
 
 
+def make_volume_rng(scene_seed: int) -> np.random.Generator:
+    """P1-5 volume stream SeedSequence(scene_seed or run.seed).spawn(5)[4]: volume rows of canopies (UF-03-25/27);
+    distinct spawn key from the scene, noise, epoch and pol streams."""
+    s = _check_seed(scene_seed, "scene.seed")
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence(s).spawn(5)[4]))
+
+
 def make_epoch_rng(epoch_seed: int | None):
     """P1-3 epoch stream SeedSequence(epoch_seed).spawn(3)[2] (distinct spawn key from scene/noise); None -> None."""
     if epoch_seed is None:
@@ -250,10 +257,13 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     vc, _ = profile_stage("config", lambda: validate_config(config, backend=backend_req), cpu, prof, records)
     _gs = getattr(vc.derived, "geo_scene", None)
     if prof and _gs is not None and records and records[-1].stage == "config":   # P1-4: IF-11 time as its own stage
-        g = float(sum(_gs.timing_s.values()))
+        g = float(sum(v for k, v in _gs.timing_s.items() if k != "land_cover"))
+        lc_s = _gs.timing_s.get("land_cover")
         c = records.pop()
-        records.append(dataclasses.replace(c, wall_s=max(c.wall_s - g, 0.0)))
+        records.append(dataclasses.replace(c, wall_s=max(c.wall_s - g - (lc_s or 0.0), 0.0)))
         records.append(dataclasses.replace(c, stage="geo", wall_s=g))
+        if lc_s is not None:                                   # P1-5: land-cover read and lookup as its own stage
+            records.append(dataclasses.replace(c, stage="land_cover", wall_s=float(lc_s)))
     log = run_log_from(vc)
     fallback = opts.get("gpu_fallback", vc["run.gpu_fallback"])
     synth = lookup_synthesizer(vc["synthesis.method"]) if vc["run.mode"] == "truth" else None
@@ -268,10 +278,23 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     # P1-2: pol stream keyed by scene.seed (or run.seed), shared by runs that differ only in polarization
     rng_pol = None if channel is None else make_pol_rng(
         vc.get("scene.seed") if vc.get("scene.seed") is not None else vc["run.seed"])
+    # P1-5: volume stream only with volume rows (volume targets or land-cover volume classes)
+    gs0 = getattr(vc.derived, "geo_scene", None)
+    lc0 = getattr(gs0, "land_cover", None) if gs0 is not None else None
+    has_vol = any(t.get("kind") == "volume" for t in vc["scene.targets"]) or (
+        lc0 is not None and any(lc0.class_table[c]["kind"] == "volume" for c in lc0.codes_in_region))
+    rng_volume = make_volume_rng(vc.get("scene.seed") if vc.get("scene.seed") is not None else vc["run.seed"]) \
+        if has_vol else None
     set_flag("mode", vc["run.mode"])
     ps, _ = profile_stage("trajectory", lambda: build_platform_state(vc, state_vectors), cpu, prof, records)
-    (sc, mesh), _ = profile_stage("scene", lambda: build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol), cpu,
-                                  prof, records)
+    (sc, mesh), _ = profile_stage("scene", lambda: build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol,
+                                                                        rng_volume), cpu, prof, records)
+    _tr = current_trace()
+    vol_s = _tr.flags.get("volume_s") if _tr is not None else None
+    if prof and vol_s is not None and records and records[-1].stage == "scene":   # P1-5: volume rows as their own stage
+        c = records.pop()
+        records.append(dataclasses.replace(c, wall_s=max(c.wall_s - vol_s, 0.0)))
+        records.append(dataclasses.replace(c, stage="volume", wall_s=float(vol_s)))
     lit, rt_summary = sc, None
     if mesh is not None:                                       # P1-1: IF-10 between the scene and the synthesis
         from ..raytracing import trace_scene
@@ -311,6 +334,8 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         ext = tuple(m.sha256 for m in vc.derived.meshes.values() if m.sha256 is not None)
         if gs is not None:                                 # P1-4: the buildings file (the DEM is the terrain mesh's sha256)
             ext = ext + (gs.source["buildings"]["sha256"],)
+            if gs.land_cover is not None:                  # P1-5: land-cover and canopy-height files
+                ext = ext + tuple(f["sha256"] for f in gs.land_cover.files)
         ih = input_hash(vc.config_hash, state_vectors, ext)
         run_info = {"config_hash": vc.config_hash, "input_hash": ih, "seed": vc["run.seed"], "backend_used": used,
                     "code_version": code_version(), "warnings": list(log.entries)}

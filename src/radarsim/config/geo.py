@@ -15,7 +15,7 @@ from ..errors import ConfigError
 from ..types import ConfigValue, EnuFrame
 
 GEO_FIELDS = {"id": True, "kind": True, "dem": True, "buildings": True, "region": True, "ground": True, "walls": True,
-              "roof": True, "height_rule": False}
+              "roof": True, "height_rule": False, "land_cover": False}        # land_cover: P1-5 (REQ-043)
 MAX_REGION_DISTANCE_M = 5000.0
 
 
@@ -78,6 +78,9 @@ def normalize_geo_target(t: dict, where: str) -> dict:
                 raise ConfigError(f"{where}.height_rule.default_levels", "type_mismatch", "{type: int >= 1}", dl)
             rule["default_levels"] = {str(k): int(v) for k, v in dl.items()}
         out["height_rule"] = rule
+    if "land_cover" in t:                                  # P1-5 (REQ-043)
+        from .volume import normalize_land_cover
+        out["land_cover"] = normalize_land_cover(t["land_cover"], f"{where}.land_cover")
     return out
 
 
@@ -105,11 +108,16 @@ def build_geo_scene(V, base_dir=None):
 
 
 def expand_targets(targets, geo_scene) -> list:
-    """Scene targets with the geo target replaced by its terrain mesh target and building targets."""
-    if geo_scene is None:
+    """Scene targets with the geo target replaced by its terrain mesh target and building targets, and (P1-5) each
+    volume target replaced by its ground surface view with a "volume" sub-mapping."""
+    from .volume import expand_volume_target, has_volume
+    if geo_scene is None and not has_volume(targets):
         return list(targets)
     out = []
     for t in targets:
+        if t.get("kind") == "volume":
+            out.append(expand_volume_target(t))
+            continue
         if t.get("kind") != "geo":
             out.append(t)
             continue
@@ -121,7 +129,8 @@ def expand_targets(targets, geo_scene) -> list:
 
 def expanded_values(V, geo_scene):
     """A copy of the normalized mapping whose scene.targets is the expanded list."""
-    if geo_scene is None:
+    from .volume import has_volume
+    if geo_scene is None and not has_volume(V["scene.targets"].value):
         return V
     W = dict(V)
     cv = V["scene.targets"]

@@ -294,3 +294,27 @@ def test_aspect_sigma_channel_pattern_returns_pair_phase():
     # no ChannelPattern in the chunk: phase None and the P1-3 sigma
     s2, ph2 = aspect_sigma_phase(sig, np.where(pid == 1, -1, pid), pats, los, ph0, pp)
     assert ph2 is None and np.array_equal(s2, aspect_sigma(sig, np.where(pid == 1, -1, pid), pats, los))
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_bragg_channel_amplitude_uses_pulse_wind_angle():
+    """UF-03-17 P1-5: a bragg_wind face takes the wind angle of each pair from its line of sight."""
+    from radarsim.scattering.wind_sea import wind_sea_spectrum
+    from radarsim.scattering.surface import bragg_coefficients
+    from radarsim.types import ScatteringSpec
+    mat = material_record({"name": "water", "water": {"salinity_ppt": 35.0, "temp_c": 20.0}}, 9.65e9)
+    k = 2 * math.pi * 9.65e9 / 299_792_458.0
+    spec = ScatteringSpec("bragg_wind", 0.1, u10_m_s=10.0, wind_dir_rad=0.0)      # wind from the north (+y)
+    th = math.radians(40.0)
+    los = np.array([[0.0, math.sin(th), math.cos(th)], [math.sin(th), 0.0, math.cos(th)]])   # radar north, east
+    out = {}
+    for ch in ("HH", "VV", "HV"):
+        out[ch], _ = channel_response(ch, spec, mat, k, (0.0, 0.0, 1.0), los, np.ones(2), np.zeros(2), np.zeros((2, 2)))
+    kb = np.full(2, 2 * k * math.sin(th))
+    psi, _, d = wind_sea_spectrum(10.0, kb, np.array([0.0, math.pi / 2]))
+    ahh, avv = bragg_coefficients(mat, np.full(2, th))
+    base = 16 * math.pi * k ** 4 * math.cos(th) ** 4 * psi
+    np.testing.assert_allclose(out["HH"], base * np.abs(ahh) ** 2, rtol=1e-6)   # arccos near 1
+    np.testing.assert_allclose(out["VV"], base * np.abs(avv) ** 2, rtol=1e-6)
+    assert out["VV"][0] / out["VV"][1] == pytest.approx((1 + d[0]) / (1 - d[0]), rel=1e-6)
+    assert np.all(out["HV"] == 0.0)

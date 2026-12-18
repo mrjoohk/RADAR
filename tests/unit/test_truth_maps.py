@@ -222,3 +222,57 @@ def test_truth_maps_import_no_chain_module():
         elif isinstance(node, ast.Import):
             names |= {a.name for a in node.names}
     assert not any(n.startswith(("..raytracing", "..scattering", "..signal", "..scene", "..mesh")) for n in names), names
+
+
+# ------------------------------------------------------------------ P1-5 (UF-12-05, REQ-048)
+def _lc_fixture(tmp_path):
+    from p15_support import STEP, landcover_tif
+    from radarsim.geo.landcover import read_land_cover_rasters
+    from radarsim.types import EnuFrame
+    frame = EnuFrame(37.6, 127.13, 40.0)
+    codes = np.array([[10, 80], [50, 30]], np.uint8)
+    canopy = np.array([[18, 255], [255, 255]], np.uint8)
+    lat0, lon0 = frame.lat0_deg + STEP, frame.lon0_deg - STEP
+    f = landcover_tif(tmp_path / "lc.tif", codes, lon0, lat0)
+    g = landcover_tif(tmp_path / "ch.tif", canopy, lon0, lat0)
+    classes = {10: {"kind": "volume", "canopy_height_m": 15.0, "extinction_db_per_m": 0.8, "gamma0_db": -7.0},
+               30: {"kind": "volume", "canopy_height_m": 0.5, "extinction_db_per_m": 3.0, "gamma0_db": -13.0},
+               50: {"kind": "ground"}, 80: {"kind": "water", "u10_m_s": 5.0, "wind_dir_deg": 0.0, "material": {"name": "water"}}}
+    lc = read_land_cover_rasters({"file": str(f), "classes": classes,
+                                  "canopy_height": {"file": str(g), "codes": [10], "min_height_m": 2.0}})
+    from radarsim.calibration.geodesy import convert_enu_geodetic
+    centres = [[lat0 - (r + 0.5) * STEP, lon0 + (c + 0.5) * STEP, 40.0] for r in range(2) for c in range(2)]
+    pts = convert_enu_geodetic(np.array(centres), frame, "to_enu")
+    return lc, frame, pts
+
+
+def test_land_cover_truth_sets_vegetation_water_and_height(tmp_path):
+    from radarsim.truth.maps import rasterize_land_cover_truth
+    lc, frame, pts = _lc_fixture(tmp_path)
+    points = np.full((2, 3, 3), np.nan)
+    points[0, :2] = pts[:2]
+    points[1, :2] = pts[2:]
+    material = np.array([[1, 1, 0], [1, 1, 0]], np.uint8)
+    mat, canopy, code = rasterize_land_cover_truth(points, lc, frame, material)
+    assert mat.tolist() == [[4, 5, 0], [1, 4, 0]]
+    assert canopy.dtype == np.float32 and canopy.tolist() == [[18.0, 0.0, 0.0], [0.0, 0.5, 0.0]]
+    assert code.tolist() == [[10, 80, 0], [50, 30, 0]]
+
+
+def test_land_cover_truth_keeps_roof_and_wall_priority(tmp_path):
+    from radarsim.errors import TruthMapError
+    from radarsim.truth.maps import rasterize_land_cover_truth
+    lc, frame, pts = _lc_fixture(tmp_path)
+    points = np.stack([pts[:2], pts[2:]])
+    material = np.array([[2, 3], [1, 2]], np.uint8)
+    mat, canopy, code = rasterize_land_cover_truth(points, lc, frame, material)
+    assert mat.tolist() == [[2, 3], [1, 2]] and code.tolist() == [[0, 0], [50, 0]] and not canopy.any()
+    with pytest.raises(TruthMapError):
+        rasterize_land_cover_truth(points[:1], lc, frame, material)
+
+
+def test_truth_maps_without_land_cover_unchanged():
+    from radarsim.types import TruthMaps
+    t = TruthMaps(np.zeros((1, 1), np.float32), np.zeros((1, 1), np.int32), np.zeros((1, 1), np.uint8),
+                  np.zeros((1, 1), np.uint8), np.ones((1, 1), np.uint8), {}, np.zeros(3), np.array([1.0, 0, 0]), 0)
+    assert list(t.arrays()) == list(TruthMaps.ARRAYS)

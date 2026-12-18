@@ -46,7 +46,7 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다. P1-5 개정(2026-12-17): kind volume 표적(vertices m, base_z_m m, canopy_height_m m, extinction_db_per_m dB/m → extinction_np_per_m, gamma0_db dB → gamma0_v 선형, density 기본 10, ground surface), scattering model bragg_wind(u10_m_s m/s, wind_dir_deg deg → rad), geo.land_cover(file, canopy_height {file, codes, min_height_m m}, classes {코드: kind별 필드})를 단위와 함께 정규화합니다. 모두 표적 하위 선택 필드라 주지 않으면 정규화본에 없어 config_hash가 그대로입니다.
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다. P1-5 개정(2026-12-17): kind volume 표적(vertices m, base_z_m m, canopy_height_m m, extinction_db_per_m dB/m → extinction_np_per_m, gamma0_db dB → gamma0_v 선형, density 기본 10, ground surface), scattering model bragg_wind(u10_m_s m/s, wind_dir_deg deg → rad), geo.land_cover(file, canopy_height {file, codes, min_height_m m}, classes {코드: kind별 필드})를 단위와 함께 정규화합니다. 모두 표적 하위 선택 필드라 주지 않으면 정규화본에 없어 config_hash가 그대로입니다. 구현 반영(2026-12-17): 정규화본은 config 단위(extinction_db_per_m dB/m, gamma0_db dB, wind_dir_deg deg)를 그대로 두고, 쓰는 곳에서 바꿉니다(scene_volume.kappa_np·gamma0_lin, mesh.scattering_spec의 ScatteringSpec.wind_dir_rad). 다른 표적 하위 사전과 같은 방식이고 config_hash가 사용자가 쓴 값을 그대로 담습니다.
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
@@ -78,7 +78,7 @@
       - tests/unit/test_config_validation.py::test_p14_keys_absent_keep_p11_normalized_keys
       - tests/unit/test_config_validation.py::test_p14_geo_sub_keys_unknown_and_missing
       - tests/unit/test_config_validation.py::test_p14_geo_field_types_height_rule_and_one_geo_target
-      - tests/unit/test_config_validation.py::test_p15_keys_normalised_with_units  (PLANNED P1-5)
+      - tests/unit/test_config_validation.py::test_p15_keys_normalised_with_units
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -121,7 +121,7 @@
       - tests/unit/test_config_validation.py::test_default_block_deg_not_above_processed_aperture
       - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce
       - tests/unit/test_config_validation.py::test_geo_scene_extents_enter_receive_window
-      - tests/unit/test_config_validation.py::test_volume_target_top_widens_receive_window  (PLANNED P1-5)
+      - tests/unit/test_config_validation.py::test_volume_target_top_widens_receive_window
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -285,7 +285,7 @@
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_matches_dense_grid_bruteforce
       - tests/unit/test_surface_scattering_models.py::test_face_incidence_range_backfacing_returns_none
       - tests/unit/test_surface_scattering_models.py::test_mesh_group_incidence_range_is_union_of_triangles
-      - tests/unit/test_surface_scattering_models.py::test_bragg_face_incidence_range_reported  (PLANNED P1-5)
+      - tests/unit/test_surface_scattering_models.py::test_bragg_face_incidence_range_reported
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -433,11 +433,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_config_rules.py::test_volume_target_ranges_and_polarization  (PLANNED P1-5)
-      - tests/unit/test_volume_config_rules.py::test_volume_target_overlap_and_smooth_ground_rejected  (PLANNED P1-5)
-      - tests/unit/test_volume_config_rules.py::test_bragg_wind_material_wind_and_incidence_rules  (PLANNED P1-5)
-      - tests/unit/test_volume_config_rules.py::test_land_cover_classes_outside_region_are_not_checked  (PLANNED P1-5)
-      - tests/unit/test_volume_config_rules.py::test_config_without_p15_keys_skips_rules  (PLANNED P1-5)
+      - tests/unit/test_volume_config_rules.py::test_volume_target_ranges_and_polarization
+      - tests/unit/test_volume_config_rules.py::test_volume_target_overlap_and_smooth_ground_rejected
+      - tests/unit/test_volume_config_rules.py::test_bragg_wind_material_wind_and_incidence_rules
+      - tests/unit/test_volume_config_rules.py::test_land_cover_classes_outside_region_are_not_checked
+      - tests/unit/test_volume_config_rules.py::test_config_without_p15_keys_skips_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -585,7 +585,7 @@
       - tests/unit/test_platform_trajectory.py::test_geometry_recheck_face_incidence_validity_on_real_track
       - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window
       - tests/unit/test_platform_trajectory.py::test_recheck_includes_geo_scene
-      - tests/unit/test_platform_trajectory.py::test_bragg_incidence_rechecked_on_real_track  (PLANNED P1-5)
+      - tests/unit/test_platform_trajectory.py::test_bragg_incidence_rechecked_on_real_track
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -736,7 +736,7 @@
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_evaluate_complex_matches_uf_03_17
       - tests/unit/test_polarimetric_amplitudes.py::test_channel_pattern_plain_evaluate_raises
       - tests/unit/test_mesh_scatterers.py::test_mesh_patterns_shared_by_equal_normals
-      - tests/unit/test_volume_scattering.py::test_volume_pattern_channel_sigma_and_phase  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_volume_pattern_channel_sigma_and_phase
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -786,9 +786,9 @@
       - tests/unit/test_mesh_scatterers.py::test_building_scatterers_equal_p13_faces
       - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle
       - tests/unit/test_mesh_scatterers.py::test_geo_target_expands_into_ground_and_buildings
-      - tests/unit/test_scatterer_contract.py::test_volume_rows_appended_after_all_targets  (PLANNED P1-5)
+      - tests/unit/test_scatterer_contract.py::test_volume_rows_appended_after_all_targets
     Chain Verification:
-      - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction  (PLANNED P1-5)
+      - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_tilted_face_beta0_follows_projection
       - tests/integration/test_tilted_surface_radiometry_integration.py::test_backfacing_face_leaves_raw_bit_identical
@@ -1093,7 +1093,7 @@
       - tests/unit/test_surface_scattering_models.py::test_oh_matches_independent_formula
       - tests/unit/test_surface_scattering_models.py::test_oh_rho_phase_carried_by_unit_phasors
       - tests/unit/test_surface_scattering_models.py::test_chain_and_reference_backscatter_agree_on_grid
-      - tests/unit/test_bragg_wind_sea.py::test_bragg_branch_with_gaussian_spectrum_matches_spm  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_bragg_branch_with_gaussian_spectrum_matches_spm
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1188,7 +1188,7 @@
       - tests/unit/test_polarimetric_amplitudes.py::test_ensemble_cross_and_copol_uncorrelated
       - tests/unit/test_polarimetric_amplitudes.py::test_backfacing_pairs_zero_sigma_and_phase0_kept
       - tests/unit/test_polarization_basis.py::test_rotation_preserves_span_per_point
-      - tests/unit/test_polarimetric_amplitudes.py::test_bragg_channel_amplitude_uses_pulse_wind_angle  (PLANNED P1-5)
+      - tests/unit/test_polarimetric_amplitudes.py::test_bragg_channel_amplitude_uses_pulse_wind_angle
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1411,7 +1411,7 @@
       - delta: float64 [n] ∈ (−1, 1)(Δ(K))
 - Algorithm Summary:
     Elfouhaily 외(1997) 완전 발달 바다(역 파령 Ω = 0.84): 위상 속도 c(K) = √(g/K·(1 + (K/K_m)²)), k_p = g·Ω²/U10², 장파 B_l(α_p, L_PM, J_p, γ, σ)와 단파 B_h(α_m(u*), c_m, K_m)의 합, S = K⁻³(B_l + B_h). 마찰 속도 u* = √C_d·U10, C_d = (0.8 + 0.065 U10)·10⁻³.
-    Δ(K) = tanh(a_0 + a_p (c/c_p)^2.5 + a_m (c_m/c)^2.5), Φ = (1 + Δ cos 2φ)/(2π), Ψ = S·Φ/K. 상수와 식 번호는 원문 대조(P15-D8, P1-A43) 뒤 확정하고 docstring에 원문 식 번호를 적습니다.
+    Δ(K) = tanh(a_0 + a_p (c/c_p)^2.5 + a_m (c_m/c)^2.5), Φ = (1 + Δ cos 2φ)/(2π), Ψ = S·Φ/K. 원문 대조 완료(2026-12-17, `evidence_pack/p1_volume/source_check/elfouhaily1997_check.md`): 식 (2), (3), (24), (30) ~ (32), (34), (40), (41), (44), (49), (57), (59)를 따르고, F_m은 식 (41) exp{−¼(K/K_m − 1)²}만입니다(L_PM·J_p 없음). docstring에 식 번호를 적습니다.
 - Edge Cases:
     - U10 범위 밖·비유한: ValueError(IF-01이 막으므로 내부 불변식 위반)
     - K ≤ 0 또는 비유한 원소: ValueError(detail에 첫 위치)
@@ -1421,10 +1421,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_bragg_wind_sea.py::test_elfouhaily_mean_square_slope_near_cox_munk  (PLANNED P1-5)
-      - tests/unit/test_bragg_wind_sea.py::test_spectrum_spreading_is_pi_periodic_and_upwind_brighter  (PLANNED P1-5)
-      - tests/unit/test_bragg_wind_sea.py::test_spectrum_constants_match_independent_transcription  (PLANNED P1-5)
-      - tests/unit/test_bragg_wind_sea.py::test_spectrum_rejects_bad_inputs  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_elfouhaily_mean_square_slope_near_cox_munk
+      - tests/unit/test_bragg_wind_sea.py::test_spectrum_spreading_is_pi_periodic_and_upwind_brighter
+      - tests/unit/test_bragg_wind_sea.py::test_spectrum_constants_match_independent_transcription
+      - tests/unit/test_bragg_wind_sea.py::test_spectrum_rejects_bad_inputs
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1462,10 +1462,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_scattering.py::test_volume_rows_count_heights_and_uniform_dipoles  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_volume_sigma_normalisation_reproduces_layer_sigma0  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_volume_keep_mask_drops_rows_without_changing_draws  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_volume_rows_reject_low_density_and_bad_height  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_volume_rows_count_heights_and_uniform_dipoles
+      - tests/unit/test_volume_scattering.py::test_volume_sigma_normalisation_reproduces_layer_sigma0
+      - tests/unit/test_volume_scattering.py::test_volume_keep_mask_drops_rows_without_changing_draws
+      - tests/unit/test_volume_scattering.py::test_volume_rows_reject_low_density_and_bad_height
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1492,9 +1492,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_scattering.py::test_dipole_channel_amplitude_matches_projection  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_random_dipole_channel_moments  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_dipole_amplitude_rejects_vertical_los_and_bad_channel  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_dipole_channel_amplitude_matches_projection
+      - tests/unit/test_volume_scattering.py::test_random_dipole_channel_moments
+      - tests/unit/test_volume_scattering.py::test_dipole_amplitude_rejects_vertical_los_and_bad_channel
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1529,10 +1529,10 @@
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_land_cover_input.py::test_assign_models_keeps_ground_rows_unchanged  (PLANNED P1-5)
-      - tests/unit/test_land_cover_input.py::test_assign_models_rejects_unknown_code  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_assign_models_keeps_ground_rows_unchanged
+      - tests/unit/test_land_cover_input.py::test_assign_models_rejects_unknown_code
     Chain Verification:
-      - tests/integration/test_land_cover_assignment_integration.py::test_georeg0_class_fractions_match_terrain_area  (PLANNED P1-5)
+      - tests/integration/test_land_cover_assignment_integration.py::test_georeg0_class_fractions_match_terrain_area
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 
@@ -1757,7 +1757,7 @@
       - tests/unit/test_scatterer_contract.py::test_aspect_sigma_without_channel_pattern_unchanged
       - tests/unit/test_shadow_visibility.py::test_illumination_factor_zeroes_hidden_pairs
       - tests/unit/test_shadow_visibility.py::test_all_visible_is_bit_identical
-      - tests/unit/test_scatterer_contract.py::test_canopy_attenuation_applied_to_single_bounce_rows_only  (PLANNED P1-5)
+      - tests/unit/test_scatterer_contract.py::test_canopy_attenuation_applied_to_single_bounce_rows_only
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2012,7 +2012,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_channel_pattern_matches_cpu_per_channel
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_hv_vh_raw_bit_identical
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu
-      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_volume_and_bragg_rows_match_cpu  (PLANNED P1-5)
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_volume_and_bragg_rows_match_cpu
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2068,9 +2068,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_matches_two_way_path  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_zero_depth_is_exactly_one  (PLANNED P1-5)
-      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_back_facing_is_zero  (PLANNED P1-5)
+      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_matches_two_way_path
+      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_zero_depth_is_exactly_one
+      - tests/unit/test_volume_scattering.py::test_canopy_attenuation_back_facing_is_zero
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2573,7 +2573,7 @@
       - tests/unit/test_product_metadata.py::test_model_assumptions_include_p12_flags
       - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags
       - tests/unit/test_product_metadata.py::test_p14_assumptions_from_flags
-      - tests/unit/test_product_metadata.py::test_p15_model_assumptions_from_flags  (PLANNED P1-5)
+      - tests/unit/test_product_metadata.py::test_p15_model_assumptions_from_flags
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2612,7 +2612,7 @@
       - tests/unit/test_product_metadata.py::test_metadata_config_values_complex_as_re_im
       - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded
       - tests/unit/test_product_metadata.py::test_scene_geo_and_truth_maps_metadata
-      - tests/unit/test_product_metadata.py::test_scene_geo_land_cover_metadata  (PLANNED P1-5)
+      - tests/unit/test_product_metadata.py::test_scene_geo_land_cover_metadata
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
@@ -2647,7 +2647,7 @@
       - tests/unit/test_product_metadata.py::test_schema_accepts_polarization_and_rejects_bad_channel
       - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing
       - tests/unit/test_product_metadata.py::test_schema_accepts_scene_geo_and_truth_maps
-      - tests/unit/test_product_metadata.py::test_metadata_schema_accepts_p15_keys  (PLANNED P1-5)
+      - tests/unit/test_product_metadata.py::test_metadata_schema_accepts_p15_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2691,7 +2691,7 @@
       - tests/integration/test_hdf5_output_integration.py::test_hdf5_run_with_evaluation_writes_metrics
       - tests/unit/test_product_metadata.py::test_write_arrays_accepts_slc_subaperture
       - tests/unit/test_product_metadata.py::test_truth_map_arrays_written_with_dtypes
-      - tests/unit/test_product_metadata.py::test_truth_maps_seven_arrays_with_land_cover  (PLANNED P1-5)
+      - tests/unit/test_product_metadata.py::test_truth_maps_seven_arrays_with_land_cover
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3040,10 +3040,10 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency  (PLANNED P1-5)
-      - tests/integration/test_volume_shadow_integration.py::test_vegetation_behind_building_is_dark  (PLANNED P1-5)
-      - tests/integration/test_wind_sea_integration.py::test_water0_sigma0_follows_bragg_prediction  (PLANNED P1-5)
-      - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction  (PLANNED P1-5)
+      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency
+      - tests/integration/test_volume_shadow_integration.py::test_vegetation_behind_building_is_dark
+      - tests/integration/test_wind_sea_integration.py::test_water0_sigma0_follows_bragg_prediction
+      - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction
       - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_without_raytracing_metadata
       - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_products_are_missing
       - tests/unit/test_raytracing_metrics.py::test_metrics_skipped_when_the_prediction_premise_fails
@@ -3236,7 +3236,7 @@
       - tests/unit/test_coherence_predictions.py::test_pair_prediction_geo_values_geom0
       - tests/unit/test_coherence_predictions.py::test_pair_prediction_volume_and_temporal_values
       - tests/unit/test_coherence_predictions.py::test_pair_prediction_above_critical_flag
-      - tests/unit/test_coherence_predictions.py::test_pair_prediction_uses_rvog_for_volume_regions  (PLANNED P1-5)
+      - tests/unit/test_coherence_predictions.py::test_pair_prediction_uses_rvog_for_volume_regions
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3400,7 +3400,7 @@
       - pair_metrics_path: Path — {b_perp_m, critical_b_perp_m, k_z_rad_per_m, regions{id: CoherenceEstimate, predicted{geo, volume, snr, temporal, total}, phase_height_slope_rad_per_m?}, warnings}
 - Algorithm Summary:
     두 격자(x, y, z)가 비트 단위로 같은지 확인합니다. 개구 중심에서 B⊥(LOS_a에 수직인 기선 성분), R, θ_loc를 구합니다.
-    영역마다 UF-08-20 마스크(3 단위 안쪽)에서 UF-08-13으로 측정하고, TargetRecord의 microstructure.D_n·epoch_sigma_m(LOS 투영)·pair_spec.snr로 UF-08-18 예측을 붙입니다. phase_height면 UF-08-22로 기울기를 구합니다. 높이 폭이 3 구간 이상인 영역은 UF-08-22 기울기로 간섭 위상을 평탄화한 뒤 |γ|를 구하고 두 영상의 평균 전력을 함께 기록합니다(구현 반영 2026-12-05: 평탄화하지 않으면 지형 줄무늬가 합을 상쇄). P1-5 개정(2026-12-17): 체적 영역의 regions 항목에 phase_center_height_m(측정 = 평균 위상 / k_z)과 predicted.phase_center_height_m을 더합니다.
+    영역마다 UF-08-20 마스크(3 단위 안쪽)에서 UF-08-13으로 측정하고, TargetRecord의 microstructure.D_n·epoch_sigma_m(LOS 투영)·pair_spec.snr로 UF-08-18 예측을 붙입니다. phase_height면 UF-08-22로 기울기를 구합니다. 높이 폭이 3 구간 이상인 영역은 UF-08-22 기울기로 간섭 위상을 평탄화한 뒤 |γ|를 구하고 두 영상의 평균 전력을 함께 기록합니다(구현 반영 2026-12-05: 평탄화하지 않으면 지형 줄무늬가 합을 상쇄). P1-5 개정(2026-12-17): 체적 영역의 regions 항목에 phase_center_height_m(측정 = 평균 위상 / k_z)과 predicted.phase_center_height_m을 더합니다. 구현 반영(2026-12-17): 반향이 exp(−j4πR/λ)라 arg(s_a·s_b*)는 법선 n으로 h만큼 올라간 점에서 (4π/λ)·h·n·(l_a − l_b)(l = 점에서 안테나로 가는 단위 벡터)입니다. 그래서 측정은 평균 위상 / (s·k_z), s = sign(n·(l_a − l_b))이고 phase_per_height_sign = s를 함께 적습니다(b 궤적이 위로 옮겨진 REQ-017 방식에서 s = −1).
 - Edge Cases:
     - 격자 불일치: EvaluationError(metric="pair", detail="grid mismatch")
     - 영역 id가 한쪽 장면에 없음: EvaluationError(metric="pair", detail="unknown region")
@@ -3411,7 +3411,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/e2e/test_volume_insar_e2e.py::test_forest1_coherence_and_phase_centre_follow_rvog  (PLANNED P1-5)
+      - tests/e2e/test_volume_insar_e2e.py::test_forest1_coherence_and_phase_centre_follow_rvog
       - tests/e2e/test_insar_pair_e2e.py::test_insar_pair_coherence_and_phase_slope
       - tests/integration/test_baseline_decorrelation_integration.py::test_baseline_coherence_matches_spectral_shift
       - tests/integration/test_baseline_decorrelation_integration.py::test_snr_coherence_half_at_unit_snr
@@ -3595,7 +3595,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/integration/test_volume_polarimetry_integration.py::test_forest0_cross_pol_ratio_and_copol_coherence  (PLANNED P1-5)
+      - tests/integration/test_volume_polarimetry_integration.py::test_forest0_cross_pol_ratio_and_copol_coherence
       - tests/unit/test_raytracing_metrics.py::test_polarimetric_double_bounce_needs_both_channels
       - tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
       - tests/integration/test_polarimetric_coherence_integration.py::test_oh_hh_hv_decorrelated_and_rho_half
@@ -3900,9 +3900,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_predictions.py::test_flat_volume_prediction_matches_water_cloud_form  (PLANNED P1-5)
-      - tests/unit/test_volume_predictions.py::test_sloped_volume_prediction_reduces_to_flat  (PLANNED P1-5)
-      - tests/unit/test_volume_predictions.py::test_volume_prediction_matches_monte_carlo_layer  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_flat_volume_prediction_matches_water_cloud_form
+      - tests/unit/test_volume_predictions.py::test_sloped_volume_prediction_reduces_to_flat
+      - tests/unit/test_volume_predictions.py::test_volume_prediction_matches_monte_carlo_layer
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3931,8 +3931,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_predictions.py::test_rvog_closed_form_matches_quadrature  (PLANNED P1-5)
-      - tests/unit/test_volume_predictions.py::test_rvog_limits_zero_kz_zero_extinction_and_overflow  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_rvog_closed_form_matches_quadrature
+      - tests/unit/test_volume_predictions.py::test_rvog_limits_zero_kz_zero_extinction_and_overflow
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3964,9 +3964,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_bragg_wind_sea.py::test_bragg_prediction_with_gaussian_spectrum_matches_spm  (PLANNED P1-5)
-      - tests/unit/test_bragg_wind_sea.py::test_independent_spectrum_matches_chain_spectrum  (PLANNED P1-5)
-      - tests/unit/test_bragg_wind_sea.py::test_bragg_prediction_wind_speed_and_direction_trends  (PLANNED P1-5)
+      - tests/unit/test_bragg_wind_sea.py::test_bragg_prediction_with_gaussian_spectrum_matches_spm
+      - tests/unit/test_bragg_wind_sea.py::test_independent_spectrum_matches_chain_spectrum
+      - tests/unit/test_bragg_wind_sea.py::test_bragg_prediction_wind_speed_and_direction_trends
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3991,7 +3991,7 @@
       - {measured_mean_db, predicted_mean_db, diff_db, n_pixels, n_sidelobe_excluded}(Skipped면 사유)
 - Algorithm Summary:
     판정 화소: material = 4, shadow = layover = 0을 거리 방향 (max h_v·cot θ_i + 2 지거리 셀), 방위 2 셀로 침식(az_dir 방향 투영, UF-08-38과 같은 구조 요소 규칙). 부엽 보호(UF-08-38의 누설 식)는 기준을 식생 예측 평균으로 바꿔 적용.
-    화소별 경사는 정답 지형 높이의 중앙 차분 기울기에서, θ_n·α_r은 처리 개구 중심 시선으로 구해 UF-08-39로 예측합니다. 분류별 κ·γ⁰_v는 truth_land_cover_code(같은 지형 점의 코드)로 고릅니다.
+    화소별 경사는 정답 지형 높이의 중앙 차분 기울기에서, θ_n·α_r은 처리 개구 중심 시선으로 구해 UF-08-39로 예측합니다. 분류별 κ·γ⁰_v는 truth_land_cover_code(같은 지형 점의 코드)로 고릅니다. 구현 반영(2026-12-17): 정답 지도는 지형 점을 결상 위치(레이더 쪽으로 z·cot θ_i 옮김)에 두므로, 지도에서 잰 지거리 방향 기울기 g는 참 기울기 s의 s/(1 − s·cot θ_i)입니다. 그래서 s = g/(1 + g·cot θ_i)로 되돌리고(방위 성분은 그대로, 1 + g·cot θ_i ≤ 0은 foldover라 NaN), α_r = arctan(s)(레이더를 향하면 양수, 지거리가 멀어질수록 높아짐)입니다. 처음 구현은 α_r 부호가 반대였고 이 환산이 없었습니다. 10° 경사 합성 숲에서 예측이 평지와 같게 나와 찾았습니다(고친 뒤 차 −0.03 dB).
 - Edge Cases:
     - 판정 화소 < 10³: Skipped("too few vegetation pixels")
     - truth_canopy_height_m 또는 truth_land_cover_code 없음: Skipped("land-cover truth maps required")
@@ -4001,9 +4001,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_vegetation_consistency.py::test_flat_synthetic_forest_matches_prediction  (PLANNED P1-5)
-      - tests/unit/test_vegetation_consistency.py::test_vegetation_margins_and_sidelobe_guard  (PLANNED P1-5)
-      - tests/unit/test_vegetation_consistency.py::test_vegetation_consistency_skips_and_errors  (PLANNED P1-5)
+      - tests/unit/test_vegetation_consistency.py::test_flat_synthetic_forest_matches_prediction
+      - tests/unit/test_vegetation_consistency.py::test_vegetation_margins_and_sidelobe_guard
+      - tests/unit/test_vegetation_consistency.py::test_vegetation_consistency_skips_and_errors
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4033,8 +4033,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_volume_predictions.py::test_volume_shadow_zone_bounds_at_45_degrees  (PLANNED P1-5)
-      - tests/unit/test_volume_predictions.py::test_volume_shadow_zones_skip_when_canopy_too_tall  (PLANNED P1-5)
+      - tests/unit/test_volume_predictions.py::test_volume_shadow_zone_bounds_at_45_degrees
+      - tests/unit/test_volume_predictions.py::test_volume_shadow_zones_skip_when_canopy_too_tall
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4078,7 +4078,7 @@
       - tests/unit/test_rng_streams.py::test_epoch_stream_differs_from_scene_and_noise
       - tests/unit/test_rng_streams.py::test_pol_stream_shared_across_channels_noise_per_channel
       - tests/unit/test_rng_streams.py::test_no_channel_keeps_p13_streams
-      - tests/unit/test_rng_streams.py::test_volume_stream_independent_of_scene_and_pol  (PLANNED P1-5)
+      - tests/unit/test_rng_streams.py::test_volume_stream_independent_of_scene_and_pol
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4195,8 +4195,8 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency  (PLANNED P1-5)
-      - tests/integration/test_p15_regression_integration.py::test_configs_without_p15_keys_match_recorded_hashes  (PLANNED P1-5)
+      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency
+      - tests/integration/test_p15_regression_integration.py::test_configs_without_p15_keys_match_recorded_hashes
       - tests/e2e/test_reproducibility_e2e.py::test_cpu_runs_bit_identical
       - tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_slc_within_1e4_and_backend_used_gpu
       - tests/integration/test_gpu_cpu_equivalence_integration.py::test_gpu_runs_bit_identical_raw_and_slc
@@ -4298,7 +4298,7 @@
     Unit Verification:
       - N/A — ownership: IF-acceptance
     Chain Verification:
-      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency  (PLANNED P1-5)
+      - tests/e2e/test_geo_landcover_e2e.py::test_georeg0_land_cover_run_maps_and_vegetation_consistency
       - tests/integration/test_raytracing_benchmark_integration.py::test_record_merges_backends_and_survives_a_failed_run
       - tests/integration/test_raytracing_benchmark_integration.py::test_reference_block_difference_is_recorded_on_the_gpu
       - tests/integration/test_raytracing_benchmark_integration.py::test_slc_difference_in_db
@@ -4445,7 +4445,7 @@
       - tests/unit/test_shadow_visibility.py::test_grazing_side_wall_is_zero_and_reported
       - tests/unit/test_shadow_visibility.py::test_packed_bits_roundtrip
       - tests/unit/test_shadow_visibility.py::test_result_independent_of_batch_size_and_workers
-      - tests/unit/test_shadow_visibility.py::test_volume_rows_shadowed_at_their_height  (PLANNED P1-5)
+      - tests/unit/test_shadow_visibility.py::test_volume_rows_shadowed_at_their_height
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4621,7 +4621,7 @@
       - tests/unit/test_mixed_paths.py::test_pulse_update_merges_amplitude_groups
       - tests/unit/test_mixed_paths.py::test_cross_pol_symmetrised
       - tests/unit/test_mixed_paths.py::test_coplanar_reflectors_keep_their_own_material_and_name
-      - tests/unit/test_mixed_paths.py::test_mixed_paths_ignore_volume_rows  (PLANNED P1-5)
+      - tests/unit/test_mixed_paths.py::test_mixed_paths_ignore_volume_rows
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4919,9 +4919,9 @@
       - tests/unit/test_geo_buildings.py::test_footprints_lie_on_terrain_mesh
       - tests/unit/test_geo_buildings.py::test_no_included_building_gives_terrain_only
       - tests/unit/test_geo_buildings.py::test_file_errors_are_reported_under_the_target_key
-      - tests/unit/test_land_cover_input.py::test_geo_scene_land_cover_coverage_and_table_checks  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_geo_scene_land_cover_coverage_and_table_checks
     Chain Verification:
-      - tests/integration/test_land_cover_assignment_integration.py::test_georeg0_class_fractions_match_terrain_area  (PLANNED P1-5)
+      - tests/integration/test_land_cover_assignment_integration.py::test_georeg0_class_fractions_match_terrain_area
       - tests/integration/test_geo_scene_integration.py::test_georeg0_terrain_and_buildings
       - tests/integration/test_geo_reference_data_integration.py::test_reference_copies_read_and_convert
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
@@ -4950,8 +4950,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_land_cover_input.py::test_land_cover_reader_matches_pil_and_tie_point  (PLANNED P1-5)
-      - tests/unit/test_land_cover_input.py::test_land_cover_reader_rejects_crs_grid_and_format  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_land_cover_reader_matches_pil_and_tie_point
+      - tests/unit/test_land_cover_input.py::test_land_cover_reader_rejects_crs_grid_and_format
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4979,9 +4979,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_land_cover_input.py::test_lookup_codes_on_synthetic_raster  (PLANNED P1-5)
-      - tests/unit/test_land_cover_input.py::test_lookup_canopy_height_sources_default_and_clip  (PLANNED P1-5)
-      - tests/unit/test_land_cover_input.py::test_georeg0_region_class_counts  (PLANNED P1-5)
+      - tests/unit/test_land_cover_input.py::test_lookup_codes_on_synthetic_raster
+      - tests/unit/test_land_cover_input.py::test_lookup_canopy_height_sources_default_and_clip
+      - tests/unit/test_land_cover_input.py::test_georeg0_region_class_counts
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -5115,7 +5115,7 @@
       - tests/unit/test_truth_maps.py::test_truth_maps_shapes_and_building_shadow_exclusive
       - tests/unit/test_truth_maps.py::test_truth_maps_deterministic
       - tests/unit/test_truth_maps.py::test_missing_geo_scene_raises
-      - tests/unit/test_truth_maps.py::test_truth_maps_without_land_cover_unchanged  (PLANNED P1-5)
+      - tests/unit/test_truth_maps.py::test_truth_maps_without_land_cover_unchanged
     Chain Verification:
       - tests/integration/test_truth_maps_integration.py::test_box0_truth_intervals
       - tests/integration/test_truth_maps_integration.py::test_tilted_plane_truth_heights
@@ -5149,8 +5149,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_truth_maps.py::test_land_cover_truth_sets_vegetation_water_and_height  (PLANNED P1-5)
-      - tests/unit/test_truth_maps.py::test_land_cover_truth_keeps_roof_and_wall_priority  (PLANNED P1-5)
+      - tests/unit/test_truth_maps.py::test_land_cover_truth_sets_vegetation_water_and_height
+      - tests/unit/test_truth_maps.py::test_land_cover_truth_keeps_roof_and_wall_priority
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local

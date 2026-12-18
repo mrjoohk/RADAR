@@ -35,6 +35,6 @@ X 45 10  0: HH  -22.3  VV  -14.1  K_B  286.0
 X 45 10 90: HH  -25.6  VV  -17.4  K_B  286.0
 X 45 15  0: HH  -19.9  VV  -11.7  K_B  286.0
 X 45 15 90: HH  -24.3  VV  -16.2  K_B  286.0
-U10  5: mss 0.0317  Cox-Munk 0.0286
-U10 10: mss 0.0605  Cox-Munk 0.0542
-U10 15: mss 0.0845  Cox-Munk 0.0798
+U10  5: mss 0.0319  Cox-Munk 0.0286
+U10 10: mss 0.0608  Cox-Munk 0.0542
+U10 15: mss 0.0848  Cox-Munk 0.0798

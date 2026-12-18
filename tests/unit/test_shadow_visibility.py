@@ -187,3 +187,29 @@ def test_inactive_equivalent_rows_are_skipped():
         assert not np.any(on[:lo - n]) and not np.any(on[hi - n:])
         f = illumination_factor(lit, slice(k0, k1), lo, hi)
         assert set(np.unique(f)) <= {0.0, 1.0} and np.array_equal(f.any(axis=0), on[lo - n:hi - n])
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_volume_rows_shadowed_at_their_height():
+    """UF-10-04 P1-5: canopy rows behind a box are hidden exactly when the line to the block-centre radar position meets
+    the back wall below its top (tri_id -1 rule, judged at each row's own 3D position)."""
+    from p15_support import volume_target
+    from radarsim.scenarios import box_building, mesh_config, rough_sigma0
+    s = rough_sigma0(-10.0)
+    box = box_building("b", (0.0, 0.0), (20.0, 10.0), 15.0, s, s, s)
+    forest = volume_target(vertices=[[-8.0, -5.0], [8.0, -5.0], [8.0, -30.0], [-8.0, -30.0]], h_v=5.0)
+    cfg = mesh_config([box, forest], {"max_order": 1}, polarization="HH", aperture_fraction=0.25,
+                      grid_cells=(80, 40))
+    _vc, _ps, sc, _mesh, traced, _w = traced_of(cfg)
+    vr = sc.volume_rows
+    p = np.asarray(sc.pos_m[vr])
+    vis = traced.scatterers.illumination.visibility.unpack(None)[vr]
+    for b in range(traced.blocks.radar_pos_m.shape[0]):
+        R = traced.blocks.radar_pos_m[b]
+        t = (-5.0 - p[:, 1]) / (R[1] - p[:, 1])
+        zw = p[:, 2] + t * (R[2] - p[:, 2])
+        xw = p[:, 0] + t * (R[0] - p[:, 0])
+        hidden = (zw < 15.0) & (np.abs(xw) < 10.0)
+        clear = (np.abs(zw - 15.0) > 0.05) & (np.abs(np.abs(xw) - 10.0) > 0.05)
+        assert np.array_equal(vis[clear, b] == 0, hidden[clear]), b
+        assert hidden.any() and (~hidden).any()

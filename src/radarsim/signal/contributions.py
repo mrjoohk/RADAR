@@ -88,10 +88,13 @@ class PulseContributionSource:
         keep, n_gated = illumination_gate(G, g0, self.gate_db)
         if self._channel:
             pp = sc.pol_phase_rad[lo:hi] if sc.pol_phase_rad is not None else None
+            du = _rows_or_none(sc.dipole_u, lo, hi)
             sig, phase = aspect_sigma_phase(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los,
-                                            sc.phase0_rad[lo:hi], pp)
+                                            sc.phase0_rad[lo:hi], pp, du)
         else:
             sig, phase = aspect_sigma(sc.sigma_m2[lo:hi], sc.pattern_id[lo:hi], sc.patterns, los), None
+        if sc.canopy is not None:                            # P1-5 (UF-04-17): single-bounce rows only
+            sig = sig * _canopy_factor(sc, lo, hi, los)
         if sc.illumination is not None:                      # P1-1: visibility bits and block gating (IF-10)
             sig = sig * illumination_factor(sc, ks, lo, hi)
         amp = radar_equation_amplitude(rp.Pt_w, rp.loss_db, lam, G, sig, R)
@@ -200,6 +203,32 @@ def _merge_by_pulse(parts, k0: int, nk: int):
         for o, x in zip(out, arrs):
             o[dest] = x
     return tuple(out)
+
+
+def _rows_or_none(arr, lo: int, hi: int):
+    """Rows lo:hi of an optional per-row array that covers only the IF-03 rows (zeros past its end)."""
+    if arr is None:
+        return None
+    n = arr.shape[0]
+    if hi <= n:
+        return arr[lo:hi]
+    out = np.zeros((hi - lo,) + arr.shape[1:])
+    if lo < n:
+        out[:n - lo] = arr[lo:n]
+    return out
+
+
+def _canopy_factor(sc, lo: int, hi: int, los: np.ndarray) -> np.ndarray:
+    """UF-04-17 factor [k, hi - lo] of the rows lo:hi; rows past the canopy arrays (IF-10 equivalents) get 1."""
+    from .canopy import canopy_attenuation
+    cp = sc.canopy
+    n = cp.depth_m.shape[0]
+    f = np.ones(los.shape[:2])
+    b = min(hi, n)
+    if b > lo:
+        f[:, :b - lo] = canopy_attenuation(cp.depth_m[lo:b], cp.layer_normal[lo:b], cp.kappa_np_per_m[lo:b],
+                                           los[:, :b - lo, :])
+    return f
 
 
 def make_pulse_contributions(platform_state: PlatformState, scatterers: Scatterers, radar: RadarParams,

@@ -91,3 +91,17 @@ def test_no_channel_keeps_p13_streams():
     s0 = np.random.SeedSequence(42).spawn(2)[1]
     assert np.array_equal(make_rng_streams(42)[1].random(100),
                           np.random.Generator(np.random.PCG64(s0)).random(100))
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_volume_stream_independent_of_scene_and_pol():
+    from radarsim.runner.core import make_pol_rng, make_volume_rng
+    a = make_volume_rng(5).random(8)
+    b = make_volume_rng(5).random(8)
+    assert np.array_equal(a, b)
+    s, _ = make_rng_streams(5, None, None)
+    assert not np.array_equal(a, s.random(8))
+    assert not np.array_equal(a, make_pol_rng(5).random(8))
+    assert not np.array_equal(a, make_volume_rng(6).random(8))
+    with pytest.raises(ConfigError):
+        make_volume_rng(-1)

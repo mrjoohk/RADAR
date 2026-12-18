@@ -177,3 +177,46 @@ def test_aspect_sigma_without_channel_pattern_unchanged():
     s, ph = aspect_sigma_phase(sig, pid, pats, los, rng.uniform(0, 6, 7), None)
     assert ph is None and np.array_equal(s, aspect_sigma(sig, pid, pats, los))
     assert not has_channel_pattern(pats)
+
+
+# ---------------------------------------------------------------- P1-5 (2026-12-17)
+def test_volume_rows_appended_after_all_targets():
+    """UF-03-05 P1-5: the volume rows follow every target's rows; the ground keeps the polygon-surface rows."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import copy
+    from p11_support import scene_of
+    from p15_support import look_config, volume_target
+    point = {"id": "p", "kind": "point", "position_m": [0.0, 20.0, 0.0], "sigma_m2": 1.0}
+    forest = volume_target(half=8.0, h_v=4.0)
+    sc, _ = scene_of(look_config(45.0, [forest, point], 25.0))
+    rec = {r.id: r for r in sc.targets}
+    vr = sc.volume_rows
+    assert vr.stop == sc.n and vr.start == rec["p"].index.stop
+    assert rec["forest"].index.stop == rec["p"].index.start
+    assert rec["forest"].volume["volume_index"] == vr and rec["forest"].volume["n_volume"] == vr.stop - vr.start
+    g = rec["forest"].index
+    np.testing.assert_array_equal(sc.canopy.depth_m[g], 4.0)
+    np.testing.assert_allclose(np.linalg.norm(sc.dipole_u[vr], axis=1), 1.0)
+    assert np.all(sc.dipole_u[: vr.start] == 0.0) and np.all(sc.canopy.depth_m[rec["p"].index] == 0.0)
+    plain = {k: v for k, v in copy.deepcopy(forest).items()
+             if k not in ("vertices", "base_z_m", "canopy_height_m", "extinction_db_per_m", "gamma0_db", "density",
+                          "ground", "kind")}
+    plain.update(kind="surface", polygon_m=forest["vertices"], z_m=0.0, sigma0_db=-40.0, density=10)
+    sc2, _ = scene_of(look_config(45.0, [plain, point], 25.0))
+    for a in ("pos_m", "sigma_m2", "phase0_rad"):
+        np.testing.assert_array_equal(getattr(sc, a)[: vr.start], getattr(sc2, a))
+
+
+def test_canopy_attenuation_applied_to_single_bounce_rows_only():
+    """UF-04-07 P1-5: rows past the canopy arrays (IF-10 equivalents) get factor 1."""
+    import math
+    from radarsim.signal.contributions import _canopy_factor
+    from radarsim.types import CanopyRows, Scatterers
+    cp = CanopyRows(np.array([2.0, 0.0]), np.array([[0.0, 0.0, 1.0]] * 2), np.array([0.1, 0.1]))
+    sc = Scatterers(np.zeros((4, 3)), np.ones(4), np.zeros(4), np.full(4, -1, np.int32), canopy=cp)
+    los = np.broadcast_to([0.0, math.sin(0.6), math.cos(0.6)], (3, 4, 3))
+    f = _canopy_factor(sc, 0, 4, los)
+    np.testing.assert_allclose(f[:, 0], math.exp(-0.4 / math.cos(0.6)), rtol=1e-14)
+    assert np.all(f[:, 1:] == 1.0)

@@ -1,0 +1,98 @@
+{
+ "30.0": {
+  "HH": {
+   "channel": "HH",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 13604,
+   "n_pixels": 54418,
+   "predicted_sigma0_db": -11.957904569427598,
+   "sigma0_mean_db": -12.014255305091305,
+   "target": "forest",
+   "tau2_mean_db": -5.7735878383284085
+  },
+  "HV": {
+   "channel": "HV",
+   "ground_sigma0_mean_db": null,
+   "n_cells": 13604,
+   "n_pixels": 54418,
+   "predicted_sigma0_db": -16.730921406016158,
+   "sigma0_mean_db": -16.79730863158372,
+   "target": "forest",
+   "tau2_mean_db": -5.7735878383284085
+  },
+  "VV": {
+   "channel": "VV",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 13604,
+   "n_pixels": 54418,
+   "predicted_sigma0_db": -11.957904569427598,
+   "sigma0_mean_db": -12.011037515671443,
+   "target": "forest",
+   "tau2_mean_db": -5.7735878383284085
+  }
+ },
+ "45.0": {
+  "HH": {
+   "channel": "HH",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 21124,
+   "n_pixels": 84500,
+   "predicted_sigma0_db": -12.45266488202134,
+   "sigma0_mean_db": -12.486201901566833,
+   "target": "forest",
+   "tau2_mean_db": -7.071106969940343
+  },
+  "HV": {
+   "channel": "HV",
+   "ground_sigma0_mean_db": null,
+   "n_cells": 21124,
+   "n_pixels": 84500,
+   "predicted_sigma0_db": -17.225377166152757,
+   "sigma0_mean_db": -17.222366330781686,
+   "target": "forest",
+   "tau2_mean_db": -7.071106969940343
+  },
+  "VV": {
+   "channel": "VV",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 21124,
+   "n_pixels": 84500,
+   "predicted_sigma0_db": -12.45266488202134,
+   "sigma0_mean_db": -12.397940259535897,
+   "target": "forest",
+   "tau2_mean_db": -7.071106969940343
+  }
+ },
+ "60.0": {
+  "HH": {
+   "channel": "HH",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 27166,
+   "n_pixels": 108667,
+   "predicted_sigma0_db": -13.466914513389126,
+   "sigma0_mean_db": -13.509011181037483,
+   "target": "forest",
+   "tau2_mean_db": -9.999984967195404
+  },
+  "HV": {
+   "channel": "HV",
+   "ground_sigma0_mean_db": null,
+   "n_cells": 27166,
+   "n_pixels": 108667,
+   "predicted_sigma0_db": -18.239092056589463,
+   "sigma0_mean_db": -18.23280967884387,
+   "target": "forest",
+   "tau2_mean_db": -9.999984967195404
+  },
+  "VV": {
+   "channel": "VV",
+   "ground_sigma0_mean_db": -40.0,
+   "n_cells": 27166,
+   "n_pixels": 108667,
+   "predicted_sigma0_db": -13.466914513389126,
+   "sigma0_mean_db": -13.4981618471421,
+   "target": "forest",
+   "tau2_mean_db": -9.999984967195404
+  }
+ }
+}

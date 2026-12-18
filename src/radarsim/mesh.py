@@ -51,6 +51,11 @@ def building_polygons(spec: dict, target_id: str) -> list:
 
 
 def scattering_spec(sc: dict) -> ScatteringSpec:
+    if sc["model"] == "bragg_wind":                      # P1-5 (REQ-046)
+        from .scattering.wind_sea import wind_sea_rms_height
+        u = float(sc["u10_m_s"])
+        return ScatteringSpec("bragg_wind", wind_sea_rms_height(u), u10_m_s=u,
+                              wind_dir_rad=float(np.radians(sc["wind_dir_deg"])))
     return ScatteringSpec(sc["model"], sc["rms_height_m"], sc.get("corr_length_m"), sc.get("correlation"),
                           sc.get("rho_hhvv"))
 

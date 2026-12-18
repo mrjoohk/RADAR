@@ -23,6 +23,7 @@ from ..trace import traced
 from ..types import ConfigValue, DerivedQuantities, SubapertureSpec, ValidatedConfig, WindowSpec
 from .. import windows as win
 from . import geo, mesh
+from . import volume as vol
 from .schema import (CORRELATIONS, DEFAULT_SCHEMA, EPOCH_FIELDS, MATERIAL_FIELDS, MATERIAL_NAMES,
                      MICROSTRUCTURE_FIELDS, PATTERN_FIELDS, PRODUCT_NAMES, SCATTERING_FIELDS, SCATTERING_MODELS,
                      SOIL_FIELDS, SUBAPERTURE_FIELDS, TARGET_FIELDS, TEXTURE_FIELDS, WATER_FIELDS, ConfigSchema,
@@ -209,6 +210,9 @@ def _normalize_targets(targets: list) -> list:
         if kind == "geo":                                  # P1-4 (REQ-037)
             out.append(geo.normalize_geo_target(t, where))
             continue
+        if kind == "volume":                               # P1-5 (REQ-044)
+            out.append(vol.normalize_volume_target(t, where))
+            continue
         _check_fields(t, TARGET_FIELDS[kind], where)
         tt = copy.deepcopy(t)
         if "position_m" in tt:
@@ -318,6 +322,8 @@ def _complex_matrix(v, key: str) -> list:
 
 
 def _normalize_scattering(obj, where: str) -> dict:
+    if isinstance(obj, dict) and obj.get("model") == "bragg_wind":          # P1-5 (REQ-046)
+        return vol.normalize_bragg_scattering(obj, where)
     sc = _normalize_sub(obj, SCATTERING_FIELDS, where)
     if sc["model"] not in SCATTERING_MODELS:
         raise ConfigError(f"{where}.model", "invalid_choice", f"{sc['model']!r} not in {SCATTERING_MODELS}",
@@ -479,6 +485,8 @@ def scene_regions(values: Mapping[str, ConfigValue], meshes: dict | None = None)
                 regions.append((poly, None))
             else:
                 regions.append((poly, float(t["z_m"])))
+                if "volume" in t:                         # P1-5: the canopy top of a volume target (UF-01-03)
+                    regions.append((poly, float(t["z_m"]) + float(t["volume"]["canopy_height_m"])))
     ox, oy = values["grid.origin_m"].value
     dx, dy = values["grid.spacing_m"].value
     nx, ny = values["grid.size"].value
@@ -867,7 +875,7 @@ def _p1_rule_violations(V, derived: DerivedQuantities) -> list:
 
 SPM_KS_MAX = 0.3            # REQ-027: ks < 0.3, gaussian rms slope sqrt(2) s / l < 0.3
 OH_KS = (0.1, 6.0)          # REQ-027: 0.1 <= ks <= 6
-INCIDENCE_DEG = {"spm": (0.0, 70.0), "oh": (10.0, 70.0)}
+INCIDENCE_DEG = {"spm": (0.0, 70.0), "oh": (10.0, 70.0), "bragg_wind": vol.BRAGG_INCIDENCE_DEG}   # bragg: P1-5
 OH_KL_DATA = (2.6, 19.7)
 OH_MV_DATA = (0.09, 0.31)
 OH_LOW_INCIDENCE_DEG = 20.0
@@ -894,7 +902,8 @@ def _p12_rule_violations(V, derived: DerivedQuantities, items: list | None = Non
     rng_, conf, miss, unk, nonrec, degen, valid = [], [], [], [], [], [], []
     for w, t in items:
         sc, mt = t.get("scattering"), t.get("material")
-        if sc is not None:
+        bragg = sc is not None and sc.get("model") == "bragg_wind"      # P1-5: ranges and material in UF-01-12
+        if sc is not None and not bragg:
             _num_rule(rng_, f"{w}.scattering.rms_height_m", sc["rms_height_m"], sc["rms_height_m"] > 0.0, "must be > 0")
             if "corr_length_m" in sc:
                 _num_rule(rng_, f"{w}.scattering.corr_length_m", sc["corr_length_m"], sc["corr_length_m"] > 0.0,
@@ -963,6 +972,15 @@ def _p12_rule_violations(V, derived: DerivedQuantities, items: list | None = Non
         if "orientation_rad" in t and t.get("shape") != "dihedral":
             unk.append(ConfigError(f"{w}.orientation_deg", "unknown_key", "orientation only for dihedral"))
         # model validity
+        if bragg and mt is not None:                      # P1-5: only the Bragg incidence range [20, 70] deg
+            rng_t = derived.face_incidence_rad.get(t["id"])
+            lo, hi = INCIDENCE_DEG["bragg_wind"]
+            if rng_t is not None and (rng_t[0] < math.radians(lo) * (1 - 1e-12)
+                                      or rng_t[1] > math.radians(hi) * (1 + 1e-12)):
+                valid.append(ConfigError(f"{w}.scattering", "model_out_of_validity",
+                                         f"face {t['id']}: theta_loc [{math.degrees(rng_t[0]):.3f}, "
+                                         f"{math.degrees(rng_t[1]):.3f}] deg outside [{lo}, {hi}]", rng_t))
+            continue
         if sc is not None and mt is not None:
             s = sc["rms_height_m"]
             if not (math.isfinite(s) and s > 0.0):
@@ -1077,10 +1095,15 @@ def validate_config(config: dict | Path | str, schema: ConfigSchema = DEFAULT_SC
     if geo_scene is not None:
         meshes = {**meshes, geo_scene.geo_id: geo_scene.terrain}
     W = geo.expanded_values(normalized, geo_scene)      # the scene as consumers see it; config_hash stays on `normalized`
+    # (P1-5: volume targets are expanded into their ground surface + a volume sub-mapping in the same view)
     mesh.check_mesh_structure(W, meshes)                                                            # UF-01-10
     derived = compute_derived_quantities(W, meshes)
     if geo_scene is not None:
         derived = dataclasses.replace(derived, geo_scene=geo_scene)
+    vol.check_volume_water_rules(normalized, derived)          # UF-01-12 (P1-5): before the generic rules
+    if vol.has_volume(normalized["scene.targets"].value) or (
+            geo_scene is not None and geo_scene.land_cover is not None):
+        derived = dataclasses.replace(derived, volume_cell_m2=derived.density_cell_slant_m2)
     warnings = check_config_rules(W, derived, backend)
     mesh.check_mesh_rules(W, derived)
     geo.check_geo_rules(normalized, derived)                                                        # UF-01-11
