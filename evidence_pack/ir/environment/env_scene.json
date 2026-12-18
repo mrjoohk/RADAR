@@ -7,51 +7,51 @@
  "materials": {
   "concrete_wall": {
    "00h": {
-    "bt_mean_k": 289.31,
+    "bt_mean_k": 289.34,
     "pixels": 2640
    },
    "12h": {
-    "bt_mean_k": 298.3,
+    "bt_mean_k": 298.38,
     "pixels": 2640
    }
   },
   "roof_tile_clay": {
    "00h": {
-    "bt_mean_k": 285.48,
+    "bt_mean_k": 285.5,
     "pixels": 11524
    },
    "12h": {
-    "bt_mean_k": 313.33,
+    "bt_mean_k": 313.35,
     "pixels": 11524
    }
   },
   "glass_window": {
    "00h": {
-    "bt_mean_k": 287.04,
+    "bt_mean_k": 287.06,
     "pixels": 663
    },
    "12h": {
-    "bt_mean_k": 296.83,
+    "bt_mean_k": 296.88,
     "pixels": 663
    }
   },
   "wood_pine": {
    "00h": {
-    "bt_mean_k": 286.36,
+    "bt_mean_k": 286.38,
     "pixels": 401
    },
    "12h": {
-    "bt_mean_k": 300.97,
+    "bt_mean_k": 301.02,
     "pixels": 401
    }
   },
   "brick_wall": {
    "00h": {
-    "bt_mean_k": 288.37,
+    "bt_mean_k": 288.38,
     "pixels": 2501
    },
    "12h": {
-    "bt_mean_k": 301.7,
+    "bt_mean_k": 301.72,
     "pixels": 2501
    }
   },
@@ -77,21 +77,21 @@
   },
   "asphalt": {
    "00h": {
-    "bt_mean_k": 289.83,
+    "bt_mean_k": 290.06,
     "pixels": 26472
    },
    "12h": {
-    "bt_mean_k": 314.34,
+    "bt_mean_k": 314.55,
     "pixels": 26472
    }
   },
   "concrete_pavement": {
    "00h": {
-    "bt_mean_k": 289.71,
+    "bt_mean_k": 289.89,
     "pixels": 10553
    },
    "12h": {
-    "bt_mean_k": 307.65,
+    "bt_mean_k": 307.82,
     "pixels": 10553
    }
   },
@@ -101,7 +101,7 @@
     "pixels": 20837
    },
    "12h": {
-    "bt_mean_k": 298.4,
+    "bt_mean_k": 298.41,
     "pixels": 20837
    }
   },
@@ -117,16 +117,14 @@
   },
   "soil_dry": {
    "00h": {
-    "bt_mean_k": 286.39,
+    "bt_mean_k": 286.6,
     "pixels": 59469
    },
    "12h": {
-    "bt_mean_k": 318.69,
+    "bt_mean_k": 318.86,
     "pixels": 59469
    }
   }
  },
- "warnings": [
-  "THERMAL_NOT_CONVERGED: 2303 facets, max difference 0.278 K"
- ]
+ "warnings": []
 }
