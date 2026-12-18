@@ -1,0 +1,6 @@
+1750 ft = 533.4000 m (documents use 533.4 m)
+integral Phi_u dOmega / sigma^2 = 0.99999950
+integral Phi_v,w dOmega / sigma^2 = 0.99999925
+integral S_u domega / sigma^2 (V=100.0 m/s) = 0.99999950
+S_vw in m^2/s^2 per rad/s, metres vs feet: [1.103417e+00 1.803209e-02 1.813814e-04] [1.103417e+00 1.803209e-02 1.813814e-04]
+max relative difference: 6.661338147750939e-16
