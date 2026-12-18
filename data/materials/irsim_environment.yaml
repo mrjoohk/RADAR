@@ -71,7 +71,8 @@ materials:
       lw: 0.83
       transmittance: {sw: 0.698, mw: 0.06}
       refractive_index: {sw: 1.510, mw: 1.456}
-      source: "[RUB] 6 mm pane: SW tau 0.698 (0.648-0.783), R 0.063; MW tau 0.060 (0-0.126), R 0.035; band-mean n from the Rubin formula (angle dependence, evidence_pack/ir/glass/glass_angles.json); [ECO] LW 1 - R of plate window glass (LW opaque); [LBNL] IR 0.84"
+      brdf: {model: lobe, specular_fraction: 1.0, lobe_width_deg: 0.5}
+      source: "[IN] mirror-like reflection (REQ-036): all of the Fresnel reflectance in a 0.5 deg lobe (solar disc radius 0.27 deg plus pane distortion; assumed, unvalidated); [RUB] 6 mm pane: SW tau 0.698 (0.648-0.783), R 0.063; MW tau 0.060 (0-0.126), R 0.035; band-mean n from the Rubin formula (angle dependence, evidence_pack/ir/glass/glass_angles.json); [ECO] LW 1 - R of plate window glass (LW opaque); [LBNL] IR 0.84"
     thermal:
       solar_absorptivity: 0.154
       solar_transmittance: 0.775

@@ -1173,6 +1173,33 @@
 
 ---
 
+### REQ-036 — 유리의 거울 반사(햇빛 반짝임)
+- ID: REQ-036
+- Title: glass_window는 Fresnel 반사율 전부를 좁은 엽으로 반사해, 거울 조건에서 햇빛이 번쩍인다
+- Context: REQ-034까지 유리 반사는 Lambert로 퍼져, 차 앞유리·창의 햇빛 반짝임이 나오지 않았습니다. SWIR·MWIR 영상에서 가장 밝은 특징입니다.
+- Inputs:
+    glass_window infrared brdf {model: lobe, specular_fraction 1.0, lobe_width_deg 0.5}(REQ-013 엽 모델, 가정)
+- Outputs:
+    판 표본의 f_r = ρ(θ_i)·D(ψ)/N(θ_i), ρ(θ_i) = 1 − ε(θ_i) − τ(θ_i)(REQ-034)
+- Constraints:
+    코드 변경 없음(소재 값). 엽 정규화 표는 0.5 ~ 2° 엽에서 적분값과 1e-9 안입니다. 하늘·환경 반사는 ρ(θ_r)로 이전과 같습니다.
+- Acceptance Criteria:
+    Given 법선이 해와 카메라를 이등분하는 유리판(SW ε0 0.239, τ0 0.698, n 1.51, 엽 0.5°)과 3° 기운 판을 정오 SW로 볼 때,
+    When  렌더링하면,
+    Then  각 화소가 독립 계산(엽 + Fresnel 판 + 판 너머 땅)과 0.1 % 안에서 같고, 거울 화소는 Lambert 판의 100배 넘게, 기운 판은 Lambert 판보다 어둡다.
+    Given 소재 DB,
+    When  glass_window를 읽으면,
+    Then  엽 BRDF(1.0, 0.5°)와 가정을 밝힌 출처가 있다.
+- Tests:
+    Unit:        N/A (코드 변경 없음, 엽 모델 단위 시험은 REQ-013)
+    Integration: tests/ir/integration/test_glass_glint_integration.py
+    E2E:         evidence_pack/ir/glass/glass_glint.py
+- Evidence:
+    evidence_pack/ir/glass/glass_glint.json, glass_glint_swir.png
+    reports/ir/p1_chain/glass_transmission.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

@@ -135,7 +135,7 @@
     - usemtl 매핑 없음, 없는 소재, temperature_map 길이 불일치, P0 고정 온도 누락 → ConfigError(unmapped_part / unknown_material / temperature_map_shape / missing_temperature)
     - 소재 DB의 출처 누락·범위 밖·중복 id·요청 대역 값 없음·분광 표 범위 부족 → ConfigError(missing_source / out_of_range / duplicate_material / missing_band_value / table_coverage)
     - 퇴화 삼각형 → 제거 + 경고 DEGENERATE_FACES_REMOVED, 객체 0개 → 경고 EMPTY_SCENE
-- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027, REQ-029, REQ-030, REQ-034, REQ-035
+- Linked REQs: REQ-002, REQ-003, REQ-013, REQ-027, REQ-029, REQ-030, REQ-034, REQ-035, REQ-036
 
 ---
 
@@ -269,7 +269,7 @@
     - 온도가 없거나 비유한 표본 → RadiometryError("missing_temperature")
     - 음의 복사휘도 → RadiometryError("negative_radiance")
     - 밝기온도 역산 범위 밖(대역량이 표 범위 밖) → 해당 화소 NaN + metadata 집계(오류 아님)
-- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027, REQ-029, REQ-032, REQ-034
+- Linked REQs: REQ-008, REQ-013, REQ-016, REQ-027, REQ-029, REQ-032, REQ-034, REQ-036
 
 ---
 
@@ -432,6 +432,7 @@
 | REQ-033 | IF-04 | COVERED |
 | REQ-034 | IF-02, IF-04, IF-07 | COVERED |
 | REQ-035 | IF-02, IF-04 | COVERED |
+| REQ-036 | IF-02, IF-07 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

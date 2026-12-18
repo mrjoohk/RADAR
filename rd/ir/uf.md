@@ -1716,6 +1716,7 @@
     Chain Verification:
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_isothermal_blackbody_through_chain
       - tests/ir/integration/test_brdf_radiometry_integration.py::test_glint_appears_at_mirror_geometry
+      - tests/ir/integration/test_glass_glint_integration.py::test_glass_glints_at_the_mirror_geometry
       - tests/ir/integration/test_thermal_radiometry_integration.py::test_thermal_map_equals_p0_temperature_map
       - tests/ir/integration/test_glass_integration.py::test_run_scenario_sees_through_pane_in_swir
       - tests/ir/integration/test_glass_integration.py::test_hollow_house_seen_through_glass_roof_warns

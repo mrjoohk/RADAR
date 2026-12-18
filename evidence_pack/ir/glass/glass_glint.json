@@ -1,0 +1,45 @@
+{
+  "lobe": {
+    "mode": "p1",
+    "warnings": [
+      "SUPERSAMPLING_LOW",
+      "PIXELS_SATURATED",
+      "UNVALIDATED_MATERIAL"
+    ],
+    "pane_radiance_w_m2_sr": {
+      "A_mirror": {
+        "median": 42968.09,
+        "pixels": 322
+      },
+      "B_0p5deg": {
+        "median": 6745.78,
+        "pixels": 304
+      },
+      "C_5deg": {
+        "median": 23.86,
+        "pixels": 306
+      }
+    }
+  },
+  "lambert": {
+    "mode": "p1",
+    "warnings": [
+      "SUPERSAMPLING_LOW",
+      "UNVALIDATED_MATERIAL"
+    ],
+    "pane_radiance_w_m2_sr": {
+      "A_mirror": {
+        "median": 30.02,
+        "pixels": 322
+      },
+      "B_0p5deg": {
+        "median": 30.03,
+        "pixels": 304
+      },
+      "C_5deg": {
+        "median": 30.03,
+        "pixels": 306
+      }
+    }
+  }
+}
