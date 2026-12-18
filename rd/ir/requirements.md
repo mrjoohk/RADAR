@@ -1200,6 +1200,38 @@
 
 ---
 
+### REQ-037 — 배치 도구에서 실내 공기 지정, 공간 부품 선택
+- ID: REQ-037
+- Title: 배치 항목의 enclosure가 놓인 물체마다 thermal.enclosures가 되고, 공간은 고른 부품으로만 이룬다
+- Context: 배치 도구(REQ-028)가 만든 물체 id를 사용자가 config에서 다시 찾아 적어야 했고, 본보기 주택처럼 같은 물체에 현관 차양 같은 열린 판이 있으면 부피·안 판정이 틀렸습니다(차양 아래 땅이 실내로 잡힘).
+- Inputs:
+    배치 항목(고정·흩뿌리기)의 선택 enclosure {air_changes_per_hour (필수), h_inside_wm2k?, parts?}
+    thermal.enclosures[i].parts: 선택 부품 이름 목록(자산의 재질 슬롯 이름, 예: M_Walls)
+    asset.json의 선택 enclosure_parts: 배치 항목 enclosure에 parts가 없으면 이 목록을 씀
+- Outputs:
+    config thermal.enclosures += [{object: 놓인 id, …}](흩뿌리기는 사본마다), 기본 config에 thermal 절이 없으면 배치 보고 경고 LAYOUT_ENCLOSURE_WITHOUT_THERMAL
+    공간 부피·안 판정은 parts의 면만 씀(없으면 물체 전체)
+- Constraints:
+    부품 이름이 물체에 없으면 ConfigError(unknown_part). 배치 항목 enclosure의 모르는 키·rate 누락은 ConfigError.
+- Acceptance Criteria:
+    Given 땅 위 4 × 4 × 3 m 닫힌 상자('walls')와 같은 물체의 차양 판('canopy'),
+    When  parts ['walls']로 공간을 찾으면,
+    Then  부피가 48 m³이고 차양 아래 지면 셀은 실내가 아니며, 부품을 안 고르면 차양이 부피에 2.45 × 면적을 더하고 그 아래 셀이 실내가 된다.
+    Given 고정 배치 하나와 흩뿌리기 셋에 enclosure를 준 배치,
+    When  P1 기본 config에 배치하면,
+    Then  thermal.enclosures에 놓인 id마다 항목이 붙고 config 검사를 통과하며, P0 기본 config면 경고와 함께 빠진다. parts가 없으면 asset.json의 enclosure_parts를 쓰고, 그 값이 비었거나 목록이 아니면 ConfigError(type_mismatch)이다.
+    Given 4 × 3 × 3 m 상자 자산을 enclosure와 함께 배치해 P1로 실행할 때,
+    When  끝나면,
+    Then  메타데이터에 그 id의 공간이 36 m³로 있다.
+- Tests:
+    Unit:        tests/ir/unit/test_layout.py::test_layout_enclosures_become_thermal_enclosures, ::test_asset_enclosure_parts_fill_in_missing_parts, tests/ir/unit/test_enclosure.py::test_enclosure_parts_leave_out_a_canopy
+    Integration: tests/ir/integration/test_layout_integration.py::test_layout_enclosure_reaches_the_thermal_report
+    E2E:         N/A (마을 시연은 다시 돌리지 않음; 쓰는 법은 reports/ir/interop/layout.md)
+- Evidence:
+    reports/ir/interop/layout.md
+
+---
+
 ## Non-Functional Requirements
 
 ### REQ-017 — 사슬 방사·기하 정확도 (Accuracy)

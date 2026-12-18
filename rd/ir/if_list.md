@@ -47,7 +47,7 @@
     - `MAPPED_GLASS_OPAQUE`(REQ-029. 면 소재는 불투명인데 재질 지도의 텍셀 소재가 투과하는 표본이 있으면 실행당 1회. 불투명으로 그림)
     - `ENCLOSURE_OPEN_ABOVE_GROUND`, `ENCLOSURE_NO_SURFACES`(P1, REQ-031. 공간 물체가 바닥 없이 떠 있음 / 공기와 마주한 면이 없음, 공간마다 1회)
     - `UNVALIDATED_MATERIAL`
-    - `MATERIAL_FROM_ALIAS`, `MAPPING_MODEL_CHANGED`, `UNMAPPED_PARTS_DEFAULTED`, `DOUBLE_SIDED_SOLVED`(IF-12, REQ-021), `LAYOUT_OUTSIDE_GROUND`(IF-12, REQ-028)
+    - `MATERIAL_FROM_ALIAS`, `MAPPING_MODEL_CHANGED`, `UNMAPPED_PARTS_DEFAULTED`, `DOUBLE_SIDED_SOLVED`(IF-12, REQ-021), `LAYOUT_OUTSIDE_GROUND`, `LAYOUT_ENCLOSURE_WITHOUT_THERMAL`(IF-12, REQ-028·037, 배치 보고의 경고)
 - **난수:** 모든 난수는 IF-11이 만듭니다. `SeedSequence(run.seed).spawn(2)` → (noise_root, fpn)입니다. 프레임 k의 잡음 생성기는 `Generator(PCG64(noise_root.spawn(K)[k]))`입니다. 열 면 표본점은 `SeedSequence(thermal.sample_seed, spawn_key=(7,))`에서 뽑습니다(기본 0, run.seed와 독립이라 seed만 다른 실행의 signal_ideal이 같음). 장치 난수는 없습니다(REQ-018).
 - **백엔드:**
   - `radarsim.runner.core.select_backend`와 `radarsim.types.BackendHandle(kind, xp)`를 재사용합니다.
@@ -101,7 +101,7 @@
     시야 검사(view_above_horizon)는 IF-03의 자세·광선 식을 독립 구현하지 않고 그대로 부릅니다. 수식의 정본은 uf.md UF-03-04(자세)와 UF-03-06(광선)입니다. 검사는 모든 프레임의 플랫폼 위치·자세에서 합니다(UF-03-07로 위치 계산).
     분광 격자 기본 L = 201(홀수)입니다.
     (REQ-032) render.max_glass_layers는 [1, 16]의 정수이고 기본 4입니다.
-    (REQ-031) thermal.enclosures는 항목 목록(object 필수, air_changes_per_hour 필수 [0, 100], h_inside_wm2k 기본 2.5 (0, 50])이고 기본은 빈 목록입니다. 물체 이름의 존재는 장면을 읽은 뒤 IF-05가 검사합니다.
+    (REQ-031) thermal.enclosures는 항목 목록(object 필수, air_changes_per_hour 필수 [0, 100], h_inside_wm2k 기본 2.5 (0, 50], parts 선택 문자열 목록(REQ-037))이고 기본은 빈 목록입니다. 물체 이름의 존재는 장면을 읽은 뒤 IF-05가 검사합니다.
     메모리 사전 검사: 초표본 격자 Hs·Ws ≤ 6×10⁷, Hs, Ws ≤ 16384입니다. (P1) 열 상태 메모리는 메시를 읽어야 면 수를 알 수 있어 IF-05가 열 면을 만든 직후 검사합니다.
 - Failure Modes:
     - 미등록 키·누락·형식·범위·키 조합 위반 → ConfigError(key, violated_rule)
@@ -109,7 +109,7 @@
     - 응답이 BANDS 두 범위에 걸침 → ConfigError("band_out_of_range")
     - 초표본 격자 메모리 추정 초과 → ConfigError("sample_grid_too_large")
     - 궤적 범위 밖·상태벡터가 프레임 시각을 덮지 않음·응시 퇴화 → GeometryError(t_s) 또는 ConfigError(radarsim 궤적 검사에서 옮김)
-- Linked REQs: REQ-001, REQ-027, REQ-031, REQ-032
+- Linked REQs: REQ-001, REQ-027, REQ-031, REQ-032, REQ-037
 
 ---
 
@@ -221,7 +221,7 @@
     - 격자 셀 수 > 4×10⁶ → ConfigError(thermal_grid_too_large), 열 상태(N_f·J_max·8 B × 8) > 4 GB 또는 프레임 온도(K·N_f·4 B) > 1 GB → ConfigError(thermal_memory_too_large)(층 격자 구성 직후, 시간 적분 전)
     - 풀이 중 비유한 온도·음의 온도 → ThermalError(facet_index)
     - 예열 미수렴 → 경고 THERMAL_NOT_CONVERGED, dlw 없음 → 경고 SKY_LW_ESTIMATED, 얕은 지면층 → 경고 THERMAL_DEPTH_SHALLOW
-- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030, REQ-031
+- Linked REQs: REQ-014, REQ-015, REQ-016, REQ-027, REQ-030, REQ-031, REQ-037
 
 ---
 
@@ -377,7 +377,7 @@
     ImportedMesh = RawMesh + part_key str[F] + node_path str[F] + tags {part_key|node_path → 부품 조건} + double_sided {part_key → bool}
     PartTable {part_key → {material, temperature_k?, thickness_m?, back?, origin}}, 해석 보고
     내보낸 파일(USD 층, glTF, 엔진용 FBX·GLB + .irsim.json)
-    배치한 config(scene.objects에 자산 GLB·위치·회전) + 배치 보고(REQ-028)
+    배치한 config(scene.objects에 자산 GLB·위치·회전, 배치 항목의 enclosure는 thermal.enclosures로(REQ-037)) + 배치 보고(REQ-028)
 - Constraints:
     정점은 m·z-up 오른손으로 바꿔 냅니다. 이후 IF-02의 transform_vertices는 axes = z_up으로 부릅니다.
     태그에는 소재 id와 부품 조건만 둡니다. 방사율·열물성 수치는 받지 않습니다(소재 DB가 정본).
@@ -389,7 +389,7 @@
     - 엔진 자산 변환에 쓰는 Blender 없음·실패 → SceneError(tool_missing / tool_failed)
     - 배치: 자산·asset.json 없음 → ConfigError(source_unreadable / missing_required), 발자국 겹침·id 겹침 → ConfigError(conflicting_fields), 흩뿌리기 실패 → ConfigError(out_of_range)
     - 경고: MATERIAL_FROM_ALIAS, MAPPING_MODEL_CHANGED, UNMAPPED_PARTS_DEFAULTED, DOUBLE_SIDED_SOLVED, LAYOUT_OUTSIDE_GROUND
-- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024, REQ-025, REQ-026, REQ-028
+- Linked REQs: REQ-021, REQ-022, REQ-023, REQ-024, REQ-025, REQ-026, REQ-028, REQ-037
 
 ---
 
@@ -433,6 +433,7 @@
 | REQ-034 | IF-02, IF-04, IF-07 | COVERED |
 | REQ-035 | IF-02, IF-04 | COVERED |
 | REQ-036 | IF-02, IF-07 | COVERED |
+| REQ-037 | IF-01, IF-05, IF-12 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

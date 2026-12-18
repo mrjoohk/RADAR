@@ -216,6 +216,7 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "object": K("str", REQUIRED),
             "air_changes_per_hour": K("float", REQUIRED, lo=0.0, hi=100.0),          # guard
             "h_inside_wm2k": K("float", 2.5, lo=0.0, lo_open=True, hi=50.0),         # guard
+            "parts": K("strlist"),                           # REQ-037: the parts that bound the air (default all)
         }, default=()),
     }, conditional=True),
 })

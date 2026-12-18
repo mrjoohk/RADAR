@@ -109,7 +109,8 @@ def house():
         ob.data.transform(Matrix.Translation((0.0, 0.4, 0.0)))
     return {"title": "Example concrete house", "category": "building",
             "dimensions_m": {"x": 8.0, "y": 6.8, "z": 4.6},
-            "hot_parts": [], "assumptions": ["roof tiles modelled as the closed roof surface (no overhang)"]}
+            "hot_parts": [], "assumptions": ["roof tiles modelled as the closed roof surface (no overhang)"],
+            "enclosure_parts": ["M_Walls", "M_Roof", "M_Window", "M_Door"]}
 
 
 def conifer():

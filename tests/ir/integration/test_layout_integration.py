@@ -44,3 +44,27 @@ def test_layout_config_runs(tmp_path):
     meta = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
     assert [w["code"] for w in meta["warnings"] if w["code"] == "DOUBLE_SIDED_SOLVED"] == []
     assert len(rep["placed"]) == 4 and rep["warnings"] == []
+
+
+def test_layout_enclosure_reaches_the_thermal_report(tmp_path):
+    """REQ-037: Given a closed 4 × 3 × 3 m block asset placed with enclosure {air_changes_per_hour 0.5} on a P1
+    base, When the chain runs, Then the metadata reports an enclosure under the placed id with a 36 m³ volume,
+    inward convective backs (the concrete part) and inside fronts (the back facets of the exposed roof-tile part),
+    and the air at noon differs from the outdoor air."""
+    _asset(tmp_path, "block", 4.0, 3.0, 1.5)
+    lay = {"assets_root": str(tmp_path), "place": [
+        {"asset": "block", "id": "shed", "at_m": [0.0, 0.0], "enclosure": {"air_changes_per_hour": 0.5}}]}
+    base = p1_config(tmp_path, n=64, thermal_over={"max_facet_m": 1.0})
+    cfg, rep = place_assets(lay, base)
+    assert cfg["thermal"]["enclosures"] == [{"object": "shed", "air_changes_per_hour": 0.5}]
+    cfg["output"] = {"truth": ["object_id"]}
+    out = tmp_path / "run"
+    run_ir_scenario(cfg, out, backend="cpu")
+    meta = json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+    e = meta["thermal"]["enclosures"]["shed"]
+    assert abs(e["volume_m3"] - 36.0) < 1e-6 and e["inward_backs"] > 0 and e["inside_fronts"] > 0
+    from irsim.thermal.model import load_weather
+    from datetime import datetime
+    t = datetime.fromisoformat(cfg["scene"]["time_utc"].replace("Z", "+00:00"))
+    w = load_weather(cfg["thermal"]["weather_path"], t, t)
+    assert abs(e["air_k"][0] - w.at((t - w.t0).total_seconds())["t_air_k"]) > 0.1

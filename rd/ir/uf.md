@@ -20,7 +20,7 @@
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
 | atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
-| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5)}] ([], REQ-031) |
+| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
 
 ---
 
@@ -1356,7 +1356,7 @@
 - Goal: (P1) thermal.enclosures 물체의 부피와 그 공기를 마주한 면의 앞·뒤를 찾는다(REQ-031)
 - I/O Contract:
     Input:
-      - facets: ThermalFacets, mesh: SceneMesh, specs: tuple[{object: str, air_changes_per_hour: float ≥ 0, h_inside_wm2k: float > 0}], back_convective: bool [N_f](뒷면 경계가 convective인 풀이 객체 면)
+      - facets: ThermalFacets, mesh: SceneMesh, specs: tuple[{object: str, air_changes_per_hour: float ≥ 0, h_inside_wm2k: float > 0, parts?: tuple[str](REQ-037, 공간을 이루는 부품, 기본 전부)}], back_convective: bool [N_f](뒷면 경계가 convective인 풀이 객체 면)
     Output:
       - Enclosures(names tuple[str], volume_m3 float64 [E] > 0, ach_per_h [E], h_inside [E] W/(m²·K), front int64 [N_f], back int64 [N_f](공간 색인, 없으면 −1), notes tuple[(경고 코드, 내용)])
 - Algorithm Summary:
@@ -1368,6 +1368,7 @@
     - V ≤ 1e-6 m³(안쪽을 향한 면, 평면): ConfigError(enclosure_not_closed)
     - 수직 삼각형(투영 면적 0): 만남 판정에서 뺌
     - 바닥 없이 땅에서 떠 있음 / 마주한 면 없음: notes에 ENCLOSURE_OPEN_ABOVE_GROUND / ENCLOSURE_NO_SURFACES(UF-11-05가 경고)
+    - parts에 물체에 없는 부품: ConfigError(unknown_part, key thermal.enclosures[i].parts)
     - 삼각형 수만 개: 격자 탐색이라 점 × 삼각형에 비례하지 않음(1.9만 삼각형·4만 점 < 5 s 시험)
 - Verification Plan:
     Ownership: UF-local
@@ -1375,6 +1376,7 @@
       - tests/ir/unit/test_enclosure.py::test_floor_on_the_ground_hides_the_cells_below
       - tests/ir/unit/test_enclosure.py::test_open_shell_above_ground_is_noted
       - tests/ir/unit/test_enclosure.py::test_inside_test_scales_with_many_triangles
+      - tests/ir/unit/test_enclosure.py::test_enclosure_parts_leave_out_a_canopy
       - tests/ir/unit/test_enclosure.py::test_inside_open_shell_is_closed_by_the_ground
       - tests/ir/unit/test_enclosure.py::test_inside_raised_closed_box_excludes_the_space_below
       - tests/ir/unit/test_enclosure.py::test_shell_volume_open_and_closed
@@ -2905,25 +2907,29 @@
 - Goal: 배치 파일대로 인계 자산을 놓고 겹침을 검사해 실행 config를 만든다
 - I/O Contract:
     Input:
-      - layout: dict | Path(YAML·JSON) {assets_root: str, place: [{asset, id?, at_m: [x, y] m, yaw_deg? °} | {asset, id?, scatter: {polygon_m: [[x, y]] ≥ 3, count ≥ 1, seed ≥ 0, min_gap_m ≥ 0 (기본 0), yaw_deg: float | "random"}}]}
+      - layout: dict | Path(YAML·JSON) {assets_root: str, place: [{asset, id?, at_m: [x, y] m, yaw_deg? °} | {asset, id?, scatter: {polygon_m: [[x, y]] ≥ 3, count ≥ 1, seed ≥ 0, min_gap_m ≥ 0 (기본 0), yaw_deg: float | "random"}}, 둘 다 선택 enclosure: {air_changes_per_hour (필수), h_inside_wm2k?, parts?}(REQ-037)]}
       - base: dict | Path | None(기본 config), fit_ground: bool
     Output:
-      - (config dict: scene.objects += [{id, mesh_path 절대 경로 str, position_m [x, y, 0.0], yaw_deg}], report {placed: [{id, asset, at_m, yaw_deg, footprint_m [4, 2]}], scatter_tries {id: n}, warnings [code: detail]})
+      - (config dict: scene.objects += [{id, mesh_path 절대 경로 str, position_m [x, y, 0.0], yaw_deg}], thermal.enclosures += [{object: id, …enclosure}](REQ-037), report {placed: [{id, asset, at_m, yaw_deg, footprint_m [4, 2]}], scatter_tries {id: n}, warnings [code: detail]})
 - Algorithm Summary:
     자산마다 assets_root/assets/<id>/asset.json의 dimensions_m x·y로 발자국 직사각형(원점 = 바닥 가운데)을 yaw만큼 돌림. 고정 배치를 먼저 놓고, 흩뿌리기는 default_rng(seed)로 다각형 경계 상자 안 균등 위치·yaw를 뽑아 네 꼭짓점이 다각형 안이고 다각형 변과 만나지 않으며 놓인 모든 발자국과 겹치지 않으면 받음(count × 200번까지).
     겹침은 두 직사각형을 각각 min_gap_m/2만큼 넓혀 분리축 검사(SAT)로 판정(모서리 근처는 최대 √2배까지 보수적). 고정 배치끼리는 넓히지 않음.
-    기본 config의 thermal.ground_extent_m [x0, x1, y0, y1] 밖으로 나간 발자국은 경고 LAYOUT_OUTSIDE_GROUND, fit_ground면 모든 발자국 + 5 m를 덮도록 넓힘.
+    기본 config의 thermal.ground_extent_m [x0, x1, y0, y1] 밖으로 나간 발자국은 경고 LAYOUT_OUTSIDE_GROUND, fit_ground면 모든 발자국 + 5 m를 덮도록 넓힘. enclosure가 있으면 놓인 물체(흩뿌리기는 사본마다)의 thermal.enclosures 항목을 덧붙이고(parts가 없으면 asset.json의 enclosure_parts), 기본 config에 thermal 절이 없으면 경고 LAYOUT_ENCLOSURE_WITHOUT_THERMAL로 뺌.
 - Edge Cases:
     - 자산 GLB·asset.json 없음: ConfigError(source_unreadable); dimensions_m 없음·0 이하: ConfigError(missing_required / out_of_range)
     - 고정 배치 겹침, id가 기본 config·배치에서 겹침: ConfigError(conflicting_fields, 두 id)
     - 흩뿌리기를 다 놓지 못함: ConfigError(out_of_range, 놓은 수 / count); 다각형 꼭짓점 < 3: ConfigError(invalid_polygon)
     - 모르는 키: ConfigError(unknown_key); at_m과 scatter 둘 다 또는 둘 다 없음: ConfigError(conflicting_fields / missing_required)
+    - enclosure가 매핑이 아님 / 모르는 키 / air_changes_per_hour 없음: ConfigError(type_mismatch / unknown_key / missing_required)
+    - asset.json enclosure_parts가 비었거나 문자열 목록이 아님: ConfigError(type_mismatch)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_layout.py::test_fixed_and_scattered_placement_is_deterministic_and_clear
       - tests/ir/unit/test_layout.py::test_layout_errors
       - tests/ir/unit/test_layout.py::test_ground_extent_warning_and_fit
+      - tests/ir/unit/test_layout.py::test_layout_enclosures_become_thermal_enclosures
+      - tests/ir/unit/test_layout.py::test_asset_enclosure_parts_fill_in_missing_parts
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local (P1 실행까지는 tests/ir/integration/test_layout_integration.py::test_layout_config_runs)

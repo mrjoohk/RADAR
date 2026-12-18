@@ -23,7 +23,8 @@ from ..errors import ConfigError, translate_radarsim_error
 
 TRIES_PER_ITEM = 200
 GROUND_MARGIN_M = 5.0
-_PLACE_KEYS = {"asset", "id", "at_m", "yaw_deg", "scatter"}
+_PLACE_KEYS = {"asset", "id", "at_m", "yaw_deg", "scatter", "enclosure"}
+_ENCLOSURE_KEYS = {"air_changes_per_hour", "h_inside_wm2k", "parts"}
 _SCATTER_KEYS = {"polygon_m", "count", "seed", "min_gap_m", "yaw_deg"}
 
 
@@ -105,13 +106,15 @@ def rect_in_polygon(rect: np.ndarray, poly: np.ndarray) -> bool:
 
 
 def _asset(root: Path, aid: str, key: str):
+    """(GLB path, footprint dims (x, y) m, enclosure_parts list | None) of a handoff asset."""
     glb = root / "assets" / aid / "export" / f"{aid}.glb"
     meta = root / "assets" / aid / "asset.json"
     for f in (glb, meta):
         if not f.is_file():
             raise ConfigError(key, "source_unreadable", f"{f}: no such file")
     try:
-        dims = json.loads(meta.read_text(encoding="utf-8")).get("dimensions_m")
+        doc = json.loads(meta.read_text(encoding="utf-8"))
+        dims = doc.get("dimensions_m")
     except (OSError, ValueError) as exc:
         raise ConfigError(key, "source_unreadable", f"{meta}: {exc}") from exc
     if not isinstance(dims, dict) or any(k not in dims for k in ("x", "y")):
@@ -119,7 +122,10 @@ def _asset(root: Path, aid: str, key: str):
     xy = (float(dims["x"]), float(dims["y"]))
     if not all(math.isfinite(v) and v > 0 for v in xy):
         raise ConfigError(f"{key}.dimensions_m", "out_of_range", f"{meta}: {xy}")
-    return glb.resolve(), xy
+    parts = doc.get("enclosure_parts")                       # REQ-037: the slots that bound the asset's air
+    if parts is not None and not (isinstance(parts, list) and parts and all(isinstance(p, str) for p in parts)):
+        raise ConfigError(f"{key}.enclosure_parts", "type_mismatch", f"{meta}: a non-empty list of slot names")
+    return glb.resolve(), xy, parts
 
 
 def place_assets(layout, base=None, fit_ground: bool = False) -> tuple[dict, dict]:
@@ -151,11 +157,30 @@ def place_assets(layout, base=None, fit_ground: bool = False) -> tuple[dict, dic
         used.add(given)
         return given
 
-    def add(aid, oid, glb, at, yaw, rect):
+    enclosures = []
+
+    def add(aid, oid, glb, at, yaw, rect, enclosure=None, asset_parts=None):
+        if enclosure is not None and "parts" not in enclosure and asset_parts:
+            enclosure = {**enclosure, "parts": list(asset_parts)}          # the asset's own enclosure_parts
         objects.append({"id": oid, "mesh_path": str(glb), "position_m": [float(at[0]), float(at[1]), 0.0],
                         "yaw_deg": float(yaw)})
         placed.append({"id": oid, "asset": aid, "at_m": [float(at[0]), float(at[1])], "yaw_deg": float(yaw),
                        "footprint_m": rect.round(6).tolist()})
+        if enclosure is not None:                            # REQ-037: the object's air is an enclosure
+            enclosures.append({"object": oid, **enclosure})
+
+    def enclosure_of(e, key):
+        enc = e.get("enclosure")
+        if enc is None:
+            return None
+        if not isinstance(enc, dict):
+            raise ConfigError(f"{key}.enclosure", "type_mismatch", "a mapping {air_changes_per_hour, ...}")
+        for k in enc:
+            if k not in _ENCLOSURE_KEYS:
+                raise ConfigError(f"{key}.enclosure.{k}", "unknown_key", f"enclosure keys: {sorted(_ENCLOSURE_KEYS)}")
+        if "air_changes_per_hour" not in enc:
+            raise ConfigError(f"{key}.enclosure.air_changes_per_hour", "missing_required", "air changes per hour")
+        return dict(enc)
 
     entries = list(enumerate(lay["place"]))
     for i, e in entries:                                     # fixed placements first
@@ -172,7 +197,7 @@ def place_assets(layout, base=None, fit_ground: bool = False) -> tuple[dict, dic
             raise ConfigError(key, rule, "give exactly one of at_m and scatter")
         if "scatter" in e:
             continue
-        glb, xy = _asset(root, str(e["asset"]), key)
+        glb, xy, aparts = _asset(root, str(e["asset"]), key)
         at = [float(v) for v in e["at_m"]]
         if len(at) != 2 or not all(math.isfinite(v) for v in at):
             raise ConfigError(f"{key}.at_m", "shape_mismatch", "[x, y] in metres")
@@ -183,7 +208,7 @@ def place_assets(layout, base=None, fit_ground: bool = False) -> tuple[dict, dic
             if rects_overlap(rect, r):
                 raise ConfigError(key, "conflicting_fields", f"footprints of {other!r} and {oid!r} overlap")
         fixed_rects.append((oid, rect))
-        add(str(e["asset"]), oid, glb, at, yaw, rect)
+        add(str(e["asset"]), oid, glb, at, yaw, rect, enclosure_of(e, key), aparts)
 
     all_rects = [r for _, r in fixed_rects]
     for i, e in entries:                                     # then scattered ones, avoiding everything placed
@@ -205,7 +230,7 @@ def place_assets(layout, base=None, fit_ground: bool = False) -> tuple[dict, dic
         if count < 1 or seed < 0 or not gap >= 0:
             raise ConfigError(key, "out_of_range", f"count {count} ≥ 1, seed {seed} ≥ 0, min_gap_m {gap} ≥ 0")
         yaw_rule = sc.get("yaw_deg", 0.0)
-        glb, xy = _asset(root, str(e["asset"]), f"layout.place[{i}]")
+        glb, xy, aparts = _asset(root, str(e["asset"]), f"layout.place[{i}]")
         rng = np.random.default_rng(seed)
         lo, hi = poly.min(axis=0), poly.max(axis=0)
         mine = []
@@ -228,12 +253,19 @@ def place_assets(layout, base=None, fit_ground: bool = False) -> tuple[dict, dic
         given = e.get("id")
         ids = [new_id(str(e["asset"]), None if given is None else f"{given}_{k}", f"layout.place[{i}].id")
                for k in range(1, count + 1)]
+        enc = enclosure_of(e, f"layout.place[{i}]")
         for oid, (at, yaw, rect) in zip(ids, mine):
-            add(str(e["asset"]), oid, glb, at, yaw, rect)
+            add(str(e["asset"]), oid, glb, at, yaw, rect, enc, aparts)
         tries[f"place[{i}]"] = n_try
 
     pts = np.concatenate([np.asarray(p["footprint_m"]) for p in placed])
     th = cfg.get("thermal")
+    if enclosures:
+        if isinstance(th, dict):
+            th["enclosures"] = list(th.get("enclosures") or []) + enclosures
+        else:
+            warnings.append(f"LAYOUT_ENCLOSURE_WITHOUT_THERMAL: {len(enclosures)} enclosures given but the base config "
+                            "has no thermal section (P0); they are left out")
     ext = th.get("ground_extent_m") if isinstance(th, dict) else None
     need = [float(pts[:, 0].min()), float(pts[:, 0].max()), float(pts[:, 1].min()), float(pts[:, 1].max())]
     if ext is not None:

@@ -77,7 +77,8 @@ def shell_volume(tri: np.ndarray) -> float:
 def locate_enclosures(facets: ThermalFacets, mesh: SceneMesh, specs, back_convective: np.ndarray) -> Enclosures:
     """Enclosure volumes and the facet sides that face each enclosure's air (UF-05-09).
 
-    specs: the validated thermal.enclosures items ({object, air_changes_per_hour, h_inside_wm2k}).
+    specs: the validated thermal.enclosures items ({object, air_changes_per_hour, h_inside_wm2k, parts?}); parts
+    limits the bounding faces to those parts of the object (REQ-037), e.g. leaving out a porch canopy.
     back_convective: bool [N_f], object faces whose material back is convective.
     A side inside several enclosures belongs to the smallest one.
     """
@@ -97,7 +98,16 @@ def locate_enclosures(facets: ThermalFacets, mesh: SceneMesh, specs, back_convec
         if oid in names:
             raise ConfigError(key, "duplicate_enclosure", f"{oid!r} is listed twice", oid)
         k = mesh.object_ids.index(oid)
-        tri = mesh.vertices[mesh.faces[np.asarray(mesh.object_idx) == k]]
+        sel = np.asarray(mesh.object_idx) == k
+        if sp.get("parts"):
+            pnames = tuple(mesh.part_names[k]) if len(mesh.part_names) > k else ()
+            bad = [p for p in sp["parts"] if p not in pnames]
+            if bad:
+                raise ConfigError(f"thermal.enclosures[{i}].parts", "unknown_part",
+                                  f"{bad[0]!r} is not a part of {oid!r} (parts: {list(pnames)})", bad[0])
+            want = np.array([pnames.index(p) for p in sp["parts"]])
+            sel &= np.isin(np.asarray(mesh.part_idx), want)
+        tri = mesh.vertices[mesh.faces[sel]]
         v = shell_volume(tri)
         if not v > 1e-6:
             raise ConfigError(key, "enclosure_not_closed",

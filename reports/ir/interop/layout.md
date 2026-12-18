@@ -30,6 +30,18 @@ python -m irsim.interop.cli layout village.layout.yaml --base base_config.yaml -
 ```
 
 - 출력: 자산별 id·위치·회전 표를 찍고, 기본 config의 `scene.objects` 뒤에 자산을 붙인 config를 씁니다.
+
+**실내 공기(REQ-037)**: 배치 항목에 `enclosure`를 주면, 놓인 물체(흩뿌리기는 사본마다)의 `thermal.enclosures` 항목이 붙습니다.
+```yaml
+  - asset: house_concrete_a
+    id: house_1
+    at_m: [-14, 6]
+    enclosure: {air_changes_per_hour: 0.5, parts: [M_Walls, M_Roof, M_Window, M_Door]}
+```
+- `parts`는 공간을 감싸는 부품(재질 슬롯 이름)입니다. 현관 차양처럼 밖으로 나온 판은 빼야 부피와 실내 판정이 맞습니다. 빼면 그 부품은 평소처럼 바깥 공기와 대류합니다.
+- `parts`를 적지 않으면 자산 `asset.json`의 `enclosure_parts`를 씁니다(인계 키트의 본보기 주택은 M_Walls, M_Roof, M_Window, M_Door). 둘 다 없으면 물체 전체가 공간입니다.
+- 기본 config에 thermal 절이 없으면(P0) enclosure는 빠지고 경고 `LAYOUT_ENCLOSURE_WITHOUT_THERMAL`이 납니다.
+- 쓰는 값의 뜻은 `reports/ir/p1_chain/glass_transmission.md`의 REQ-031 절에 있습니다.
 - 기본 config에는 장면 원점, 날씨, 센서 같은 나머지 설정을 둡니다.
 - 만든 config는 그대로 `run_ir_scenario`에 넣으면 됩니다.
 

@@ -354,3 +354,33 @@ def test_inside_test_scales_with_many_triangles():
     inside = np.all(np.abs(pts - [0.0, 0.0, 2.0]) < 1.0, axis=1)
     assert tri.shape[0] == 19_200 and np.array_equal(got, inside)
     assert dt < 5.0, dt
+
+
+def test_enclosure_parts_leave_out_a_canopy():
+    """REQ-037: Given a closed 4 × 4 × 3 m box on the ground (part 'walls') with a thin canopy plate sticking out
+    at z 2.45 (part 'canopy') in the same object, When located with parts ['walls'] versus all parts, Then the
+    volume is exactly 48 m³ and no ground cell under the canopy faces the air, while with all parts the canopy
+    adds 2.45 × its area to the volume and makes the cells under it 'inside'; an unknown part is unknown_part."""
+    v, f = _box(2.0, 0.0, 3.0, floor=True)
+    canopy_v = np.array([(-1.0, -2.0, 2.45), (1.0, -2.0, 2.45), (1.0, -3.0, 2.45), (-1.0, -3.0, 2.45)])
+    canopy_f = np.array([[0, 2, 1], [0, 3, 2]]) + len(v)
+    verts = np.vstack([v, canopy_v])
+    faces = np.vstack([f, canopy_f]).astype(np.int32)
+    base = _mesh(verts, faces)
+    part = np.array([0] * len(f) + [1, 1], dtype=np.int16)
+    mesh = SceneMesh(base.vertices, base.faces, base.normal, base.area_m2, base.material_idx, base.object_idx, part,
+                     base.fixed_temperature_k, ("house",), part_names=(("walls", "canopy"),))
+    assert np.all(mesh.normal[-2:, 2] > 0.99)                         # the canopy faces up
+    fac, _ = build_thermal_facets(mesh, GroundModel((), 0, np.nan), 0.5, (-6.0, 6.0, -6.0, 6.0), 4,
+                                  np.random.default_rng(0))
+    c = np.asarray(fac.center_m)
+    under = (fac.kind == 1) & (np.abs(c[:, 0]) < 1) & (c[:, 1] < -2) & (c[:, 1] > -3)
+    assert under.sum() == 8
+    spec = {"object": "house", "air_changes_per_hour": 1.0, "h_inside_wm2k": 2.5}
+    walls = locate_enclosures(fac, mesh, [{**spec, "parts": ("walls",)}], np.zeros(fac.n, dtype=bool))
+    assert walls.volume_m3[0] == pytest.approx(48.0, abs=1e-9) and not np.any(walls.front[under] >= 0)
+    everything = locate_enclosures(fac, mesh, [spec], np.zeros(fac.n, dtype=bool))
+    assert everything.volume_m3[0] == pytest.approx(48.0 + 2.45 * 2.0, abs=1e-9)
+    assert np.all(everything.front[under] == 0)
+    with pytest.raises(ConfigError, match="unknown_part"):
+        locate_enclosures(fac, mesh, [{**spec, "parts": ("roof",)}], np.zeros(fac.n, dtype=bool))

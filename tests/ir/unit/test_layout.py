@@ -157,3 +157,52 @@ def test_layout_cli_writes_config(kit, tmp_path, capsys):
                       "-o", str(tmp_path / "far_run.yaml")]) == 0
     ext = yaml.safe_load((tmp_path / "far_run.yaml").read_text(encoding="utf-8"))["thermal"]["ground_extent_m"]
     assert ext == [-12.0, 39.0, -12.0, 12.0] and all(type(v) is float for v in ext)
+
+
+def test_layout_enclosures_become_thermal_enclosures(kit, tmp_path):
+    """REQ-037: Given a fixed placement and a scatter of three with an enclosure each, When placed onto a P1 base,
+    Then thermal.enclosures gets one item per placed object (ids, rate, h_inside, parts as given) after any the
+    base already had, and the result validates; on a P0 base (no thermal section) they are left out with a
+    LAYOUT_ENCLOSURE_WITHOUT_THERMAL warning; a non-mapping, an unknown key and a missing rate are ConfigErrors."""
+    base = p1_config(tmp_path)
+    base["thermal"]["enclosures"] = [{"object": "kept", "air_changes_per_hour": 2.0}]
+    lay = {"assets_root": str(kit), "place": [
+        {"asset": "house_a", "id": "h", "at_m": [0.0, 0.0], "enclosure": {"air_changes_per_hour": 0.5, "parts": ["paint"]}},
+        {"asset": "conifer_a", "id": "car", "scatter": {"polygon_m": [[5, -10], [11, -10], [11, 10], [5, 10]], "count": 3,
+                                                 "seed": 1}, "enclosure": {"air_changes_per_hour": 1.0, "h_inside_wm2k": 4.0}}]}
+    cfg, rep = place_assets(lay, base)
+    enc = cfg["thermal"]["enclosures"]
+    assert enc[0]["object"] == "kept"
+    assert enc[1] == {"object": "h", "air_changes_per_hour": 0.5, "parts": ["paint"]}
+    assert [e["object"] for e in enc[2:]] == ["car_1", "car_2", "car_3"]
+    assert all(e["h_inside_wm2k"] == 4.0 and e["air_changes_per_hour"] == 1.0 for e in enc[2:])
+    assert rep["warnings"] == []
+    assert validate_ir_config(cfg).get("thermal.enclosures")[1]["parts"] == ("paint",)
+    cfg2, rep2 = place_assets(lay, {"scene": {}})
+    assert "thermal" not in cfg2 and rep2["warnings"][0].startswith("LAYOUT_ENCLOSURE_WITHOUT_THERMAL")
+    for bad, rule in (({"enclosure": 1.0}, "type_mismatch"), ({"enclosure": {"air_changes_per_hour": 1, "x": 2}},
+                                                                "unknown_key"),
+                      ({"enclosure": {"parts": ["paint"]}}, "missing_required")):
+        lay_bad = {"assets_root": str(kit), "place": [{"asset": "house_a", "at_m": [0.0, 0.0], **bad}]}
+        with pytest.raises(ConfigError, match=rule):
+            place_assets(lay_bad, p1_config(tmp_path))
+
+
+def test_asset_enclosure_parts_fill_in_missing_parts(kit, tmp_path):
+    """REQ-037: Given house_a whose asset.json lists enclosure_parts ['paint'], When it is placed with an enclosure
+    without parts, Then the item takes the asset's list; parts given in the layout win; a non-list or an empty list
+    in asset.json is type_mismatch."""
+    meta_path = kit / "assets" / "house_a" / "asset.json"
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta_path.write_text(json.dumps({**meta, "enclosure_parts": ["paint"]}), encoding="utf-8")
+
+    def place(enc):
+        lay = {"assets_root": str(kit), "place": [{"asset": "house_a", "id": "h", "at_m": [0.0, 0.0],
+                                                   "enclosure": enc}]}
+        return place_assets(lay, p1_config(tmp_path))[0]["thermal"]["enclosures"][0]
+    assert place({"air_changes_per_hour": 1.0})["parts"] == ["paint"]
+    assert place({"air_changes_per_hour": 1.0, "parts": ["metal"]})["parts"] == ["metal"]
+    for bad in ("paint", []):
+        meta_path.write_text(json.dumps({**meta, "enclosure_parts": bad}), encoding="utf-8")
+        with pytest.raises(ConfigError, match="type_mismatch"):
+            place({"air_changes_per_hour": 1.0})
