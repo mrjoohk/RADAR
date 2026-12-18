@@ -1378,9 +1378,9 @@
 > - scene.earth_curvature(bool, 기본 false)
 > 기준 비행 **LEVEL0** = flight_plan, level 구간 하나(60 s), 시작점은 E (−1000, 5000) m 위 타원체 높이 5000 m, χ0 = 90°(동쪽), V_a = 100 m/s, 무풍, attitude.antenna body_fixed입니다. 빔 중심이 시작 약 10 s 뒤 원점 근처를 지나는 GEOM0 상당 기하이고, 타원체 곡률 때문에 ENU z는 약 4998 m입니다. 펄스 범위는 따로 적지 않으면 기본값(격자 중심의 빔 중심 통과 펄스를 처리 개구 중심으로, P2-1 제약 "처리 개구와 펄스 범위")입니다. BP 격자 간격은 GEOM0 규칙(해상도 단위 / 2, 지거리 약 0.177 m)입니다.
 > 기준 장면:
-> - **ATT0** = LEVEL0 궤적을 측지 npz로 쓰고 자세 열을 더한 외부 궤적입니다. 자세는 롤 3° + 2° sin(2π·0.2 t), 피치 0.5°, 요 90° + 0.5° sin(2π·0.1 t)(50 Hz 표본)입니다. 원점에 점 표적(σ 1 m²) 하나를 두고, 펄스는 원점 표적의 3 dB 빔 통과 전체를 덮도록 n_pulses 900(3 s)입니다. npz의 시간 원점은 원점 표적의 빔 중심 통과 시각이고 t0는 external의 지금 기본값(t = 0 중심)입니다(IF 설계 P21-D5). 산출물은 raw, slc입니다.
+> - **ATT0** = LEVEL0 궤적을 측지 npz로 쓰고 자세 열을 더한 외부 궤적입니다. 자세는 롤 3° + 2° sin(2π·0.2 t), 피치 0.5°, 요 90° + 0.5° sin(2π·0.1 t)(50 Hz 표본)입니다. 원점에 점 표적(σ 1 m²) 하나를 두고, 펄스는 원점 표적의 3 dB 빔 통과 전체를 덮도록 n_pulses 900(3 s)입니다. npz의 시간 원점은 원점 표적의 빔 중심 통과 시각이고 t0는 external의 지금 기본값(t = 0 중심)입니다(IF 설계 P21-D5). 산출물은 raw, slc, platform_attitude입니다(IF-08 지향 예측이 펄스 자세를 이 산출물에서 읽음).
 > - **ATT0S** = ATT0을 stabilized로 바꾼 것입니다.
-> - **CRAB0** = LEVEL0에 바람 5.234 m/s(항적에 수직, 크랩 약 3.0°)를 더한 것입니다. 원점 점 표적에 aperture_fraction 0.5를 씁니다. 도플러 중심용으로 빔 자국을 덮는 균일 거친 면(sigma0_db −10 dB, density 10)을 따로 둡니다.
+> - **CRAB0** = LEVEL0에 바람 5.234 m/s(항적에 수직, 크랩 약 3.0°)를 더한 것입니다. 원점 점 표적에 aperture_fraction 0.5를 씁니다. 도플러 중심용으로 방위 빔 자국을 덮는 균일 거친 면(sigma0_db −10 dB, density 10)을 따로 둡니다.
 > - **TURB0** = LEVEL0 + 난류 σ_u = σ_v = σ_w = 1.5 m/s, L 533.4 m, T_r 1 s, T_ap 10 s, 자세 섭동 0입니다. 점 표적 5개(원점과 거리·방위 ±20 m)에 aperture_fraction 0.5를 씁니다.
 > - **TURB0A** = TURB0에 자세 섭동 σ_att(롤 1°, 피치 0.5°, 요 0.3°)와 τ_att 2 s를 더한 것입니다.
 > - **CURV0** = earth_curvature true입니다. 점 표적은 E (0, 8000) m, z = 0(타원체 높이 h0)에 두고, 비행은 LEVEL0과 같되 시작점이 E (−1000, 13000) m 위 타원체 높이 5000 m입니다. BP 격자는 표적 둘레이고 z는 타원체를 따릅니다.
@@ -1455,7 +1455,7 @@
 - Inputs:
     flight_plan.turbulence: model "dryden", sigma_mps [3](앞, 오른쪽, 아래), length_m [3](기본 533.4), response_tau_s T_r(기본 1), autopilot_tau_s T_ap(기본 10), attitude_sigma_deg [3](롤, 피치, 요, 기본 0), attitude_tau_s [3](기본 1); run.seed
 - Outputs:
-    StateVectors와 자세(공칭 + 섭동), metadata.platform.turbulence(매개변수, 스트림 이름, 실현 통계: 축별 위치 편차·자세 섭동 RMS), 선택 산출물 platform_flight(생성 표본율의 연속 궤적: platform_flight_t_s float64 [M], platform_flight_pos_m float64 [M,3](E), platform_flight_vel_mps float64 [M,3], platform_flight_attitude_deg float64 [M,3], platform_flight_nominal_pos_m float64 [M,3](난류 전 공칭), platform_flight_delta_p_m float64 [M,3](항적 앞·오른쪽·아래 축의 난류 위치 편차, 난류 없으면 0), platform_flight_attitude_perturbation_deg float64 [M,3](자세 섭동, 없으면 0); 요는 연속값입니다. 첫 값을 [0, 360)에 두고, 그 뒤는 인접 값의 차가 (−180°, 180°]가 되게 펼칩니다(360°를 지나도 튀지 않음))
+    StateVectors와 자세(공칭 + 섭동), metadata.platform.turbulence(매개변수, 스트림 이름, 실현 통계: 축별 위치 편차·자세 섭동 RMS), 선택 산출물 platform_flight(생성 표본율의 연속 궤적: platform_flight_t_s float64 [M], platform_flight_pos_m float64 [M,3](E), platform_flight_vel_mps float64 [M,3], platform_flight_attitude_deg float64 [M,3], platform_flight_nominal_pos_m float64 [M,3](난류 전 공칭), platform_flight_delta_p_m float64 [M,3](대기 속도 축 앞·오른쪽·아래의 난류 위치 편차, 난류 없으면 0), platform_flight_attitude_perturbation_deg float64 [M,3](자세 섭동, 없으면 0); 요는 연속값입니다. 기준은 궤적 출처(비행 계획의 첫 생성 표본, 외부 npz의 첫 표본)의 요를 [0, 360)에 두는 360° 배수 하나이고, platform_attitude와 platform_flight가 같은 배수를 씁니다(UF 설계 2026-12-18). 그 뒤는 인접 값의 차가 (−180°, 180°]가 되게 펼칩니다(360°를 지나도 튀지 않음))
 - Constraints:
     모델은 P2-1 제약 "난류"입니다(Dryden 길이 규약은 MIL-F-8785C, L_u = L_v = L_w). 정확한 이산화를 쓰고, 난수는 run.seed에서 갈라진 새 난류 전용 스트림에서만 뽑습니다. 그래서 난류를 쓰지 않은 실행의 다른 스트림은 바뀌지 않습니다.
 - Acceptance Criteria:
@@ -1467,7 +1467,7 @@
     Then  StateVectors와 자세가 비트 동일하고, seed만 바꾼 실현은 위치 편차가 다르다.
     Given TURB0A에 output.products [platform_flight, platform_attitude]를 더한 실행,
     When  산출물을 읽으면,
-    Then  platform_flight_pos_m이 platform_flight_nominal_pos_m + (항적 축 → E 회전)·platform_flight_delta_p_m과 1e-9 m 안에서 같고, metadata의 펄스 위치가 platform_flight를 3차 Hermite로 보간한 값과 1e-9 m 안에서 같으며, platform_attitude_deg가 platform_flight_attitude_deg를 SLERP 보간한 값과 1e-9° 안에서 같다.
+    Then  platform_flight_pos_m이 platform_flight_nominal_pos_m + (대기 속도 축 → E 회전)·platform_flight_delta_p_m과 1e-9 m 안에서 같고, metadata의 펄스 위치가 platform_flight를 3차 Hermite로 보간한 값과 1e-9 m 안에서 같으며, platform_attitude_deg가 platform_flight_attitude_deg를 SLERP 보간한 값과 1e-9° 안에서 같다.
     Given σ = 0, 자세 σ = 0인 난류 블록,
     When  궤적을 생성하면,
     Then  난류 블록이 없는 같은 비행 계획과 비트 동일하다.
@@ -1524,7 +1524,7 @@
 - Inputs:
     scene.earth_curvature bool(기본 false), 합성 표적(point, canonical, surface, building, mesh, volume), grid.z_m(타원체 높이 − h0)
 - Outputs:
-    E 좌표로 옮긴 표적·격자, metadata.scene.earth_curvature와 표적별 기준점의 측지 좌표
+    E 좌표로 옮긴 표적·격자, metadata.platform.earth_curvature(표적별 기준점의 측지 좌표)
 - Constraints:
     정의는 P2-1 제약 "타원체 장면"입니다. geo 표적은 이미 정확 변환이라 건너뛰고, geo 장면의 합성 표적과 격자는 옮깁니다. 표적 기준점은 frame 원점에서 수평 50 km 안이어야 합니다.
 - Acceptance Criteria:
@@ -1552,7 +1552,7 @@
 - Title: 난류와 자세 섭동이 있는 비행에서 참 궤적으로 결상한 점 표적이 이론 PSF로 초점이 맞고, 세기가 지향 예측을 따른다
 - Context: P2-1의 궤적·자세·지향이 합성·결상 사슬 전체에서 함께 맞아야 합니다. 이 결과(참 궤적 결상)는 P2-5의 항법 오차·MoCo 시험의 기준이 됩니다.
 - Inputs:
-    TURB0, TURB0A, 비교용 LEVEL0(난류 없음)의 같은 점 표적 5개 장면, run.backend cpu
+    TURB0, TURB0A, 비교용 LEVEL0-5(TURB0에서 turbulence만 뺀 것, 같은 점 표적 5개)의 장면, run.backend cpu
 - Outputs:
     raw, slc, metadata.platform(난류 실현 통계, 자세), 평가 기록 evidence_pack/p2_platform/turbulent_focus/
 - Constraints:
@@ -1560,7 +1560,7 @@
 - Acceptance Criteria:
     Given TURB0,
     When  CPU에서 장면 → raw → SLC를 실행하면,
-    Then  다섯 점 표적의 피크가 참 위치에서 ≤ 0.1 화소이고, 거리·방위 IRW가 이론값 ±2 %, PSLR이 이론값 ±0.3 dB이며, 피크 세기가 LEVEL0 대비 예측 비((Σ_k w_k G_k / R_k²)²의 비) ±0.3 dB이다. 같은 raw를 공칭 궤적(난류 없는 비행 계획)으로 결상하면 피크 세기가 3 dB 넘게 떨어진다(난류가 실제로 들어갔다는 대조).
+    Then  다섯 점 표적의 피크가 참 위치에서 ≤ 0.1 화소이고, 거리·방위 IRW가 이론값 ±2 %, PSLR이 이론값 ±0.3 dB이며, 피크 세기가 LEVEL0-5 대비 예측 비((Σ_k w_k G_k / R_k²)²의 비) ±0.3 dB이다. 같은 raw를 공칭 궤적(난류 없는 비행 계획)으로 결상하면 피크 세기가 3 dB 넘게 떨어진다(난류가 실제로 들어갔다는 대조).
     Given TURB0A,
     When  같은 사슬을 실행하면,
     Then  다섯 피크가 참 위치에서 ≤ 0.1 화소이고, 피크 세기가 TURB0 대비 예측 비((Σ_k w_k G_k / R_k²)²의 비, G_k 단방향 전력 이득) ±0.3 dB이다.

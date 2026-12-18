@@ -1,0 +1,4 @@
+P21-D8 check (2026-12-19): separable sinc^2 PSF, azimuth res 1.129 m, ground-range res 0.353 m
+cut rotated 1.00 deg from azimuth axis: -3 dB width 1.12752 m vs 1.12887 m, change -0.12 %
+cut rotated 2.12 deg from azimuth axis: -3 dB width 1.12286 m vs 1.12887 m, change -0.53 %
+cut rotated 3.00 deg from azimuth axis: -3 dB width 1.11691 m vs 1.12887 m, change -1.06 %

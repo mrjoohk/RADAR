@@ -1,7 +1,7 @@
 # UF→IF Coverage Review (Stage 7.5, Gate G2)
 
-> 입력: `rd/uf.md` (UF 159개, 2026-12-17 P1-5 추가 14개, 2026-12-14 P1-4 추가 13개, 2026-12-10 P1-1 추가 26개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 10개), `rd/if_decomposition.md`, `rd/requirements.md`
-> 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 12건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 8건을 찾았고 모두 고쳤습니다(회차별 내역은 §4).
+> 입력: `rd/uf.md` (UF 173개, 2026-12-18 P2-1 추가 14개, 2026-12-17 P1-5 추가 14개, 2026-12-14 P1-4 추가 13개, 2026-12-10 P1-1 추가 26개, 2026-12-07 P1-2 추가 14개, 2026-12-05 P1-3 추가 20개), `rd/if_list.md` (IF 10개), `rd/if_decomposition.md`, `rd/requirements.md`
+> 판정: **Gate G2 PASS**. UNCOVERED 0건, REDUNDANT 0건이며 의도적 독립 중복 19건은 사유를 기록했습니다. 연결 간선 검사에서 CHAIN BREAK 14건을 찾았고 모두 고쳤습니다(회차별 내역은 §4).
 > 개정(2026-11-28, Q-14 반영): 수신기 필터 H_rx, 대역 제한 direct(os_factor 16), 대역 내 −70 dB 기준, 게이트 기본값 없음, impulse_fft 엔진 선택지에 맞춰 IF-01·IF-04·IF-05·IF-07·IF-08 항목과 간선을 갱신했습니다. UF 수와 Verification Owner는 바뀌지 않았습니다.
 > 사슬 검증 반영(2026-11-28, `rd/uf_chain_validation_report.md`): 형·shape 누락 2건, 암묵 변환 1건, fast 모드 입력 1건, 분해 트리 의존 2건을 고쳤습니다. REQ 시험 모듈 9개를 조립·수락 UF의 사슬 검증에 연결했습니다.
 > 남은 제약(2026-12-01 갱신): Q-05가 정해져 REQ-024의 GATE-BLOCKED가 풀렸습니다. 2026-12-03: Q-06으로 기준 장면과 처리 시간 상한이 정해져 UF-09-06에 시간 판정을 넣었습니다.
@@ -10,6 +10,8 @@
 > P1-1 개정(2026-12-10): REQ-031 ~ REQ-036 수락 항목과 IF 제약 23개, 새 간선 27개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 3건(삼각형 번호 출력 누락, 반사장 형태, 등가 산란체의 블록 지정)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
 > P1-4 개정(2026-12-14): REQ-037 ~ REQ-042 수락 항목과 IF 제약 18개, 새 간선 14개, 공유 UF 2개, 중복 후보 4개를 검토했습니다. CHAIN BREAK 1건(UF-11-04 → 11-06의 지형 입력이 MeshSource와 삼각형 배열 [T, 3, 3]로 달랐음)을 찾아 고쳤습니다. UNCOVERED 0건, REDUNDANT 0건입니다.
 > P1-5 개정(2026-12-17): REQ-043 ~ REQ-049 수락 항목과 IF 제약 20개, 새 간선 16개, 공유 UF 3개, 중복 후보 6개를 검토했습니다. CHAIN BREAK 1건(UF-12-05 → UF-08-42: 분류별 κ·γ⁰_v로 예측하려면 화소의 분류 코드가 필요한데 정답 지도에 없었음)을 찾아 일곱째 정답 지도 truth_land_cover_code를 더해 고쳤습니다(REQ-048·IF-07·IF-12 함께 개정). UNCOVERED 0건, REDUNDANT 0건입니다.
+> P2-1 개정(2026-12-18): REQ-050 ~ REQ-056 수락 항목과 IF 제약 31개, 새 간선 19개, 공유 UF 5개, 중복 후보 7개를 검토했습니다. CHAIN BREAK 4건을 찾아 고쳤습니다: (1) UF-02-12 → UF-05-05의 빔 중심 사각 ψ_c를 IF 목록은 점으로 가는 시선으로, 가정 문서는 안테나 보어사이트로 정의해 크랩 3°에서 화소마다 최대 약 0.18°(Ψ의 약 23 %) 달랐음 — 점으로 가는 시선(u = 0 선형 보간)으로 통일. (2) UF-07-04 → UF-08-44: 펄스별 자세는 platform_attitude 산출물에만 있는데 CRAB0·TURB0·TURB0A config가 그 산출물을 요청하지 않았음 — 수락 장면 products에 더함. (3) UF-02-10 → UF-07-04: 두 자세 산출물이 각자 첫 값을 [0, 360)에 두면 펄스가 360°를 지난 뒤 시작할 때 서로 360° 어긋나 REQ-052의 1e-9° 일관성이 깨짐 — 궤적 출처 첫 표본 기준의 360° 배수 하나를 공유. (4) UF-02-06 → UF-02-12: flight_plan + velocity에서는 antenna_axes가 없는데 입력을 [K,3,3]로 받음 — 입력을 길이 축 [K,3](없으면 A9 u_along)로 바꿈. UNCOVERED 0건, REDUNDANT 0건입니다.
+> P2-1 무맥락 감사(2026-12-19, `review_docs/261219_1530_fresh_eyes_audit.md`): 판정을 바꾸는 지적 셋을 반영했습니다. 부개구 수락의 예측·지표·시험이 없었음(UF-08-44·08-49에 부개구 더함), 공칭 궤적 대조 결상의 경로가 없었음(UF-02-06·05-08과 E2E 시험), ATT0 판정 담당을 UF-04-07로 잘못 적었음(UF-04-14). 판정은 그대로 PASS입니다.
 
 ## 1. IF 수락 항목 × UF 커버리지
 
@@ -255,6 +257,43 @@
 | P1-5 키 없는 회귀 config의 raw·SLC·σ⁰·GEOREG0 정답 지도 해시 불변, CPU/GPU 등가, 성능 기록 (REQ-049) | UF-09-05, 04-15, 09-08과 개정 UF 25개(모두 P1-5 키가 없으면 경로 불변) | PASS |
 | 독립 기준식이 IF-03 체적·Bragg 구현과 IF-04를 import하지 않음, IF-12는 IF-11 조회만 씀 (IF-08·IF-12 제약) | UF-08-39 ~ 08-43, 12-05 | PASS |
 
+### P2-1 — 지구 곡률, 항공기 기동·난류 궤적, 자세와 안테나 지향 (REQ-050 ~ REQ-056, 2026-12-18)
+
+| 수락 항목 | 담당 UF | 상태 |
+|---|---|---|
+| ENU·ECEF·측지 npz의 표본점 1e-8 m·1e-9 m/s, 펄스 위치 1e-8 m·속도 1e-6 m/s, SLC ≤ 1e-5 (REQ-050) | UF-02-07, 02-03, 02-04, 02-06, 06-04(공유) | PASS |
+| 50 Hz 자세 열을 펄스로 보간한 시선이 해석 자세 대비 1e-4 rad (REQ-050) | UF-02-10, 02-11 | PASS |
+| 자세 열 둘, frame utm, h_m 없음, 롤 70°의 오류 (REQ-050) | UF-02-07, 01-13(npz 자세 열 확인), 02-10 | PASS |
+| level 120 s의 높이 ±1 mm, 속도 1e-6, Vincenty 도착 방위 1e-6 rad, 2 km 접선 낙차 0.31 ± 0.01 m (REQ-051) | UF-02-08, 08-47 | PASS |
+| 선회 반경 상대 1e-4, 롤 20°, 경계 위치 ≤ 1e-9 m (REQ-051) | UF-02-08 | PASS |
+| 표본별 크랩 1e-9 rad, 측지선 이탈 ≤ 1 mm, climb 높이 변화율·피치, 경계 연속 (REQ-051) | UF-02-08, 08-47 | PASS |
+| 항적 300°에서 선회할 때 요 연속, 끝 약 418.5° (REQ-051) | UF-02-08, 02-10, 07-04(출처 기준 요, CHAIN BREAK (3) 수정) | PASS |
+| 경사 50°, 바람 45 m/s, γ 12°의 out_of_range와 외삽 거부 (REQ-051) | UF-01-02(스키마 범위), 01-13, 02-04 | PASS |
+| 64 실현 스펙트럼 ±1 dB(0.05 ~ 5 Hz), 표준편차 ±5 % (REQ-052) | UF-02-09, 08-48, 09-01 | PASS |
+| 같은 seed 비트 동일, seed만 바꾸면 다른 실현 (REQ-052) | UF-02-09, 09-01 | PASS |
+| TURB0A 산출물: 위치 = 공칭 + 회전 편차 1e-9 m, 펄스 위치 = Hermite 1e-9 m, 펄스 자세 = SLERP 1e-9° (REQ-052) | UF-02-09, 02-04, 02-10, 07-04 | PASS |
+| σ = 0 난류 블록이 블록 없음과 비트 동일 (REQ-052) | UF-02-09 | PASS |
+| σ 12 m/s, L 5 m, T_ap 0.5 s의 out_of_range (REQ-052) | UF-01-02, 01-13 | PASS |
+| 무작위 자세 10⁴의 축 ≤ 1e-12 rad, body_fixed 수평 자세 = 타원체 법선 A9 (REQ-053) | UF-02-11, 08-44 | PASS |
+| ATT0·ATT0S 펄스 피크 ±0.2 dB, 안정화 대조 ≥ 1 dB (REQ-053) | UF-02-10, 02-11, 04-03, 04-14, 07-04, 08-44, 08-45, 08-49(contrast) | PASS |
+| CRAB0·무풍 피크 ≤ 0.1 화소, IRW ±2 %, 세기 비 ±0.3 dB, 도플러 ±0.02 PRF, 균일 면 σ⁰ ±0.3 dB (REQ-053) | UF-02-12, 05-05, 05-07, 06-02, 08-06, 08-44, 08-46, 08-49 | PASS |
+| CRAB0 부개구 둘의 피크 위치와 세기 비 (REQ-053) | UF-05-10, 01-04(ψ_c 상대 판정), 08-44(image_peak_pred_sub), 08-49(subapertures) | PASS |
+| 펄스 범위를 옮긴 CRAB0만 APERTURE_TRUNCATED (REQ-053) | UF-05-08, 02-12, 01-03(기본 펄스 범위) | PASS |
+| stabilized 출처 없음, s_m 50°, body_fixed + truth_maps, 지평선 위 빔의 오류 (REQ-053) | UF-01-13, 02-11 | PASS |
+| 10⁴ 점의 측지 높이 ≤ 1e-6 m, 수평 좌표 불변 (REQ-054) | UF-03-28, 08-47 | PASS |
+| 200 m 다각형·상자 건물의 기준점 높이, 법선 1e-9 rad, 꼭짓점 거리 1e-9 m (REQ-054) | UF-03-28 | PASS |
+| CURV0 피크 ≤ 0.1 화소, 접평면 격자 대조 ≥ 4 m (REQ-054) | UF-03-28, 03-05, 05-04, 01-03, 02-05, 06-01, 08-47, 08-49 | PASS |
+| earth_curvature "yes", 기준점 60 km의 오류 (REQ-054) | UF-01-02(type_mismatch), 01-13, 03-28 | PASS |
+| TURB0 다섯 피크 ≤ 0.1 화소, IRW ±2 %, PSLR ±0.3 dB, LEVEL0-5 대비 세기 비 ±0.3 dB, 공칭 궤적 결상 대조 > 3 dB 하락 (REQ-055) | UF-01-03(격자 방위 범위를 덮는 펄스 기본값), 02-09, 02-04, 05-05, 05-07, 08-06, 08-44, 08-49, 대조는 02-06(같은 t_k의 공칭 PlatformState)·05-08 | PASS |
+| TURB0A 피크 위치, TURB0 대비 세기 비 ±0.3 dB (REQ-055) | UF-02-09, 02-10, 02-11, 07-04, 08-44, 08-49 | PASS |
+| 회귀 config의 raw·SLC·σ⁰·GEOREG0 정답 지도 해시 불변 (REQ-056) | UF-09-05, 09-01과 개정 UF 28개(모두 P2-1 키가 없으면 경로 불변) | PASS |
+| ATT0·CRAB0·TURB0A·CURV0 CPU/GPU ≤ 1e-4, GPU 재실행 비트 동일, PlatformState 비트 동일 (REQ-056) | UF-04-15, 05-07, 02-06(백엔드 무관 생성) | PASS |
+| p2_platform.json 항목과 메모리 ≤ 8 GB (REQ-056) | UF-09-08, 09-05 | PASS |
+| 수신창 실패의 detail에 run.seed와 모자란 여유 (IF-01 제약, P21-D2) | UF-01-03 | PASS |
+| metadata.platform, 모델 가정 P2-A1 ~ A8·A10, 스키마 선택 속성 (IF-07 제약) | UF-07-01, 07-02, 07-03 | PASS |
+| flight_plan 정답 지도 track_dir = u_ref 수평 (IF-12 제약) | UF-12-04 | PASS |
+| 독립 기준식이 IF-02 생성·축, UF-03-28, IF-04·IF-05를 import하지 않음 (IF-08 제약) | UF-08-44 ~ 08-49 | PASS |
+
 ## 2. I/O 연결 검사 (DAG 간선)
 
 IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대신 실제 생산자 → 소비자 간선마다 형·shape를 대조했습니다.
@@ -412,6 +451,30 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-08-39 → 08-42 | sigma0_img, tau2 | 화소별 예측 | OK |
 | UF-08-40 → 08-18 / 08-24 | gamma complex128, phase_center_height_m | predicted.volume, predicted.phase_center_height_m | OK |
 
+**P2-1 간선 (2026-12-18):**
+
+| 간선 | 생산 출력 | 소비 입력 | 상태 |
+|---|---|---|---|
+| UF-09-01 → 01-03 → 02-09 | make_turbulence_rng(run.seed) → Generator | rng | OK |
+| UF-02-08 → 02-09 | nominal StateVectors(자세 포함), segments, crab_rad [M] | 같음 | OK |
+| UF-02-09 → 01-03 | FlightStates | derived.flight_states | OK |
+| UF-01-03 → 01-13 | derived.flight_states.crab_rad, earth_curvature | 크랩·곡률 판정 | OK |
+| UF-01-03 → 01-04 | 생성 궤적 기하(R_min, R_max, 속도) | PRF·단일 PRI 규칙 | OK |
+| UF-02-12 → 01-03 | u_ref, BeamCentre(격자 중심) | t0·n_pulses 기본값 | OK |
+| UF-02-07 → 02-03 → 02-04 | StateVectors(E, attitude_rad, frame_in) | 같음 | OK |
+| UF-02-09 → 02-04 / 02-10 (UF-02-06 경유) | FlightStates.states(위치·속도·자세, 생성 표본율) | 같음 | OK |
+| UF-02-10 → 02-11 | attitude_k float64 [K,3] | 같음 | OK |
+| UF-02-11 → 02-06 → 04-03 / 04-15 / 06-02 | antenna_axes [K,3,3] | 선택 입력 antenna_axes | OK |
+| UF-02-06 → 02-12 | along_axes [K,3](antenna_axes[:, 0] 또는 v/\|v\|) | 같음 | **FIXED** (입력을 [K,3,3] 축으로 받아 flight_plan + velocity에서 부를 수 없었음) |
+| UF-02-12 → 05-05 (05-07·06-02 경유) | u_ref [3], BeamCentre.squint_rad [P] | u_ref, psi_c [n_pix] | **FIXED** (ψ_c를 IF 목록은 점으로 가는 시선, 가정 문서는 보어사이트로 정의. 점으로 가는 시선과 u = 0 선형 보간으로 통일) |
+| UF-02-12 → 05-08 | psi_first_rad, psi_last_rad [P] | 덮임 비율 | OK |
+| UF-03-28 → 03-05 / 05-04 / 01-03 / 02-05 | 옮긴 표적 dict 목록, points float64 [P,3] | 같음 | OK |
+| UF-02-10 → 07-04 | attitude_k(출처 기준 연속 요) | platform_attitude_deg | **FIXED** (두 자세 산출물의 요 기준이 달라 360° 어긋날 수 있었음. 궤적 출처 첫 표본 기준을 공유) |
+| UF-02-09 → 07-04 | FlightStates | platform_flight 배열 일곱 | OK |
+| UF-07-04 → 08-44 | platform_attitude_deg float64 [K,3] | attitude_deg | **FIXED** (CRAB0·TURB0·TURB0A가 이 산출물을 요청하지 않았음. 수락 장면 products에 더함) |
+| UF-07-02 → 08-49 / 08-06 | metadata.platform | 지표 선택, ψ_c 절단 축 | OK |
+| UF-08-44 / 08-45 / 08-46 / 08-47 / 08-48 → 08-49 | 예측·측정 | p21 블록 | OK |
+
 **IF 간 공유 UF (복제 금지):**
 
 | UF | 공유 위치 | 사유 |
@@ -435,6 +498,11 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-11-09 | IF-03 UF-03-27, IF-12 UF-12-05 | 장면의 분류와 정답 지도의 분류가 같은 조회여야 함(P15-D5). 자료 판독이라 정답의 독립성을 해치지 않음 |
 | UF-03-26 | IF-04 UF-04-07(VolumePattern), UF-04-15(GPU는 같은 식을 장치로 옮기고 REQ-049 등가로 묶음) | 체적 채널 계수 식이 하나여야 CPU·GPU 결과가 같음 |
 | UF-04-17 | IF-04 UF-04-07(CPU), UF-04-15(GPU) | 감쇠 식이 하나여야 CPU·GPU 결과가 같음 |
+| UF-02-12 | IF-01 UF-01-03, IF-02 UF-02-06, IF-05 UF-05-07, IF-06 UF-06-02 | 펄스 기본값·처리 개구·보정 창이 같은 빔 중심 정의여야 함(P21-D4) |
+| UF-03-28 | IF-01 UF-01-03·01-13, IF-02 UF-02-05, IF-03 UF-03-05, IF-05 UF-05-04 | 수신창 판정·장면·격자가 같은 곡률 변환이어야 함(P21-D7) |
+| UF-02-11(PlatformState.antenna_axes) | IF-04 UF-04-03·04-15, IF-06 UF-06-02 | 합성과 보정이 같은 지향을 써야 함(P21-D3) |
+| UF-02-08·02-09 | IF-01 UF-01-03 | 생성은 검증 중 한 번이고 IF-02는 보간만 함(P21-D2) |
+| UF-06-04 | IF-02 UF-02-07·02-11, IF-03 UF-03-28, IF-06 UF-06-01 | 측지 변환이 하나여야 입력·장면·보정의 좌표가 같음 |
 
 ## 3. 중복 책임 검사
 
@@ -472,17 +540,25 @@ IF 안의 UF는 순차 사슬이 아니라 DAG입니다. 그래서 ID 순서 대
 | UF-01-12 ↔ UF-01-04·01-10·01-11(config 규칙) | NOT REDUNDANT | P1-5 키 전용 규칙. 겹침 판정(polygons_overlap)과 입사각 범위 함수는 공유 |
 | UF-08-43(체적 그림자 구역) ↔ UF-08-32(그림자 단면) | NOT REDUNDANT | 하나는 체적 높이를 고려한 완전 그림자 구역의 평균, 하나는 지면 그림자 경계의 위치 |
 | UF-08-42(식생 대조) ↔ UF-08-38(그림자 대조) | NOT REDUNDANT | 판정 화소와 예측이 다름. 부엽 누설 식은 공유 |
+| UF-02-11(안테나 축) ↔ UF-08-44(독립 지향) | INTENTIONAL | 지향 예측이 사슬 회전식 구현의 오류를 공유하지 않도록 함(REQ-053) |
+| UF-06-04·02-07·03-28(측지) ↔ UF-08-47 | INTENTIONAL | 측지 대조가 사슬 변환과 다른 식이어야 함(REQ-050·051·054) |
+| UF-02-09(난류 생성) ↔ UF-08-48(해석 기준) | INTENTIONAL | 같은 원문 식을 따로 옮겨 상수 옮김 오류를 잡음(REQ-052, P21-D10) |
+| UF-02-12(빔 중심) ↔ UF-08-44(창 예측) | INTENTIONAL | 처리 개구 중심 규칙을 따로 구현해 세기 비 예측이 사슬과 독립(REQ-053·055) |
+| UF-01-03(펄스 기본값) ↔ UF-05-08(덮임 경고) | NOT REDUNDANT | 하나는 펄스 범위를 정하고 하나는 결상 때 화소별 덮임을 확인함 |
+| UF-01-13 ↔ UF-01-04·01-12(config 규칙) | NOT REDUNDANT | P2-1 키 전용 규칙. 부개구 판정 식은 UF-01-04 그대로 |
+| UF-02-04(Hermite) ↔ UF-02-10(SLERP) | NOT REDUNDANT | 위치·속도 보간과 자세 보간, 입력·식이 다름 |
 
-REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건, P1-1 후보 6건, P1-4 후보 4건, P1-5 후보 6건 포함).
+REDUNDANT 판정은 0건입니다(P1-3 후보 4건, P1-2 후보 6건, P1-1 후보 6건, P1-4 후보 4건, P1-5 후보 6건, P2-1 후보 7건 포함).
 
 ## 4. Gate G2 판정
 
 - UNCOVERED: 0건
-- REDUNDANT: 0건 (의도적 독립 중복 15건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건, P1-1 3건, P1-4 1건, P1-5 2건)
-- CHAIN BREAK: 10건 발견, 10건 수정(P1-5 UF-12-05 → 08-42 분류 코드 지도, P1-4 UF-11-04 → 11-06 지형 입력형, UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로, P1-1 UF-03-08 삼각형 번호 출력·UF-10-07 반사장 벡터 출력·Illumination 블록 구간)
-- Verification Owner: `if_decomposition.md`와 159개 모두 일치(`evidence_pack/validation/check_ownership.py` mismatches 0. P0부터 있던 UF-06-02 차이는 2026-12-16 3-Gate에서 고침, P1-5 14개 모두 일치).
-- `validate_uf_design.py`: 통과(159 UF blocks, 2026-12-17)
+- REDUNDANT: 0건 (의도적 독립 중복 19건은 사유 기록: P0 4건, P1-3 2건, P1-2 3건, P1-1 3건, P1-4 1건, P1-5 2건, P2-1 4건)
+- CHAIN BREAK: 14건 발견, 14건 수정(P2-1 UF-02-12 → 05-05 ψ_c 정의, UF-07-04 → 08-44 펄스 자세 산출물, UF-02-10 → 07-04 요 기준, UF-02-06 → 02-12 길이 축 입력, P1-5 UF-12-05 → 08-42 분류 코드 지도, P1-4 UF-11-04 → 11-06 지형 입력형, UF-04-04 forward 출력, UF-04-06 G0 출력, Q-14 반영 후 정합 기준을 S·H_rx로 통일, P1-3 UF-03-09 입력을 uv에서 pos_m + FaceFrame으로, P1-2 UF-03-18 출력을 gain·phase_shift로 바꾸고 적용을 미세 군집 뒤로, P1-1 UF-03-08 삼각형 번호 출력·UF-10-07 반사장 벡터 출력·Illumination 블록 구간)
+- Verification Owner: `if_decomposition.md`와 173개 모두 일치(P2-1 14개 포함, 2026-12-18 재실행: UF-local 148, guard-rail+chain 15, IF-acceptance 10. `evidence_pack/validation/check_ownership.py` mismatches 0. P0부터 있던 UF-06-02 차이는 2026-12-16 3-Gate에서 고침, P1-5 14개 모두 일치).
+- `validate_uf_design.py`: 통과(173 UF blocks, 2026-12-18)
 - **Gate G2: PASS.** 구현(`uf-implementor`)에 들어갈 수 있습니다. REQ-024 시간 상한은 Q-06 기준 장면에서 UF-09-06이 판정합니다(2026-12-03). P1-3 UF 20개와 개정 12개도 PASS입니다(2026-12-05). 이 UF들의 시험은 아직 없으므로 구현 단계에서 먼저 써서 실패를 확인합니다. P1-2 UF 14개와 개정 19개(UF-04-11은 무변경 주석)도 PASS입니다(2026-12-07, 독립 감사 반영 2026-12-08: review_docs/261208_fresh_eyes_audit.md). 단, 유전율 UF(UF-03-12, UF-08-25)의 계수는 원문에서 옮긴 값만 쓰고 원문 대조(P1-A13) 전 수락 판정은 unvalidated로 표시하며, 편파 시험은 구현 단계에서 먼저 써서 실패를 확인합니다.
 - P1-1 UF 26개와 개정 20개도 PASS입니다(2026-12-10). 시험은 아직 없으므로 구현에서 먼저 써서 실패를 확인합니다. 코드를 바꾸기 전에 기준 해시(P0 5종·P1-3 6종·P1-2 수락 장면)를 CPU로 기록합니다(REQ-031).
 - P1-4 UF 13개와 개정 14개도 PASS입니다(2026-12-14). 새 시험 77건은 설계 당시 `(PLANNED P1-4)`였고, 구현(2026-12-14)에서 모두 쓰고 표시를 지웠습니다. 코드를 바꾸기 전에 P1-1 수락 장면 해시를 CPU로 기록하고(P14-D7), 시험 자료 사본을 `data/radar_scene/`에 만들어 원본과 sha256을 대조합니다(Q-45).
 - P1-5 UF 14개와 개정 25개도 PASS입니다(2026-12-17). 새 시험은 uf.md에 69건(요구사항의 파일 단위 표시 11건을 더하면 표시 80개)이 `(PLANNED P1-5)`이고, 구현에서 먼저 써서 실패를 확인합니다. 코드를 바꾸기 전에 회귀 해시(P0 5종, P1-2 6종, P1-1 5종, P1-4 GEOREG0의 SLC·σ⁰·정답 지도 다섯)를 CPU로 기록합니다(REQ-049). Elfouhaily 원문 대조(P15-D8)는 UF-03-24·UF-08-41 구현 전에 합니다. 체적 모델 정규화(σ_i, 편파 비, RVoG 닫힌 식)는 설계 단계에서 수치로 확인했습니다(`evidence_pack/p1_volume/uf_design_check/`: σ⁰ 예측 대비 0.01 dB, HV/VV −4.77 dB, \|ρ_hhvv\| 0.333, RVoG 닫힌 식과 수치 적분 1e-11).
+- P2-1 UF 14개와 개정 28개도 PASS입니다(2026-12-18). 새 시험은 uf.md에 108건(중복 표시 포함 113개, 감사 2026-12-19 반영 후)이 `(PLANNED P2-1)`이고, 구현에서 먼저 써서 실패를 확인합니다. 코드를 바꾸기 전에 REQ-056 회귀 해시(P1-5 회귀 16종, GEOREG0, FOREST0, WATER0, REQ-013 외부 곡선 궤적, REQ-015 부개구)를 CPU로 기록합니다. Dryden 식은 원문 대조를 마쳤습니다(P21-D10, 2026-12-19).

@@ -244,7 +244,7 @@ P2-1 추가 (2026-12-18)
 │     Verification Owner: UF-local
 │
 └── UF-02-12: find_beam_centre               (IF-01·IF-05·IF-06 공유)
-      Input:  pos_m [K,3], vel_mps [K,3], antenna_axes [K,3,3], points [P,3] → Output: (u_ref [3], BeamCentre)
+      Input:  pos_m [K,3], vel_mps [K,3], along_axes [K,3](antenna_axes[:, 0], 없으면 A9 u_along = v/|v|. UF 설계 2026-12-18), points [P,3] → Output: (u_ref [3], BeamCentre)
       Note: u_ref = 전체 펄스 수평 속도 방향 평균(단위). 점마다 |d̂_k·a_k| 최소 펄스 k_c(같으면 앞), ψ_c = 그 펄스 시선과 u_ref ⟂ 면 사이 사각. 첫·끝 펄스의 ψ도 돌려줘 개구 덮임 판정에 씁니다. 펄스 블록 × 점 묶음으로 나눠 메모리가 묶음 크기에 묶입니다.
       Verification Owner: UF-local
 
@@ -589,7 +589,7 @@ P1-5 개정 (2026-12-17, canopy·체적·bragg가 없으면 경로 불변)
 P2-1 개정 (2026-12-18, antenna_axes가 없으면 경로 불변)
 
 - UF-04-03 antenna_frame: PlatformState.antenna_axes가 있으면 그 펄스의 (a, e, d)를 돌려주고, 없으면 지금의 A9 식입니다.
-- UF-04-07 build_pulse_contributions: 안테나 좌표계를 UF-04-03에서 받습니다(식 불변).
+- UF-04-14 build_pulse_contributions(감사 2026-12-19: 이름은 맞았으나 ID를 UF-04-07로 잘못 적었음): UF-04-03을 부를 때 PlatformState.antenna_axes의 펄스 블록 축을 넘깁니다(식·순서 불변).
 - UF-04-15 GPU impulse_fft: 펄스별 축을 장치로 올려 같은 방향 코사인을 구합니다(REQ-056 등가).
 
 ---
@@ -1613,7 +1613,7 @@ P2-1 개정 (2026-12-18): UF-12-04 assemble_truth_maps — flight_plan이면 tra
 | REQ-050 | UF-01-02, UF-01-13, UF-02-03, UF-02-04, UF-02-06, UF-02-07, UF-02-10, UF-07-02, UF-07-04, UF-08-47 |
 | REQ-051 | UF-01-02, UF-01-03, UF-01-13, UF-02-04, UF-02-06, UF-02-08, UF-07-02, UF-07-04, UF-08-47, UF-12-04 |
 | REQ-052 | UF-01-13, UF-02-09, UF-09-01, UF-07-02, UF-07-04, UF-08-48 |
-| REQ-053 | UF-01-13, UF-02-11, UF-02-12, UF-04-03, UF-04-07, UF-04-15, UF-05-05, UF-05-07, UF-05-08, UF-05-10, UF-06-02, UF-08-06, UF-08-44 ~ UF-08-46, UF-08-49 |
+| REQ-053 | UF-01-13, UF-02-11, UF-02-12, UF-04-03, UF-04-14, UF-04-15, UF-05-05, UF-05-07, UF-05-08, UF-05-10, UF-06-02, UF-08-06, UF-08-44 ~ UF-08-46, UF-08-49 |
 | REQ-054 | UF-01-13, UF-03-28, UF-03-05, UF-05-04, UF-06-01, UF-08-47, UF-08-49 |
 | REQ-055 | UF-02-09, UF-02-11, UF-02-12, UF-05-05, UF-08-06, UF-08-44, UF-08-49 |
 | REQ-056 | UF-04-15, UF-05-07, UF-09-05, UF-09-08 |
