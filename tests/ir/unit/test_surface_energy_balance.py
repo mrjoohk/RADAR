@@ -106,6 +106,35 @@ def test_radiative_equilibrium_thin_plate():
     assert abs(T[0, 0] - t_eq) <= 0.01 and abs(qs[0]) < 1e-6 and qb[0] == 0.0
 
 
+def test_steady_plate_counts_long_wave_and_convection_once():
+    """Given a thin plate with sun, sky long-wave and wind convection, When it reaches steady state, Then its
+    temperature solves alpha*E + eps*L - eps*sigma*T^4 + h_c*(T_air - T) = 0: emission enters once (no extra
+    radiative share added to h_c) and convection once (the linearization adds no second radiation term)."""
+    n, eps, h_c, t_air, q_sw, lw = 3, 0.9, 5.7 + 3.8 * 2.0, 290.0, 0.6 * 800.0, 300.0
+    grid = LayerGrid(n, np.array([[50.0, 100.0, 50.0]]), np.full((1, n - 1), 1e5), np.array([n]),
+                     (BackSpec("adiabatic"),), np.array([1e-3]), {})
+    f = Forcing(np.array([q_sw]), np.array([lw]), h_c, t_air)
+    T = np.full((1, n), t_air)
+    for _ in range(3000):
+        T, qs, _ = thermal_step(T, grid, np.array([0]), f, f, np.array([eps]), 60.0)
+
+    def balance(t, h_rad_extra=0.0, n_emit=1.0):
+        return q_sw + eps * lw - n_emit * eps * SIGMA_SB * t ** 4 + (h_c + h_rad_extra) * (t_air - t)
+
+    def root(fn):
+        lo, hi = 200.0, 400.0
+        for _ in range(200):
+            mid = 0.5 * (lo + hi)
+            lo, hi = (mid, hi) if fn(mid) > 0 else (lo, mid)
+        return 0.5 * (lo + hi)
+
+    t_once = root(balance)
+    assert abs(T[0, 0] - t_once) <= 0.01 and abs(qs[0]) < 1e-6
+    h_r = 4.0 * eps * SIGMA_SB * t_air ** 3                                # what a double count would add
+    assert abs(T[0, 0] - root(lambda t: balance(t, h_rad_extra=h_r))) > 2.0
+    assert abs(T[0, 0] - root(lambda t: balance(t, n_emit=2.0))) > 2.0
+
+
 def test_env_temperature_modes():
     fac = _facets(area=[2.0, 1.0, 5.0])
     assert env_temperature(np.array([300.0, 330.0, 999.0]), fac, "scene_mean", 280.0) == pytest.approx(310.0)

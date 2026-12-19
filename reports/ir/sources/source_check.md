@@ -19,7 +19,7 @@ Date: 2026-12-19
 | Sæmundsson 굴절 | Wikipedia "Atmospheric refraction"(Meeus 1991 인용) | 상수 1.02, 10.3, 5.11과 보정 인자 일치 | 2차 확인 |
 | NREL SPA 예제 | pvlib `tests/test_spa.py` | 입력과 천정각 50.11162°, 방위각 194.340241° 일치 | 2차 확인 |
 | Spencer(1971) 적위 | 논문 재수록(Sundial 메일링 리스트, 1998) | 계수 일치. **하루 기준(d = 0의 시각)이 달랐음 → 고침** | 재수록 확인 |
-| McAdams h = 5.7 + 3.8·V | 검색 요약(건물 에너지 검토 논문, Palyvos 2008 표) | 꼴과 계수는 일치. 복사 포함 여부는 확인 못 함 | 미확인 |
+| McAdams h = 5.7 + 3.8·V | 검색 요약(건물 에너지 검토 논문, Palyvos 2008 표) | 꼴과 계수 일치. 같은 표가 2.8 + 3.0·V를 "복사를 뺀 개정값"으로 적음 → 복사 포함 합계 계수. **기본값을 2.8 + 3.0·V로 바꿈**(2026-12-19) | 2차 확인 |
 | Swinbank(1963) | 검색 요약만 | 5.31×10⁻¹³·T⁶ W/m²(= 5.31×10⁻¹⁴ mW/cm²). 초록 본문은 읽지 못함 | 미확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
@@ -142,11 +142,12 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
   - Palyvos(2008)의 표는 이 꼴을 매끈한 판의 평행류 풍동 측정(V < 5 m/s)으로 분류합니다.
 - 원문(McAdams 1954)과 Duffie & Beckman 본문은 읽지 못했습니다.
 
-**확인하지 못한 점(주의)**
-- 이 식이 대류만 나타내는지, 복사까지 포함한 값인지 확인하지 못했습니다.
-- irsim은 장파 복사를 따로 계산합니다(순장파 항). 만약 5.7 + 3.8·V가 복사를 포함한다면, 그 몫만큼 열교환을 이중으로 셉니다.
-- 이 점은 출처를 확인하기 전에는 판단하지 않았고, 코드도 바꾸지 않았습니다.
-- 사용자는 `thermal.convection.a`·`b`로 계수를 바꿀 수 있습니다.
+**복사 포함 여부(2026-12-19 추가 확인)**
+- Palyvos(2008) 표의 검색 요약은 2.8 + 3.0·V를 같은 풍동 자료를 "복사를 빼도록 고친" 값으로 적습니다. 흔히 Watmuff 외(1977)로 인용되지만, 이 귀속은 확인하지 못했습니다.
+- 그러니 5.7 + 3.8·V는 가열 판의 대류 + 복사 합계 계수입니다. 리뷰 본문(Scribd)과 PDF 두 개는 본문을 읽지 못했습니다.
+- irsim은 장파 복사를 따로 계산합니다(순장파 항). 합계 계수를 쓰면 그 복사 몫(이 시연의 풍속 0.9–2.9 m/s에서 3.6–5.2 W/(m²·K))을 두 번 셉니다.
+- 코드 쪽 중복은 없습니다. 방출 항과 대류 항이 한 번씩만 들어가는지는 `tests/ir/unit/test_surface_energy_balance.py::test_steady_plate_counts_long_wave_and_convection_once`가 확인합니다.
+- 사용자 결정(2026-12-19)으로 기본값을 2.8 + 3.0·V로 바꿨습니다(A14, `reports/ir/p1_chain/convection_sensitivity.md`). `thermal.convection.a`·`b`로 장면마다 바꿀 수 있습니다.
 
 ## 6. Swinbank(1963) 하늘 장파 (A14)
 
@@ -182,7 +183,7 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Michalsky(1988) 본문과 정오표
 - NREL/TP-560-34302 표 A5.1
 - Meeus(1991) 16장
-- McAdams(1954), 또는 Duffie & Beckman 3.15절. 복사 포함 여부를 이 자료로 판단해야 합니다.
+- McAdams(1954), Watmuff 외(1977), 또는 Duffie & Beckman 3.15절. 복사를 뺀 개정값과 그 귀속을 원문으로 확인해야 합니다.
 - Swinbank(1963) 초록
 
 ## 출처
@@ -195,3 +196,4 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Spencer(1971) 재수록: https://www.mail-archive.com/sundial@uni-koeln.de/msg01050.html
 - pvlib declination_spencer71 문서: https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.solarposition.declination_spencer71.html
 - Swinbank(1963) DOI(열리지 않음): https://doi.org/10.1002/qj.49708938105
+- Palyvos(2008) 리뷰 사본(본문 열리지 않음, 표 내용은 검색 요약): https://www.scribd.com/document/367609908/palyvos2008-pdf

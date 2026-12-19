@@ -3,23 +3,23 @@
  "engine": "unity",
  "model": "tank_12h_unity.fbx",
  "object": "painted",
- "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
- "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+ "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\tank_unreal.glb",
+ "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\unreal_glb",
  "frame": 1,
  "frame_utc": "2026-06-12T03:00:00Z",
- "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+ "config_hash": "52cbf68e6cfcc9a3adf55ee215503057fb8f6163e196bc3638cc0bc6fdc66354",
  "encoding": {
   "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
   "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
   "scale_k": [
-   284.40411376953125,
-   332.42535400390625
+   283.6418151855469,
+   340.11773681640625
   ]
  },
  "part_mean_temperature_k": {
-  "M_body": 312.173,
-  "M_track": 302.165,
-  "M_deck": 310.773,
-  "M_exhaust": 302.489
+  "M_body": 316.212,
+  "M_track": 303.052,
+  "M_deck": 314.037,
+  "M_exhaust": 303.044
  }
 }

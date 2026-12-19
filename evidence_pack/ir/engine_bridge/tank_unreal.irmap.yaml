@@ -1,9 +1,10 @@
 # irsim mapping file draft. Replace UNMAPPED with material ids from the material DB.
+# Materials marked 'name hint' were guessed from the part name; check each one.
 # areas are in model units squared (metres for USD and glTF).
 irmap_version: 1
 model:
   path: "tank_unreal.glb"
-  sha256: "2e717851dcb1658f83d69473c9994969fcfbaefffb499477706319258c783ecd"
+  sha256: "16ba651d1301e6219b087c1674fcd85e6b3eebdef39e3ad610931d33d6d82950"
 unmapped: error
 parts:
   # 86 faces, 87.1 m2

@@ -7,91 +7,91 @@
  "materials": {
   "concrete_wall": {
    "00h": {
-    "bt_mean_k": 289.34,
+    "bt_mean_k": 289.86,
     "pixels": 2640
    },
    "12h": {
-    "bt_mean_k": 298.38,
+    "bt_mean_k": 298.71,
     "pixels": 2640
    }
   },
   "roof_tile_clay": {
    "00h": {
-    "bt_mean_k": 285.5,
+    "bt_mean_k": 285.04,
     "pixels": 11524
    },
    "12h": {
-    "bt_mean_k": 313.35,
+    "bt_mean_k": 318.13,
     "pixels": 11524
    }
   },
   "glass_window": {
    "00h": {
-    "bt_mean_k": 287.06,
+    "bt_mean_k": 287.21,
     "pixels": 663
    },
    "12h": {
-    "bt_mean_k": 296.88,
+    "bt_mean_k": 297.2,
     "pixels": 663
    }
   },
   "wood_pine": {
    "00h": {
-    "bt_mean_k": 286.38,
+    "bt_mean_k": 285.98,
     "pixels": 401
    },
    "12h": {
-    "bt_mean_k": 301.02,
+    "bt_mean_k": 302.26,
     "pixels": 401
    }
   },
   "brick_wall": {
    "00h": {
-    "bt_mean_k": 288.38,
+    "bt_mean_k": 288.77,
     "pixels": 2501
    },
    "12h": {
-    "bt_mean_k": 301.72,
+    "bt_mean_k": 302.59,
     "pixels": 2501
    }
   },
   "steel_galvanized": {
    "00h": {
-    "bt_mean_k": 282.01,
+    "bt_mean_k": 281.53,
     "pixels": 3793
    },
    "12h": {
-    "bt_mean_k": 314.47,
+    "bt_mean_k": 319.65,
     "pixels": 3793
    }
   },
   "foliage_conifer": {
    "00h": {
-    "bt_mean_k": 288.53,
+    "bt_mean_k": 288.54,
     "pixels": 3007
    },
    "12h": {
-    "bt_mean_k": 298.67,
+    "bt_mean_k": 298.71,
     "pixels": 3007
    }
   },
   "asphalt": {
    "00h": {
-    "bt_mean_k": 290.06,
+    "bt_mean_k": 291.82,
     "pixels": 26472
    },
    "12h": {
-    "bt_mean_k": 314.55,
+    "bt_mean_k": 317.36,
     "pixels": 26472
    }
   },
   "concrete_pavement": {
    "00h": {
-    "bt_mean_k": 289.89,
+    "bt_mean_k": 291.23,
     "pixels": 10553
    },
    "12h": {
-    "bt_mean_k": 307.82,
+    "bt_mean_k": 309.76,
     "pixels": 10553
    }
   },
@@ -101,7 +101,7 @@
     "pixels": 20837
    },
    "12h": {
-    "bt_mean_k": 298.41,
+    "bt_mean_k": 298.45,
     "pixels": 20837
    }
   },
@@ -111,17 +111,17 @@
     "pixels": 1500
    },
    "12h": {
-    "bt_mean_k": 293.88,
+    "bt_mean_k": 293.92,
     "pixels": 1500
    }
   },
   "soil_dry": {
    "00h": {
-    "bt_mean_k": 286.6,
+    "bt_mean_k": 286.72,
     "pixels": 59469
    },
    "12h": {
-    "bt_mean_k": 318.86,
+    "bt_mean_k": 323.63,
     "pixels": 59469
    }
   }

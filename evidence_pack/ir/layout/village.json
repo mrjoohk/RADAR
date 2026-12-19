@@ -233,71 +233,71 @@
  "materials": {
   "steel_galvanized": {
    "00h": {
-    "bt_mean_k": 283.63,
+    "bt_mean_k": 283.27,
     "pixels": 659
    },
    "12h": {
-    "bt_mean_k": 314.79,
+    "bt_mean_k": 320.44,
     "pixels": 659
    }
   },
   "concrete_wall": {
    "00h": {
-    "bt_mean_k": 290.06,
+    "bt_mean_k": 291.02,
     "pixels": 12027
    },
    "12h": {
-    "bt_mean_k": 300.3,
+    "bt_mean_k": 301.23,
     "pixels": 12027
    }
   },
   "roof_tile_clay": {
    "00h": {
-    "bt_mean_k": 286.09,
+    "bt_mean_k": 286.13,
     "pixels": 24650
    },
    "12h": {
-    "bt_mean_k": 317.09,
+    "bt_mean_k": 321.31,
     "pixels": 24650
    }
   },
   "wood_pine": {
    "00h": {
-    "bt_mean_k": 286.89,
+    "bt_mean_k": 286.59,
     "pixels": 653
    },
    "12h": {
-    "bt_mean_k": 301.09,
+    "bt_mean_k": 302.75,
     "pixels": 653
    }
   },
   "foliage_conifer": {
    "00h": {
-    "bt_mean_k": 288.54,
+    "bt_mean_k": 288.55,
     "pixels": 29671
    },
    "12h": {
-    "bt_mean_k": 298.85,
+    "bt_mean_k": 298.92,
     "pixels": 29671
    }
   },
   "asphalt": {
    "00h": {
-    "bt_mean_k": 289.83,
+    "bt_mean_k": 291.38,
     "pixels": 15338
    },
    "12h": {
-    "bt_mean_k": 314.7,
+    "bt_mean_k": 317.74,
     "pixels": 15338
    }
   },
   "soil_dry": {
    "00h": {
-    "bt_mean_k": 286.87,
+    "bt_mean_k": 287.04,
     "pixels": 224202
    },
    "12h": {
-    "bt_mean_k": 318.31,
+    "bt_mean_k": 323.04,
     "pixels": 224202
    }
   }
@@ -313,8 +313,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.7,
-    "12h": 303.22
+    "00h": 293.58,
+    "12h": 305.36
    }
   },
   "house_c": {
@@ -326,8 +326,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.64,
-    "12h": 303.25
+    "00h": 293.5,
+    "12h": 305.39
    }
   },
   "house_e": {
@@ -339,8 +339,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.67,
-    "12h": 303.36
+    "00h": 293.54,
+    "12h": 305.52
    }
   },
   "house_s": {
@@ -352,8 +352,8 @@
     "M_Door"
    ],
    "air_k": {
-    "00h": 292.7,
-    "12h": 303.34
+    "00h": 293.58,
+    "12h": 305.5
    }
   }
  },

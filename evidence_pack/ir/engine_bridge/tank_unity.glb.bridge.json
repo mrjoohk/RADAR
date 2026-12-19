@@ -2,8 +2,8 @@
  "ok": true,
  "blender": "5.3.1",
  "command": "to-gltf",
- "source": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unity.fbx",
- "output": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unity.glb",
+ "source": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\tank_unity.fbx",
+ "output": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\tank_unity.glb",
  "dropped": [
   {
    "object": "SM_Model_LOD1",
@@ -27,6 +27,7 @@
   "objects": {},
   "materials": {}
  },
+ "double_sided": [],
  "triangles": 150,
  "scale_applied": 1.0,
  "bbox_min_m_zup": [

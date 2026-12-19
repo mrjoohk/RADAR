@@ -109,66 +109,66 @@
   "part_mean_temperature_k": {
    "obj": {
     "body": [
-     287.6635093207919,
-     310.46117710073304
+     287.8654905377251,
+     314.0407320330994
     ],
     "track": [
-     290.56507546009794,
-     300.87346667120227
+     292.1050408425902,
+     301.5464772193811
     ],
     "deck": [
-     286.81909081958986,
-     317.108686506684
+     286.77623678151963,
+     321.62865208193614
     ],
     "exhaust": [
-     290.53046925862634,
-     302.80455998012
+     292.3861545381093,
+     303.3921494256883
     ]
    },
    "obj_seed1": {
     "body": [
-     287.6657363812081,
-     310.4362142037153
+     287.8683117628966,
+     314.0099266696607
     ],
     "track": [
-     290.5646036838691,
-     300.8855282949973
+     292.105252834585,
+     301.55922544231714
     ],
     "deck": [
-     286.81890320546916,
-     317.11467327368393
+     286.77599127762284,
+     321.6377334430477
     ],
     "exhaust": [
-     290.53054446265816,
-     302.7996390206473
+     292.3862399146671,
+     303.37550680977955
     ]
    },
    "unreal_glb": {
     "body": [
-     287.66045685226845,
-     310.4830497097452
+     287.8615645403773,
+     314.06231191657264
     ],
     "track": [
-     290.5640438566847,
-     300.887915218494
+     292.10407591143337,
+     301.56139294795275
     ],
     "deck": [
-     286.819357993196,
-     317.1133861938684
+     286.77661840960263,
+     321.63603694619394
     ],
     "exhaust": [
-     290.53279258622075,
-     302.74688063827824
+     292.3883045652101,
+     303.3348660819822
     ]
    }
   },
   "part_mean_max_abs_diff_k": {
-   "unreal_glb": 0.05767934184177648,
-   "obj_seed1": 0.024962897017758223
+   "unreal_glb": 0.05728334370604671,
+   "obj_seed1": 0.030805363438730637
   },
   "brightness_p99_abs_diff_k": {
-   "unreal_glb": 1.0191796875000172,
-   "obj_seed1": 0.82830810546875
+   "unreal_glb": 1.150482177734375,
+   "obj_seed1": 0.92926025390625
   }
  },
  "export": {
@@ -199,24 +199,24 @@
     "engine": "unity",
     "model": "tank_12h_unity.fbx",
     "object": "painted",
-    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
-    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\tank_unreal.glb",
+    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\unreal_glb",
     "frame": 1,
     "frame_utc": "2026-06-12T03:00:00Z",
-    "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+    "config_hash": "52cbf68e6cfcc9a3adf55ee215503057fb8f6163e196bc3638cc0bc6fdc66354",
     "encoding": {
      "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
      "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
      "scale_k": [
-      284.40411376953125,
-      332.42535400390625
+      283.6418151855469,
+      340.11773681640625
      ]
     },
     "part_mean_temperature_k": {
-     "M_body": 312.173,
-     "M_track": 302.165,
-     "M_deck": 310.773,
-     "M_exhaust": 302.489
+     "M_body": 316.212,
+     "M_track": 303.052,
+     "M_deck": 314.037,
+     "M_exhaust": 303.044
     }
    }
   },
@@ -247,24 +247,24 @@
     "engine": "unreal",
     "model": "tank_12h_unreal.fbx",
     "object": "painted",
-    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
-    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\tank_unreal.glb",
+    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\unreal_glb",
     "frame": 1,
     "frame_utc": "2026-06-12T03:00:00Z",
-    "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+    "config_hash": "52cbf68e6cfcc9a3adf55ee215503057fb8f6163e196bc3638cc0bc6fdc66354",
     "encoding": {
      "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
      "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
      "scale_k": [
-      284.40411376953125,
-      332.42535400390625
+      283.6418151855469,
+      340.11773681640625
      ]
     },
     "part_mean_temperature_k": {
-     "M_body": 312.173,
-     "M_track": 302.165,
-     "M_deck": 310.773,
-     "M_exhaust": 302.489
+     "M_body": 316.212,
+     "M_track": 303.052,
+     "M_deck": 314.037,
+     "M_exhaust": 303.044
     }
    }
   },
@@ -295,24 +295,24 @@
     "engine": "unreal",
     "model": "tank_12h.glb",
     "object": "painted",
-    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\tank_unreal.glb",
-    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\engdemo5\\unreal_glb",
+    "source_model": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\tank_unreal.glb",
+    "run_dir": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\engine\\unreal_glb",
     "frame": 1,
     "frame_utc": "2026-06-12T03:00:00Z",
-    "config_hash": "01c97ea18a0cdc0470a3bbd615c9d10e9cd55838e14d60afeb8691367d1cd8b0",
+    "config_hash": "52cbf68e6cfcc9a3adf55ee215503057fb8f6163e196bc3638cc0bc6fdc66354",
     "encoding": {
      "vertex_color": "linear gray (T - lo) / (hi - lo); magenta (0.5, 0, 0.5) = no value",
      "uv_map": "irsim_T: U = temperature [K], V = 1 if the face has a value else 0",
      "scale_k": [
-      284.40411376953125,
-      332.42535400390625
+      283.6418151855469,
+      340.11773681640625
      ]
     },
     "part_mean_temperature_k": {
-     "M_body": 312.173,
-     "M_track": 302.165,
-     "M_deck": 310.773,
-     "M_exhaust": 302.489
+     "M_body": 316.212,
+     "M_track": 303.052,
+     "M_deck": 314.037,
+     "M_exhaust": 303.044
     }
    }
   }

@@ -20,7 +20,7 @@
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
 | atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000), diffuse_sun ∈ {none, weather} (none, REQ-041)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
-| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), mean_reset (true, REQ-039), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (5.7), b (3.8)}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
+| thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), mean_reset (true, REQ-039), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (2.8), b (3.0); 대류만, A14}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
 
 ---
 
@@ -1225,7 +1225,7 @@
       - forcing: Forcing(q_sw float64 [N_f] W/m², lw_in float64 [N_f] W/m², h_c float64 W/(m²·K), t_air float64 K; 선택 h_c_f·t_air_f·t_back float64 [N_f](REQ-031, UF-05-07이 공간 안 면에만 바꿔 채움, 없으면 None))
 - Algorithm Summary:
     q_sw = α_s·(DNI·max(0, n·ŝ)·lit + DHI·V_sky,sw)이고(V_sky,sw: 판을 τ_s만큼 지나는 하늘 조망, 판 없으면 V_sky), 태양이 수평선 아래면 DNI 항은 0입니다. lw_in = dlw·V_sky + (1 − V_sky)·σT_env⁴입니다.
-    dlw가 없으면 5.31e-13·T_air⁶(Swinbank)를 쓰고 경고 SKY_LW_ESTIMATED를 실행당 1회 남깁니다. h_c = a + b·wind입니다.
+    dlw가 없으면 5.31e-13·T_air⁶(Swinbank)를 쓰고 경고 SKY_LW_ESTIMATED를 실행당 1회 남깁니다. h_c = a + b·wind입니다(대류만; 장파는 lw_in·방출 항으로 한 번만 셉니다, A14).
 - Edge Cases:
     - V_sky ∉ [0, 1](수치 오차 ±1e-12): [0, 1]로 자름
     - DNI > 0인데 태양 아래(기상 자료 불일치): DNI 항 0, 진단 기록

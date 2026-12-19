@@ -69,7 +69,7 @@ def lumped_roof(rows, alpha, eps, cap):
             out[wanted[ts]] = temp
         cz = math.cos(sun_zenith(datetime.fromtimestamp(ts, timezone.utc))[0])
         q = alpha * (w["dni_wm2"] * max(0.0, cz) + w["dhi_wm2"]) + eps * (w["dlw_wm2"] - SIGMA * temp ** 4)
-        q += (5.7 + 3.8 * w["wind_mps"]) * (w["t_air_k"] - temp)
+        q += (2.8 + 3.0 * w["wind_mps"]) * (w["t_air_k"] - temp)     # convection only (A14)
         temp += dt * q / cap
     return [out[s] for s in TIMES]
 

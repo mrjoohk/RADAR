@@ -535,7 +535,7 @@
 - Context: 시각에 따른 IR 영상(Q-01)의 온도는 일주기 열이력이 정합니다. 온도를 입력으로 받는 P0만으로는 시각 변화를 재현할 수 없습니다.
 - Inputs:
     thermal.weather_path: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2, dlw_wm2(선택)), 시간 오름차순
-    thermal: {dt_s ∈ [10, 900](기본 60), spinup_h ≥ 24(기본 48), convection: {a, b}(기본 5.7, 3.8), t_env_mode ∈ {scene_mean, air}(기본 scene_mean)}
+    thermal: {dt_s ∈ [10, 900](기본 60), spinup_h ≥ 24(기본 48), convection: {a, b}(기본 2.8, 3.0; 대류만 — 장파 복사는 따로 셈, A14), t_env_mode ∈ {scene_mean, air}(기본 scene_mean)}
     material.thermal: {solar_absorptivity α_s ∈ [0, 1], emissivity_lw ε_lw ∈ [0, 1], layers: [{thickness_m, k_wmk, rho_kgm3, cp_jkgk}], back: {type ∈ {adiabatic, fixed_temp, convective, heat_flux, exposed}, value(s)}, source}
     고정 온도 부품: parts[].temperature_k가 있는 면은 풀지 않고 그 값을 씁니다.
     시험용 앞면 경계(config 키 아님, 풀이 함수 인자): front_bc ∈ {energy_balance(기본), dirichlet(t → K)}. dirichlet은 아래 해석해 수락 시험에서만 씁니다.
@@ -546,7 +546,7 @@
 - Constraints:
     흡수 단파는 α_s·(DNI·max(0, n̂·ŝ)·lit + DHI·V_sky)입니다.
     순장파는 ε_lw·(dlw·V_sky + (1 − V_sky)·σT_env⁴ − σT_s⁴)입니다. dlw가 없으면 Swinbank 식을 쓰고 경고 `SKY_LW_ESTIMATED`를 남깁니다(A14).
-    대류는 −(a + b·wind)(T_s − T_air)입니다.
+    대류는 −(a + b·wind)(T_s − T_air)입니다. a + b·wind는 대류만의 계수여야 합니다(복사를 포함한 합계 계수를 쓰면 장파를 두 번 셉니다, A14).
     내부 전도는 Crank–Nicolson입니다. 표면 복사 항은 시간 단계마다 T⁴를 선형화하고 Newton 1회로 다시 풉니다.
     초기 온도는 예열 시작 시각의 T_air입니다. 예열 구간에서만 초기 온도를 T_air + 10 K로 둔 탐침 실행을 함께 풀고, 첫 프레임 시각에 두 실행의 차가 0.1 K를 넘는 면이 있으면 경고 `THERMAL_NOT_CONVERGED`(면 수, 최대 차)를 남깁니다. 실제 기상은 날마다 달라 "두 날 같은 시각 비교"로는 수렴을 판정할 수 없기 때문입니다.
     기상 표는 [첫 프레임 − spinup, 마지막 프레임]을 덮어야 하고 시간 선형 보간입니다. 덮지 못하면 ConfigError(weather_coverage)입니다.

@@ -3,139 +3,139 @@
  "plate": {
   "reference_1500h": {
    "resets": 0,
-   "init_sensitivity_k": 0.0151,
-   "start_memory_k": 0.0162,
+   "init_sensitivity_k": 0.0201,
+   "start_memory_k": 0.0251,
    "warning": []
   },
   "48h_plain": {
    "resets": 0,
-   "init_sensitivity_k": 0.6095,
-   "start_memory_k": 0.6095,
+   "init_sensitivity_k": 0.8379,
+   "start_memory_k": 0.8379,
    "warning": [
-    "579 facets, max remaining start error 0.610 K (probe 0.610 K for a 10 K start offset); plate/slab 2 (0.610 K), ground 576 (0.440 K), far ground 1 (0.417 K); a spin-up of about 967 h would bring them under 0.1 K"
+    "579 facets, max remaining start error 0.838 K (probe 0.838 K for a 10 K start offset); plate/slab 2 (0.838 K), ground 576 (0.574 K), far ground 1 (0.530 K); a spin-up of about 1696 h would bring them under 0.1 K"
    ],
-   "bt_err_max_k": 0.125,
-   "bt_err_mean_k": 0.083
+   "bt_err_max_k": 0.288,
+   "bt_err_mean_k": 0.202
   },
   "48h_reset": {
    "resets": 1,
-   "init_sensitivity_k": 0.1007,
-   "start_memory_k": 0.1007,
+   "init_sensitivity_k": 0.2318,
+   "start_memory_k": 0.2318,
    "warning": [
-    "2 facets, max remaining start error 0.101 K (probe 0.101 K for a 10 K start offset); plate/slab 2 (0.101 K); a spin-up of about 51 h would bring them under 0.1 K"
+    "2 facets, max remaining start error 0.232 K (probe 0.232 K for a 10 K start offset); plate/slab 2 (0.232 K); a spin-up of about 196 h would bring them under 0.1 K"
    ],
-   "bt_err_max_k": 0.068,
-   "bt_err_mean_k": 0.029
+   "bt_err_max_k": 0.151,
+   "bt_err_mean_k": 0.061
   },
   "96h_plain": {
    "resets": 0,
-   "init_sensitivity_k": 0.3554,
-   "start_memory_k": 0.3554,
+   "init_sensitivity_k": 0.4752,
+   "start_memory_k": 0.4752,
    "warning": [
-    "579 facets, max remaining start error 0.355 K (probe 0.355 K for a 10 K start offset); plate/slab 2 (0.355 K), ground 576 (0.312 K), far ground 1 (0.295 K); a spin-up of about 950 h would bring them under 0.1 K"
+    "579 facets, max remaining start error 0.475 K (probe 0.475 K for a 10 K start offset); plate/slab 2 (0.475 K), ground 576 (0.407 K), far ground 1 (0.376 K); a spin-up of about 1642 h would bring them under 0.1 K"
    ],
-   "bt_err_max_k": 0.091,
-   "bt_err_mean_k": 0.061
+   "bt_err_max_k": 0.207,
+   "bt_err_mean_k": 0.147
   },
   "96h_reset": {
    "resets": 2,
-   "init_sensitivity_k": 0.0036,
-   "start_memory_k": 0.0036,
+   "init_sensitivity_k": 0.0177,
+   "start_memory_k": 0.0177,
    "warning": [],
-   "bt_err_max_k": 0.03,
-   "bt_err_mean_k": 0.007
+   "bt_err_max_k": 0.053,
+   "bt_err_mean_k": 0.013
   },
   "168h_plain": {
    "resets": 0,
-   "init_sensitivity_k": 0.2497,
-   "start_memory_k": 0.2497,
+   "init_sensitivity_k": 0.3296,
+   "start_memory_k": 0.3296,
    "warning": [
-    "579 facets, max remaining start error 0.250 K (probe 0.250 K for a 10 K start offset); plate/slab 2 (0.250 K), ground 576 (0.236 K), far ground 1 (0.223 K); a spin-up of about 933 h would bring them under 0.1 K"
+    "579 facets, max remaining start error 0.330 K (probe 0.330 K for a 10 K start offset); plate/slab 2 (0.330 K), ground 576 (0.308 K), far ground 1 (0.284 K); a spin-up of about 1601 h would bring them under 0.1 K"
    ],
-   "bt_err_max_k": 0.069,
-   "bt_err_mean_k": 0.047
+   "bt_err_max_k": 0.158,
+   "bt_err_mean_k": 0.113
   },
   "168h_reset": {
    "resets": 3,
-   "init_sensitivity_k": 0.001,
-   "start_memory_k": 0.001,
+   "init_sensitivity_k": 0.0027,
+   "start_memory_k": 0.0027,
    "warning": [],
-   "bt_err_max_k": 0.021,
-   "bt_err_mean_k": 0.004
+   "bt_err_max_k": 0.037,
+   "bt_err_mean_k": 0.008
   }
  },
  "greenhouse": {
   "reference_2000h": {
    "resets": 0,
-   "init_sensitivity_k": 0.027,
-   "start_memory_k": 0.0644,
+   "init_sensitivity_k": 0.0282,
+   "start_memory_k": 0.0688,
    "warning": [],
    "k": {
-    "glass_roof": 303.08,
-    "glass_south_wall": 304.11,
-    "slab_inside": 324.49,
-    "slab_open": 307.89,
-    "air": 308.85
+    "glass_roof": 304.83,
+    "glass_south_wall": 306.65,
+    "slab_inside": 325.29,
+    "slab_open": 309.83,
+    "air": 310.4
    }
   },
   "48h_plain": {
    "resets": 0,
-   "init_sensitivity_k": 2.4546,
-   "start_memory_k": 3.1636,
+   "init_sensitivity_k": 2.5291,
+   "start_memory_k": 3.3406,
    "warning": [
-    "5474 facets, max remaining start error 3.164 K (probe 2.455 K for a 10 K start offset); slabs/slab_inside 256 (3.164 K), ground 2400 (2.558 K), glasshouse (air) 1 (0.780 K), slabs/slab_open 256 (0.610 K), far ground 1 (0.417 K) and 1 more; the difference did not shrink over the last part of the spin-up, no estimate"
+    "5474 facets, max remaining start error 3.341 K (probe 2.529 K for a 10 K start offset); slabs/slab_inside 256 (3.341 K), ground 2400 (2.719 K), glasshouse (air) 1 (0.852 K), slabs/slab_open 256 (0.838 K), far ground 1 (0.530 K) and 1 more; the difference did not shrink over the last part of the spin-up, no estimate"
    ],
    "minus_reference_k": {
-    "glass_roof": -0.44,
-    "glass_south_wall": -0.48,
-    "slab_inside": -4.32,
-    "slab_open": -0.06,
-    "air": -1.23
+    "glass_roof": -0.61,
+    "glass_south_wall": -0.68,
+    "slab_inside": -4.64,
+    "slab_open": -0.22,
+    "air": -1.44
    }
   },
   "48h_reset": {
    "resets": 1,
-   "init_sensitivity_k": 1.5149,
-   "start_memory_k": 2.1655,
+   "init_sensitivity_k": 1.5838,
+   "start_memory_k": 2.3224,
    "warning": [
-    "3217 facets, max remaining start error 2.166 K (probe 1.515 K for a 10 K start offset); slabs/slab_inside 256 (2.166 K), ground 144 (1.197 K), glasshouse (air) 1 (0.390 K), glasshouse/glass 2560 (0.137 K), slabs/slab_open 256 (0.101 K); the difference did not shrink over the last part of the spin-up, no estimate"
+    "3217 facets, max remaining start error 2.322 K (probe 1.584 K for a 10 K start offset); slabs/slab_inside 256 (2.322 K), ground 144 (1.329 K), glasshouse (air) 1 (0.439 K), slabs/slab_open 256 (0.232 K), glasshouse/glass 2560 (0.183 K); the difference did not shrink over the last part of the spin-up, no estimate"
    ],
    "minus_reference_k": {
-    "glass_roof": -0.27,
-    "glass_south_wall": -0.29,
-    "slab_inside": -2.91,
-    "slab_open": -0.08,
-    "air": -0.76
+    "glass_roof": -0.38,
+    "glass_south_wall": -0.42,
+    "slab_inside": -3.17,
+    "slab_open": -0.16,
+    "air": -0.9
    }
   },
   "168h_plain": {
    "resets": 0,
-   "init_sensitivity_k": 0.9887,
-   "start_memory_k": 1.613,
+   "init_sensitivity_k": 1.0259,
+   "start_memory_k": 1.7264,
    "warning": [
-    "5474 facets, max remaining start error 1.613 K (probe 0.989 K for a 10 K start offset); slabs/slab_inside 256 (1.613 K), ground 2400 (1.458 K), glasshouse (air) 1 (0.364 K), slabs/slab_open 256 (0.250 K), far ground 1 (0.223 K) and 1 more; the difference did not shrink over the last part of the spin-up, no estimate"
+    "5474 facets, max remaining start error 1.726 K (probe 1.026 K for a 10 K start offset); slabs/slab_inside 256 (1.726 K), ground 2400 (1.557 K), glasshouse (air) 1 (0.399 K), slabs/slab_open 256 (0.330 K), far ground 1 (0.284 K) and 1 more; the difference did not shrink over the last part of the spin-up, no estimate"
    ],
    "minus_reference_k": {
-    "glass_roof": -0.21,
-    "glass_south_wall": -0.23,
-    "slab_inside": -1.79,
-    "slab_open": -0.04,
-    "air": -0.58
+    "glass_roof": -0.29,
+    "glass_south_wall": -0.33,
+    "slab_inside": -1.94,
+    "slab_open": -0.1,
+    "air": -0.68
    }
   },
   "168h_reset": {
    "resets": 3,
-   "init_sensitivity_k": 0.0815,
-   "start_memory_k": 0.1439,
+   "init_sensitivity_k": 0.0894,
+   "start_memory_k": 0.1638,
    "warning": [
-    "256 facets, max remaining start error 0.144 K (probe 0.082 K for a 10 K start offset); slabs/slab_inside 256 (0.144 K); a spin-up of about 241 h would bring them under 0.1 K"
+    "256 facets, max remaining start error 0.164 K (probe 0.089 K for a 10 K start offset); slabs/slab_inside 256 (0.164 K); a spin-up of about 279 h would bring them under 0.1 K"
    ],
    "minus_reference_k": {
-    "glass_roof": -0.03,
-    "glass_south_wall": -0.03,
-    "slab_inside": -0.28,
-    "slab_open": -0.02,
-    "air": -0.08
+    "glass_roof": -0.04,
+    "glass_south_wall": -0.05,
+    "slab_inside": -0.32,
+    "slab_open": -0.03,
+    "air": -0.1
    }
   }
  }

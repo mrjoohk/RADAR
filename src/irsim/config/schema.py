@@ -209,9 +209,9 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
         "svf_directions": K("int", 256, lo=16, hi=65536),     # guard
         "sun_samples_per_facet": K("int", 16, lo=1, hi=1024),  # guard; square checked in UF-01-03
         "sample_seed": K("int", 0, lo=0),
-        "convection": Section({
-            "a": K("float", 5.7, lo=0.0),
-            "b": K("float", 3.8, lo=0.0),
+        "convection": Section({                              # h = a + b·V, convection only (A14): long-wave
+            "a": K("float", 2.8, lo=0.0),                    # radiation is its own term, so McAdams' 5.7 + 3.8·V
+            "b": K("float", 3.0, lo=0.0),                    # (radiation included) would count it twice
         }),
         "t_env_mode": K("choice", "scene_mean", choices=("scene_mean", "air")),
         "enclosures": ObjList({                              # REQ-031 enclosed air
