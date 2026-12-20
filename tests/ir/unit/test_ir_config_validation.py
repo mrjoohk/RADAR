@@ -395,3 +395,38 @@ def test_mixed_gas_rules():
         with pytest.raises(ConfigError) as ei:
             run(**kw)
         assert _rule(ei) == expected, expected
+
+
+def test_cloud_rules():
+    """REQ-044: clouds = weather needs the weather file; cloud_temperature_offset_k in [0, 80] K and cloud_emissivity in
+    (0, 1] only with it; without clouds the normalized config carries no cloud key."""
+    def hom(**kw):
+        return {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.2, "t_air_k": 288.0, **kw}}
+
+    def run(atm, thermal=True):
+        def mutate(c):
+            c["atmosphere"] = atm
+            if thermal:
+                c["thermal"] = {"weather_path": "w.csv"}
+        return _rules(mutate)
+
+    assert run(hom(clouds="weather")) == "P1"
+    assert run(hom(clouds="weather", cloud_temperature_offset_k=20.0, cloud_emissivity=0.5)) == "P1"
+    assert run(hom(clouds="none"), thermal=False) == "P0"
+    cfg = geom_ir0_config("MW0", n_frames=3, frame_rate_hz=10.0)
+    cfg["atmosphere"] = hom()
+    assert not any("cloud" in k for k in normalize_ir_config(cfg))
+    key = "atmosphere.homogeneous."
+    for atm, thermal, expected in (
+            (hom(clouds="weather"), False, ("thermal.weather_path", "missing_required")),
+            (hom(cloud_emissivity=0.5), True, (key + "cloud_emissivity", "conflicting_fields")),
+            (hom(clouds="none", cloud_temperature_offset_k=11.0), True,
+             (key + "cloud_temperature_offset_k", "conflicting_fields")),
+            (hom(clouds="weather", cloud_emissivity=0.0), True, (key + "cloud_emissivity", "out_of_range")),
+            (hom(clouds="weather", cloud_emissivity=1.2), True, (key + "cloud_emissivity", "out_of_range")),
+            (hom(clouds="weather", cloud_temperature_offset_k=-1.0), True,
+             (key + "cloud_temperature_offset_k", "out_of_range")),
+            (hom(clouds="satellite"), True, (key + "clouds", "invalid_choice"))):
+        with pytest.raises(ConfigError) as ei:
+            run(atm, thermal)
+        assert _rule(ei) == expected, expected

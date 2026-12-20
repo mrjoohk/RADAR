@@ -64,7 +64,7 @@ Date: 2026-12-21 (같은 날 열 모델 쪽 하늘, 구름 추가)
 
 ## 구름 (2026-12-21)
 
-영상 하늘(homogeneous)은 맑은 하늘만 만듭니다. 열 모델이 받는 하늘 장파에는 날씨의 구름이 들어 있습니다(`thermal_sky_lw.md`). 그 차이를 재려고 날씨의 구름을 창 대역 하늘에 넣어 봤습니다(`cloud_sky.py`·`cloud_sky.json`, `run_cloud_sky.py`·`cloud_sky_run.json`). 코드와 설정 옵션은 바꾸지 않았습니다.
+영상 하늘(homogeneous)은 맑은 하늘만 만듭니다. 열 모델이 받는 하늘 장파에는 날씨의 구름이 들어 있습니다(`thermal_sky_lw.md`). 그 차이를 재려고 날씨의 구름을 창 대역 하늘에 넣어 봤습니다(`cloud_sky.py`·`cloud_sky.json`, `run_cloud_sky.py`·`cloud_sky_run.json`). 같은 날 이 구름 항을 설정 선택지로 넣었습니다(REQ-044, `atmosphere.homogeneous.clouds: weather`, 기본은 꺼짐). 일주기 시연 설정에 `clouds: weather`만 더해 돌리면 아래 Kimball 경우와 차가 0.0 K입니다(2026-12-21 확인). 시연은 아직 이 선택지를 켜지 않았습니다.
 
 - **구름 항:** Kimball, Idso & Aase 1982를 Flerchinger 외 2009가 줄인 꼴을 썼습니다(표 2, 2.4절).
   - 구름은 한 층이고, 덮인 비율은 c, 방사율은 1, 온도는 기온보다 11 K 낮습니다.

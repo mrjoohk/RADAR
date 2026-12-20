@@ -422,6 +422,14 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
         if "atmosphere.homogeneous.mixed_scale_height_m" in n and "atmosphere.homogeneous.mixed_extinction_per_km" not in n:
             raise ConfigError("atmosphere.homogeneous.mixed_scale_height_m", "conflicting_fields",
                               "only with mixed_extinction_per_km")                              # REQ-043
+        cl = n.get("atmosphere.homogeneous.clouds")                                                  # REQ-044
+        if cl is not None and cl.value == "weather":
+            if "thermal.weather_path" not in n:
+                raise ConfigError("thermal.weather_path", "missing_required", "clouds = weather")
+        else:
+            for k in ("atmosphere.homogeneous.cloud_temperature_offset_k", "atmosphere.homogeneous.cloud_emissivity"):
+                if k in n:
+                    raise ConfigError(k, "conflicting_fields", "only with clouds = weather")
     for i, obj in enumerate(n["scene.objects"].value):
         where = f"scene.objects[{i}]"
         if Path(obj["mesh_path"]).suffix.lower() == ".obj":

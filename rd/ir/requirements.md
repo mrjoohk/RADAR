@@ -235,7 +235,7 @@
 - Context: MWIR·LWIR는 대기 흡수와 경로 방출이 영상 대비를 크게 바꿉니다. 대기 RT 도구는 미정이라(Q-05), 외부 도구 산출 표를 받는 계약으로 설계합니다.
 - Inputs:
     atmosphere.model ∈ {none, homogeneous, table}
-    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000), diffuse_sun(REQ-041), humidity_source·water_extinction_per_km·reference_humidity_gm3(REQ-042), mixed_extinction_per_km·mixed_scale_height_m(REQ-043)}
+    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000), diffuse_sun(REQ-041), humidity_source·water_extinction_per_km·reference_humidity_gm3(REQ-042), mixed_extinction_per_km·mixed_scale_height_m(REQ-043), clouds·cloud_temperature_offset_k·cloud_emissivity(REQ-044)}
     table: {path: .npz} — 배열 lambda_um [L], view_zenith_deg [V], sun_zenith_deg [Z], tau_view [V,L], path_radiance [Z,V,L] W/(m²·sr·μm), tau_sun [Z,L], sky_irradiance [Z,L] W/(m²·μm); 속성 sensor_alt_m, ground_alt_m, source(도구·버전·대기 모델)
 - Outputs:
     AtmosphereState(frame): tau_v(θ_v) [·,L], L_path(θ_v) [·,L], tau_s [L], E_sky [L] — 분광 격자 λ_j에서
@@ -534,7 +534,7 @@
 - Title: 기상 시계열과 일사 비율·조망 계수로 면별 표면 에너지 수지를 세우고, 1D 다층 전도를 시간 적분해 프레임 시각의 면 온도를 낸다
 - Context: 시각에 따른 IR 영상(Q-01)의 온도는 일주기 열이력이 정합니다. 온도를 입력으로 받는 P0만으로는 시각 변화를 재현할 수 없습니다.
 - Inputs:
-    thermal.weather_path: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2, dlw_wm2(선택), q_gkg·p_kpa(선택, REQ-042)), 시간 오름차순
+    thermal.weather_path: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2, dlw_wm2(선택), q_gkg·p_kpa(선택, REQ-042), cloud_pct(선택, REQ-044)), 시간 오름차순
     thermal: {dt_s ∈ [10, 900](기본 60), spinup_h ≥ 24(기본 48), convection: {a, b}(기본 2.8, 3.0; 대류만 — 장파 복사는 따로 셈, A14), t_env_mode ∈ {scene_mean, air}(기본 scene_mean)}
     material.thermal: {solar_absorptivity α_s ∈ [0, 1], emissivity_lw ε_lw ∈ [0, 1], layers: [{thickness_m, k_wmk, rho_kgm3, cp_jkgk}], back: {type ∈ {adiabatic, fixed_temp, convective, heat_flux, exposed}, value(s)}, source}
     고정 온도 부품: parts[].temperature_k가 있는 면은 풀지 않고 그 값을 씁니다.
@@ -1409,6 +1409,41 @@
 - Evidence:
     reports/ir/p1_chain/sky_sensitivity.md
     reports/ir/p1_chain/diurnal_demo.md
+
+---
+
+### REQ-044 — 균질 대기 하늘의 구름 몫
+- ID: REQ-044
+- Title: atmosphere.homogeneous.clouds = weather이면 프레임 시각 날씨의 구름양으로 구름층 하나의 복사를 하늘 조도에 더한다
+- Context: homogeneous 대기는 맑은 하늘만 만들고, 열 모델이 받는 하늘 장파(날씨의 POWER all-sky)에는 구름이 들어 있습니다. 같은 날씨의 구름을 창 대역 하늘에 넣어 보니, 저방사 도료의 18시 대비가 1.4–2.1 K 바뀌었습니다(reports/ir/p1_chain/sky_uncertainty.md "구름"). 날씨 자료에 구름양(cloud_pct)이 있습니다.
+- Inputs:
+    atmosphere.homogeneous.clouds ∈ {none, weather}(선택, 없으면 none)
+    atmosphere.homogeneous.cloud_temperature_offset_k: float ∈ [0, 80] K(선택, 없으면 11, clouds = weather일 때만)
+    atmosphere.homogeneous.cloud_emissivity: float ∈ (0, 1](선택, 없으면 1, clouds = weather일 때만)
+    thermal.weather_path의 cloud_pct(구름양 %, [0, 100])를 프레임 시각에 선형 보간, c = cloud_pct/100
+- Outputs:
+    E_sky에 π·c·ε_c·exp(−1.66·col)·B(T_air − ΔT_c)를 더함. col은 하늘에 쓰는 전층 광학 두께(REQ-043 몫 포함), ΔT_c = cloud_temperature_offset_k, ε_c = cloud_emissivity. τ_v, L_path, τ_s는 그대로
+    메타데이터 atmosphere_source에 clouds: weather, 프레임별 cloud_fraction, cloud_temperature_offset_k, cloud_emissivity
+- Constraints:
+    Kimball, Idso & Aase 1982를 Flerchinger 외 2009가 줄인 꼴입니다. 구름은 한 층이고, 그 아래 맑은 공기를 지나 하늘에 더해집니다. 구름은 센서보다 높다고 봅니다(시선 경로에 넣지 않음). 직달 햇빛(τ_s)은 구름을 모르는 그대로이고, 열 모델은 날씨의 일사를 씁니다. 구름 높이와 방사율은 날씨 자료에 없어 설정값입니다(권운 같은 얇은 구름은 ε_c 약 0.5). 두 설정 키를 clouds = weather 없이 주면 ConfigError(conflicting_fields), weather인데 thermal.weather_path가 없으면 ConfigError(missing_required), 날씨 파일에 cloud_pct 열이 없으면 실행 때 ConfigError(thermal.weather_path, missing_required), 범위 밖이면 ConfigError(out_of_range). 주지 않으면 이전과 같고 config 해시도 같습니다.
+- Acceptance Criteria:
+    Given LW 격자, β 2e-4 /m, β_m 0–1e-4 /m, T_air 290 K, 프레임 구름양 0.3과 0,
+    When  clouds = weather로 대기 상태를 만들면,
+    Then  구름양 0.3 프레임의 E_sky가 구름 없는 상태 + π·0.3·exp(−1.66·col)·B(279 K)와 1e-12 상대 안에서 같고, τ_v·L_path·τ_s와 구름양 0 프레임의 E_sky는 구름 없는 상태와 비트 단위로 같다. ε_c 0.5, ΔT_c 30 K이면 더해지는 몫이 π·0.15·exp(−1.66·col)·B(260 K)이다.
+    Given 균질 대기 설정,
+    When  cloud_emissivity만 주거나, clouds = weather인데 weather_path가 없거나, cloud_emissivity가 0 또는 1.2이거나, cloud_temperature_offset_k < 0이면,
+    Then  각각 ConfigError(conflicting_fields), ConfigError(missing_required), ConfigError(out_of_range), ConfigError(out_of_range)이고, clouds 없이는 정규화된 설정에 구름 키가 없다.
+    Given LW P1 장면, 밤(03시) 구름양 0 %, 오후(15시) 40 %인 날씨,
+    When  clouds = weather로 실행하면,
+    Then  밤 프레임은 clouds 없는 실행과 비트 단위로 같고, 오후 프레임은 모든 화소에서 같거나 밝으며 메타데이터의 cloud_fraction이 [0, 0.4]이고, cloud_pct 열이 없는 날씨는 ConfigError다.
+- Tests:
+    Unit:        tests/ir/unit/test_atmosphere_models.py::test_homogeneous_cloud_term
+    Unit:        tests/ir/unit/test_ir_config_validation.py::test_cloud_rules
+    Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py::test_sky_takes_weather_clouds
+    E2E:         N/A (시연 대조: evidence_pack/ir/sky_sensitivity/run_cloud_sky.py의 kimball 경우와 같은 결과)
+- Evidence:
+    reports/ir/p1_chain/sky_uncertainty.md
+    reports/ir/p1_chain/thermal_sky_lw.md
 
 ---
 

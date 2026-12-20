@@ -37,7 +37,8 @@ CONVERGED_K = 0.1              # probe difference at the first frame above which
 ESTIMATE_MAX_X = 100.0         # REQ-038: a spin-up estimate above this multiple of the spin-up is no estimate
 PROBE_RATE_DAY_S = 86400.0     # REQ-038: the two probe readings are whole days apart (same time of day)
 LIMITS = {"t_air_k": (200.0, 330.0), "wind_mps": (0.0, 60.0), "dni_wm2": (0.0, 1500.0), "dhi_wm2": (0.0, 1500.0),
-          "dlw_wm2": (50.0, 600.0), "q_gkg": (0.0, 40.0), "p_kpa": (50.0, 110.0)}       # q, p: REQ-042
+          "dlw_wm2": (50.0, 600.0), "q_gkg": (0.0, 40.0), "p_kpa": (50.0, 110.0),        # q, p: REQ-042
+          "cloud_pct": (0.0, 100.0)}                                                     # REQ-044
 
 
 # ------------------------------------------------------------------ UF-05-02

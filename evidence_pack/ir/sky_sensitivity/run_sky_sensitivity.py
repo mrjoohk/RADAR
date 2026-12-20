@@ -89,9 +89,9 @@ def patched_build(record: dict, k_of, tag: str = "idso", label: str = "sky scale
     wavelength, the record for the frame).
     """
     def build(values, grid, h_sensor_m, theta_v_range, suns, log=None, t_air_frames=None, dhi_frames=None,
-              humidity_frames=None):
+              humidity_frames=None, **kw):
         m = ORIG_BUILD(values, grid, h_sensor_m, theta_v_range, suns, log, t_air_frames=t_air_frames,
-                       dhi_frames=dhi_frames, humidity_frames=humidity_frames)
+                       dhi_frames=dhi_frames, humidity_frames=humidity_frames, **kw)
         src = m.source
         ext = src["extinction_per_m"]
         beta_ref = interp_knots(grid.lam_m, np.asarray(ext["lambda_m"]), np.asarray(ext["value_per_m"]))

@@ -191,6 +191,9 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "reference_humidity_gm3": K("float", lo=0.0, lo_open=True, hi=60.0),  # humidity of extinction_per_km
             "mixed_extinction_per_km": K("float_or_table", lo=0.0, hi=100.0),     # REQ-043: well-mixed gas (CO₂)
             "mixed_scale_height_m": K("float", lo=0.0, lo_open=True),            # absent = 8000 in the model
+            "clouds": K("choice", choices=("none", "weather")),                 # REQ-044; absent = none
+            "cloud_temperature_offset_k": K("float", lo=0.0, hi=80.0),          # absent = 11 in the model
+            "cloud_emissivity": K("float", lo=0.0, lo_open=True, hi=1.0),       # absent = 1 in the model
         }, conditional=True),
         "table": Section({"path": K("str", REQUIRED)}, conditional=True),
     }),

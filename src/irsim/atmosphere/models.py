@@ -146,7 +146,8 @@ def absolute_humidity_gm3(t_air_k: float, q_gkg: float, p_kpa: float) -> float:
 @traced("irsim.atmosphere.homogeneous_state", assumptions=("A6",))
 def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_sensor_m: float,
                       sun: SunState, grid: SpectralGrid, dhi_wm2: float = 0.0,
-                      beta_mixed_per_m=None, mixed_scale_height_m: float = 8000.0) -> AtmosphereState:
+                      beta_mixed_per_m=None, mixed_scale_height_m: float = 8000.0, cloud_fraction: float = 0.0,
+                      cloud_temperature_offset_k: float = 11.0, cloud_emissivity: float = 1.0) -> AtmosphereState:
     """Exponential-extinction isothermal layer (UF-06-03).
 
     τ_v(θ) = exp(−β·H_s·(1 − e^{−h/H_s})/cos θ), L_path = (1 − τ_v)·B(T_air),
@@ -154,6 +155,9 @@ def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_senso
     + diffuse_sun_spectrum(λ, DHI) (REQ-041; DHI 0 unless atmosphere.homogeneous.diffuse_sun = weather).
     beta_mixed_per_m (REQ-043): a well-mixed gas with its own scale height H_m; its columns β_m·H_m·(1 − e^{−h/H_m})
     and β_m·H_m add to the ones above. None leaves the state as without it, bit for bit.
+    cloud_fraction c (REQ-044): one cloud layer above the sensor, emissivity ε_c, at T_air − ΔT_c, seen through the
+    clear column below it, adds π·c·ε_c·exp(−1.66·col)·B(T_air − ΔT_c) to E_sky (Kimball et al. 1982 as Flerchinger
+    et al. 2009 simplify it). τ_v, L_path and τ_s keep their values; c = 0 leaves the state as without it, bit for bit.
     """
     L = grid.n
     beta = np.broadcast_to(np.asarray(beta_per_m, dtype=np.float64), (L,)).copy()
@@ -171,6 +175,9 @@ def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_senso
     e_sky = math.pi * (-np.expm1(-DIFFUSIVITY * col)) * b_air
     if dhi_wm2 > 0.0:
         e_sky = e_sky + diffuse_sun_spectrum(grid.lam_m, dhi_wm2)
+    if cloud_fraction > 0.0:
+        b_c = planck_radiance(grid.lam_m, np.array([t_air_k - cloud_temperature_offset_k]))[0]
+        e_sky = e_sky + math.pi * cloud_fraction * cloud_emissivity * np.exp(-DIFFUSIVITY * col) * b_c
 
     dc = _DeviceCache(col_v=col_v, b_air=b_air)
 
@@ -263,7 +270,8 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                            log: IrRunLog | None = None,
                            t_air_frames: Sequence[float] | None = None,
                            dhi_frames: Sequence[float] | None = None,
-                           humidity_frames: Sequence[float] | None = None) -> AtmosphereModel:
+                           humidity_frames: Sequence[float] | None = None,
+                           cloud_frames: Sequence[float] | None = None) -> AtmosphereModel:
     """Dispatch on atmosphere.model, check coverage/altitude, record the source (UF-06-05).
 
     values: normalized config mapping (IrConfigValue values). t_air_frames: air temperature (K) of
@@ -273,6 +281,9 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
     humidity_source = weather; then β = max(0, β_ref + k_w·(ρ_frame − ρ_ref)) for the path and the sky (REQ-042).
     atmosphere.homogeneous.mixed_extinction_per_km, when given, is a well-mixed gas (CO₂) stacked over its own
     mixed_scale_height_m (absent = 8000 m) and added to the optical depths; the humidity term leaves it alone (REQ-043).
+    cloud_frames: weather cloud fraction (0-1) of each frame, needed when atmosphere.homogeneous.clouds = weather; the
+    sky then adds a cloud layer at T_air − cloud_temperature_offset_k (absent = 11 K), emissivity cloud_emissivity
+    (absent = 1) (REQ-044).
     """
     log = log if log is not None else IrRunLog()
 
@@ -342,6 +353,15 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                 beta_m, mx_src = np.full(grid.n, float(mx)), float(mx)
             hm = float(g("atmosphere.homogeneous.mixed_scale_height_m", 8000.0))
             extra = {**extra, "mixed_extinction_per_m": mx_src, "mixed_scale_height_m": hm}
+        clouds, c_dt, c_eps = None, 11.0, 1.0
+        if g("atmosphere.homogeneous.clouds") == "weather":                                          # REQ-044
+            if cloud_frames is None:
+                raise ConfigError("thermal.weather_path", "missing_required", "clouds = weather")
+            clouds = [min(1.0, max(0.0, float(x))) for x in cloud_frames]
+            c_dt = float(g("atmosphere.homogeneous.cloud_temperature_offset_k", 11.0))
+            c_eps = float(g("atmosphere.homogeneous.cloud_emissivity", 1.0))
+            extra = {**extra, "clouds": "weather", "cloud_fraction": clouds, "cloud_temperature_offset_k": c_dt,
+                     "cloud_emissivity": c_eps}
         hs = g("atmosphere.homogeneous.scale_height_m", 2000.0)
         src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs,
                **extra}
@@ -349,7 +369,8 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                                lambda sun, h, frame=0: homogeneous_state(
                                    beta if betas is None else betas[frame],
                                    t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid,
-                                   0.0 if dhi is None or sun.below_horizon else dhi[frame], beta_m, hm))
+                                   0.0 if dhi is None or sun.below_horizon else dhi[frame], beta_m, hm,
+                                   0.0 if clouds is None else clouds[frame], c_dt, c_eps))
     if kind == "table":
         path = Path(g("atmosphere.table.path"))
         tab = resample_atm_table(load_atm_table(path), grid)

@@ -309,6 +309,41 @@ def test_homogeneous_mixed_gas_scale_height():
     assert ei.value.violated_rule == "table_coverage"
 
 
+def test_homogeneous_cloud_term():
+    """REQ-044: clouds = weather adds a cloud layer seen through the clear air below it to the sky,
+    E_sky += π·c·ε_c·exp(−1.66·col)·B(T_air − ΔT_c), col the full column (with the mixed gas). τ_v, L_path and τ_s keep
+    their values; c = 0 leaves the state as without clouds, bit for bit."""
+    lw, _ = build_spectral_grid({"band_um": (7.5e-6, 13e-6), "n_lambda": 23}, {"kind": "photon", "qe": 0.8})
+    th, tv, h = (math.radians(40), math.radians(50)), np.radians([45.0]), 600.0
+    knots = {"lambda_m": (7.5e-6, 13e-6), "value": (0.0, 1e-4)}
+    base = {"atmosphere.model": "homogeneous", "atmosphere.homogeneous.extinction_per_km": 2e-4,
+            "atmosphere.homogeneous.t_air_k": 290.0, "atmosphere.homogeneous.mixed_extinction_per_km": knots}
+    cloudy = {**base, "atmosphere.homogeneous.clouds": "weather"}
+    suns = [_sun(30), _sun(60)]
+    plain = build_atmosphere_model(_vals(base), lw, h, th, suns)
+    m = build_atmosphere_model(_vals(cloudy), lw, h, th, suns, cloud_frames=(0.3, 0.0))
+    assert m.source["clouds"] == "weather" and m.source["cloud_fraction"] == [0.3, 0.0]
+    assert m.source["cloud_temperature_offset_k"] == 11.0 and m.source["cloud_emissivity"] == 1.0
+    assert "clouds" not in plain.source
+    bm = np.interp(lw.lam_m, knots["lambda_m"], knots["value"])
+    col = 2e-4 * 2000.0 + bm * 8000.0
+    b_c = planck_radiance(lw.lam_m, np.array([279.0]))[0]
+    p0, c0 = plain.frame_state(suns[0], h, 0), m.frame_state(suns[0], h, 0)
+    np.testing.assert_allclose(c0.e_sky, p0.e_sky + math.pi * 0.3 * np.exp(-1.66 * col) * b_c, rtol=1e-12)
+    for a, b in ((c0.tau_s, p0.tau_s), (c0.tau_v(tv), p0.tau_v(tv)), (c0.l_path(tv), p0.l_path(tv))):
+        assert np.array_equal(a, b)
+    p1, c1 = plain.frame_state(suns[1], h, 1), m.frame_state(suns[1], h, 1)
+    assert np.array_equal(c1.e_sky, p1.e_sky)
+    half = build_atmosphere_model(_vals({**cloudy, "atmosphere.homogeneous.cloud_emissivity": 0.5,
+                                         "atmosphere.homogeneous.cloud_temperature_offset_k": 30.0}),
+                                  lw, h, th, suns, cloud_frames=(0.3, 0.0)).frame_state(suns[0], h, 0)
+    b_30 = planck_radiance(lw.lam_m, np.array([260.0]))[0]
+    np.testing.assert_allclose(half.e_sky - p0.e_sky, math.pi * 0.15 * np.exp(-1.66 * col) * b_30, rtol=1e-9)
+    with pytest.raises(ConfigError) as ei:
+        build_atmosphere_model(_vals(cloudy), lw, h, th, suns)
+    assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"
+
+
 def test_homogeneous_diffuse_sun_from_weather_dhi():
     """REQ-041: with diffuse_sun = weather the sky irradiance gains DHI shaped like the 5772 K sun spectrum (over the
     whole solar spectrum it integrates back to DHI); night frames (DHI 0) and the default add nothing."""

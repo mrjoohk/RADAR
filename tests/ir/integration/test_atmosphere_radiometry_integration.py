@@ -228,3 +228,48 @@ def test_extinction_follows_weather_humidity(tmp_path):
     with pytest.raises(ConfigError) as ei:
         run(*config("noq", hum, q_column=False))
     assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"
+
+
+def test_sky_takes_weather_clouds(tmp_path):
+    """REQ-044: with clouds = weather each frame's sky adds the cloud term with c = cloud_pct/100 of the weather at the
+    frame time. A frame with no cloud equals the plain run bit for bit; a cloudy frame is brighter where the sky is
+    reflected and the metadata records the fractions; a weather file without cloud_pct is refused."""
+    import csv
+    import json
+    from datetime import datetime
+
+    from irsim.runner.run import run_ir_scenario
+
+    times = ("2026-06-20T18:00:00Z", "2026-06-21T06:00:00Z")           # 03 h and 15 h local
+
+    def config(name, hom, cloud_column=True):
+        d = tmp_path / name
+        d.mkdir()
+        cfg = p1_config(d, times=times, background={"material": "gray_0p7", "temperature_k": 300.0})
+        path = Path(cfg["thermal"]["weather_path"])
+        rows = list(csv.DictReader(path.open(encoding="utf-8")))
+        for r in rows:                                                  # clear nights, cloudy afternoons
+            hour_local = (datetime.fromisoformat(r["time_utc"][:-1]).hour + 9) % 24
+            r["cloud_pct"] = "0.0" if hour_local < 9 or hour_local >= 21 else "40.0"
+        cols = list(rows[0]) if cloud_column else [c for c in rows[0] if c != "cloud_pct"]
+        with path.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, cols, extrasaction="ignore", lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        cfg["atmosphere"] = {"model": "homogeneous", "homogeneous": {"t_air_k": 293.0, "extinction_per_km": 0.3,
+                                                                      **hom}}
+        return d, cfg
+
+    def run(d, cfg):
+        out = run_ir_scenario(cfg, d / "run", backend="cpu").bundle.output_dir
+        return np.load(out / "radiance_ap.npy"), json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+
+    plain, _ = run(*config("plain", {}))
+    rad, meta = run(*config("cloudy", {"clouds": "weather"}))
+    src = meta["atmosphere_source"]
+    assert src["clouds"] == "weather" and src["cloud_fraction"] == pytest.approx([0.0, 0.4], abs=1e-12)
+    assert np.array_equal(rad[0], plain[0])
+    assert np.all(rad[1] >= plain[1]) and rad[1].mean() > plain[1].mean() * (1 + 1e-4)
+    with pytest.raises(ConfigError) as ei:
+        run(*config("nocloud", {"clouds": "weather"}, cloud_column=False))
+    assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"
