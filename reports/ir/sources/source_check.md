@@ -1,6 +1,6 @@
 # 식 출처 대조: 태양 위치, 굴절, 적위 기준, 대류 계수, 하늘 장파
 
-Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석, Passman–Larmore 표의 Beer 꼴, Kimball 반구 환산 추가)
+Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석, Passman–Larmore 표의 Beer 꼴, Kimball 반구 환산, 밤낮 유효 방사율 추가)
 관련: A10, A14, REQ-004, REQ-043, UF-03-01 solar_position, UF-10-06 evaluate_solar, UF-05-02 열 강제력
 자료: `evidence_pack/ir/source_check/` (`check_solar.py`, `solar_check.json`)
 
@@ -24,6 +24,7 @@ Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 �
 | Idso 8–14 µm 식의 뜻 | Buckley 외 1999(arXiv astro-ph/9810496, 4.2절 식 3), Flerchinger 외 2009 표 2(Kimball 1982 꼴), Idso 1981 초록 | 천정 방사율(반구 아님), e는 mb. kPa 꼴은 계수 2.98×10⁻⁶(Flerchinger 표에서 확인). Kimball 꼴은 이 값을 ε8z로 적고 반구 창 투과율을 1 − ε8z·(1.4 − 0.4·ε8z)로 바꿔 씀 → 천정 값으로 쓰는 것과 맞음. 초록은 천정·반구를 밝히지 않음. 같은 논문의 영국 수정식(식 4)은 글("약 10 % 낮춤")과 계산 결과가 맞지 않아 쓰지 않음(2026-12-20) | 2차 확인 |
 | 수증기 연속 흡수(8–14 µm) | NASA TP 1357(1979) 18쪽 식 10–11(McClatchey & D'Agati 인용) | C_s = (4.18 + 5578·e^{−7.87×10⁻³ν})·e^{1800(1/T − 1/296)}, C_N = 0.002·C_s, (pr-cm)⁻¹·atm⁻¹. 그날 습도에서 Passman–Larmore 표의 10–10.5 µm 흡수와 같은 크기 → 표에 이미 들어 있다고 보고 **더하지 않음**(2026-12-19) | 2차 확인 |
 | Passman–Larmore 표의 흡수량 의존 | Minkina & Klecha 2016 표 1·2(재수록, CC BY) | 수증기 0.2–20 mm, CO₂ 0.2–20 km에서 단위 양당 −ln t가 일정 → Beer 꼴. 습도 비례(REQ-042)와 경사 경로 1/cos θ가 표와 맞음. 선 포화는 표로 알 수 없음(2026-12-20) | 재수록 확인 |
+| 밤낮 유효 방사율 차 | Alados-Arboledas & Jiménez 1988 초록(Springer) | 맑은 하늘 유효 방사율이 밤낮으로 다르게 움직이고 상공 조건과 관련됨. 지면 값만 쓰는 식은 시간 단위로 정확하지 않아 시각 보정항을 제안. 광대역 자료. Idso 일교차의 남는 몫을 읽는 데 씀(2026-12-20, `sky_sensitivity.md` "밤에 남는 차") | 초록 확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
 
@@ -224,7 +225,7 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Meeus(1991) 16장(책)
 - McAdams(1954), Watmuff 외(1977), 또는 Duffie & Beckman 3.15절. 복사를 뺀 개정값과 그 귀속을 원문으로 확인해야 합니다. Watmuff 외는 학술 DB에서 찾지 못했습니다.
 - Roberts, Selby, Biberman(1976): DTIC가 2026-12-20에도 점검 중이었습니다(HTML판 ADA025377이 있음).
-- Passman & Larmore(1956): RAND 저자 목록에 없고 사본을 찾지 못했습니다. 연속 흡수가 표에 들어 있는지는 여전히 원문으로 확인해야 합니다.
+- Passman & Larmore(1956): RAND 저자 목록에 없고 사본을 찾지 못했습니다. 연속 흡수가 표에 들어 있는지, 들어 있다면 어느 습도의 자료인지는 여전히 원문으로 확인해야 합니다. 그 습도에 따라 모델 하늘의 밤 천정 방사율이 0.37–0.53으로 갈립니다(`sky_sensitivity.md` "밤에 남는 차").
 - Idso(1981) 본문: 초록만 읽었습니다.
 - Kimball 외(1982) 본문: 1.4 − 0.4·ε8z 환산의 근거. 초록만 읽었습니다.
 - 2026-12-20 확인을 마친 것: NREL 표 A5.1(원문), Swinbank 초록, Idso 식의 천정 해석(2차 출처 둘), Passman–Larmore 표의 Beer 꼴(Minkina & Klecha 표 1·2)
@@ -248,3 +249,4 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Palyvos(2008) 리뷰 사본(본문 열리지 않음, 표 내용은 검색 요약): https://www.scribd.com/document/367609908/palyvos2008-pdf
 - NASA TP 1357(1979), 18쪽: https://ntrs.nasa.gov/citations/19790005436
 - Roberts, Selby, Biberman(1976) 초록: https://opg.optica.org/abstract.cfm?URI=ao-15-9-2085
+- Alados-Arboledas & Jiménez(1988), Boundary-Layer Meteorology 45, 93–101, 초록: https://link.springer.com/article/10.1007/BF00120817
