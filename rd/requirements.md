@@ -1573,6 +1573,145 @@
 
 ---
 
+## Functional Requirements — P2-2 대기 지연·감쇠와 stop-and-go 예산 (2026-12-20)
+
+> 입력: `rd/problem_statement.md` P2-2 절, `rd/clarification_log.md` Q-61 ~ Q-65, `rd/assumptions_and_constraints_p2.md` P2-2 절(P2-A11 ~ P2-A21).
+> 공통 조건: 따로 적지 않으면 X 대역(f_c 9.65 GHz), GEOM0(고도 5 km, look 45°, 100 m/s, 직선 수평 비행), right, PRF 300 Hz, 잡음 off입니다. frame은 lat0 37.5°, lon0 127.0°, h0 0 m입니다. 평가는 IF-08의 독립 기준식(같은 높이 정의로 경로를 따른 수치 적분, 측위 이동 예측, σ⁰ 편향 예측)이고, 예측은 사슬 모듈을 import하지 않습니다.
+> 기호와 키: ΔL, A, γ, 높이 h, 다리별 편파의 정의는 `rd/assumptions_and_constraints_p2.md` P2-2 Constraints에 있습니다. 새 키(이름은 IF 설계에서 확정)는 다음과 같습니다.
+> - scene.atmosphere: 하위 블록 refractivity {N_s, H_m}, gases {rho0_gm3}, rain {rate_mm_h, height_m}. 하위 블록을 생략하면 그 항은 없습니다(0). 하위 블록을 주고 그 안의 키를 생략하면 기본값입니다(N_s 315, H_m 7350, rho0_gm3는 기준 대기 값). rain의 두 키는 필수입니다.
+> - processing.atmosphere_compensation(bool, 기본 true, scene.atmosphere가 있을 때만)
+> 모델 식과 계수는 ITU-R 원문과 대조해 확정합니다(Q-65, P2-A18). 아래 예상 크기는 대조 전 값입니다.
+> 기준 장면:
+> - **ATM0** = GEOM0 + scene.atmosphere {refractivity {}, gases {}}(굴절률·기체 기본값, 강우 없음), earth_curvature 없음(높이 h = h0 + z)입니다. 점 표적(σ 1 m²) 셋을 근거리·중앙·원거리(지거리 −400, 0, +400 m)에 두고, 평탄 지면 z = 0입니다. 보상 true와 false로 두 번 결상합니다. 예상 한 다리 초과 경사거리는 근거리 1.553, 중앙 1.616, 원거리 1.682 m이고, 지거리 이동은 세 표적 모두 약 2.29 m(GEOM0 지거리 화소 약 0.18 m로 약 13 화소)입니다. 지거리 이동 ΔL/sin θ_i는 θ_i = 45° 근처에서 거의 일정하므로 영상이 거리 방향으로 거의 늘지 않습니다.
+> - **ATM0F** = ATM0의 원거리판입니다. 고도 12 km, look 75°(설정 상한), scene.earth_curvature true(높이 h = 측지 높이), 표적은 빔 중심 지점 하나입니다. 수평 약 44.8 km, 경사거리 약 46.4 km이고, 예상 한 다리 초과 경사거리는 약 7.2 m, 미보상 지거리 이동은 약 7.4 m(약 57 화소, 약 29 해상도 셀)입니다. 미보상 측정은 칩 중심을 IF-08 예측 위치에 두고, BP 격자가 참 위치와 예측 위치를 모두 ±16 해상도 셀 여유로 덮습니다.
+> - **ATM1** = GEOM0 + scene.atmosphere {gases {}, rain {rate_mm_h 10, height_m 3000}}(굴절률 없음, 그래서 영상 이동 없음)입니다. 원점 점 표적의 scattering_matrix는 config 형식 [[[1, 0], [0.5, 0]], [[0.5, 0], [1, 0]]](HH 1, HV·VH 0.5, VV 1)입니다. 편파 HH, HV, VH, VV를 각각 실행합니다. 예상 왕복 강우 감쇠(P.838 결합 식, 경로 앙각 45°)는 HH 약 1.6 dB, VV 약 1.5 dB, HV·VH 약 1.5 dB이고, 기체가 약 0.1 dB를 더합니다.
+> - **ATM1S** = ATM1의 대기로, 점 표적 대신 원점 중심 400 m × 400 m 균일 거친 면(sigma0_db −10 dB, density 10)만 둔 장면입니다. 편파 HH와 VV를 실행합니다(sigma0_db 면의 HV·VH는 0, P1-A16).
+> - **TURN0** = P2-1 LEVEL0에 구간 [level 10 s, turn 10 s(경사 30°, 오른쪽, 롤 속도 10°/s), level 10 s]를 쓰고 attitude.antenna stabilized인 비행입니다. 처리 개구 중심을 선회 구간 가운데(t = 15 s)에 둡니다. 판정 점 다섯은 t = 15 s의 빔 중심 지면점을 중심으로 한 200 m × 200 m 격자의 네 모서리와 중심입니다.
+
+### REQ-057 — 대류권 초과 지연을 raw에 넣는다
+- ID: REQ-057
+- Title: 대기 블록에 굴절률이 있으면 raw의 펄스·산란체 지연에 굴절률의 직선 경로 닫힌 식 적분(송신·수신 다리)을 더하고, 그 값이 같은 높이 정의의 독립 수치 적분과 맞는다
+- Context: 지금 지연은 진공 기하 지연입니다. 대류권 굴절률은 고도 5 km·look 45°에서 경사거리를 약 1.6 m, 고도 12 km·look 75°(수평 약 45 km)에서 약 7.2 m 늘립니다. 닫힌 식(양 끝 높이 사이 선형)은 earth_curvature가 없으면 같은 높이 정의에서 정확하고, earth_curvature가 있으면 타원체 위 직선의 처짐 때문에 ATM0F에서 약 24 mm(0.34 %) 짧습니다(Q-62의 결정대로 닫힌 식을 쓰고, 그 오차를 REQ-060 예산에 기록합니다).
+- Inputs:
+    scene.atmosphere.refractivity {N_s N-unit [0, 500], H_m m [1000, 20000]}, 펄스별 송신·수신 위치(PlatformState), 산란체 위치(E), frame, scene.earth_curvature
+- Outputs:
+    raw 지연 τ = τ_vac + (ΔL_tx + ΔL_rx)/c, metadata.atmosphere(모델·매개변수, 기준점의 한 다리 초과 경사거리 m: 격자 중심점과 격자 중심의 처리 개구 중심 펄스 사이)
+- Constraints:
+    정의는 P2-2 제약 "높이"와 "초과 지연"입니다. 펄스 내 τ̇는 진공 값입니다. 대기 블록이 없으면 지연은 지금 그대로입니다(REQ-061).
+- Acceptance Criteria:
+    Given 산란체·안테나 쌍 10⁴ 표본(수평 거리 ≤ 50 km, 산란체 z −100 ~ 3000 m, 안테나 z 500 ~ 15,000 m)과 (N_s, H_m) ∈ {(315, 7350), (400, 6000)}, earth_curvature 없음,
+    When  사슬의 한 다리 초과 광경로 ΔL을 구하면,
+    Then  같은 높이 정의(h = h0 + z)로 직선을 따른 IF-08 독립 수치 적분 대비 오차가 max(0.1 mm, 10⁻⁵·ΔL) 이하이다.
+    Given 같은 표본, earth_curvature true(산란체·안테나를 측지 높이로 둠),
+    When  ΔL을 구하면,
+    Then  타원체 위 실제 직선을 따른 IF-08 독립 수치 적분(측지 높이는 IF-08 측지 변환) 대비 오차가 max(1 mm, 5·10⁻³·ΔL) 이하이다.
+    Given ATM0,
+    When  raw를 합성하면,
+    Then  원점 표적 응답의 펄스별 위상 이력이 진공 raw 대비 −2π f_c (ΔL_tx + ΔL_rx)/c(IF-08 수치 적분 예측)와 0.05 rad(두 다리 합 약 0.25 mm) 안에서 같고, metadata.atmosphere의 기준점 초과 경사거리가 IF-08 예측과 0.1 mm 안이다.
+    Given N_s = −1, H_m = 0, scene.atmosphere 없이 준 processing.atmosphere_compensation,
+    When  config를 검증하면,
+    Then  차례로 ConfigError("out_of_range"), ConfigError("out_of_range"), ConfigError("conflicting_fields")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_atmosphere_path.py
+    Integration: tests/integration/test_atmosphere_imaging_integration.py
+    E2E:         N/A — 통합 시험이 장면 → 합성 → 결상 → 평가를 실행함
+- Evidence:
+    evidence_pack/p2_atmosphere/delay/
+
+### REQ-058 — 기체·강우 감쇠를 경로를 따라 넣는다
+- ID: REQ-058
+- Title: 대기 블록의 기체(ITU-R P.676)와 강우(ITU-R P.838) 감쇠를 다리마다 경로 적분해 raw 진폭에 곱하고, 편파 채널마다 송신·수신 다리의 편파 감쇠를 쓴다
+- Context: 지금 대기 감쇠는 레이더 방정식의 상수 손실 L뿐입니다(A4). X 대역 기체 감쇠는 GEOM0에서 왕복 약 0.1 dB, 강우 10 mm/h(강우 높이 3 km)는 왕복 약 1.5 ~ 1.6 dB이고 수평·수직 편파가 다릅니다(P.838 결합 식, 경로 앙각 45°).
+- Inputs:
+    scene.atmosphere.gases {rho0_gm3}(P.835 연평균 전 지구 기준 대기), scene.atmosphere.rain {rate_mm_h (0, 150], height_m (0, 8000]}, f_c, radar.polarization, 펄스·산란체 기하
+- Outputs:
+    raw 진폭 × 10^{−(A_tx + A_rx)/20}, metadata.atmosphere(기준점의 다리별 감쇠 dB, 편파별)
+- Constraints:
+    정의는 P2-2 제약 "감쇠"입니다. 열잡음에는 곱하지 않습니다. 강우의 지연·산란·탈편파는 넣지 않습니다(P2-A14). 대기 블록이 있으면 radar.loss_db에는 대기 손실을 넣지 않는다고 봅니다(P2-2 제약 "손실 항").
+- Acceptance Criteria:
+    Given 기준 대기의 높이 0, 2, 5, 10 km와 f_c 1.25, 5.4, 9.65 GHz,
+    When  사슬의 기체 비감쇠 γ_gas를 구하면,
+    Then  IF-08의 독립 구현(P.676 Annex 1 선 목록을 사슬과 따로 옮긴 코드) 대비 1 % 안이고, 그 독립 구현이 원문 대조 기록(`evidence_pack/p2_atmosphere/source_check/`: 원문 그림에서 읽은 값 또는 ITU-R 검증 예제)과 5 % 안이다.
+    Given f_c 9.65 GHz, 강우율 1, 10, 50 mm/h, 경로 앙각 0°, 45°, 90°, 편파 H·V,
+    When  사슬의 강우 비감쇠를 구하면,
+    Then  P.838 원문 계수(f_c에서 원문 규칙으로 보간)와 결합 식으로 IF-08이 독립 계산한 값과 10⁻⁶ dB/km 안이다.
+    Given 쌍 10⁴ 표본(REQ-057과 같은 범위, 두 높이 정의)과 ATM1의 대기,
+    When  사슬의 한 다리 감쇠 A를 구하면,
+    Then  같은 높이 정의의 IF-08 독립 수치 적분 대비 0.001 dB 안이다.
+    Given ATM1의 원점 점 표적, 편파 HH, HV, VH, VV,
+    When  대기 있는 raw와 대기 없는 raw를 보상 false로 같이 결상하면,
+    Then  채널마다 피크 세기의 비가 −(A_tx + A_rx)(IF-08 예측, HV·VH는 A_H + A_V)와 0.05 dB 안이다.
+    Given 강우율 0, 강우율 −1, 강우 높이 9000 m, height_m 없는 rain 블록,
+    When  config를 검증하면,
+    Then  차례로 ConfigError("out_of_range") 셋과 ConfigError("missing_required")가 발생한다.
+- Tests:
+    Unit:        tests/unit/test_atmosphere_attenuation.py
+    Integration: tests/integration/test_atmosphere_imaging_integration.py
+    E2E:         tests/e2e/test_atmosphere_polarimetric_e2e.py
+- Evidence:
+    evidence_pack/p2_atmosphere/attenuation/
+    evidence_pack/p2_atmosphere/source_check/
+
+### REQ-059 — 결상·보정의 대기 보상 선택과 측위·σ⁰
+- ID: REQ-059
+- Title: 보상 키가 참이면 BP와 보정이 같은 대기 모델로 지연과 감쇠를 되돌려 측위 ≤ 0.1 화소와 σ⁰ ±0.05 dB를 지키고, 거짓이면 영상 이동과 σ⁰ 편향이 IF-08 예측과 맞는다
+- Context: Q-61. 보상하지 않은 영상은 대기 효과를 측위 오차와 방사 편향으로 보여 주는 용도이고, 보상한 영상은 대기가 있는 장면의 정상 산출물입니다.
+- Inputs:
+    processing.atmosphere_compensation bool(기본 true), ATM0·ATM0F·ATM1S raw
+- Outputs:
+    SLC, σ⁰, metadata.atmosphere.compensation, metadata.model_assumptions의 P2-2 문장(P2-A11 ~ P2-A17, P2-A20), 평가 기록 metrics.atmosphere{표적별 측정·예측 이동(거리·방위 화소), σ⁰ 편향 측정·예측 dB}
+- Constraints:
+    보상은 raw 합성과 같은 모델·같은 매개변수입니다(P2-A17). 보상하면 BP 지연이 τ_vac + (ΔL_tx + ΔL_rx)/c이고, IF-06이 화소마다 왕복 감쇠를 되돌립니다. 미보상 이동 예측은 IF-08이 처리 개구 중심 펄스에서 "진공 거리 = 참 거리 + (ΔL_tx + ΔL_rx)/2"와 "진공 거리 변화율 = 참 거리 변화율 + d/dt((ΔL_tx + ΔL_rx)/2)"를 격자 면 위에서 풀어 구합니다. 미보상 측정의 칩 중심은 그 예측 위치입니다.
+- Acceptance Criteria:
+    Given ATM0와 ATM0F, 보상 true,
+    When  결상하면,
+    Then  표적 피크가 참 위치에서 ≤ 0.1 화소이다.
+    Given ATM0와 ATM0F, 보상 false,
+    When  결상하면,
+    Then  표적마다 피크 이동(거리·방위)이 IF-08 예측과 0.1 화소 안이고, ATM0 중앙 표적의 거리 이동이 ≥ 5 화소이다(대기가 실제로 들어갔다는 대조).
+    Given ATM1S, 편파 HH와 VV, 보상 true,
+    When  결상·보정하면,
+    Then  면 안 평균 σ⁰(IF-08 면 마스크: 경계에서 3 해상도 단위 안쪽)가 대기 없는 같은 장면 대비 ±0.05 dB이다.
+    Given 같은 장면, 보상 false,
+    When  결상·보정하면,
+    Then  면 안 평균 σ⁰ 편향이 IF-08 예측(화소별 −(A_tx + A_rx)의 면 평균)과 ±0.05 dB 안이다.
+    Given ATM0, 보상 true와 false,
+    When  산출물을 쓰면,
+    Then  metadata.atmosphere가 모델·매개변수·보상 여부·기준점 초과 경사거리·다리별 감쇠를 담고, metadata.model_assumptions에 P2-2 문장이 있으며, 대기 블록 없는 실행의 metadata에는 atmosphere가 없다.
+- Tests:
+    Unit:        N/A — 보상 동작은 결상·보정을 거쳐야 판정됨(BP·보정의 단위 시험은 UF 설계에서 둠)
+    Integration: tests/integration/test_atmosphere_imaging_integration.py
+    E2E:         tests/e2e/test_atmosphere_polarimetric_e2e.py
+- Evidence:
+    evidence_pack/p2_atmosphere/imaging/
+
+### REQ-060 — stop-and-go와 직선 경로 근사의 예산
+- ID: REQ-060
+- Title: 등속 왕복 근사(P2-A10)의 오차를 P2-1 비행의 가속도로, 직선 경로와 닫힌 식 근사(P2-A12)의 오차를 기준 광선 추적과 타원체 직선 적분으로 정량해 기록하고 한계 안에 둔다
+- Context: Q-64. stop-and-go는 P0의 exact 지연(등속 왕복, 펄스 내 이동)과 REQ-022 예산으로 다뤄집니다. P2-1의 선회·난류는 가속도가 있어 등속 왕복이 근사가 됩니다. 최대 경사 45° 선회(가속도 9.81 m/s²), 경사거리 50 km에서 수신 다리 위치 차는 약 5.5·10⁻⁷ m, X 대역 위상 약 1.1·10⁻⁴ rad로 추정합니다(P2-A16). 광선 휨은 Fermat 원리상 광경로에 2차 크기로만 들어갑니다(P2-A12).
+- Inputs:
+    TURB0A, TURN0, 각 장면의 판정 점 다섯(TURB0A는 격자 네 모서리·중심), ATM0·ATM0F 기하와 고도 500 ~ 15,000 m·경사거리 ≤ 50 km의 격자
+- Outputs:
+    reports/geometry/approximation_budget.json에 더하는 행: {장면, 판정 점, 등속 왕복 대 생성 궤적 왕복의 펄스별 위상 차 최대 rad·선형 맞춤 뒤 잔류 위상 rad·이동 화소, 직선 대 휨 광선의 광경로 차 m·이동 화소, 닫힌 식 대 타원체 직선 적분의 차 m}
+- Constraints:
+    동작은 바꾸지 않습니다. 생성 궤적 왕복의 수신 위치는 생성 표본의 3차 Hermite 보간입니다(IF-08 독립 계산). 기준 광선 추적은 구면 성층 매질의 Snell 불변량(n r sin z = 상수)입니다. 거리 이동의 화소 수는 지거리로 투영한 뒤(경사거리 이동 / sin θ_i) 지거리 격자 간격으로 나눕니다. 경사거리 화소는 지거리 격자 간격 × sin θ_i입니다. 지금 UF-05-09 예산이 경사거리 이동을 지면 격자 간격으로 바로 나누는 것은 이 규칙으로 고칩니다.
+- Acceptance Criteria:
+    Given TURB0A와 TURN0의 판정 점,
+    When  예산을 계산하면,
+    Then  잔류 위상이 π/8 rad 이하이고 이동이 0.1 화소 이하이며, 값이 approximation_budget.json에 기록된다.
+    Given TURN0의 판정 점,
+    When  펄스별 위상 차 최대를 계산하면,
+    Then  IF-08 해석 추정(2π/λ · |û · ½ a τ²|, a = 선회 구심 가속도, û = 시선 단위 벡터, τ = 왕복 시간)과 ±20 % 안이다(예산 계산이 실제로 가속도를 본다는 대조).
+    Given ATM0·ATM0F와 고도·경사거리 격자,
+    When  직선 경로와 기준 광선 추적의 광경로를 비교하고, 닫힌 식과 타원체 직선 적분을 비교하면,
+    Then  광선 휨 차가 경사거리 화소의 0.1 이하이고, 두 차가 approximation_budget.json에 기록된다.
+- Tests:
+    Unit:        tests/unit/test_stop_and_go_budget.py
+    Integration: tests/integration/test_atmosphere_imaging_integration.py
+    E2E:         N/A — 예산은 기하 계산이라 장면 사슬이 필요 없음
+- Evidence:
+    reports/geometry/approximation_budget.json
+
 ## Non-Functional Requirements
 
 ### REQ-020 — PSF 정확도, 전 대역 (Accuracy)
@@ -1872,4 +2011,33 @@
     E2E:         N/A — 통합 시험이 장면 실행을 포함함
 - Evidence:
     evidence_pack/p2_platform/regression/
+    reports/performance/
+
+### REQ-061 — P2-2 회귀 불변, CPU/GPU 등가와 시간 기록 (Regression, Performance)
+- ID: REQ-061
+- Title: P2-2 키를 쓰지 않은 config는 P2-1 결과와 비트 동일하고, 대기 장면은 CPU/GPU가 등가이며, 대기 계산 시간을 기록한다
+- Context: 새 전파 경로가 기존 장면을 바꾸면 안 되고(REQ-056과 같은 방침), GPU 경로도 같은 결과를 내야 합니다(REQ-023). 시간 상한 대신 기록을 둡니다(Q-34).
+- Inputs:
+    회귀: REQ-056 회귀 장면 전부와 P2-1 기준 장면 ATT0, CRAB0, TURB0A, CURV0. 해시는 P2-2 코드 변경 전에 기록
+    등가: ATM0(보상 true·false), ATM1(HH, HV), ATM1S(VV, 보상 true), run.backend ∈ {cpu, gpu}(gpu_fallback = forbid)
+- Outputs:
+    회귀 기록 evidence_pack/p2_atmosphere/regression/, reports/performance/p2_atmosphere.json: {장면, backend, 측정 환경, 단계별 시간 s(대기 경로 계산·합성·결상·보정), 최대 호스트 메모리 B, 최대 GPU 메모리 B}
+- Constraints:
+    시간 상한은 두지 않습니다. 메모리는 기준 하드웨어 8 GB(REQ-024) 안입니다.
+- Acceptance Criteria:
+    Given 회귀 config 전부,
+    When  P2-2 코드로 실행하면,
+    Then  산출물에 있는 raw·SLC·σ⁰ 각각의 sha256과 GEOREG0 정답 지도 다섯의 sha256이 변경 전 기록과 모두 같다.
+    Given 등가 config 각각,
+    When  CPU와 GPU로 실행하고 GPU를 한 번 더 실행하면,
+    Then  ‖SLC_gpu − SLC_cpu‖ / ‖SLC_cpu‖ ≤ 1e-4이고, ATM1S의 면 안 평균 σ⁰가 두 백엔드에서 0.01 dB 안이며, GPU 두 실행의 raw·SLC sha256이 같다.
+    Given 등가 config 각각,
+    When  실행하면,
+    Then  p2_atmosphere.json에 위 항목이 모두 기록되고 최대 호스트 메모리가 8 GB 이하이다.
+- Tests:
+    Unit:        N/A — 회귀·등가·성능은 장면 실행에서만 의미가 있음
+    Integration: tests/integration/test_p22_regression_integration.py
+    E2E:         N/A — 통합 시험이 장면 실행을 포함함
+- Evidence:
+    evidence_pack/p2_atmosphere/regression/
     reports/performance/

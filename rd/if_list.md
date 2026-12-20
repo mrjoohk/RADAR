@@ -296,7 +296,7 @@
     진폭 A = √(Pt·G²·λ²·σ_eff/((4π)³·R⁴·L)), G = G0·sinc²(L_a·sinφ/λ)·sinc²(H_a·sinθ'/λ), G0 = 4π·L_a·H_a/λ². 신호 = Σ A·s(t−τ)·exp(−j2π·f_c·τ + j·phase0).
     raw는 수신기 대역 필터 H_rx를 거친 대역 제한 신호입니다(A10). 해석식을 표본 시각에서 바로 평가하면 대역 밖 chirp 성분이 접혀 약 −36 dB의 앨리어싱이 생기므로 truth로 쓰지 않습니다(review_docs/261128_raw_synthesis_acceleration_survey.md §3.2).
     시선 벡터·σ_eff·안테나 각도는 그 펄스의 실제 플랫폼 위치에서 구합니다(대표 위치 하드코딩 경로 없음).
-    raw 지연은 합성 방식과 무관하게 항상 exact입니다. 왕복 중 이동(송신·수신 시각의 플랫폼 위치)과 펄스 내 이동을 함께 포함하고, 지연 함수는 τ0와 τ̇를 돌려주며 에코는 s(t − τ(t)), τ(t) = τ0 + τ̇·(t − t_k − τ0)로 평가합니다. stop-and-go 선택은 IF-05에만 있습니다.
+    raw 지연은 합성 방식과 무관하게 항상 exact입니다. 왕복 중 이동(송신 시각의 위치·속도로 등속 외삽한 수신 위치, P2-A10)과 펄스 내 이동을 함께 포함하고, 지연 함수는 τ0와 τ̇를 돌려주며 에코는 s(t − τ(t)), τ(t) = τ0 + τ̇·(t − t_k − τ0)로 평가합니다. stop-and-go 선택은 IF-05에만 있습니다.
     **합성 방식 교체 경계:** raw 합성은 `RawSynthesizer` 플러그인이 수행합니다. 기본 제공 방식은 `direct`(파형 해석식을 os_factor ≥ 16배 과표본으로 직접 평가 → H_rx → 데시메이션, 기준)와 `impulse_fft`(대역 제한 분수 지연 커널로 복소 임펄스 배치 → 파형 스펙트럼 S(f)·H_rx(f) 곱, 기본값)입니다. impulse_fft의 임펄스 배치·FFT는 type-1 NUFFT와 같은 계산입니다. 내장 커널 외에 FINUFFT/cuFINUFFT를 엔진으로 고를 수 있습니다(params.engine). 둘 다 공통 `PulseContributionSource`(기하·지연·이득·aspect·진폭·게이트)를 씁니다. 새 방식(별도 연구 세션의 결과 등)은 이 도우미를 써도 되고 장면 수준에서 자체 계산해도 됩니다. 등록 조건은 레지스트리에 이름을 올리는 것과 방식 적합성 시험(`tests/conformance/test_raw_synthesizer.py`, REQ-003)을 통과하는 것입니다. 방식을 바꿔도 IF-01 스키마 골격, 잡음 주입, EchoData, IF-05 이후 계약은 바뀌지 않습니다.
     양방향 이득이 boresight 대비 gate_db 미만인 쌍은 합성에서 제외하고 개수를 synthesis.n_gated_pairs에 기록합니다. 기본 gate_db = null(게이트 없음)입니다. −60 dB 게이트는 raw 에너지의 약 −54 dB를 버려 raw 적합성 기준보다 크고, 주파수 영역 방식에서는 절감 효과도 작기 때문입니다.
     잡음 분산 = k·T0·F·f_s, 펄스 행 순서로 호스트 rng_noise에서 생성합니다. enable=false이면 raw는 잡음 없는 합성 결과와 바이트 단위로 같습니다.
