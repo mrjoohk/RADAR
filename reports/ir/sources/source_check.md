@@ -1,6 +1,6 @@
 # 식 출처 대조: 태양 위치, 굴절, 적위 기준, 대류 계수, 하늘 장파
 
-Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석 추가)
+Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석, Passman–Larmore 표의 Beer 꼴, Kimball 반구 환산 추가)
 관련: A10, A14, REQ-004, REQ-043, UF-03-01 solar_position, UF-10-06 evaluate_solar, UF-05-02 열 강제력
 자료: `evidence_pack/ir/source_check/` (`check_solar.py`, `solar_check.json`)
 
@@ -23,6 +23,7 @@ Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 �
 | Swinbank(1963) | 초록(OpenAlex에 실린 출판사 초록, 2026-12-20) | R = 5.31×10⁻¹⁴·T⁶ mW·cm⁻²(= 5.31×10⁻¹³·T⁶ W/m²), 확률 오차 0.5 mW·cm⁻² 미만 | 초록 확인 |
 | Idso 8–14 µm 식의 뜻 | Buckley 외 1999(arXiv astro-ph/9810496, 4.2절 식 3), Flerchinger 외 2009 표 2(Kimball 1982 꼴), Idso 1981 초록 | 천정 방사율(반구 아님), e는 mb. kPa 꼴은 계수 2.98×10⁻⁶(Flerchinger 표에서 확인). Kimball 꼴은 이 값을 ε8z로 적고 반구 창 투과율을 1 − ε8z·(1.4 − 0.4·ε8z)로 바꿔 씀 → 천정 값으로 쓰는 것과 맞음. 초록은 천정·반구를 밝히지 않음. 같은 논문의 영국 수정식(식 4)은 글("약 10 % 낮춤")과 계산 결과가 맞지 않아 쓰지 않음(2026-12-20) | 2차 확인 |
 | 수증기 연속 흡수(8–14 µm) | NASA TP 1357(1979) 18쪽 식 10–11(McClatchey & D'Agati 인용) | C_s = (4.18 + 5578·e^{−7.87×10⁻³ν})·e^{1800(1/T − 1/296)}, C_N = 0.002·C_s, (pr-cm)⁻¹·atm⁻¹. 그날 습도에서 Passman–Larmore 표의 10–10.5 µm 흡수와 같은 크기 → 표에 이미 들어 있다고 보고 **더하지 않음**(2026-12-19) | 2차 확인 |
+| Passman–Larmore 표의 흡수량 의존 | Minkina & Klecha 2016 표 1·2(재수록, CC BY) | 수증기 0.2–20 mm, CO₂ 0.2–20 km에서 단위 양당 −ln t가 일정 → Beer 꼴. 습도 비례(REQ-042)와 경사 경로 1/cos θ가 표와 맞음. 선 포화는 표로 알 수 없음(2026-12-20) | 재수록 확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
 
@@ -184,7 +185,17 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
   - 창 투과율 τ8 = 1 − ε8z·(1.4 − 0.4·ε8z). 반구로 받는 구름 몫에 쓰는 값이라, ε8z를 천정 값으로 보고 반구로 바꾸는 꼴입니다. 글에는 z의 뜻이 적혀 있지 않아 이것은 해석입니다.
 - 결론: Buckley 외 1999의 "천정" 기술과 Kimball 꼴이 서로 맞습니다. 앞의 비교(모델 천정 방사율 대 Idso) 방식은 그대로 둡니다.
 
-**곁에서 본 것:** Kimball의 환산으로 모델 천정 방사율(밤 0.42)을 반구로 바꾸면 0.51입니다. 모델의 반구 값은 파장마다 확산 인자 1.66을 써서 0.58입니다. 파장별 환산과 띠 평균 경험식의 차로 보이지만, 나눠 재지 않았습니다.
+**곁에서 본 것(2026-12-20에 재었음):** Kimball의 환산으로 모델 천정 방사율(밤 0.42)을 반구로 바꾸면 0.51입니다. 모델의 반구 값은 파장마다 확산 인자 1.66을 써서 0.58입니다. 이 차를 `sky_sensitivity.md`의 "반구 환산" 절에서 쟀습니다.
+- Kimball 외 1982 초록(OpenAlex)은 구름 몫이 "8–14 µm 창"을 지나 내려온다고 보고, 창 투과율을 앞선 맑은 하늘 식에서 가져온다고만 적습니다. 1.4 − 0.4·ε8z 꼴이 어떤 측정에서 나왔는지는 초록에 없습니다.
+- Berdahl & Martin 1982(LBL-15367, eScholarship 스캔본)도 읽었습니다. 광대역 맑은 하늘 방사율의 이슬점 식이고(천정각 0–80°의 복사를 가중 합해 반구 값을 만듦), 창 대역의 천정·반구 관계는 싣지 않아 이번 대조에는 쓰지 못했습니다.
+
+## 9. Passman–Larmore 표의 흡수량 의존 (REQ-042, REQ-043)
+
+**원문:** Minkina & Klecha 2016(JSSS 5, 17–23, CC BY 3.0) 표 1·2. Gaussorgues 1994를 거쳐 Passman & Larmore 1956의 표를 옮긴 것입니다. 수증기는 가강수량 0.2–20 mm, CO₂는 거리 0.2–20 km의 투과율이 7.5–13 µm에 있습니다(전문 XML에서 읽음, 2026-12-20).
+
+**확인:** 단위 양당 −ln(투과율)이 양과 무관합니다. 10 µm 수증기 0.0124/mm(1 mm 미만은 반올림 탓으로 0.010–0.012), 7.5 µm 0.27/mm, 12.5 µm CO₂ 0.066/km입니다(`evidence_pack/ir/sky_sensitivity/hemispheric_conversion.json`의 beer_check). 표가 Beer 법칙 꼴로 만들어졌다는 뜻입니다.
+
+**irsim:** 시연은 표의 10 mm 열과 1 km 열만 씁니다. 표가 Beer 꼴이므로 다른 양·경사 경로로 늘리는 방식(REQ-042의 습도 비례, 하늘의 1/cos θ)은 표와 어긋나지 않습니다. 반대로 실제 대기에서 강한 선이 포화해 경사 경로의 흡수가 덜 느는지는 이 표로는 알 수 없습니다.
 
 ## 바꾼 것
 
@@ -215,7 +226,8 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Roberts, Selby, Biberman(1976): DTIC가 2026-12-20에도 점검 중이었습니다(HTML판 ADA025377이 있음).
 - Passman & Larmore(1956): RAND 저자 목록에 없고 사본을 찾지 못했습니다. 연속 흡수가 표에 들어 있는지는 여전히 원문으로 확인해야 합니다.
 - Idso(1981) 본문: 초록만 읽었습니다.
-- 2026-12-20 확인을 마친 것: NREL 표 A5.1(원문), Swinbank 초록, Idso 식의 천정 해석(2차 출처 둘)
+- Kimball 외(1982) 본문: 1.4 − 0.4·ε8z 환산의 근거. 초록만 읽었습니다.
+- 2026-12-20 확인을 마친 것: NREL 표 A5.1(원문), Swinbank 초록, Idso 식의 천정 해석(2차 출처 둘), Passman–Larmore 표의 Beer 꼴(Minkina & Klecha 표 1·2)
 
 ## 출처
 
@@ -230,6 +242,9 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - NREL/TP-560-34302(2008 개정): https://docs.nlr.gov/docs/fy08osti/34302.pdf
 - Idso(1981) 초록: https://api.openalex.org/works/doi:10.1029/WR017i002p00295
 - Flerchinger 외(2009) 사본: https://opus.lib.uts.edu.au/bitstream/10453/12351/1/2008006445OK.pdf
+- Kimball 외(1982) 초록: https://api.openalex.org/works/doi:10.1029/WR018i004p00931
+- Berdahl & Martin(1982), LBL-15367: https://escholarship.org/uc/item/3d17x714
+- Minkina & Klecha(2016) 전문 XML: https://jsss.copernicus.org/articles/5/17/2016/jsss-5-17-2016.xml
 - Palyvos(2008) 리뷰 사본(본문 열리지 않음, 표 내용은 검색 요약): https://www.scribd.com/document/367609908/palyvos2008-pdf
 - NASA TP 1357(1979), 18쪽: https://ntrs.nasa.gov/citations/19790005436
 - Roberts, Selby, Biberman(1976) 초록: https://opg.optica.org/abstract.cfm?URI=ao-15-9-2085

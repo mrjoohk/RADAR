@@ -1,0 +1,193 @@
+{
+ "note": "8-12 um, Planck-weighted at the air temperature; see the module docstring for each column",
+ "lapse_k_per_km": 6.5,
+ "tropopause_km": 11.0,
+ "frames": [
+  {
+   "time_utc": "2026-06-11T15:00:00Z",
+   "hour_kst": 0,
+   "t_air_k": 288.69,
+   "w_mm": 27.57,
+   "zenith_model": 0.4167,
+   "hemi_model": 0.5824,
+   "hemi_exact_iso": 0.5738,
+   "zenith_lapse": 0.3366,
+   "hemi_lapse": 0.4795,
+   "hemi_kimball": 0.5139,
+   "d_eff_kimball": 1.3567,
+   "idso_zenith": 0.5676,
+   "idso_hemi_kimball": 0.6657,
+   "idso_hemi_166": 0.7402
+  },
+  {
+   "time_utc": "2026-06-11T18:00:00Z",
+   "hour_kst": 3,
+   "t_air_k": 288.06,
+   "w_mm": 27.79,
+   "zenith_model": 0.4186,
+   "hemi_model": 0.5846,
+   "hemi_exact_iso": 0.5758,
+   "zenith_lapse": 0.3381,
+   "hemi_lapse": 0.4811,
+   "hemi_kimball": 0.516,
+   "d_eff_kimball": 1.3564,
+   "idso_zenith": 0.579,
+   "idso_hemi_kimball": 0.6765,
+   "idso_hemi_166": 0.7509
+  },
+  {
+   "time_utc": "2026-06-11T21:00:00Z",
+   "hour_kst": 6,
+   "t_air_k": 289.32,
+   "w_mm": 27.54,
+   "zenith_model": 0.4166,
+   "hemi_model": 0.5823,
+   "hemi_exact_iso": 0.5737,
+   "zenith_lapse": 0.3368,
+   "hemi_lapse": 0.4797,
+   "hemi_kimball": 0.5138,
+   "d_eff_kimball": 1.3567,
+   "idso_zenith": 0.5611,
+   "idso_hemi_kimball": 0.6596,
+   "idso_hemi_166": 0.734
+  },
+  {
+   "time_utc": "2026-06-12T00:00:00Z",
+   "hour_kst": 9,
+   "t_air_k": 295.53,
+   "w_mm": 23.56,
+   "zenith_model": 0.3794,
+   "hemi_model": 0.5392,
+   "hemi_exact_iso": 0.5342,
+   "zenith_lapse": 0.3068,
+   "hemi_lapse": 0.4459,
+   "hemi_kimball": 0.4736,
+   "d_eff_kimball": 1.3618,
+   "idso_zenith": 0.4371,
+   "idso_hemi_kimball": 0.5355,
+   "idso_hemi_166": 0.6055
+  },
+  {
+   "time_utc": "2026-06-12T03:00:00Z",
+   "hour_kst": 12,
+   "t_air_k": 298.71,
+   "w_mm": 23.4,
+   "zenith_model": 0.3783,
+   "hemi_model": 0.5379,
+   "hemi_exact_iso": 0.533,
+   "zenith_lapse": 0.307,
+   "hemi_lapse": 0.4462,
+   "hemi_kimball": 0.4724,
+   "d_eff_kimball": 1.362,
+   "idso_zenith": 0.4182,
+   "idso_hemi_kimball": 0.5156,
+   "idso_hemi_166": 0.5843
+  },
+  {
+   "time_utc": "2026-06-12T06:00:00Z",
+   "hour_kst": 15,
+   "t_air_k": 299.42,
+   "w_mm": 22.51,
+   "zenith_model": 0.3695,
+   "hemi_model": 0.5273,
+   "hemi_exact_iso": 0.5234,
+   "zenith_lapse": 0.2995,
+   "hemi_lapse": 0.4376,
+   "hemi_kimball": 0.4626,
+   "d_eff_kimball": 1.3631,
+   "idso_zenith": 0.4018,
+   "idso_hemi_kimball": 0.498,
+   "idso_hemi_166": 0.5655
+  },
+  {
+   "time_utc": "2026-06-12T09:00:00Z",
+   "hour_kst": 18,
+   "t_air_k": 297.12,
+   "w_mm": 21.97,
+   "zenith_model": 0.3636,
+   "hemi_model": 0.5203,
+   "hemi_exact_iso": 0.5169,
+   "zenith_lapse": 0.2936,
+   "hemi_lapse": 0.4306,
+   "hemi_kimball": 0.4561,
+   "d_eff_kimball": 1.3638,
+   "idso_zenith": 0.4041,
+   "idso_hemi_kimball": 0.5004,
+   "idso_hemi_166": 0.5682
+  },
+  {
+   "time_utc": "2026-06-12T12:00:00Z",
+   "hour_kst": 21,
+   "t_air_k": 291.42,
+   "w_mm": 24.51,
+   "zenith_model": 0.3881,
+   "hemi_model": 0.5494,
+   "hemi_exact_iso": 0.5436,
+   "zenith_lapse": 0.3128,
+   "hemi_lapse": 0.4527,
+   "hemi_kimball": 0.4831,
+   "d_eff_kimball": 1.3606,
+   "idso_zenith": 0.4793,
+   "idso_hemi_kimball": 0.5791,
+   "idso_hemi_166": 0.6514
+  }
+ ],
+ "beer_check": {
+  "amounts": [
+   0.2,
+   0.5,
+   1,
+   2,
+   5,
+   10,
+   20
+  ],
+  "minus_ln_t_per_unit": {
+   "h2o_7.5um_per_mm": [
+    0.2723,
+    0.2693,
+    0.2718,
+    0.2706,
+    0.271,
+    0.2718,
+    null
+   ],
+   "h2o_10.0um_per_mm": [
+    0.01,
+    0.012,
+    0.0121,
+    0.0127,
+    0.0124,
+    0.0124,
+    0.0124
+   ],
+   "h2o_12.5um_per_mm": [
+    0.015,
+    0.014,
+    0.0141,
+    0.0137,
+    0.0139,
+    0.0138,
+    0.0138
+   ],
+   "co2_9.5um_per_km": [
+    0.0351,
+    0.0343,
+    0.0336,
+    0.0336,
+    0.0344,
+    0.0335,
+    0.0335
+   ],
+   "co2_12.5um_per_km": [
+    0.0654,
+    0.065,
+    0.0661,
+    0.0656,
+    0.066,
+    0.066,
+    0.0658
+   ]
+  }
+ }
+}

@@ -76,7 +76,16 @@ def solve_k(col: np.ndarray, w: np.ndarray, target: float) -> float:
     return math.sqrt(lo * hi)
 
 
-def patched_build(record: dict, targets: list[float]):
+def idso_k(targets: list[float]):
+    """k per frame so that the zenith emissivity equals targets[frame] (the idso case)."""
+    return lambda frame, col, b_air: solve_k(col, b_air, targets[frame])
+
+
+def patched_build(record: dict, k_of, tag: str = "idso", label: str = "sky scaled to Idso 1981"):
+    """The model's build, with the sky's emission term recomputed from the column times k_of(frame, col, B(T_air)).
+
+    record[frame] gets the model's and the scaled sky's zenith and hemispheric emissivity (keys *_model, *_<tag>).
+    """
     def build(values, grid, h_sensor_m, theta_v_range, suns, log=None, t_air_frames=None, dhi_frames=None,
               humidity_frames=None):
         m = ORIG_BUILD(values, grid, h_sensor_m, theta_v_range, suns, log, t_air_frames=t_air_frames,
@@ -105,15 +114,15 @@ def patched_build(record: dict, targets: list[float]):
                 col = col + bm * float(src["mixed_scale_height_m"])
             ta = t_air[frame] if isinstance(t_air, list) else t_air
             b_air = planck_radiance(grid.lam_m, np.array([ta]))[0]
-            k = solve_k(col, b_air, targets[frame])
+            k = k_of(frame, col, b_air)
             add = math.pi * (np.exp(-DIFFUSIVITY * col) - np.exp(-DIFFUSIVITY * k * col)) * b_air
             record[frame] = {"t_air_k": ta, "k": k, "zenith_model": zenith_emissivity(col, b_air),
-                             "zenith_idso": zenith_emissivity(col, b_air, k),
+                             f"zenith_{tag}": zenith_emissivity(col, b_air, k),
                              "hemispheric_model": zenith_emissivity(DIFFUSIVITY * col, b_air),
-                             "hemispheric_idso": zenith_emissivity(DIFFUSIVITY * col, b_air, k)}
+                             f"hemispheric_{tag}": zenith_emissivity(DIFFUSIVITY * col, b_air, k)}
             return AtmosphereState(st.tau_v, st.l_path, st.tau_s, ro(np.asarray(st.e_sky) + add))
 
-        return type(m)(m.kind, {**src, "experiment": "sky scaled to Idso 1981"}, frame_state, m.table)
+        return type(m)(m.kind, {**src, "experiment": label}, frame_state, m.table)
     return build
 
 
@@ -143,7 +152,7 @@ def main():
         w = work / case
         w.mkdir(parents=True, exist_ok=True)
         tank(w / "tank.obj")
-        runmod.build_atmosphere_model = patched_build(record, targets) if case == "idso" else ORIG_BUILD
+        runmod.build_atmosphere_model = patched_build(record, idso_k(targets)) if case == "idso" else ORIG_BUILD
         try:
             r = run_ir_scenario(config(BAND, w), w / BAND)
         finally:
