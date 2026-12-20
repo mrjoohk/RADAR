@@ -4,6 +4,8 @@ Date: 2026-12-19 (2026-12-20 CO₂ 고도 척도, 반구 환산, 밤에 남는 �
 관련: A6, REQ-007(대기), REQ-042(프레임 습도), REQ-043(CO₂ 고도 척도), UF-06-03·05 균질 대기, `atmosphere_sources.md`의 하늘 복사 대조
 자료: `evidence_pack/ir/sky_sensitivity/` (`run_sky_sensitivity.py`·`sensitivity.json`, `continuum_check.py`·`continuum_check.json`, `idso_gap.py`·`idso_gap.json`, `hemispheric_conversion.py`·`hemispheric_conversion.json`, `run_hemispheric.py`·`hemispheric.json`, `night_residual.py`·`night_residual.json`)
 
+항목별 크기와 영상 영향, 정해지는 조건을 한 표로 모은 것은 `sky_uncertainty.md`(2026-12-21)에 있습니다.
+
 ## 문제
 
 하늘 장파는 두 곳에서 따로 옵니다.
