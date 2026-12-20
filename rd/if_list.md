@@ -9,11 +9,12 @@
 > P1-4 확장(2026-12-14): REQ-037 ~ REQ-042(장면 정답 데이터 경로)를 새 IF-11(지리 자료 → 장면 메시 표적)과 IF-12(장면 정답 지도), 기존 IF의 선택 필드·새 UF로 더했습니다. IF-11은 IF-01 검증 중에 불려 파일 오류를 ConfigError로 내고, 결과를 기존 building 표적과 지형 메시 표적으로 펼쳐 P1-1 경로(IF-03, IF-10)를 그대로 씁니다. IF-12는 IF-10과 독립으로 정답 지도를 계산합니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-4 절과 `rd/clarification_log.md` Q-38 ~ Q-45입니다. geo 표적이 없는 config는 IF-11·IF-12를 부르지 않으므로 P1-1과 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-14에 있습니다.
 > P1-5 확장(2026-12-17): REQ-043 ~ REQ-049(체적 산란과 수면 산란)를 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 체적 부산란체와 수관 감쇠는 IF-03이 궤적과 무관한 행 필드로 만들고, IF-04가 펄스마다 시선으로 평가합니다(패턴과 같은 자리). 토지 피복 판독은 IF-11, 정답 지도의 식생·물은 IF-12가 맡습니다. 근거는 `rd/assumptions_and_constraints_p1.md` P1-5 절과 `rd/clarification_log.md` Q-48 ~ Q-54입니다. 체적 표적·bragg_wind 면·land_cover가 없는 config는 P1-4와 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-17에 있습니다.
 > P2-1 확장(2026-12-18): REQ-050 ~ REQ-056(지구 곡률, 항공기 기동·난류 궤적, 자세와 안테나 지향)을 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 궤적·자세·안테나 축은 IF-02가 PlatformState의 선택 필드로 만들고, IF-04(이득)·IF-05(처리 개구)·IF-06(보정)이 같은 축과 같은 빔 중심 규칙을 씁니다. 비행 계획은 IF-01이 검증 중에 IF-02 생성기를 불러 만듭니다(P1-4의 IF-11과 같은 원칙). 근거는 `rd/assumptions_and_constraints_p2.md`와 `rd/clarification_log.md` Q-56 ~ Q-59입니다. 새 키가 없거나 attitude.antenna = velocity인 straight_line·external config는 P1-5와 비트 동일합니다. 설계 결정은 §검토 이력 2026-12-18에 있습니다.
+> P2-2 확장(2026-12-20): REQ-057 ~ REQ-061(대류권 초과 지연, 기체·강우 감쇠, 결상·보정의 대기 보상, stop-and-go와 직선 경로 근사의 예산)을 기존 IF의 선택 필드와 새 UF로 더했습니다. 새 IF는 없습니다. 대기 모델은 IF-04의 공유 UF(`radarsim/atmosphere.py`, UF-04-18 ~ UF-04-25)이고, IF-01이 검증 중에 한 번 만들어 DerivedQuantities.atmosphere에 둡니다. IF-04(raw), IF-05(BP 보상), IF-06(보정 보상), IF-07(metadata)이 같은 모델과 같은 식을 씁니다. 근거는 `rd/assumptions_and_constraints_p2.md` P2-2 절과 `rd/clarification_log.md` Q-61 ~ Q-66입니다. scene.atmosphere가 없는 config는 P2-1과 비트 동일합니다(UF-05-09의 화소 환산 수정은 예산 기록만 바꿈). 설계 결정은 §검토 이력 2026-12-20에 있습니다.
 
 ## 공통 규약 (모든 IF에 적용)
 
 - **단위:** SI. config의 각도는 deg로 받고 내부에서는 rad로 씁니다. 전력 W, 진폭 √W, RCS m², σ⁰·β⁰는 선형 m²/m²(산출물은 dB).
-- **좌표계:** 장면 원점 접평면 ENU(x = East, y = North, z = Up), `EnuFrame(lat0_deg, lon0_deg, h0_m)`, 타원체 WGS84. 1단계의 모든 기하 계산은 이 ENU 안에서 합니다(A3). P2-1(2026-12-18): 계산 좌표는 그대로 ENU입니다. 측지·ECEF 상태 벡터(IF-02), 비행 계획(IF-02), earth_curvature 표적·격자(IF-03·IF-05)는 UF-06-04와 같은 WGS84 정확 변환으로 ENU에 옮깁니다. 자세는 항공기 위치의 측지 NED 기준입니다.
+- **좌표계:** 장면 원점 접평면 ENU(x = East, y = North, z = Up), `EnuFrame(lat0_deg, lon0_deg, h0_m)`, 타원체 WGS84. 1단계의 모든 기하 계산은 이 ENU 안에서 합니다(A3). P2-1(2026-12-18): 계산 좌표는 그대로 ENU입니다. 측지·ECEF 상태 벡터(IF-02), 비행 계획(IF-02), earth_curvature 표적·격자(IF-03·IF-05)는 UF-06-04와 같은 WGS84 정확 변환으로 ENU에 옮깁니다. 자세는 항공기 위치의 측지 NED 기준입니다. P2-2(2026-12-20): 대기 모델의 높이 h는 시뮬레이션 세계의 높이입니다. earth_curvature가 없으면 h = h0 + z(ENU), 있으면 UF-06-04로 구한 측지(WGS84 타원체) 높이이고, 점의 상향 단위벡터는 각각 (0, 0, 1)과 타원체 법선입니다(UF-04-22).
 - **수치 정밀도:** 위치·거리·지연·위상·누적기는 float64/complex128. 저장 산출물만 complex64/float32.
 - **오류 표현(통일):** 실패는 예외로만 알립니다. 반환 코드나 None으로 실패를 알리지 않습니다. 기반형은 `RadarSimError(code: str, key: str | None, detail: str)`이고, IF별 하위형은 다음과 같습니다.
 
@@ -32,7 +33,7 @@
   | `TruthMapError` | IF-12 (2026-12-14) | `map: str`(어느 지도에서 난 내부 불변식 위반인지) |
 
 - **경고(통일):** 진행 가능한 이상은 `RunLog.warn(code: str, detail: str)`로 기록하고 metadata.json의 `warnings`에 남깁니다. 표준출력에만 찍고 넘어가는 경로는 없습니다. 경고 코드: `SCATTERERS_OUTSIDE_WINDOW`, `TAYLOR_NBAR_LOW`, `GPU_FALLBACK`, `EMPTY_SCENE`, `DB_FLOOR_APPLIED`, `DELAY_MODEL_EXACT`, `GRID_SURFACE_HEIGHT_MISMATCH`, `WORKERS_CAPPED`(메모리 예산으로 작업자 수를 줄임, 2026-12-01 추가), `BASELINE_ABOVE_CRITICAL`(촬영 쌍의 B⊥가 임계 기선 이상. IF-08 쌍 평가가 pair_metrics.json의 warnings에 기록, 2026-12-05 추가), `DIELECTRIC_EXTRAPOLATED`(유전율 모델을 자료 범위 밖 주파수에 씀: 토양 f_c < 1.4 GHz, 물 f_c ≥ 8 GHz), `OH_KL_OUTSIDE_DATA`(Oh 면의 kl이 자료 범위 [2.6, 19.7] 밖, 2026-12-07 추가), `OH_MV_OUTSIDE_DATA`(Oh 면 토양 m_v가 자료 범위 [0.09, 0.31] 밖), `OH_LOW_INCIDENCE`(Oh 면 θ_loc 최솟값 20° 미만), 2026-12-08 Q-28 추가(코드 `errors.WARNING_CODES`와 맞춤, 감사 F-152). P1-1(2026-12-10) 추가: `MESH_SKIPPED_STATEMENTS`(OBJ에서 읽지 않은 문장 개수, IF-01), `MESH_NORMAL_MISMATCH`(STL 저장 법선과 감김 법선이 90° 넘게 어긋난 삼각형이 1 % 초과, IF-01), `MESH_FACE_GRAZING`(메시 rough 면의 θ_loc가 모델 상한을 넘어 기여를 0으로 둔 블록 비율과 면 id, IF-10). 코드 `errors.WARNING_CODES`에는 구현 때 함께 등록합니다. P2-1(2026-12-18) 추가: `APERTURE_TRUNCATED`(빔 중심 처리 개구가 펄스 범위에 다 들지 않은 화소가 있음. 덮이지 않은 화소 비율과 최소 덮임 비율, IF-05).
-- **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023). P1-3(2026-12-05): config에 `scene.seed`가 있으면 scene 스트림은 `SeedSequence(scene.seed).spawn(2)[0]`, noise 스트림은 `SeedSequence(run.seed).spawn(2)[1]`입니다. scene.seed가 없으면 run.seed를 쓰므로 P0와 같습니다. 촬영 간 변위는 세 번째 스트림 `epoch` = `SeedSequence(scene.epoch.seed).spawn(3)[2]`에서만 뽑습니다. spawn 키가 다르므로 seed 값이 scene·noise와 같아도 다른 스트림입니다. 텍스처와 미세 군집 난수는 scene 스트림에서 뽑습니다. 순서는 표적 목록 순서이고, 한 표적 안에서는 기본 표본(위치·위상) → 텍스처 → 미세 군집입니다. P1-2(2026-12-07): radar.polarization이 있으면 두 스트림을 더합니다. 편파 진폭 스트림 `pol` = `SeedSequence(scene.seed 또는 run.seed).spawn(4)[3]`에서 scattering 면의 최종 점(미세점 포함)마다 φ′, φ″를 뽑습니다. 순서는 표적 목록 순서이고, 표적마다 [n] φ′ → [n] φ″입니다. 채널과 무관하게 항상 둘 다 뽑으므로 polarization만 다른 실행은 같은 φ′·φ″를 씁니다. scene 스트림 소비는 바뀌지 않습니다. 잡음은 채널별 `noise` = `SeedSequence(run.seed).spawn(2)[1].spawn(4)[c]`(c = HH 0, HV 1, VH 2, VV 3)입니다. polarization이 없으면 두 스트림을 만들지 않으며 P1-3과 같습니다. P1-1(2026-12-10): 새 스트림은 없습니다. 메시 rough 면의 부산란체는 scene 스트림에서 표적 목록 순서로 뽑습니다. building은 벽(밑면 변 순서) → 지붕 다각형 순서이고, inline·파일 메시는 삼각형 순서입니다. IF-10은 난수를 쓰지 않습니다. P1-5(2026-12-17): 체적 부산란체가 있으면 스트림 `volume` = `SeedSequence(scene.seed 또는 run.seed).spawn(5)[4]`를 더합니다. 체적 표적(다각형)과 geo 표적의 volume 분류를 표적 목록 순서로 돌며, 다각형은 표적마다, geo는 지형 삼각형 순서로 [n,2] 수평 위치(다각형은 FaceFrame 면 좌표, 삼각형은 무게중심 좌표) → [n] 높이 비율 → [n,2] 쌍극자 방향(cos θ_u ~ U[−1, 1], φ_u ~ U[0, 2π)) → [n] 위상을 뽑습니다. geo에서 volume이 아닌 위치에 떨어진 점은 버리되 난수 소비는 같습니다. scene·pol 스트림 소비는 바뀌지 않으므로, 체적 표적을 같은 id·꼭짓점·ground의 다각형 표적으로 바꾼 config와 기존 행이 비트 동일합니다(REQ-047). P2-1(2026-12-18): flight_plan에 turbulence가 있으면 스트림 `turbulence` = `SeedSequence(run.seed).spawn(6)[5]`를 더합니다(장면 seed가 아니라 run.seed라 반복 촬영 쌍의 난류가 다름). 순서는 돌풍 세 축(대기 속도 앞, 오른쪽, 아래) → 자세 섭동 세 축(롤, 피치, 요)이고, 축마다 정확 이산화의 잡음을 standard_normal((M, n_i))로 한꺼번에 뽑습니다(n_i = 그 축의 상태 수, 0행은 첫 상태). IF-01이 비행 계획을 만들 때 IF-09의 같은 스트림 함수(UF-09-01)를 부릅니다. 다른 스트림 소비는 바뀌지 않습니다.
+- **난수:** 모든 난수는 IF-09가 `numpy.random.SeedSequence(seed).spawn(2)`로 만든 호스트 `Generator(PCG64)` 두 개(`scene`, `noise`)에서만 뽑습니다. 장치 쪽 난수 생성은 없습니다(REQ-004, REQ-023). P1-3(2026-12-05): config에 `scene.seed`가 있으면 scene 스트림은 `SeedSequence(scene.seed).spawn(2)[0]`, noise 스트림은 `SeedSequence(run.seed).spawn(2)[1]`입니다. scene.seed가 없으면 run.seed를 쓰므로 P0와 같습니다. 촬영 간 변위는 세 번째 스트림 `epoch` = `SeedSequence(scene.epoch.seed).spawn(3)[2]`에서만 뽑습니다. spawn 키가 다르므로 seed 값이 scene·noise와 같아도 다른 스트림입니다. 텍스처와 미세 군집 난수는 scene 스트림에서 뽑습니다. 순서는 표적 목록 순서이고, 한 표적 안에서는 기본 표본(위치·위상) → 텍스처 → 미세 군집입니다. P1-2(2026-12-07): radar.polarization이 있으면 두 스트림을 더합니다. 편파 진폭 스트림 `pol` = `SeedSequence(scene.seed 또는 run.seed).spawn(4)[3]`에서 scattering 면의 최종 점(미세점 포함)마다 φ′, φ″를 뽑습니다. 순서는 표적 목록 순서이고, 표적마다 [n] φ′ → [n] φ″입니다. 채널과 무관하게 항상 둘 다 뽑으므로 polarization만 다른 실행은 같은 φ′·φ″를 씁니다. scene 스트림 소비는 바뀌지 않습니다. 잡음은 채널별 `noise` = `SeedSequence(run.seed).spawn(2)[1].spawn(4)[c]`(c = HH 0, HV 1, VH 2, VV 3)입니다. polarization이 없으면 두 스트림을 만들지 않으며 P1-3과 같습니다. P1-1(2026-12-10): 새 스트림은 없습니다. 메시 rough 면의 부산란체는 scene 스트림에서 표적 목록 순서로 뽑습니다. building은 벽(밑면 변 순서) → 지붕 다각형 순서이고, inline·파일 메시는 삼각형 순서입니다. IF-10은 난수를 쓰지 않습니다. P1-5(2026-12-17): 체적 부산란체가 있으면 스트림 `volume` = `SeedSequence(scene.seed 또는 run.seed).spawn(5)[4]`를 더합니다. 체적 표적(다각형)과 geo 표적의 volume 분류를 표적 목록 순서로 돌며, 다각형은 표적마다, geo는 지형 삼각형 순서로 [n,2] 수평 위치(다각형은 FaceFrame 면 좌표, 삼각형은 무게중심 좌표) → [n] 높이 비율 → [n,2] 쌍극자 방향(cos θ_u ~ U[−1, 1], φ_u ~ U[0, 2π)) → [n] 위상을 뽑습니다. geo에서 volume이 아닌 위치에 떨어진 점은 버리되 난수 소비는 같습니다. scene·pol 스트림 소비는 바뀌지 않으므로, 체적 표적을 같은 id·꼭짓점·ground의 다각형 표적으로 바꾼 config와 기존 행이 비트 동일합니다(REQ-047). P2-1(2026-12-18): flight_plan에 turbulence가 있으면 스트림 `turbulence` = `SeedSequence(run.seed).spawn(6)[5]`를 더합니다(장면 seed가 아니라 run.seed라 반복 촬영 쌍의 난류가 다름). 순서는 돌풍 세 축(대기 속도 앞, 오른쪽, 아래) → 자세 섭동 세 축(롤, 피치, 요)이고, 축마다 정확 이산화의 잡음을 standard_normal((M, n_i))로 한꺼번에 뽑습니다(n_i = 그 축의 상태 수, 0행은 첫 상태). IF-01이 비행 계획을 만들 때 IF-09의 같은 스트림 함수(UF-09-01)를 부릅니다. 다른 스트림 소비는 바뀌지 않습니다. P2-2(2026-12-20): 새 스트림은 없습니다. 대기 지연·감쇠는 결정적입니다.
 - **백엔드:** 계산 집약 UF는 `backend: BackendHandle(kind ∈ {cpu, gpu}, xp: numpy | cupy)`를 인자로 받습니다. CPU 경로가 기준 구현입니다.
 - **결정성:** 누적 순서는 펄스 인덱스 오름차순, 화소 타일 순서 고정입니다. 순서가 바뀌는 병렬 리덕션은 쓰지 않습니다. 펄스 블록 스트리밍 결과는 일괄 처리 결과와 상대오차 ≤ 1e-6입니다.
 - **대용량 배열:** raw·rc·slc처럼 장치 메모리를 넘을 수 있는 배열은 IF-09의 `ArrayStore`가 `output_dir/.partial/`에 한 번만 할당합니다(np.memmap). IF-04·IF-05·IF-06은 거기에 직접 쓰고, IF-07은 복사 없이 이름 변경과 sha256 계산만 합니다.
@@ -101,6 +102,10 @@
 | `FlightStates` | IF-02 → IF-01 (2026-12-18) | `states: StateVectors`(E, 표본율 간격, 자세 포함); `nominal_attitude_rad: float64 [M,3]`(난류 섭동 전); `turbulence: {delta_p_m: float64 [M,3](대기 속도 축 앞·오른쪽·아래), attitude_perturbation_rad: float64 [M,3], rms: {position_m [3], attitude_rad [3]}} \| None`; `segments: list[{kind, t_start_s, t_end_s, window_s (판정 창 시작, 끝)}]`; `crab_rad: float64 [M]`. 궤적과 장면이 정해지기 전의 생성 결과이며 run.seed에만 의존합니다 |
 | `BeamCentre` | IF-02 (2026-12-18) | `pulse_index: int64 [P]`(점마다 \|d̂_k·a_k\|가 최소인 펄스 k_c, 같으면 앞 펄스); `squint_rad: float64 [P]`(그 펄스에서 그 점으로 가는 시선(안테나 보어사이트가 아님)과 u_ref에 수직인 면 사이 사각, 진행 방향 앞이면 +. u가 k_c와 이웃 펄스 사이에서 부호를 바꾸면 u = 0으로 선형 보간, UF 설계 2026-12-18); `u_min: float64 [P]`(그때의 \|u\|, 빔 밖 점 판별용); `psi_first_rad`, `psi_last_rad: float64 [P]`(첫·끝 펄스에서 그 점의 ψ, 개구 덮임 판정용) |
 | `DerivedQuantities` 추가 필드 | IF-01 (2026-12-18) | `flight_states: FlightStates \| None`(flight_plan일 때만); `pulse_rule ∈ {legacy, beam_centre}`(beam_centre는 flight_plan일 때만, P21-D5); `earth_curvature: bool`; `curvature_mesh_refs: dict[target_id, float64 [3]] \| None`(earth_curvature에서 파일 메시의 기준점 = 읽은 ENU 꼭짓점 평균, 3-Gate 2026-12-19) |
+| `AtmosphereModel` | IF-01(UF-04-21로 생성) → IF-04·IF-05·IF-06·IF-07 (2026-12-20) | `frame: EnuFrame`; `earth_curvature: bool`; `f_c_hz: float64`; `refractivity: {surface_n: float64 ∈ [0, 500] N-unit, scale_height_m: float64 ∈ [1000, 20000]} \| None`; `gases: {rho0_gm3: float64 ∈ [0, 30], h_m: float64 [M](0 ~ 100 km, 10 m 간격), cum_db: float64 [M](Γ_gas(h) = ∫₀^h γ_gas dh′ dB, 단조 증가), gamma_surface_db_per_m: float64 ≥ 0(h ≤ 0의 값)} \| None`; `rain: {rate_mm_h ∈ (0, 150], height_m ∈ (0, 8000], k_h, alpha_h, k_v, alpha_v: float64(P.838-3 f_c 계수)} \| None`. config와 f_c만의 결정적 함수이고 궤적·장면과 무관합니다. 결합 식(경로 앙각·편파 기울기)은 다리마다 UF-04-24가 계산합니다 |
+| `DerivedQuantities` 추가 필드 | IF-01 (2026-12-20) | `atmosphere: AtmosphereModel \| None`(scene.atmosphere가 있을 때만); `atmosphere_window_m: float64 ≥ 0`(수신창 먼 끝을 늘린 거리, 굴절률이 없으면 0, P22-D4) |
+| `LegAtmosphere` | IF-04 (UF-04-25, 2026-12-20, 사슬 안 공유형) | `delta_tau_s: float64 [k, n_c]` = (ΔL_tx + ΔL_rx)/c ≥ 0; `amp_factor: float64 [k, n_c]` ∈ (0, 1] = 10^{−(A_tx + A_rx)/20}; 선택 진단 `excess_path_m`, `attenuation_db`: float64 [2, k, n_c](송신, 수신 다리). UF-04-14·UF-05-07·UF-06-02·UF-07-02 사이에서만 쓰고 산출물 계약에는 노출하지 않습니다 |
+| `SLCImage` 추가 필드 | IF-05 (2026-12-20, 선택) | `atmosphere_compensated: bool \| None`(대기 블록이 없으면 None) |
 
 ---
 
@@ -168,11 +173,18 @@
       지원하지 않는 조합(conflicting_fields): attitude.antenna ≠ velocity와 output.products의 truth_maps(스퀸트 정답 지도는 P2-3). 부개구는 자세 지향에서도 허용하고, center_deg를 화소별 ψ_c 기준 상대값으로 읽어 outside_beam·outside_processed_aperture를 빔 중심 기준으로 판정합니다(식 불변, P21-D9).
       output.products에 `platform_attitude`와 `platform_flight`를 더합니다. platform_attitude는 PlatformState.attitude_rad가 생길 config(flight_plan 또는 npz 자세 열)에서만, platform_flight는 flight_plan에서만 허용합니다(아니면 missing_required).
       펄스 기본값(P21-D5): pulse_rule = beam_centre(flight_plan)이면 platform.t0_s·n_pulses를 주지 않을 때 격자 네 모서리·중심과 점 표적의 빔 중심 처리 개구(UF-02-12)를 모두 덮게 정합니다(하나만 주면 나머지를 같은 규칙으로, 감사 2026-12-19). straight_line·external은 지금 규칙(legacy) 그대로입니다.
+    P2-2 키(2026-12-20, 모두 선택. 주지 않으면 정규화본에 없어 config_hash가 그대로입니다):
+      `scene.atmosphere {refractivity {surface_n N-unit ∈ [0, 500](기본 315), scale_height_m m ∈ [1000, 20000](기본 7350)}?, gases {rho0_gm3 g/m³ ∈ [0, 30](기본 7.5)}?, rain {rate_mm_h mm/h ∈ (0, 150], height_m m ∈ (0, 8000]}?}`. 요구사항의 N_s·H_m이 surface_n·scale_height_m입니다(P22-D7). 하위 블록을 생략하면 그 항은 없습니다(0). 하위 블록이 하나도 없으면 missing_required(key="scene.atmosphere"), rain의 키가 하나라도 없으면 missing_required(key="scene.atmosphere.rain.<키>"), 범위 밖은 out_of_range입니다. rain이 있는데 radar.polarization이 없으면 missing_required(key="radar.polarization")입니다(강우 감쇠가 편파에 따라 다름, P22-D6).
+      `processing.atmosphere_compensation: bool`(기본 true). scene.atmosphere 없이 주면 conflicting_fields입니다. scene.atmosphere가 있고 사용자가 주지 않으면 정규화본에 기본값 true를 넣습니다(대기 config에만 생기므로 기존 config_hash는 그대로입니다).
+      높이 범위: scene.atmosphere가 있으면 궤적(공칭 또는 생성)의 안테나 높이와 수신창 계산에 쓰는 장면·격자 경계 점의 높이가 100 km 이하여야 합니다(out_of_range, key="scene.atmosphere", P.835 정의 범위). 높이 정의는 공통 규약 "좌표계"입니다. h < 0은 오류가 아니고 대기 프로파일의 h = 0 값을 씁니다.
+      검증을 통과하면 UF-04-21로 AtmosphereModel을 만들어 DerivedQuantities.atmosphere에 둡니다(P22-D1). f_c에서 기체 누적표와 강우 계수를 한 번 계산합니다(P22-D3).
+      수신창(P22-D4): refractivity가 있으면 수신창 먼 끝을 ΔL_max·1.01만큼 늘립니다. ΔL_max는 수신창 계산에 쓰는 장면·격자 경계 점과 궤적의 첫·중앙·끝 펄스 위치 사이 한 다리 닫힌 식(UF-04-23)의 최댓값입니다. 가까운 끝은 그대로 둡니다(미보상 결상은 진공 시각을 씀). 단일 PRI 규칙과 n_fast는 늘린 창으로 정합니다.
+      ITU-R 계수의 주파수 범위(P.676 1 ~ 1000 GHz, P.838 1 ~ 1000 GHz)는 REQ-001 대역 검사(L·C·X)가 이미 지키므로 따로 검사하지 않습니다.
 - Failure Modes:
     - 규칙 위반 → ConfigError(key, value, violated_rule) 발생, 이후 IF는 실행되지 않음
     - YAML/JSON 구문 오류 → ConfigError(key=None, violated_rule="parse_error")
     - 스키마에 단위가 빠진 키 → 개발 시 정적 검사(config_usage.json)에서 실패로 보고
-- Linked REQs: REQ-001, REQ-010, REQ-025, REQ-014 ~ REQ-019(P1-3 키·규칙, 2026-12-05), REQ-026 ~ REQ-030(P1-2 키·규칙, 2026-12-07), REQ-031 ~ REQ-035(P1-1 메시 입력·raytracing 키·규칙, 2026-12-10), REQ-037 ~ REQ-040(P1-4 geo 표적·frame·truth_maps 규칙, 2026-12-14), REQ-043 ~ REQ-047(P1-5 체적·수면·토지 피복 키와 규칙, 2026-12-17), REQ-050 ~ REQ-054(P2-1 비행 계획·난류·자세·장착·곡률 키와 규칙, 2026-12-18)
+- Linked REQs: REQ-001, REQ-010, REQ-025, REQ-014 ~ REQ-019(P1-3 키·규칙, 2026-12-05), REQ-026 ~ REQ-030(P1-2 키·규칙, 2026-12-07), REQ-031 ~ REQ-035(P1-1 메시 입력·raytracing 키·규칙, 2026-12-10), REQ-037 ~ REQ-040(P1-4 geo 표적·frame·truth_maps 규칙, 2026-12-14), REQ-043 ~ REQ-047(P1-5 체적·수면·토지 피복 키와 규칙, 2026-12-17), REQ-050 ~ REQ-054(P2-1 비행 계획·난류·자세·장착·곡률 키와 규칙, 2026-12-18), REQ-057 ~ REQ-059(P2-2 대기 키·규칙·수신창, 2026-12-20)
 
 ---
 
@@ -317,12 +329,18 @@
       체적 행의 VolumePattern은 펄스마다 BSA h·v 벡터로 m = (p̂·u)(q̂·u)를 구해 sigma_eff = σ·m², phase = phase0 + (m < 0이면 π)를 냅니다.
       GPU impulse_fft는 감쇠와 VolumePattern, bragg_wind ChannelPattern을 CPU 기준과 같은 식으로 장치에서 평가합니다(REQ-049 등가). canopy·체적·bragg가 없으면 모든 경로가 P1-4와 비트 동일합니다.
     P2-1(2026-12-18, SynthesisRequest·PulseContributions 계약 불변): PlatformState.antenna_axes가 있으면 펄스별 (a, e, d)를 안테나 좌표계로 씁니다(UF-04-03이 A9 식 대신 그 축을 돌려줌). 방향 코사인 u = d̂·a, v = d̂·e와 이득식은 그대로입니다. GPU impulse_fft는 펄스별 축을 장치로 올립니다. antenna_axes가 없으면 모든 경로가 P1-5와 비트 동일합니다.
+    P2-2(2026-12-20, SynthesisRequest·PulseContributions 계약 불변, 필드 값에 대기 항이 들어감):
+      DerivedQuantities.atmosphere가 있으면 UF-04-14가 쌍마다 UF-04-25로 송신·수신 다리의 초과 광경로와 감쇠를 구해 PulseContributions.tau0_s에 (ΔL_tx + ΔL_rx)/c를 더하고 amp_sqrt_w에 10^{−(A_tx + A_rx)/20}를 곱합니다. tau_rate는 진공 값입니다(P2-2 제약 "초과 지연"). 다리 기하는 P22-D2, 다리의 편파는 radar.polarization 채널 S_pq의 q(송신)와 p(수신)입니다(P22-D6). 편파가 없으면 기체·굴절률 항만 있습니다(강우는 IF-01이 편파를 요구).
+      모든 행(IF-03 산란체, IF-10 등가 산란체, P1-5 체적·수관 행)에 같은 식을 씁니다. 등가 산란체는 등가 위치 p_eq를 x로 씁니다(P2-2 제약 "다중 반사·체적 행").
+      direct·impulse_fft(CPU)·fast(UF-04-10)는 PulseContributions를 쓰므로 그대로 적용됩니다. GPU impulse_fft는 같은 xp 공용 함수(UF-04-22 ~ UF-04-25)를 장치 배열로 평가합니다(P22-D11).
+      게이트(UF-04-13)는 안테나 이득만으로 판정하고, 수신창 판정은 대기 지연을 더한 τ0로 합니다. 열잡음에는 감쇠를 곱하지 않습니다. radar.loss_db에는 대기 손실이 없다고 봅니다(P2-2 제약 "손실 항").
+      DerivedQuantities.atmosphere가 없으면 모든 경로가 P2-1과 비트 동일합니다.
 - Failure Modes:
     - 수신창 밖 산란체 → 제외하고 개수를 stats와 SCATTERERS_OUTSIDE_WINDOW 경고에 기록, 전부 밖이면 config의 on_all_outside ∈ {error, continue}에 따라 SignalError 또는 계속
     - 진폭·위상에 비유한 값 → SignalError(pulse_index)
     - 합성 방식이 불변식을 어김(out shape·dtype 불일치, 비유한 표본, 보고서 필드 누락) → SignalError(code="synthesizer_contract", detail에 방식 이름·버전)
     - GPU 커널 실패 → IF-09의 백엔드 정책에 따라 CPU 재실행 또는 BackendError (조용한 폴백 없음)
-- Linked REQs: REQ-002, REQ-003, REQ-004, REQ-008, REQ-010, REQ-022, REQ-023, REQ-014(등진 면, 2026-12-05), REQ-027 ~ REQ-030(채널 진폭·위상, 2026-12-07), REQ-032 ~ REQ-034(가시성 계수와 등가 산란체 합성), REQ-036(GPU 등가, 2026-12-10), REQ-044 ~ REQ-047, REQ-049(수관 감쇠·체적 채널 계수·bragg 진폭과 GPU 등가, 2026-12-17), REQ-053, REQ-056(자세 지향 이득과 GPU 등가, 2026-12-18)
+- Linked REQs: REQ-002, REQ-003, REQ-004, REQ-008, REQ-010, REQ-022, REQ-023, REQ-014(등진 면, 2026-12-05), REQ-027 ~ REQ-030(채널 진폭·위상, 2026-12-07), REQ-032 ~ REQ-034(가시성 계수와 등가 산란체 합성), REQ-036(GPU 등가, 2026-12-10), REQ-044 ~ REQ-047, REQ-049(수관 감쇠·체적 채널 계수·bragg 진폭과 GPU 등가, 2026-12-17), REQ-053, REQ-056(자세 지향 이득과 GPU 등가, 2026-12-18), REQ-057, REQ-058, REQ-061(대기 지연·감쇠 합성과 GPU 등가, 2026-12-20)
 
 ---
 
@@ -352,12 +370,16 @@
       격자(P21-D7): earth_curvature이면 UF-05-04가 grid.z_m(타원체 높이 − h0)을 UF-03-28로 화소별 ENU z 지도로 바꿉니다. geo 장면에서도 같습니다. BPGrid.z_m은 이미 [Ny, Nx] 지도를 받으므로 계약은 그대로입니다.
       개구 잘림(P21-D5): aperture_ref가 있으면 화소마다 [ψ_c − Ψ/2, ψ_c + Ψ/2]가 첫·끝 펄스의 ψ 사이에 드는지 보고, 다 들지 않는 화소가 있으면 경고 APERTURE_TRUNCATED(덮이지 않은 화소 비율, 최소 덮임 비율)를 남깁니다. 결상은 계속합니다.
       부개구(P21-D9): aperture_ref가 있으면 UF-05-10이 부개구 l의 창 중심을 ψ_c + center_l로 둡니다. 전체 개구 누적 순서는 그대로라 slc는 부개구 유무와 관계없이 같습니다.
+    P2-2(2026-12-20):
+      보상(P22-D5): processing.atmosphere_compensation이 true이면 BP 지연은 고른 지연 모델의 τ_vac에 같은 모델의 (ΔL_tx + ΔL_rx)/c를 더한 값입니다(UF-04-05 선택 인자 atmosphere, 화소 높이는 UF-04-22). stop_and_go이면 수신 다리를 송신 다리와 같게 둡니다. false이거나 대기 블록이 없으면 지금 그대로(진공)입니다. GPU BP 커널은 화소 높이 지도, 펄스 안테나 높이·상향 벡터, surface_n·scale_height_m를 인자로 받아 같은 닫힌 식을 장치에서 평가합니다.
+      SLCImage.atmosphere_compensated에 보상 여부를 기록합니다. 격자 커버 판정은 보상이면 대기 지연을 더한 시각으로 합니다.
+      예산 화소 환산(F-284, P22-D9): UF-05-09는 거리 이동(평균 지연 차)과 결합 이동을 판정 점의 처리 개구 중심 펄스 입사각 θ_i로 지거리에 투영(경사거리 이동 / sin θ_i)한 뒤 지거리 격자 간격으로 나눕니다. 방위 이동은 지금처럼 min(dx, dy)로 나눕니다. 선택 규칙(π/8 rad, 0.1 화소)은 그대로입니다. 예산은 진공 지연 차로 구합니다(대기 항은 두 지연 모델에 같게 더해짐).
 - Failure Modes:
     - EchoData kind=raw인데 waveform 없음, kind=rc인데 rc_gain 없음 → ImagingError
     - 격자가 수신창 커버 범위 밖 → ImagingError(detail에 벗어난 경사거리 범위)
     - 비유한 SLC 화소 → ImagingError
     - GPU 커널 실패 → IF-04와 같은 백엔드 정책
-- Linked REQs: REQ-005, REQ-006, REQ-010, REQ-020, REQ-023, REQ-015, REQ-019(부개구, 2026-12-05), REQ-053 ~ REQ-055(빔 중심 처리 개구·타원체 격자·난류 결상, 2026-12-18)
+- Linked REQs: REQ-005, REQ-006, REQ-010, REQ-020, REQ-023, REQ-015, REQ-019(부개구, 2026-12-05), REQ-053 ~ REQ-055(빔 중심 처리 개구·타원체 격자·난류 결상, 2026-12-18), REQ-059 ~ REQ-061(대기 보상 결상·예산 화소 환산·GPU 등가, 2026-12-20)
 
 ---
 
@@ -383,10 +405,11 @@
     P1-2(2026-12-07, 변경 없음): 보정 지도는 채널과 무관합니다(P1-A9: H·V 안테나·이득 동일). 채널별 σ⁰ 산출물은 같은 cal_map을 씁니다.
     P1-3(2026-12-05, 변경 없음): slc_subaperture는 보정하지 않습니다. 부개구 상관과 다중 look ENL은 복소값과 look별 자기 평균 정규화로 판정하기 때문입니다. σ⁰ = β⁰·sin θ_i는 평지 기준이라 기울어진 면의 국부 입사각을 반영하지 않습니다. P1-3 면 방사량 수락(REQ-014)은 β⁰로 판정합니다.
     P2-1(2026-12-18): 보정 지도 K_cal의 안테나 이득은 PlatformState.antenna_axes가 있으면 그 축으로, 방위 창은 결상과 같은 UF-05-05(u_ref와 화소별 ψ_c)로 구합니다(P21-D4). 그래서 자세·크랩 장면의 σ⁰가 결상과 같은 지향·개구로 보정됩니다(REQ-053 균일 면 σ⁰ ±0.3 dB). earth_curvature이면 입사각 θ_i는 화소 위치의 타원체 법선 기준입니다. 둘 다 없으면 지금 경로와 비트 동일합니다.
+    P2-2(2026-12-20): 보상이 true이면 K_g의 펄스 항 P_k에 그 결합점·펄스의 왕복 감쇠 10^{−(A_tx + A_rx)/10}를 곱합니다(UF-04-25, 다리 기하는 raw와 같은 exact, 편파는 실행 채널, P22-D5). 그래서 σ⁰가 대기 없는 실행과 같은 규약이 됩니다(REQ-059). 결합점 보간 오차 검사(≤ 0.01 dB)는 그대로입니다. cal_derivation에 atmosphere {compensated, round_trip_db_min, round_trip_db_max}를 기록합니다. GPU K_g 커널은 같은 표와 식을 장치에서 평가합니다. false이거나 대기 블록이 없으면 지금과 비트 동일합니다.
 - Failure Modes:
     - cal_map ≤ 0 또는 비유한 → CalibrationError
     - 입사각이 (0, π/2) 밖인 화소 → CalibrationError(detail에 화소 범위)
-- Linked REQs: REQ-007, REQ-021, REQ-022, REQ-053, REQ-054(지향을 따르는 보정, 타원체 법선 입사각, 2026-12-18)
+- Linked REQs: REQ-007, REQ-021, REQ-022, REQ-053, REQ-054(지향을 따르는 보정, 타원체 법선 입사각, 2026-12-18), REQ-059, REQ-061(대기 감쇠 보상과 GPU 등가, 2026-12-20)
 
 ---
 
@@ -431,11 +454,14 @@
       metadata 최상위 선택 객체 `platform`을 기록합니다: {mode, frame_in(외부 npz), attitude {antenna, mount_squint_deg, look_angle_deg, roll·pitch·yaw 최솟값·최댓값 deg}, flight_plan {정규화본, segments의 실제 시작·끝·판정 창 s, crab 최솟값·최댓값 deg}, turbulence {매개변수, 스트림 이름, 실현 RMS(위치 m, 자세 deg)}, aperture {u_ref, ψ_c 격자 중심값·최솟값·최댓값 deg, pulse_rule}, earth_curvature {표적별 기준점 측지 좌표}}. 해당 키가 없으면 생략합니다(attitude.antenna = velocity이고 자세 출처가 없으면 attitude도 생략).
       output.products에 platform_attitude가 있으면 배열 platform_attitude_deg(float64 [K, 3], 롤·피치·요)를 쓰고 sha256을 목록에 넣습니다. output.products에 platform_flight가 있으면(flight_plan만) FlightStates의 생성 표본율 배열 일곱(platform_flight_t_s float64 [M], platform_flight_pos_m float64 [M,3](E), platform_flight_vel_mps float64 [M,3], platform_flight_attitude_deg float64 [M,3], platform_flight_nominal_pos_m float64 [M,3](난류 전 공칭), platform_flight_delta_p_m float64 [M,3](대기 속도 축 앞·오른쪽·아래의 난류 위치 편차, 난류 없으면 0), platform_flight_attitude_perturbation_deg float64 [M,3](자세 섭동, 없으면 0))을 씁니다. 두 산출물 모두 요는 연속값입니다. 기준은 궤적 출처(비행 계획의 첫 생성 표본, 외부 npz의 첫 표본)의 요를 [0, 360)에 두는 360° 배수 하나이고, platform_attitude와 platform_flight가 같은 배수를 씁니다(UF 설계 2026-12-18). 그 뒤는 인접 값의 차가 (−180°, 180°]가 되게 펼칩니다(360°를 지나도 튀지 않음). PRODUCT_NAMES에 platform_attitude와 platform_flight를 더합니다. 펄스별 위치·속도는 지금처럼 metadata에 있습니다.
       model_assumptions에는 P2-A1 ~ P2-A8, P2-A10(타원체 높이, 질점 운동학, Dryden·Taylor 가설, 1차 응답·경로 유지, 독립 자세 섭동, 강체·레버 암 없음, 완전 안정화, 접평면 강체 변환, 일정 속도 왕복 지연) 항목을 실행 추적 플래그에서 자동으로 만듭니다. metadata.schema.json은 선택 속성만 더합니다.
+    P2-2(2026-12-20, 선택 필드 추가):
+      metadata 최상위 선택 객체 `atmosphere`를 기록합니다: {model {refractivity: "exponential, ITU-R P.453-14 eq. (11)", gases: "ITU-R P.676-13 Annex 1 + P.835-7 Annex 1", rain: "ITU-R P.838-3"}(있는 항만), params(정규화본), compensation, f_c_hz, reference {pixel_index [2], point_m [3], pulse_index, excess_path_m {tx, rx}, attenuation_db {channel {tx, rx, round_trip}, H {tx, rx}?, V {tx, rx}?}, elevation_deg {tx, rx}}}. reference는 격자 중심 화소와 그 화소의 처리 개구 중심 펄스 사이입니다(REQ-057·REQ-058). H·V 항은 rain이 있을 때만 씁니다. 대기 블록이 없으면 키를 생략합니다(REQ-059).
+      model_assumptions에는 P2-A11 ~ P2-A17, P2-A20 문장(성층 대기, 직선 경로, 비분산, 균일 강우, 전리층 제외, 등속 왕복, 참 모델 보상, 국부 수평 편파 기울기)을 실행 추적 플래그(refractivity, gases, rain, compensation)에서 자동으로 만듭니다. metadata.schema.json은 선택 속성만 더합니다.
 - Failure Modes:
     - 스키마 검증 실패 → ProductError(path=metadata.json, detail에 첫 오류 경로)
     - 디스크 쓰기 실패·공간 부족 → ProductError(path), 일부만 쓰인 파일은 삭제하고 manifest에 남기지 않음
     - fast 모드에서 raw 요청 → IF-01에서 이미 거부되므로 여기 도달하면 ProductError(내부 불변식 위반)
-- Linked REQs: REQ-011, REQ-023, REQ-015, REQ-017, REQ-018(산출물·메타데이터, 2026-12-05), REQ-026, REQ-028(편파·재질 메타데이터, 2026-12-07), REQ-031, REQ-035(메시 scene_truth·metadata.raytracing, 2026-12-10), REQ-037, REQ-039, REQ-040(scene_geo·정답 지도 산출물, 2026-12-14), REQ-043, REQ-048(land_cover 기록·여섯째 정답 지도, 2026-12-17), REQ-050 ~ REQ-055(metadata.platform·platform_attitude 산출물, 2026-12-18)
+- Linked REQs: REQ-011, REQ-023, REQ-015, REQ-017, REQ-018(산출물·메타데이터, 2026-12-05), REQ-026, REQ-028(편파·재질 메타데이터, 2026-12-07), REQ-031, REQ-035(메시 scene_truth·metadata.raytracing, 2026-12-10), REQ-037, REQ-039, REQ-040(scene_geo·정답 지도 산출물, 2026-12-14), REQ-043, REQ-048(land_cover 기록·여섯째 정답 지도, 2026-12-17), REQ-050 ~ REQ-055(metadata.platform·platform_attitude 산출물, 2026-12-18), REQ-057 ~ REQ-059(metadata.atmosphere와 P2-2 가정 문장, 2026-12-20)
 
 ---
 
@@ -514,6 +540,14 @@
       난류 기준(UF-08-48): 해석 S_δp와 1차 Gauss-Markov 스펙트럼, 64 실현 Welch 평균의 1/3 옥타브 대역 비교.
       PSF 축(P21-D8): 빔 중심 사각 ψ_c가 0이 아니면 UF-08-06이 PSF 절단을 격자 축이 아니라 표적의 k_c 펄스 시선 수평 투영(거리)과 그 수직(방위)을 따라 합니다. ψ_c = 0이면 지금과 같습니다.
       UF-08-49가 REQ-053 ~ REQ-055 지표를 metrics.json의 선택 블록 `p21`로 모읍니다.
+    P2-2 독립 기준식(2026-12-20): UF-08-50 ~ UF-08-55는 사슬의 대기 모듈(UF-04-18 ~ UF-04-25)과 IF-04·IF-05·IF-06을 import하지 않고 이 IF 안에서 계산합니다. 측지 높이는 IF-08의 UF-08-47을 씁니다.
+      ITU-R 기준(UF-08-50): P.835-7 기준 대기, P.676-13 Annex 1(사슬과 다른 추출 경로로 옮긴 선 목록, P22-D8), P.838-3 식 (2) ~ (5)를 따로 구현합니다. 검증 예제 기준값(`evidence_pack/p2_atmosphere/source_check/source_check.json`의 itu_validation_examples)과 상대 10⁻⁶로 대조합니다(REQ-058).
+      다리 적분(UF-08-51): 직선을 따라 적응 수치 적분으로 ΔL = 10⁻⁶∫N ds와 A = ∫γ ds를 냅니다. 높이 정의는 h0 + z(평탄)와 적분점마다의 측지 높이(곡률) 둘이고, 강우 높이 경계에서 구간을 나눕니다.
+      영상 효과 예측(UF-08-52): 펄스별 위상 이력 −2π f_c (ΔL_tx + ΔL_rx)/c, 미보상 영상 이동(처리 개구 중심 펄스에서 "진공 거리 = 참 거리 + (ΔL_tx + ΔL_rx)/2"와 "진공 거리 변화율 = 참 거리 변화율 + d/dt((ΔL_tx + ΔL_rx)/2)"를 격자 면 위에서 풀어 화소로 바꿈), 채널별 피크 세기 비 −(A_tx + A_rx), 미보상 σ⁰ 편향(면 마스크 안 화소별 −(A_tx + A_rx)의 평균)을 냅니다.
+      stop-and-go 궤적 예산(UF-08-53): 등속 왕복 지연 대 생성 궤적 왕복 지연(수신 위치는 생성 표본의 3차 Hermite 보간)의 펄스별 위상 차 최대, 선형 맞춤 뒤 잔류 위상, 이동 화소(지거리 투영)를 내고, 해석 추정 2π/λ·|û·½aτ²|도 냅니다(REQ-060).
+      광선 휨·닫힌 식 예산(UF-08-54): 구면 성층 매질의 Snell 불변량(n r sin z = 상수)으로 두 점을 잇는 광선을 찾아 광경로를 구하고 직선 광경로와 비교합니다. 닫힌 식과 타원체 직선 적분(UF-08-51)의 차도 냅니다.
+      UF-08-55가 REQ-057 ~ REQ-059 지표를 metrics.json의 선택 블록 `atmosphere` {targets [{id, measured_shift_px {range, azimuth}, predicted_shift_px, peak_offset_px}], peak_ratio_db {measured, predicted}, sigma0_bias_db {measured, predicted, n_cells}}로, REQ-060 예산을 approximation_budget.json의 선택 배열 `p22`(장면, 판정 점, 위상 차 최대 rad, 잔류 rad, 이동 화소, 해석 추정 rad, 광선 휨 차 m·화소, 닫힌 식 대 타원체 직선 차 m)로 씁니다.
+      UF-08-04의 거리 이동 환산도 경사거리 이동을 sin θ로 나눠 지거리 화소로 바꿉니다(F-284와 같은 잘못, P22-D9).
 - Failure Modes:
     - 표적 칩이 격자 밖으로 나감 → EvaluationError(metric="psf", detail에 target_id)
     - 기준 BP 규모 상한 초과 → EvaluationError(metric="reference_bp")
@@ -522,7 +556,7 @@
     - (2026-12-05) 독립 셀 < 1000 또는 K-분포 패치 < 200 → 해당 지표 skipped(수락 시험은 n_cells ≥ 10⁴, 패치 ≥ 2000을 따로 확인)
     - (2026-12-07) PolarimetricSet의 실행들이 polarization 외 config·격자·궤적이 다름 → EvaluationError(metric="polarimetric", detail="set mismatch"). 필요한 채널이 없는 지표(예: orientation에 HV 없음)는 skipped에 사유 기록
     - (2026-12-10) 예측식의 전제(수평 지면 위 상자 건물, 다른 건물·그림자와 겹치지 않음)가 깨진 표적의 shadow·double_bounce → skipped에 사유 기록(URBAN0 가운데 줄 등). block 실행과 pulse 실행의 격자·장면이 다름 → EvaluationError(metric="block_update")
-- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022, REQ-014 ~ REQ-019(P1-3 지표·예측, 2026-12-05), REQ-026 ~ REQ-030(P1-2 독립 기준식·편파 지표, 2026-12-07), REQ-032 ~ REQ-036(P1-1 독립 기준식·그림자·이중 반사·블록 비교, 2026-12-10), REQ-041(정답 지도와 영상의 대조, 2026-12-14), REQ-044 ~ REQ-048(체적·RVoG·수면·그림자 구역·식생 대조 독립 기준식, 2026-12-17), REQ-050 ~ REQ-055(P2-1 측지·지향·도플러·난류·곡률 독립 기준식, 2026-12-18)
+- Linked REQs: REQ-010, REQ-012, REQ-020, REQ-021, REQ-022, REQ-014 ~ REQ-019(P1-3 지표·예측, 2026-12-05), REQ-026 ~ REQ-030(P1-2 독립 기준식·편파 지표, 2026-12-07), REQ-032 ~ REQ-036(P1-1 독립 기준식·그림자·이중 반사·블록 비교, 2026-12-10), REQ-041(정답 지도와 영상의 대조, 2026-12-14), REQ-044 ~ REQ-048(체적·RVoG·수면·그림자 구역·식생 대조 독립 기준식, 2026-12-17), REQ-050 ~ REQ-055(P2-1 측지·지향·도플러·난류·곡률 독립 기준식, 2026-12-18), REQ-057 ~ REQ-060(P2-2 대기 독립 기준식·영상 효과 예측·근사 예산, 2026-12-20)
 
 ---
 
@@ -552,11 +586,12 @@
     P1-4(2026-12-14): output.products에 truth_maps가 있으면 IF-05 다음에 IF-12를 CPU에서 부르고(BPGrid, 처리 개구 중심 펄스 위치, GeoScene) 결과를 IF-07에 넘깁니다. 백엔드와 무관하게 같은 지도가 나옵니다. input_hash = SHA-256(config_hash ‖ state_vectors 바이트 ‖ 메시 파일 sha256 ‖ geo 파일 sha256(DEM, 건물, 표적 순서))이고, geo 표적이 없으면 기존 정의와 같습니다. profile 단계에 geo(IF-11)와 truth_maps(IF-12)를 더합니다. 성능 기록 p1_geo_georeg0.json은 UF-09-08과 같은 백엔드별 별도 프로세스 방식으로 남깁니다(REQ-042).
     P1-5(2026-12-17): 체적 행이 있으면 volume 스트림을 공통 규약대로 만듭니다(UF-09-01). input_hash에 land_cover 파일 sha256(분류, 수관 높이, 표적 순서)을 더하고, 없으면 기존 정의와 같습니다. profile 단계에 land_cover(IF-11 판독·조회)와 volume(IF-03 체적 행)을 더합니다. 성능 기록 p1_volume_georeg0.json은 UF-09-08과 같은 백엔드별 별도 프로세스 방식으로 남깁니다. 회귀 기록(P0 5종, P1-2 6종, P1-1 5종, P1-4 GEOREG0의 SLC·σ⁰·정답 지도 다섯 sha256)은 P1-5 코드 변경 전에 CPU로 남깁니다(REQ-049).
     P2-1(2026-12-18): turbulence가 있으면 turbulence 스트림을 공통 규약대로 만들고(UF-09-01), IF-01에 그 스트림 함수를 넘깁니다. 비행 계획은 config에 있으므로 config_hash에 들어가고, input_hash 정의는 그대로입니다(외부 npz 바이트는 지금처럼 state_vectors 바이트로 들어감). profile 단계에 trajectory(생성·변환·보간)와 attitude(자세 보간·축·빔 중심)를 더합니다. 성능 기록 reports/performance/p2_platform.json은 UF-09-08과 같은 백엔드별 별도 프로세스 방식으로 남깁니다. 회귀 기록은 P1-5 회귀 16종, GEOREG0(max_order 1), FOREST0, WATER0, REQ-013 외부 곡선 궤적 장면, REQ-015 부개구 장면의 해시이고, P2-1 코드 변경 전에 기록합니다(REQ-056).
+    P2-2(2026-12-20): 새 난수 스트림은 없습니다. 대기 블록이 있으면 DerivedQuantities.atmosphere를 IF-04·IF-05·IF-06·IF-07에 넘기고, 보상 키는 IF-05·IF-06만 읽습니다. profile 단계에 atmosphere(모델 생성과 기여·BP·K_g의 대기 항 계산)를 더합니다. 성능 기록 reports/performance/p2_atmosphere.json은 UF-09-08과 같은 백엔드별 별도 프로세스 방식으로 남깁니다(장면, backend, 측정 환경, 단계별 시간 s(대기 경로 계산·합성·결상·보정), 최대 호스트·GPU 메모리 B). 회귀 기록은 REQ-056 회귀 장면 전부와 ATT0, CRAB0, TURB0A, CURV0의 raw·SLC·σ⁰ sha256과 GEOREG0 정답 지도 다섯의 sha256이고, P2-2 코드 변경 전에 CPU로 남깁니다(REQ-061). input_hash 정의는 그대로입니다.
 - Failure Modes:
     - 하위 IF의 RadarSimError → 그대로 전파(재포장하지 않음), 그때까지 쓰인 부분 산출물은 삭제
     - backend=gpu인데 GPU 없음, gpu_fallback=forbid → BackendError(requested="gpu")
     - 예상하지 못한 예외 → RadarSimError(code="internal")로 감싸 원인 예외를 연결
-- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025, REQ-017, REQ-018(난수 스트림, 2026-12-05), REQ-028(채널 스트림, 2026-12-07), REQ-031(회귀·input_hash), REQ-036(URBAN0 기록·CPU/GPU 등가, 2026-12-10), REQ-037(input_hash·회귀), REQ-040, REQ-042(IF-12 호출·GEOREG0 기록, 2026-12-14), REQ-048, REQ-049(volume 스트림·input_hash·회귀·성능 기록, 2026-12-17), REQ-052, REQ-056(turbulence 스트림·회귀·성능 기록, 2026-12-18)
+- Linked REQs: REQ-004, REQ-023, REQ-024, REQ-025, REQ-017, REQ-018(난수 스트림, 2026-12-05), REQ-028(채널 스트림, 2026-12-07), REQ-031(회귀·input_hash), REQ-036(URBAN0 기록·CPU/GPU 등가, 2026-12-10), REQ-037(input_hash·회귀), REQ-040, REQ-042(IF-12 호출·GEOREG0 기록, 2026-12-14), REQ-048, REQ-049(volume 스트림·input_hash·회귀·성능 기록, 2026-12-17), REQ-052, REQ-056(turbulence 스트림·회귀·성능 기록, 2026-12-18), REQ-061(P2-2 회귀·성능 기록, 2026-12-20)
 
 ---
 
@@ -703,6 +738,11 @@
 | REQ-054 | IF-01, IF-03, IF-05, IF-06, IF-07, IF-08 | ✅ Covered (2026-12-18) |
 | REQ-055 | IF-02, IF-05, IF-07, IF-08 | ✅ Covered (2026-12-18) |
 | REQ-056 | IF-04, IF-09 | ✅ Covered (2026-12-18) |
+| REQ-057 | IF-01, IF-04, IF-07, IF-08 | ✅ Covered (2026-12-20) |
+| REQ-058 | IF-01, IF-04, IF-07, IF-08 | ✅ Covered (2026-12-20) |
+| REQ-059 | IF-05, IF-06, IF-07, IF-08 | ✅ Covered (2026-12-20) |
+| REQ-060 | IF-05, IF-08 | ✅ Covered (2026-12-20, UF-05-09·UF-08-04 화소 환산 수정 포함) |
+| REQ-061 | IF-04, IF-05, IF-06, IF-09 | ✅ Covered (2026-12-20) |
 
 **IF→REQ 역방향:** 모든 IF가 REQ를 하나 이상 가집니다(ORPHAN 없음).
 **책임 중복 검사:** IF-04(신호 생성)와 IF-05(신호 처리)는 지연 모델 함수 하나를 공유하지만 책임은 다릅니다. IF-06(사슬 내 보정)과 IF-08(사슬 밖 검증)은 레이더 방정식을 각각 독립 구현합니다. 이 중복은 REQ-021의 독립 예측 요건 때문에 의도한 것입니다. P1-1(2026-12-10): IF-10(사슬 안 경로 계산)과 IF-08(사슬 밖 예측)은 결맞음 반사·쌍정 SPM·그림자 기하를 각각 구현합니다. 같은 이유의 의도한 중복입니다. IF-10은 IF-03의 산란 계수 도우미를 부르고, IF-08은 부르지 않습니다. P1-4(2026-12-14): IF-12(정답 지도)와 IF-10(모의 사슬의 가림)은 선분-기하 교차를 각각 구현합니다. 정답이 사슬과 독립이어야 모의 영상을 판정할 수 있으므로(REQ-040) 의도한 중복입니다. IF-11의 좌표 변환은 IF-06과 같은 ECEF·ENU 식을 공유하고, UTM 변환만 새로 둡니다. P1-5(2026-12-17): IF-03(사슬 안 체적·Bragg·감쇠)과 IF-08(사슬 밖 예측)은 체적식·Elfouhaily 스펙트럼을 각각 구현합니다. 같은 이유의 의도한 중복입니다. IF-12는 IF-11의 토지 피복 조회 함수를 공유합니다(자료 판독이지 모의 경로가 아니므로 정답의 독립성을 해치지 않음).
@@ -964,3 +1004,59 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
   - GPU BP 커널에 화소별 창 중심 배열을 넣는 일이 이 확장에서 가장 큰 코드 변경입니다.
   - ACCC 도플러 중심은 장면 대비·빔 모양의 비대칭에 치우칠 수 있습니다. CRAB0-D는 균일 면이고 패턴이 대칭이라 ±0.02 PRF 안으로 봅니다. 수치는 UF 설계에서 확인합니다.
   - 빔 중심 탐색의 펄스 × 화소 비용은 큰 격자(예: GEOREG0 53만 화소 × 수천 펄스)에서 큽니다. GEOREG0는 자세 지향을 쓰지 않으므로 수락에는 영향이 없습니다.
+
+
+### 2026-12-20 — P2-2 IF 설계 (REQ-057 ~ REQ-061)
+
+새 IF 없이 기존 IF의 선택 필드와 새 UF 15개를 더했습니다(`rd/if_decomposition.md` §P2-2 추가). 기존 필드는 바꾸거나 지우지 않았습니다. 요구사항 감사(2026-12-20)와 원문 대조(Q-65, Q-66)에서 넘어온 두 가지를 아래 결정에 담았습니다. 하나는 F-284(UF-05-09가 경사거리 이동을 지면 격자 간격으로 나눔)이고, 다른 하나는 IF-08의 독립 P.676 구현과 검증 예제 기준값입니다.
+
+**설계 결정 (사용자 승인 2026-12-20: P22-D6·D7·D10을 확인했고, 나머지도 설계안대로 승인)**
+
+| # | 결정 | 이유 | 검토한 대안 |
+|---|---|---|---|
+| P22-D1 | 새 IF 없음. 대기 모델은 IF-04의 공유 UF(UF-04-18 ~ UF-04-25, `radarsim/atmosphere.py`, xp 공용)이고, IF-01이 검증 중에 UF-04-21로 AtmosphereModel을 한 번 만들어 DerivedQuantities.atmosphere에 둠. IF-04·IF-05·IF-06·IF-07이 같은 모델을 씀 | raw와 보상이 같은 모델·매개변수여야 합니다(P2-A17). 지연·감쇠는 쌍(펄스 × 산란체·화소)마다 기여 계산과 BP 커널 안에서 구하므로 IF 경계로 떼어 낼 수 없습니다. 모델 생성(기체 누적표)은 config와 f_c만의 함수라 검증 단계에서 한 번 만듭니다(P2-1의 FlightStates와 같은 원칙). | 대기 전용 새 IF(쌍별 계산이 기여·BP 안에 있어 경계가 형식뿐), 소비 IF마다 모델 생성(누적표가 넷, 반올림 차) |
+| P22-D2 | 다리 기하: 송신 다리 = 송신 위치 p_k ↔ x, 수신 다리 = 등속 외삽 수신 위치 p_k + v_k τ_vac ↔ x, 길이 R_rx = cτ_vac − R_tx(지금 exact 지연의 닫힌 해). 수신 안테나 높이는 h_k + (v_k·up_k)τ_vac. stop_and_go 결상은 수신 다리 = 송신 다리. 경로 앙각은 sin θ = (p − x)·up_x / R | 쌍마다 측지 변환을 하지 않아도 됩니다. 높이 근사의 오차는 (\|v\|τ)²/(2R_e) ≈ 10⁻¹⁰ m입니다. 대기 지연을 수신 위치에 되먹이지 않는 오차는 v·ΔL/c ≈ 10⁻⁶ m(X 대역 위상 약 2·10⁻⁴ rad)입니다. | 쌍마다 수신 위치의 측지 높이(큰 장면에서 비용 큼), 두 다리를 같게 둠(exact raw와 다리 길이가 다름) |
+| P22-D3 | 감쇠는 높이 누적표: Γ_gas(h) = ∫₀^h γ_gas dh′를 0 ~ 100 km, 10 m 간격으로 만들고(노드 사이 Simpson 누적, 노드 사이 선형 보간), 다리 감쇠 A = R·(Γ(h_a) − Γ(h_x))/(h_a − h_x). h < 0은 γ(0)으로 선형 연장, \|h_a − h_x\| < 1 mm면 γ(h̄)·R. 굴절률도 같은 꼴(F(h) = N_s H(1 − e^{−h/H}), h < 0은 N_s·h)이고 expm1로 상쇄를 피함. 강우는 닫힌 식 γ_R(θ, τ)·R·(min(h_a, h_R) − min(h_x, h_R))/(h_a − h_x) | 직선 위 높이가 선형이라(평탄 세계) 이 식이 정확합니다(곡률은 Q-62대로 같은 식, 처짐 오차는 REQ-060 예산). 표 보간 오차는 Δh²/8·\|γ′\| ≈ 10⁻⁷ dB로 0.001 dB 허용치보다 훨씬 작습니다. 표 계산은 10⁴ 높이 × 79 선이라 수 ms입니다. | 쌍마다 수치 적분(비용 수십 배), 기체 감쇠를 지수 함수로 근사(P.835 프로파일이 지수가 아니어서 0.001 dB를 보장할 수 없음) |
+| P22-D4 | 수신창: refractivity가 있으면 IF-01이 먼 끝만 ΔL_max·1.01만큼 늘림(장면·격자 경계 점과 궤적 첫·중앙·끝 펄스의 한 다리 닫힌 식 최댓값). 가까운 끝은 그대로 | 에코는 거리 R + (ΔL_tx + ΔL_rx)/2에 옵니다. ATM0F의 ΔL 약 7.2 m는 PSF 여유(±16 해상도 셀, 약 4 m)보다 큽니다. 미보상 결상은 진공 시각을 쓰므로 가까운 끝을 옮기면 격자 가까운 끝이 창 밖으로 나갑니다. | 양 끝 이동(미보상 결상에서 ImagingError), PSF 여유에 맡김(ATM0F 원거리 에코가 잘림) |
+| P22-D5 | 보상: true면 IF-05 BP 지연 = 고른 지연 모델의 τ_vac + Δτ(UF-04-05 선택 인자), IF-06 K_g의 펄스 항 P_k × 10^{−(A_tx + A_rx)/10}(결합점·펄스마다). false면 둘 다 진공. UF-05-09 예산은 진공 지연 차 | K_g가 펄스별 합이므로 감쇠를 펄스 항에 넣으면 결상 이득과 같은 규약이 됩니다. 감쇠를 BP 진폭에서 되돌리면 잡음도 커지고 보정 IF와 책임이 겹칩니다. | σ⁰에 개구 중심 감쇠 하나를 더함(개구 안 변화는 작지만 BP·K_g와 규약이 다름), BP에서 진폭 보상 |
+| P22-D6 | 편파 다리: 채널 S_pq의 q가 송신 다리, p가 수신 다리(BSA 관례). rain이 있는데 radar.polarization이 없으면 missing_required(key="radar.polarization"). gases·refractivity만이면 편파가 필요 없음 | 강우 감쇠가 H·V에서 다르므로(ATM1 HH 1.60, VV 1.47 dB) 단일 채널 실행에도 편파가 정해져야 합니다. P1-2의 scattering 면과 같은 규칙입니다. HV·VH는 두 다리의 기하가 거의 같아 할당에 따른 차가 무시할 만합니다. | 편파가 없으면 HH로 계산(사용자가 모르는 채 H 감쇠를 받음), H·V 평균(물리 근거 없음) |
+| P22-D7 | config 키: scene.atmosphere {refractivity {surface_n, scale_height_m}, gases {rho0_gm3}, rain {rate_mm_h, height_m}}, processing.atmosphere_compensation. 요구사항 기호 N_s·H_m이 surface_n·scale_height_m | 기존 키의 소문자·단위 접미사 관례(sigma0_db, u10_m_s, canopy_height_m)를 따릅니다. N_s는 N-unit라 접미사가 없습니다. | n_s·h_m(기호를 그대로 씀, H_m이 높이로 읽힘), 단위를 접미사로 쓰지 않는 이름 |
+| P22-D8 | P.676 선 목록과 P.838 상수의 두 옮김: 사슬(UF-04-19·UF-04-20)은 원문 PDF에서 생성 스크립트로 만든 상수 모듈(원문 sha256·쪽·표 번호 기록), IF-08(UF-08-50)은 다른 추출 경로(글자 위치 기반)로 따로 옮긴 표. 두 표의 일치(완전 동일), IF-08 구현 대 검증 예제(상대 10⁻⁶), 사슬 대 IF-08(γ 1 %, REQ-058)을 시험 | 한 표를 공유하면 순환 판정입니다(F-276). 손으로 옮기면 오류 위험이 크고, 검증 예제가 오류를 걸러도 원인을 찾기 어렵습니다. 원문은 `reference/`(git 제외)에 있어 수락 시험은 저장된 상수와 기준값만 씁니다. | 한 표 공유(순환), 손 옮김 |
+| P22-D9 | F-284 수정 범위: UF-05-09의 거리 이동과 결합 이동을 판정 점의 개구 중심 입사각으로 지거리에 투영(/ sin θ_i)한 뒤 지거리 격자 간격으로 나눔. 방위는 그대로. IF-08 UF-08-04의 거리 이동 dr도 같은 잘못이라 함께 고침(결합 이동은 이미 sin으로 나눔). 코드 변경 전에 회귀 해시를 기록하고, UF-05-09가 고른 지연 모델이 바뀌는 회귀 장면이 있으면 보고 | 경사거리 이동을 지면 간격으로 바로 나누면 sin θ_i배(look 45°에서 0.71배) 작게 잡힙니다. 수정은 더 보수적이라 stop_and_go가 exact로 바뀌는 장면이 생길 수 있고, 그 장면은 SLC가 바뀝니다. | UF-05-09만 고침(IF-08 기준 예산이 같은 잘못을 남김), 경사거리 화소로 판정(격자는 지면 좌표라 화소의 뜻이 달라짐) |
+| P22-D10 | metadata.atmosphere의 기준점은 격자 중심 화소와 그 처리 개구 중심 펄스. IF-12 정답 지도는 진공 기하(참 위치) 그대로. 화소별 지연·감쇠 지도 산출물은 두지 않음 | 보상 영상은 정답 지도와 맞고, 미보상 영상의 어긋남은 metadata와 IF-08 예측으로 알 수 있습니다. 지도 산출물은 REQ 범위 밖입니다. | atmosphere_maps 선택 산출물(P2-5 대기 보정 시험에 쓸 수 있음. 필요하면 그때 선택 산출물로 더함) |
+| P22-D11 | GPU: 합성(UF-04-15 GPU)은 같은 xp 공용 함수(UF-04-22 ~ UF-04-25)를 cupy 배열로, BP·K_g CUDA 커널은 같은 닫힌 식과 누적표 선형 보간을 장치에서 평가. 곡률 장면의 산란체·화소 측지 높이와 상향 벡터는 호스트에서 한 번 구해 올림 | 합성 GPU 경로는 이미 [P, C] cupy 배열 식이라 같은 함수를 쓰면 CPU와 식이 하나입니다. BP·K_g는 화소당 스레드 커널이라 쌍별 배열을 만들 수 없습니다. 높이는 화소·산란체마다 한 번이라 호스트 계산이 쌉니다. | 쌍별 대기 항을 호스트에서 만들어 올림(K × 화소 배열, 메모리 초과), 커널 안 측지 변환(코드 중복) |
+
+**수락 장면 config 표**
+
+공통: radar는 `scenarios.geom0_config("X")`의 radar 블록(f_c 9.65 GHz, B 600 MHz, PRF 300 Hz, look 45°, right)이고, frame은 {lat0 37.5°, lon0 127.0°, h0 0 m}입니다. noise.enable는 false이고, grid는 GEOM0 규칙(해상도 단위 / 2)입니다. 대기 블록 없는 짝 실행은 같은 config에서 scene.atmosphere와 보상 키만 뺀 것입니다. 정확한 좌표는 UF 설계의 시나리오 도우미(`scenarios.atm0_config` 등)에서 정합니다.
+
+| 장면 | platform | scene·대기 | grid | processing·실행 |
+|---|---|---|---|---|
+| ATM0 | GEOM0 직선(고도 5 km, 100 m/s) | scene.atmosphere {refractivity {}, gases {}}; 점 표적 σ 1 m² 셋(지거리 −400, 0, +400 m, 방위 0, z 0); earth_curvature 없음 | 세 표적과 미보상 예측 위치(지거리 약 +2.3 m)를 ±16 해상도 셀 여유로 덮음: 지거리 −410 ~ +410 m × 방위 ±20 m | 보상 true·false 두 실행. 위상 이력 대조(REQ-057)는 raw의 원점 표적 응답 대 짝 실행 raw |
+| ATM0F | 직선, 고도 12 km, 100 m/s, look 75° | scene.earth_curvature true; 대기 ATM0와 같음; 점 표적 하나(빔 중심 지면점, 측지 높이 0, 수평 약 44.8 km) | 참 위치와 미보상 예측 위치(지거리 약 +7.4 m)를 ±16 해상도 셀 여유로 덮음(지거리 약 −6 ~ +14 m × 방위 ±10 m), z = 타원체 높이 h0 | 보상 true·false. 미보상 측정의 칩 중심은 IF-08 예측 위치 |
+| ATM1 | GEOM0 | scene.atmosphere {gases {}, rain {rate_mm_h 10, height_m 3000}}; 원점 점 표적 scattering_matrix [[[1, 0], [0.5, 0]], [[0.5, 0], [1, 0]]] | GEOM0 격자(원점 칩) | radar.polarization HH, HV, VH, VV 네 실행, 보상 false. 짝: 대기 없는 네 실행 |
+| ATM1S | GEOM0 | ATM1 대기; 원점 중심 400 m × 400 m 균일 거친 면(sigma0_db −10 dB, density 10) | 면을 덮음(면 마스크는 IF-08: 경계에서 3 해상도 단위 안쪽) | HH, VV; 보상 true·false. 짝: 대기 없는 같은 장면 |
+| TURN0 | flight_plan: LEVEL0의 start·course·airspeed, segments [{level, 10}, {turn, 10, bank_deg 30, roll_rate_deg_s 10}, {level, 10}] | attitude.antenna stabilized; 점 표적 없음(예산만) | 판정 점 다섯: t = 15 s 빔 중심 지면점을 중심으로 한 200 m × 200 m 격자의 네 모서리·중심 | platform.t0_s를 15 s 개구 중심이 되게 둠. 결상 없이 UF-08-53 예산만(REQ-060). TURB0A는 P2-1 표 그대로 |
+
+**바뀌는 경로와 회귀 장면의 짝 (REQ-061)**
+
+| 바뀌는 경로(대기 키가 없을 때 그대로여야 함) | 확인하는 회귀 장면 |
+|---|---|
+| IF-01 스키마·정규화·config_hash(대기 키 생략), 수신창(굴절률 없음 → 늘리지 않음) | 회귀 전체(REQ-056 회귀 장면, ATT0, CRAB0, TURB0A, CURV0) |
+| UF-04-14 기여(atmosphere None)와 GPU 합성 | P0 기준 5종(CPU), P0·P1-3 GPU 회귀 기록 |
+| UF-04-05 지연 함수(atmosphere 인자 None)와 UF-05-07 BP CPU·GPU 커널 | P0 기준 5종, REQ-013 외부 곡선 궤적, REQ-015 부개구 장면 |
+| UF-05-09 화소 환산 수정(F-284) | 회귀 전체. 장면마다 고른 지연 모델을 변경 전 기록과 비교하고, 바뀐 장면은 보고(SLC가 바뀜) |
+| UF-06-02 K_g(보상 없음) CPU·GPU | P0 기준 5종의 σ⁰, GEOREG0 σ⁰ |
+| IF-07 metadata(atmosphere 생략) | 회귀 전체(산출물 sha256) |
+
+**자체 점검**
+
+- **회귀:** scene.atmosphere가 없으면 IF-01(정규화·해시·창), IF-04(UF-04-25를 부르지 않음), IF-05(atmosphere None), IF-06, IF-07(키 생략), IF-09(스트림 그대로)가 모두 P2-1 경로입니다. 산출물을 바꿀 수 있는 곳은 UF-05-09의 화소 환산 수정 하나이고, 지연 모델 선택이 바뀔 때만입니다(P22-D9).
+- **독립성:** UF-08-50 ~ UF-08-55는 사슬의 대기 모듈과 IF-04·IF-05·IF-06을 import하지 않습니다. import 그래프 검사 대상에 넣습니다. 선 목록은 두 추출 경로로 옮기고 서로 대조합니다(P22-D8).
+- **메모리:** 기여 청크(≤ 2²⁰ 쌍)마다 float64 [k, n_c] 배열 여섯 개 정도(높이 둘, 수신 다리 길이, 앙각, 결과 둘), 약 50 MB가 더해집니다. GPU도 같습니다. 기체 누적표는 10⁴ float64입니다. BP 보상은 화소 높이 지도 Ny × Nx float64(격자 한 장 크기)를 더합니다.
+- **계산량:** 쌍마다 지수 둘, 표 보간 둘, 강우 식 하나입니다. 합성·BP 시간이 늘지만 REQ-061은 상한 없이 기록만 합니다.
+- **남은 위험:**
+  - GPU BP 커널과 K_g 커널에 대기 항을 넣는 일이 가장 큰 코드 변경입니다.
+  - ATM0F의 미보상 이동은 약 57 화소라 격자가 참·예측 위치를 모두 덮어야 합니다. 격자 크기는 UF 설계에서 IF-08 예측으로 확인합니다.
+  - ATM0F는 직선 궤적과 earth_curvature를 함께 씁니다. P2-1 수락(CURV0)은 flight_plan이었으므로 직선 + 곡률 경로를 UF 설계에서 확인합니다.
+  - P22-D9의 수정으로 stop_and_go가 exact로 바뀌는 회귀 장면이 있으면 REQ-061 회귀 판정에서 그 장면을 따로 다룹니다(사용자 보고).

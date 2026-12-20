@@ -1,6 +1,6 @@
 # IF Decomposition — RADAR 고충실도 모의 모델 1단계 (항공기 SAR)
 
-> 입력: `rd/if_list.md` (IF-01 ~ IF-12. IF-10은 2026-12-10, IF-11·IF-12는 2026-12-14에 더함. P1-5(2026-12-17)와 P2-1(2026-12-18)은 새 IF 없음). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
+> 입력: `rd/if_list.md` (IF-01 ~ IF-12. IF-10은 2026-12-10, IF-11·IF-12는 2026-12-14에 더함. P1-5(2026-12-17), P2-1(2026-12-18), P2-2(2026-12-20)는 새 IF 없음). 공통 데이터형·오류 규약은 if_list.md §공통 규약을 따릅니다.
 > Verification Owner 범주: `UF-local`(단독 판정 가능), `guard-rail + IF-chain`(조립·합성 노드, 로컬은 방어 시험만), `IF-acceptance`(정확성이 IF 전 구간에서만 드러남).
 
 ## 실행 순서 (IF 수준)
@@ -32,6 +32,8 @@ P1-4(2026-12-14): geo 표적이 있으면 IF-01이 검증 중에 IF-11을 불러
 P1-5(2026-12-17): 체적 표적·bragg_wind 면·land_cover가 있으면 IF-01이 규칙을 판정하고(UF-01-12), geo 표적의 land_cover는 IF-11이 읽어 GeoScene.land_cover에 둡니다(UF-11-08·UF-11-09). IF-03은 모든 표적의 행을 만든 뒤 volume 스트림으로 체적 행을 뒤에 붙이고(UF-03-25), geo 지면 점에 분류별 모델과 수관 감쇠 행을 붙입니다(UF-03-27). IF-10은 체적 행을 가시성에만 넣고 혼합 경로에서 뺍니다. IF-04는 펄스마다 감쇠(UF-04-17)와 쌍극자·Bragg 채널 계수를 평가합니다. IF-12는 land_cover로 식생·물 재질과 수관 높이 지도를 더합니다(UF-12-05).
 
 P2-1(2026-12-18): flight_plan이면 IF-01이 검증 중에 IF-02의 UF-02-08(비행 계획)과 UF-02-09(난류, IF-09의 turbulence 스트림)를 불러 FlightStates를 만들고, 그 궤적으로 수신창·PRF·관측 쪽·펄스 수를 정합니다. earth_curvature이면 IF-01·IF-03·IF-05가 같은 UF-03-28로 위치를 옮깁니다. IF-02는 외부 npz를 E로 옮기고(UF-02-07), 위치·속도는 Hermite, 자세는 SLERP(UF-02-10)로 펄스에 보간한 뒤, 자세 지향이면 안테나 축(UF-02-11)과 u_ref를 PlatformState에 둡니다. 빔 중심 UF-02-12는 IF-01(펄스 기본값), IF-05(UF-05-05 창), IF-06(UF-06-02)이 공유합니다. IF-04·IF-05·IF-06은 antenna_axes·aperture_ref가 있으면 그것을, 없으면 지금 식을 씁니다.
+
+P2-2(2026-12-20): scene.atmosphere가 있으면 IF-01이 검증 중에 UF-04-21로 AtmosphereModel을 만들고(f_c의 기체 누적표·강우 계수), 굴절률이 있으면 수신창 먼 끝을 늘립니다. IF-04는 기여 계산(UF-04-14)에서 쌍마다 UF-04-25로 지연을 더하고 진폭을 줄입니다. 보상 키가 true면 IF-05 BP(UF-04-05 선택 인자)와 IF-06 K_g가 같은 UF-04-25로 되돌립니다. IF-07은 metadata.atmosphere와 P2-2 가정 문장을 쓰고, IF-08은 사슬과 따로 구현한 기준식(UF-08-50 ~ UF-08-55)으로 판정합니다. 공유 UF: UF-04-22 ~ UF-04-25는 IF-01·IF-04·IF-05·IF-06·IF-07이 같은 구현을 부릅니다.
 
 ---
 
@@ -166,6 +168,19 @@ P2-1 개정 (2026-12-18, 새 키가 없으면 경로 불변)
 - UF-01-02 normalize_with_schema: platform.mode flight_plan, platform.flight_plan(start·course_deg·airspeed_mps·wind·segments·sample_rate_hz·turbulence), platform.attitude.antenna, radar.mount_squint_deg, scene.earth_curvature, output.products platform_attitude를 단위와 함께 등록합니다. flight_plan이면 platform.position_m·speed_mps·heading_deg를 필수에서 뺍니다. 사용자가 주지 않은 새 키는 정규화본에 넣지 않습니다(config_hash 유지).
 - UF-01-03 derive_radar_quantities: flight_plan이면 UF-02-08·UF-02-09(IF-09의 turbulence 스트림)로 FlightStates를 만들어 derived.flight_states에 두고, 수신창·PRF·관측 쪽·펄스 수를 공칭 직선 대신 그 궤적으로 구합니다. pulse_rule = beam_centre면 격자 중심의 UF-02-12 결과로 t0·n_pulses 기본값을 정합니다(P21-D5). earth_curvature면 장면 경계 점을 UF-03-28로 옮겨 씁니다.
 - UF-01-04 check_config_rules: PRF·단일 PRI 규칙의 기하를 flight_plan이면 생성 궤적에서 구합니다(규칙 이름 불변).
+
+P2-2 추가 (2026-12-20)
+
+└── UF-01-14: check_atmosphere_rules         [depends on UF-01-03, UF-04-22, UF-04-23]
+      Input:  normalized (Mapping[str, ConfigValue]), DerivedQuantities(수신창 경계 점, 궤적) → Output: None | ConfigError
+      Note: scene.atmosphere 하위 블록·키의 범위와 조합(P2-2 경계 조건표). out_of_range(surface_n, scale_height_m, rho0_gm3, rate_mm_h, height_m, 안테나·경계 점 높이 > 100 km), missing_required(하위 블록 없음, rain 키 하나 없음, rain인데 radar.polarization 없음), conflicting_fields(scene.atmosphere 없이 processing.atmosphere_compensation). 판정 순서는 REQ-057·REQ-058 수락의 순서를 따릅니다.
+      Verification Owner: UF-local
+
+P2-2 개정 (2026-12-20, scene.atmosphere가 없으면 경로 불변)
+
+- UF-01-02 normalize_with_schema: scene.atmosphere(refractivity.surface_n N-unit, refractivity.scale_height_m m, gases.rho0_gm3 g/m³, rain.rate_mm_h mm/h, rain.height_m m)와 processing.atmosphere_compensation(bool)을 단위와 함께 등록합니다. 하위 블록을 주고 키를 생략하면 기본값(315, 7350, 7.5)을 넣고, 보상 키는 scene.atmosphere가 있을 때만 기본 true를 넣습니다. 사용자가 주지 않은 대기 키는 정규화본에 넣지 않습니다(config_hash 유지).
+- UF-01-03 derive_radar_quantities: UF-01-14를 통과하면 UF-04-21로 AtmosphereModel을 만들어 derived.atmosphere에 둡니다. refractivity가 있으면 수신창 먼 끝을 ΔL_max·1.01만큼 늘리고 derived.atmosphere_window_m에 기록합니다(P22-D4). t_win_s·n_fast는 늘린 창으로 구합니다.
+- UF-01-04 check_config_rules: 단일 PRI 규칙을 늘린 창으로 판정합니다(규칙 이름 불변).
 
 ---
 
@@ -592,6 +607,54 @@ P2-1 개정 (2026-12-18, antenna_axes가 없으면 경로 불변)
 - UF-04-14 build_pulse_contributions(감사 2026-12-19: 이름은 맞았으나 ID를 UF-04-07로 잘못 적었음): UF-04-03을 부를 때 PlatformState.antenna_axes의 펄스 블록 축을 넘깁니다(식·순서 불변).
 - UF-04-15 GPU impulse_fft: 펄스별 축을 장치로 올려 같은 방향 코사인을 구합니다(REQ-056 등가).
 
+P2-2 추가 (2026-12-20) — 모듈 `radarsim/atmosphere.py`. 함수는 xp(numpy | cupy) 공용이고, IF-01·IF-04·IF-05·IF-06·IF-07이 같은 구현을 부릅니다(UF-04-05와 같은 복제 금지 원칙)
+
+├── UF-04-18: itu_reference_profile
+│     Input:  h_m float64 [n](기하 높이, 0 ~ 100 km), rho0_gm3 → Output: T_K, P_hPa(전체 기압), rho_gm3, e_hPa (float64 [n])
+│     Note: P.835-7 Annex 1 ITU-R 기준 대기. 기하 높이 → 지오퍼텐셜 높이(식 (1a)), 구간별 식 (2)·(3), ρ = rho0·exp(−h/2 km), 혼합비 e/P ≥ 2·10⁻⁶ 하한(식 (6) ~ (8)), e = ρT/216.7.
+│     Verification Owner: UF-local
+│
+├── UF-04-19: gas_specific_attenuation
+│     Input:  f_hz, p_dry_hPa, e_hPa, T_K (float64 [n]) → Output: gamma_o, gamma_w (float64 [n], dB/km)
+│     Note: P.676-13 Annex 1 식 (1) ~ (9). 선 목록(산소 44, 수증기 35, 마지막은 1780 GHz 의사 선)은 원문 PDF에서 생성한 상수 모듈입니다(P22-D8, 원문 sha256·쪽·표 번호 기록). p는 건조 기압 P − e입니다.
+│     Verification Owner: UF-local
+│
+├── UF-04-20: rain_specific_coefficients
+│     Input:  f_hz → Output: k_h, alpha_h, k_v, alpha_v (float64); combine(계수, elevation_rad, tau_rad) → k, α
+│     Note: P.838-3 식 (2)·(3)(Tables 1 ~ 4 상수)과 결합 식 (4)·(5). γ_R = k R_r^α dB/km.
+│     Verification Owner: UF-local
+│
+├── UF-04-21: build_atmosphere_model         [depends on UF-04-18 ~ UF-04-20]
+│     Input:  scene.atmosphere 정규화본, f_c_hz, frame, earth_curvature → Output: AtmosphereModel
+│     Note: 기체 누적표 Γ_gas(h)(0 ~ 100 km, 10 m 간격, 노드 사이 Simpson 누적)와 강우 계수(P22-D3). IF-01(UF-01-03)이 한 번 부릅니다.
+│     Verification Owner: UF-local
+│
+├── UF-04-22: compute_point_heights
+│     Input:  points_m float64 [n,3] E, AtmosphereModel(frame, earth_curvature) → Output: h_m float64 [n], up float64 [n,3](단위벡터)
+│     Note: earth_curvature false면 h = h0 + z, up = (0, 0, 1). true면 UF-06-04로 측지 높이, up = 타원체 법선(E). h < 0은 그대로 돌려주고, 프로파일 쪽(UF-04-23·UF-04-24)이 h = 0 값을 씁니다.
+│     Verification Owner: UF-local
+│
+├── UF-04-23: compute_leg_excess_path        [depends on UF-04-22]
+│     Input:  h_a_m, h_x_m, R_m (float64 [k, n_c]), refractivity → Output: dL_m float64 [k, n_c] ≥ 0
+│     Note: ΔL = 10⁻⁶·R·(F(h_a) − F(h_x))/(h_a − h_x), F(h) = N_s H(1 − e^{−h/H})(h ≥ 0), N_s·h(h < 0). 차는 expm1로 계산하고, |h_a − h_x| < 1 mm면 10⁻⁶ N(max(h̄, 0)) R입니다(P22-D3).
+│     Verification Owner: UF-local
+│
+├── UF-04-24: compute_leg_attenuation        [depends on UF-04-20, UF-04-22]
+│     Input:  h_a_m, h_x_m, R_m, sin_elev (float64 [k, n_c]), AtmosphereModel, pol ∈ {H, V} → Output: A_db float64 [k, n_c] ≥ 0
+│     Note: 기체 A = R·(Γ(h_a) − Γ(h_x))/(h_a − h_x)(누적표 선형 보간, h < 0은 γ(0)으로 선형 연장, |Δh| < 1 mm면 γ(h̄)·R). 강우 A = γ_R(θ, τ)·R·(min(h_a, h_R) − min(h_x, h_R))/(h_a − h_x)(|Δh| < 1 mm면 h̄ < h_R일 때 γ_R·R). τ = 0°(H), 90°(V).
+│     Verification Owner: UF-local
+│
+└── UF-04-25: compute_pair_atmosphere        [depends on UF-04-22 ~ UF-04-24]
+      Input:  pos_m [k,3], vel_mps [k,3], scat_pos_m [n_c,3], tau_vac_s·R_tx_m [k, n_c], AtmosphereModel, channel (HH | HV | VH | VV | None), delay_model ∈ {exact, stop_and_go}, xp → Output: LegAtmosphere
+      Note: 다리 기하 P22-D2(송신 p_k, 수신 p_k + v_k τ_vac, R_rx = cτ_vac − R_tx, 수신 안테나 높이 h_k + (v_k·up_k)τ_vac; stop_and_go면 수신 = 송신). 경로 앙각 sin θ = (p − x)·up_x / R. 채널 S_pq의 q가 송신, p가 수신 다리입니다(P22-D6). 채널이 None이면 강우 항이 없어야 합니다(IF-01이 보장). 산란체 높이·상향 벡터는 청크마다 한 번 구하고, 곡률 장면은 호출자가 미리 구한 배열을 넘길 수 있습니다(GPU, P22-D11).
+      Verification Owner: guard-rail + IF-chain
+
+P2-2 개정 (2026-12-20, DerivedQuantities.atmosphere가 없으면 경로 불변)
+
+- UF-04-05 compute_two_way_delay: 선택 인자 atmosphere(AtmosphereModel | None, 기본 None)와 channel을 더합니다. 있으면 UF-04-25의 delta_tau_s를 τ0에 더하고 τ̇는 진공 값 그대로입니다. IF-05 BP가 보상할 때만 넘깁니다.
+- UF-04-14 build_pulse_contributions: 청크마다 UF-04-25를 불러 tau0_s += delta_tau_s, amp_sqrt_w ×= amp_factor를 적용합니다. 게이트(UF-04-13)는 안테나 이득만으로 판정하고, 수신창 판정은 대기 지연을 더한 τ0로 합니다.
+- UF-04-15 synthesize_raw_impulse_fft(GPU 경로): 같은 UF-04-22 ~ UF-04-25를 cupy 배열로 평가합니다(P22-D11).
+
 ---
 
 ## IF-05: SAR 결상 (거리 압축 → 백프로젝션)
@@ -668,6 +731,12 @@ P2-1 개정 (2026-12-18, aperture_ref·earth_curvature가 없으면 경로 불�
 - UF-05-07 backproject_tile / UF-05-08 form_slc_image: 화소 타일마다 ψ_c를 구해 창에 넘깁니다. GPU BP 커널은 화소별 창 중심 배열과 u_ref를 받습니다. UF-05-08은 [ψ_c − Ψ/2, ψ_c + Ψ/2]가 첫·끝 펄스 ψ 사이에 다 들지 않는 화소가 있으면 경고 APERTURE_TRUNCATED(덮이지 않은 화소 비율, 최소 덮임 비율)를 남깁니다(P21-D5).
 - UF-05-10 compute_subaperture_weights: aperture_ref가 있으면 부개구 l의 창 중심을 ψ_c + center_l로 둡니다(ψ는 u_ref 기준). 없으면 지금 식입니다.
 
+P2-2 개정 (2026-12-20, 보상 false이거나 대기 블록이 없으면 경로 불변)
+
+- UF-05-07 backproject_tile: 보상 true면 UF-04-05에 atmosphere를 넘겨 τ = τ_vac + Δτ로 위상 보상과 보간 시각을 정합니다. GPU BP 커널은 화소 높이 지도, 펄스 안테나 높이·상향 벡터, surface_n·scale_height_m를 받아 같은 닫힌 식(UF-04-23)을 장치에서 평가합니다.
+- UF-05-08 form_slc_image: SLCImage.atmosphere_compensated를 채웁니다. 보상 true면 UF-04-22로 화소 높이·상향 벡터를 한 번 구해 타일에 넘기고, 격자 커버 판정을 대기 지연을 더한 시각으로 합니다.
+- UF-05-09 select_processing_delay_model: 거리 이동(평균 지연 차)과 결합 이동을 판정 점의 처리 개구 중심 펄스 입사각 θ_i로 지거리에 투영(/ sin θ_i)한 뒤 지거리 격자 간격으로 나눕니다(F-284, P22-D9). 방위 이동은 그대로입니다. 대기 항은 넣지 않습니다(두 지연 모델에 같게 더해짐).
+
 ---
 
 ## IF-06: 방사 보정과 지리좌표 부여
@@ -706,6 +775,10 @@ P2-1 개정 (2026-12-18, antenna_axes·aperture_ref·earth_curvature가 없으�
 
 - UF-06-01 compute_incidence_angle: earth_curvature면 화소 위치의 타원체 법선 기준 입사각입니다.
 - UF-06-02 derive_calibration_map: 이득은 antenna_axes(UF-04-03)로, 방위 창은 UF-05-05(u_ref, ψ_c)로 구합니다.
+
+P2-2 개정 (2026-12-20, 보상 false이거나 대기 블록이 없으면 경로 불변)
+
+- UF-06-02 derive_calibration_map: 보상 true면 K_g의 펄스 항 P_k에 결합점·펄스의 왕복 감쇠 amp_factor²(UF-04-25, exact 다리 기하, 실행 채널)를 곱합니다. GPU K_g 커널은 같은 누적표와 식을 장치에서 평가합니다. cal_derivation에 atmosphere {compensated, round_trip_db_min, round_trip_db_max}를 더합니다.
 
 ---
 
@@ -782,6 +855,12 @@ P2-1 개정 (2026-12-18, 새 UF 없음, 선택 필드 추가만)
 - UF-07-02 build_run_metadata: 최상위 선택 객체 platform(mode, frame_in, attitude, flight_plan, turbulence, aperture, earth_curvature)을 기록합니다.
 - UF-07-03 validate_metadata_schema: 스키마에 platform 선택 속성을 더합니다.
 - UF-07-04 write_product_arrays: platform_attitude_deg(float64 [K, 3])와, flight_plan이면 platform_flight 배열 일곱을 씁니다. 요는 연속값으로 펼쳐 씁니다(첫 값 [0, 360)).
+
+P2-2 개정 (2026-12-20, 새 UF 없음, 선택 필드 추가만)
+
+- UF-07-01 build_model_assumptions: P2-A11 ~ P2-A17, P2-A20 문장을 실행 추적 플래그(refractivity, gases, rain, compensation)에서 만듭니다.
+- UF-07-02 build_run_metadata: 최상위 선택 객체 atmosphere(model, params, compensation, f_c_hz, reference)를 기록합니다. reference는 격자 중심 화소와 그 화소의 처리 개구 중심 펄스 사이의 다리별 초과 광경로·감쇠(실행 채널, rain이면 H·V도)·경로 앙각이고 UF-04-25로 구합니다.
+- UF-07-03 validate_metadata_schema: 스키마에 atmosphere 선택 속성을 더합니다.
 
 ---
 
@@ -1081,6 +1160,42 @@ P2-1 개정 (2026-12-18)
 - UF-08-06 measure_psf_cuts: ψ_c ≠ 0이면 표적의 k_c 펄스 시선 수평 투영(거리)과 그 수직(방위)을 따라 절단합니다(P21-D8). ψ_c = 0이면 지금과 같습니다.
 - UF-08-12 evaluate_run: metadata.platform이 있으면 UF-08-49를 부릅니다.
 
+P2-2 추가 (2026-12-20) — 독립 기준식은 사슬의 대기 모듈(UF-04-18 ~ UF-04-25)과 IF-04·IF-05·IF-06을 import하지 않음
+
+├── UF-08-50: itu_atmosphere_reference
+│     Input:  h_m, rho0_gm3, f_hz, (강우) rate_mm_h·elevation_rad·tau_rad → Output: T, P, ρ, e; γ_o, γ_w dB/km; k, α, γ_R dB/km
+│     Note: P.835-7, P.676-13(사슬과 다른 추출 경로로 옮긴 선 목록, P22-D8), P.838-3을 따로 구현합니다. 검증 예제 기준값(source_check.json의 itu_validation_examples: P.676 29개 주파수, P.838 16행)과 상대 10⁻⁶로 대조합니다(REQ-058).
+│     Verification Owner: UF-local
+│
+├── UF-08-51: integrate_leg_reference        [depends on UF-08-47, UF-08-50]
+│     Input:  안테나 점·산란체 점 E, frame, 높이 정의 ∈ {flat, geodetic}, 대기 매개변수, 편파 → Output: ΔL m, A dB(기체, 강우)
+│     Note: 직선을 따라 적응 Gauss–Kronrod 적분(상대 허용 10⁻¹⁰). geodetic은 적분점마다 UF-08-47의 타원체 높이를 씁니다. 강우 높이 경계와 h = 0에서 구간을 나눕니다.
+│     Verification Owner: UF-local
+│
+├── UF-08-52: predict_atmosphere_image_effects [depends on UF-08-51]
+│     Input:  metadata(펄스 위치·속도), 표적·격자, 대기 매개변수, 채널, 면 마스크 → Output: 펄스별 위상 이력 예측 rad [K], 미보상 이동 예측(거리·방위 화소), 피크 세기 비 dB, σ⁰ 편향 dB
+│     Note: 처리 개구 중심 펄스에서 "진공 거리 = 참 거리 + (ΔL_tx + ΔL_rx)/2"와 "진공 거리 변화율 = 참 거리 변화율 + d/dt((ΔL_tx + ΔL_rx)/2)"를 격자 면 위 점으로 풉니다(뉴턴 반복, 변화율은 중앙 차분). σ⁰ 편향은 면 마스크 안 화소별 −(A_tx + A_rx)의 평균입니다.
+│     Verification Owner: UF-local
+│
+├── UF-08-53: stop_and_go_trajectory_budget
+│     Input:  생성 궤적 표본(platform_flight 산출물 또는 FlightStates), 펄스 상태, 판정 점, f_c, 격자 간격 → Output: 판정 점별 위상 차 최대 rad, 선형 맞춤 뒤 잔류 rad, 이동 화소, 해석 추정 rad
+│     Note: 생성 궤적 왕복은 수신 위치를 생성 표본의 3차 Hermite 보간으로 두고 cτ = |p(t_k) − x| + |p(t_k + τ) − x|를 고정점 반복으로 풉니다. 이동 화소는 지거리 투영 뒤 지거리 격자 간격입니다(P22-D9). 해석 추정은 2π/λ·|û·½aτ²|입니다.
+│     Verification Owner: UF-local
+│
+├── UF-08-54: ray_bending_budget             [depends on UF-08-51]
+│     Input:  안테나·산란체 점(고도 500 ~ 15,000 m, 경사거리 ≤ 50 km), refractivity → Output: 직선 대 휨 광선 광경로 차 m와 경사거리 화소, 닫힌 식 대 타원체 직선 적분 차 m
+│     Note: 구면 성층 매질(국부 곡률 반경)의 Snell 불변량 n r sin z = 상수로 두 점을 잇는 광선을 사격법으로 찾고 광경로 ∫n ds를 적분합니다. 직선 광경로도 같은 구면 성층 높이로 구해, 같은 매질 안의 휨 효과만 남깁니다.
+│     Verification Owner: UF-local
+│
+└── UF-08-55: evaluate_p22_metrics           [depends on UF-08-50 ~ UF-08-54, UF-08-05, UF-08-07, UF-08-09]
+      Input:  ProductBundle(metadata.atmosphere 포함), 대기 없는 짝 실행 묶음(선택), 표적·면 목록 → Output: metrics.json 선택 블록 atmosphere, approximation_budget.json 선택 배열 p22
+      Verification Owner: guard-rail + IF-chain
+
+P2-2 개정 (2026-12-20)
+
+- UF-08-04 compute_delay_budget: 거리 이동 dr를 지거리 화소로 바꿀 때 sin θ로 나눕니다(F-284와 같은 잘못, 결합 이동은 이미 나눔, P22-D9). UF-08-53·UF-08-54의 행을 approximation_budget.json의 p22 배열로 씁니다.
+- UF-08-12 evaluate_run: metadata.atmosphere가 있으면 UF-08-55를 부릅니다.
+
 ---
 
 ## IF-09: 실행 조정 (공개 API)
@@ -1164,6 +1279,12 @@ P2-1 개정 (2026-12-18, 새 UF 없음)
 - UF-09-01 derive_rng_streams: turbulence가 있으면 turbulence = SeedSequence(run.seed).spawn(6)[5]를 만들고, IF-01에 넘길 함수로도 제공합니다.
 - UF-09-05 run_scenario: IF-01 호출에 turbulence 스트림 함수를 넘기고, profile 단계에 trajectory·attitude를 더합니다.
 - UF-09-08 run_raytracing_benchmark: 같은 별도 프로세스 방식으로 reports/performance/p2_platform.json(장면, 백엔드, 단계별 시간, 최대 메모리)을 남깁니다.
+
+P2-2 개정 (2026-12-20, 새 UF 없음)
+
+- UF-09-04 profile_stage: atmosphere 단계(모델 생성, 기여·BP·K_g의 대기 항)를 더합니다.
+- UF-09-05 run_scenario: 대기 블록이 있으면 DerivedQuantities.atmosphere를 IF-04·IF-05·IF-06·IF-07에 넘깁니다(보상 키는 IF-05·IF-06만 읽음). 새 난수 스트림은 없습니다.
+- UF-09-08 run_raytracing_benchmark: 같은 별도 프로세스 방식으로 reports/performance/p2_atmosphere.json(장면, backend, 측정 환경, 단계별 시간 s(대기 경로 계산·합성·결상·보정), 최대 호스트·GPU 메모리 B)을 남깁니다(REQ-061).
 
 ---
 
@@ -1340,6 +1461,8 @@ P1-5 추가 (2026-12-17)
 P1-5 개정 (2026-12-17): UF-12-04 assemble_truth_maps — GeoScene.land_cover가 있으면 UF-12-05를 불러 material과 TruthMaps.canopy_height_m을 채웁니다. 없으면 canopy_height_m = None이고 경로 불변입니다.
 
 P2-1 개정 (2026-12-18): UF-12-04 assemble_truth_maps — flight_plan이면 track_dir을 PlatformState.aperture_ref의 수평 방향으로 둡니다(난류의 개구 중심 순간 속도 대신). flight_plan이 아니면 지금 그대로입니다. 자세 지향과 truth_maps는 IF-01이 거부합니다.
+
+P2-2 (2026-12-20): 변경 없음. 정답 지도는 진공 기하(참 위치)입니다. 보상 영상은 지도와 맞고, 미보상 영상의 어긋남은 metadata.atmosphere와 IF-08 예측으로 알 수 있습니다(P22-D10).
 
 ---
 
@@ -1520,6 +1643,21 @@ P2-1 개정 (2026-12-18): UF-12-04 assemble_truth_maps — flight_plan이면 tra
 | UF-08-47 | IF-08 | geodesy_reference | 측지·E 점 | 거리·방위·높이 | UF-local |
 | UF-08-48 | IF-08 | turbulence_reference | turbulence spec, 실현 | 스펙트럼, 대역 차 | UF-local |
 | UF-08-49 | IF-08 | evaluate_p21_metrics | ProductBundle, 기준 묶음 | metrics.p21 | guard-rail + IF-chain |
+| UF-01-14 | IF-01 | check_atmosphere_rules | normalized, DerivedQuantities | None \| ConfigError | UF-local |
+| UF-04-18 | IF-04 | itu_reference_profile | h, rho0 | T, P, ρ, e | UF-local |
+| UF-04-19 | IF-04 | gas_specific_attenuation | f, p_dry, e, T | γ_o, γ_w | UF-local |
+| UF-04-20 | IF-04 | rain_specific_coefficients | f | k, α (H·V, 결합) | UF-local |
+| UF-04-21 | IF-04 | build_atmosphere_model | scene.atmosphere, f_c | AtmosphereModel | UF-local |
+| UF-04-22 | IF-04 | compute_point_heights | 점 E, 모델 | h, up | UF-local |
+| UF-04-23 | IF-04 | compute_leg_excess_path | h_a, h_x, R | ΔL | UF-local |
+| UF-04-24 | IF-04 | compute_leg_attenuation | h_a, h_x, R, sin θ, pol | A dB | UF-local |
+| UF-04-25 | IF-04 | compute_pair_atmosphere | 펄스·산란체, τ_vac, 채널 | LegAtmosphere | guard-rail + IF-chain |
+| UF-08-50 | IF-08 | itu_atmosphere_reference | h, f, 강우 | 프로파일, γ, k·α | UF-local |
+| UF-08-51 | IF-08 | integrate_leg_reference | 두 점, 높이 정의 | ΔL, A | UF-local |
+| UF-08-52 | IF-08 | predict_atmosphere_image_effects | metadata, 표적·격자 | 위상·이동·세기 비·σ⁰ 편향 | UF-local |
+| UF-08-53 | IF-08 | stop_and_go_trajectory_budget | 생성 궤적, 판정 점 | 위상 차·잔류·이동 | UF-local |
+| UF-08-54 | IF-08 | ray_bending_budget | 두 점, 굴절률 | 휨 차, 닫힌 식 차 | UF-local |
+| UF-08-55 | IF-08 | evaluate_p22_metrics | ProductBundle, 짝 묶음 | metrics.atmosphere, budget p22 | guard-rail + IF-chain |
 
 **Verification Owner 분포:** UF-local 57, guard-rail + IF-chain 8, IF-acceptance 7 (총 72). 조립 노드(UF-xx 마지막 composition)는 모두 UF-local이 아닙니다.
 
@@ -1556,6 +1694,13 @@ P2-1 개정 (2026-12-18): UF-12-04 assemble_truth_maps — flight_plan이면 tra
 - 새 키가 없거나 attitude.antenna = velocity인 straight_line·external config는 모두 기존 경로 그대로입니다.
 - UF-02-08 ~ UF-02-12와 UF-03-28은 해석식(측지선, 선회 반경, 크랩, Dryden 스펙트럼, 회전식, 타원체 높이)과 단독으로 대조할 수 있어 UF-local입니다. 영상 수준 판정은 REQ-053·REQ-054 통합 시험과 REQ-055 E2E입니다.
 - 공유 UF: UF-02-12는 IF-01·IF-05·IF-06이, UF-03-28은 IF-01·IF-03·IF-05가, UF-02-08·UF-02-09는 IF-01이 부릅니다. UF-05-05는 지금처럼 IF-06이 재사용합니다.
+
+**P2-2 추가(2026-12-20):** 15개(UF-local 13, guard-rail + IF-chain 2), 누계 188개. 새 IF는 없습니다.
+
+- 개정한 기존 UF는 다음과 같습니다: UF-01-02, UF-01-03, UF-01-04, UF-04-05, UF-04-14, UF-04-15(GPU 경로), UF-05-07, UF-05-08, UF-05-09, UF-06-02, UF-07-01 ~ UF-07-03, UF-08-04, UF-08-12, UF-09-04, UF-09-05, UF-09-08.
+- scene.atmosphere가 없으면 모두 기존 경로 그대로입니다. 예외는 UF-05-09·UF-08-04의 화소 환산 수정(F-284)이고, 예산 기록이 바뀌며 지연 모델 선택이 바뀌는 장면만 SLC가 바뀝니다(P22-D9).
+- UF-04-18 ~ UF-04-24는 원문 식과 작은 입력(해석 적분, 검증 예제)으로 단독 대조할 수 있어 UF-local입니다. UF-04-25는 다리 기하를 묶는 조립 노드라 guard-rail + IF-chain이고, 사슬 판정은 REQ-057 ~ REQ-059 통합 시험입니다.
+- 공유 UF: UF-04-21은 IF-01이, UF-04-22 ~ UF-04-25는 IF-04·IF-05·IF-06·IF-07이 부릅니다. UF-04-05는 지금처럼 IF-04·IF-05가 공유합니다.
 
 ## REQ → UF 추적 (요약)
 
@@ -1617,3 +1762,8 @@ P2-1 개정 (2026-12-18): UF-12-04 assemble_truth_maps — flight_plan이면 tra
 | REQ-054 | UF-01-13, UF-03-28, UF-03-05, UF-05-04, UF-06-01, UF-08-47, UF-08-49 |
 | REQ-055 | UF-02-09, UF-02-11, UF-02-12, UF-05-05, UF-08-06, UF-08-44, UF-08-49 |
 | REQ-056 | UF-04-15, UF-05-07, UF-09-05, UF-09-08 |
+| REQ-057 | UF-01-02, UF-01-03, UF-01-14, UF-04-21 ~ UF-04-23, UF-04-25, UF-04-05, UF-04-14, UF-07-02, UF-08-51, UF-08-52 |
+| REQ-058 | UF-01-02, UF-01-14, UF-04-18 ~ UF-04-22, UF-04-24, UF-04-25, UF-04-14, UF-04-15, UF-07-02, UF-08-50 ~ UF-08-52, UF-08-55 |
+| REQ-059 | UF-04-05, UF-05-07, UF-05-08, UF-06-02, UF-07-01 ~ UF-07-03, UF-08-52, UF-08-55 |
+| REQ-060 | UF-05-09, UF-08-04, UF-08-53, UF-08-54 |
+| REQ-061 | UF-04-15, UF-05-07, UF-06-02, UF-09-04, UF-09-05, UF-09-08 |
