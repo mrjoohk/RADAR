@@ -26,6 +26,7 @@ Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 �
 | Passman–Larmore 표의 흡수량 의존 | Minkina & Klecha 2016 표 1·2(재수록, CC BY) | 수증기 0.2–20 mm, CO₂ 0.2–20 km에서 단위 양당 −ln t가 일정 → Beer 꼴. 습도 비례(REQ-042)와 경사 경로 1/cos θ가 표와 맞음. 선 포화는 표로 알 수 없음(2026-12-20) | 재수록 확인 |
 | 밤낮 유효 방사율 차 | Alados-Arboledas & Jiménez 1988 초록(Springer) | 맑은 하늘 유효 방사율이 밤낮으로 다르게 움직이고 상공 조건과 관련됨. 지면 값만 쓰는 식은 시간 단위로 정확하지 않아 시각 보정항을 제안. 광대역 자료. Idso 일교차의 남는 몫을 읽는 데 씀(2026-12-20, `sky_sensitivity.md` "밤에 남는 차") | 초록 확인 |
 | 맑은 하늘 광대역 하향 장파 식 | Flerchinger 외 2009 표 1(사본, 화면으로 읽음)과 초록 | Dilley & O'Brien, Prata, Brutsaert, Idso-2, Swinbank, Ångström의 계수를 표대로 씀. 각주의 w = 4650·e/T는 kg/m²(mm)라 Prata(cm)에는 1/10로 씀. Ångström은 각주대로 e를 kPa로 넣으면 다른 식보다 40–55 W/m² 낮아 단위를 확인하지 못함. 초록: Dilley·Prata·Ångström이 맑은 하늘에서 가장 잘 맞고 시간 RMSD 약 23 W/m²(2026-12-21, `thermal_sky_lw.md`) | 2차 확인 |
+| Kimball 1982 구름 항 | Flerchinger 외 2009 표 2와 2.4절(사본, 화면으로 읽음) | L_d = L_clr + τ8·c·f8·σT_c⁴, f8 = −0.6732 + 0.6240×10⁻²·T_c − 0.9140×10⁻⁵·T_c². Flerchinger는 이를 한 층, 방사율 1.0, T_c = 기온 − 11 K(여름 높고 겨울 낮게 ±2 K)로 줄였고, 권운 같은 얇은 구름은 방사율이 평균 0.5라고 적음(2026-12-21, `sky_uncertainty.md` "구름") | 2차 확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
 

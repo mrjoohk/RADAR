@@ -81,10 +81,12 @@ def idso_k(targets: list[float]):
     return lambda frame, col, b_air: solve_k(col, b_air, targets[frame])
 
 
-def patched_build(record: dict, k_of, tag: str = "idso", label: str = "sky scaled to Idso 1981"):
+def patched_build(record: dict, k_of, tag: str = "idso", label: str = "sky scaled to Idso 1981", add_of=None):
     """The model's build, with the sky's emission term recomputed from the column times k_of(frame, col, B(T_air)).
 
     record[frame] gets the model's and the scaled sky's zenith and hemispheric emissivity (keys *_model, *_<tag>).
+    With add_of, k_of is not used: add_of(frame, col, b_air, lam_m) returns (an irradiance added to E_sky per
+    wavelength, the record for the frame).
     """
     def build(values, grid, h_sensor_m, theta_v_range, suns, log=None, t_air_frames=None, dhi_frames=None,
               humidity_frames=None):
@@ -114,6 +116,9 @@ def patched_build(record: dict, k_of, tag: str = "idso", label: str = "sky scale
                 col = col + bm * float(src["mixed_scale_height_m"])
             ta = t_air[frame] if isinstance(t_air, list) else t_air
             b_air = planck_radiance(grid.lam_m, np.array([ta]))[0]
+            if add_of is not None:
+                add, record[frame] = add_of(frame, col, b_air, grid.lam_m)
+                return AtmosphereState(st.tau_v, st.l_path, st.tau_s, ro(np.asarray(st.e_sky) + add))
             k = k_of(frame, col, b_air)
             add = math.pi * (np.exp(-DIFFUSIVITY * col) - np.exp(-DIFFUSIVITY * k * col)) * b_air
             record[frame] = {"t_air_k": ta, "k": k, "zenith_model": zenith_emissivity(col, b_air),
