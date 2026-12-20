@@ -93,6 +93,13 @@ class DerivedQuantities:
     geo_scene: object | None = None
     # P1-5 (2026-12-17): rho_r * rho_az cell of the volume rows (= density_cell_slant_m2), None without volume rows
     volume_cell_m2: float | None = None
+    # P2-1 (2026-12-18): generated flight (flight_plan only), pulse default rule and the ellipsoid-scene flag
+    flight_states: object | None = None
+    pulse_rule: str = "legacy"                 # legacy | beam_centre (beam_centre only with flight_plan)
+    earth_curvature: bool = False
+    # 3-Gate 2026-12-19: {file-mesh target id: reference point [3] (mean of the loaded ENU vertices)} for the
+    # curvature move of file meshes; None without earth_curvature or file meshes
+    curvature_mesh_refs: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -139,6 +146,10 @@ class StateVectors:
     t_s: np.ndarray
     pos_m: np.ndarray
     vel_mps: np.ndarray
+    # P2-1 (2026-12-18): attitude (roll, pitch, yaw rad, ZYX about NED(a)) and the input frame. Not part of to_bytes,
+    # so input_hash keeps its definition (the npz bytes of the attitude columns are not hashed).
+    attitude_rad: np.ndarray | None = None
+    frame_in: str = "enu"                      # enu | ecef | geodetic | flight_plan
 
     def to_bytes(self) -> bytes:
         return (np.ascontiguousarray(self.t_s, dtype=np.float64).tobytes()
@@ -153,10 +164,37 @@ class PlatformState:
     vel_mps: np.ndarray
     frame: EnuFrame
     source: str
+    # P2-1 (2026-12-18, all optional): pulse attitude (roll, pitch, yaw rad, yaw continuous), pulse antenna axes
+    # (rows a, e, d; only when attitude.antenna != velocity) and the aperture reference direction u_ref
+    attitude_rad: np.ndarray | None = None
+    antenna_axes: np.ndarray | None = None
+    aperture_ref: np.ndarray | None = None
 
     @property
     def n_pulses(self) -> int:
         return int(self.t_s.shape[0])
+
+
+@dataclass(frozen=True)
+class FlightStates:
+    """IF-02 -> IF-01 (P2-1): the generated flight at the generation sample rate (UF-02-08, UF-02-09)."""
+    states: StateVectors                       # E, with attitude (nominal + perturbation)
+    nominal_attitude_rad: np.ndarray           # [M,3] before the perturbation
+    turbulence: dict | None                    # {delta_p_m [M,3] (air axes fwd, right, down), attitude_perturbation_rad
+                                               #  [M,3], rms {position_m [3], attitude_rad [3]}} | None
+    segments: tuple                            # ({kind, t_start_s, t_end_s, window_s}, ...)
+    crab_rad: np.ndarray                       # [M] air-velocity direction minus ground track, right +
+    nominal_pos_m: np.ndarray | None = None    # [M,3] E, before the turbulence
+
+
+@dataclass(frozen=True)
+class BeamCentre:
+    """UF-02-12: per point, the pulse of minimum |u| and the squint of the line of sight to the point there."""
+    pulse_index: np.ndarray                    # int64 [P]
+    squint_rad: np.ndarray                     # float64 [P], ahead +
+    u_min: np.ndarray                          # float64 [P]
+    psi_first_rad: np.ndarray                  # float64 [P]
+    psi_last_rad: np.ndarray                   # float64 [P]
 
 
 # --------------------------------------------------------------------- IF-03

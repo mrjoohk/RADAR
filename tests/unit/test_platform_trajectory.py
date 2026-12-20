@@ -285,3 +285,69 @@ def test_volume_ground_rechecked_on_actual_trajectory():
     with pytest.raises(ConfigError) as e:
         _recheck_face_incidence(pos, vc)
     assert e.value.violated_rule == "model_out_of_validity" and e.value.key == "scene.targets[0].ground.scattering"
+
+
+# ---------------------------------------------------------------- P2-1 (2026-12-18): UF-02-06 optional fields
+import sys  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from p21_support import FRAME, flight_config, level_plan  # noqa: E402
+
+
+def test_build_flight_plan_state_fields():
+    """Given LEVEL0 with body_fixed pointing, When the PlatformState is built, Then source is flight_plan, the pulse
+    attitude is the SLERP of the generated attitude, antenna_axes are [K,3,3] unit rows and aperture_ref is the
+    unit mean horizontal direction (z = 0, near +x for a course of 90 deg)."""
+    vc = validate_config(flight_config(level_plan()))
+    ps = build_platform_state(vc)
+    K = ps.n_pulses
+    assert ps.source == "flight_plan"
+    assert ps.attitude_rad.shape == (K, 3) and ps.antenna_axes.shape == (K, 3, 3)
+    assert np.allclose(np.linalg.norm(ps.antenna_axes, axis=2), 1.0, atol=1e-12)
+    assert ps.aperture_ref[2] == 0.0 and np.linalg.norm(ps.aperture_ref) == pytest.approx(1.0, abs=1e-15)
+    assert ps.aperture_ref[0] > 0.9999
+    assert 0.0 <= math.degrees(ps.attitude_rad[0, 2]) < 360.0
+    vcv = validate_config(flight_config(level_plan(), antenna="velocity"))
+    psv = build_platform_state(vcv)
+    assert psv.antenna_axes is None and psv.aperture_ref is not None and psv.attitude_rad is not None
+
+
+def _ext_cfg(antenna):
+    return geom0_config("X", extra={"platform": {"mode": "external", "attitude": {"antenna": antenna}},
+                                    "frame": FRAME})
+
+
+def _sv(vc, attitude):
+    d = vc.derived
+    t = np.arange(d.t0_pulse_s - 0.2, d.t0_pulse_s + d.n_pulses / 300.0 + 0.2, 0.01)
+    pos = np.column_stack([100.0 * t, np.full_like(t, 5000.0), np.full_like(t, 5000.0)])
+    vel = np.tile([100.0, 0.0, 0.0], (t.size, 1))
+    att = np.column_stack([0 * t, 0 * t, np.full_like(t, math.radians(90.0))]) if attitude else None
+    return StateVectors(t, pos, vel, att)
+
+
+def test_api_vectors_without_attitude_rejected_for_pointing():
+    """Given external body_fixed pointing and API state vectors without attitude, When IF-02 runs, Then
+    ConfigError(platform.attitude.antenna, missing_required); with attitude the axes are built."""
+    vc = validate_config(_ext_cfg("body_fixed"))
+    with pytest.raises(ConfigError) as e:
+        build_platform_state(vc, _sv(vc, False))
+    assert e.value.key == "platform.attitude.antenna" and e.value.violated_rule == "missing_required"
+    ps = build_platform_state(vc, _sv(vc, True))
+    assert ps.antenna_axes is not None and ps.aperture_ref is not None
+
+
+def test_velocity_mode_keeps_optional_fields_none():
+    """Given straight_line, external ENU without attitude and external with attitude under velocity pointing, When
+    IF-02 runs, Then antenna_axes and aperture_ref stay None (and attitude only records the columns), and the
+    pulse positions equal the run without attitude columns bit for bit."""
+    vc0 = validate_config(geom0_config("X"))
+    ps0 = build_platform_state(vc0)
+    assert ps0.attitude_rad is None and ps0.antenna_axes is None and ps0.aperture_ref is None
+    vc = validate_config(_ext_cfg("velocity"))
+    a = build_platform_state(vc, _sv(vc, False))
+    b = build_platform_state(vc, _sv(vc, True))
+    assert a.attitude_rad is None and b.attitude_rad is not None
+    assert b.antenna_axes is None and b.aperture_ref is None
+    assert a.pos_m.tobytes() == b.pos_m.tobytes() and a.vel_mps.tobytes() == b.vel_mps.tobytes()

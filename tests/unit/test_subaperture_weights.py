@@ -98,3 +98,21 @@ def test_subaperture_cpu_gpu_equivalent():
     assert np.linalg.norm(b.slc.astype(complex) - a.slc) / np.linalg.norm(a.slc.astype(complex)) <= 1e-9
     c = form_slc(ch["echo"], ch["ps"], ch["vc"], BackendHandle("gpu", cp))
     assert c.slc_subaperture.tobytes() == b.slc_subaperture.tobytes()
+
+
+def test_subaperture_centre_relative_to_beam_centre():
+    """P2-1 (UF-05-10): with per-pixel psi_c the sub-aperture window is centred on psi_c + center; center 0 and
+    width Psi equals the full-aperture beam-centre window with and without psi_c."""
+    psi, pos, ua = _geom(half=0.02)
+    pix = np.zeros((2, 3))
+    pc = np.array([0.0, 0.004])
+    s = SubapertureSpec(0.002, 0.004)
+    w = subaperture_weights(pos, ua, pix, WindowSpec("uniform"), s, psi_c=pc)
+    for j in range(2):
+        assert np.array_equal(w[:, j] > 0, np.abs(psi - (pc[j] + 0.002)) <= 0.002)
+    full = SubapertureSpec(0.0, 0.01)
+    a = subaperture_weights(pos, ua, pix, WindowSpec("hamming"), full, psi_c=pc)
+    b = azimuth_weights(pos, ua, pix, WindowSpec("hamming"), 0.01, psi_c=pc)
+    assert np.array_equal(a, b)
+    assert np.array_equal(subaperture_weights(pos, ua, pix, WindowSpec("hamming"), full),
+                          azimuth_weights(pos, ua, pix, WindowSpec("hamming"), 0.01))

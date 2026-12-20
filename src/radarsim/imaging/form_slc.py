@@ -22,6 +22,51 @@ from .grid import make_bp_grid
 from .interp import half_taps, upsample_rc
 
 
+def curvature_z_map(grid_spec: dict, frame) -> np.ndarray:
+    """UF-05-04 (P2-1): grid.z_m read as ellipsoid height - h0, moved per pixel by the UF-03-28 point rule."""
+    from ..curvature import move_points
+    ox, oy = (float(v) for v in grid_spec["origin_m"])
+    dx, dy = (float(v) for v in grid_spec["spacing_m"])
+    nx, ny = (int(v) for v in grid_spec["size"])
+    X, Y = np.meshgrid(ox + np.arange(nx) * dx, oy + np.arange(ny) * dy)
+    Z = np.broadcast_to(np.asarray(grid_spec.get("z_m", 0.0), dtype=np.float64), (ny, nx))
+    return move_points(np.column_stack([X.ravel(), Y.ravel(), Z.ravel()]), frame)[:, 2].reshape(ny, nx)
+
+
+def pulse_along_axes(ps: PlatformState) -> np.ndarray:
+    """Length axis of the pulses for UF-02-12: antenna_axes[:, 0] with attitude pointing, else v / |v|."""
+    if ps.antenna_axes is not None:
+        return np.asarray(ps.antenna_axes)[:, 0]
+    v = np.asarray(ps.vel_mps, dtype=np.float64)
+    return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+
+def aperture_coverage(bc, psi_ap: float) -> np.ndarray:
+    """Covered fraction of [psi_c - Psi/2, psi_c + Psi/2] by the pulse span [min, max](psi_first, psi_last)."""
+    lo = np.minimum(bc.psi_first_rad, bc.psi_last_rad)
+    hi = np.maximum(bc.psi_first_rad, bc.psi_last_rad)
+    ov = np.minimum(hi, bc.squint_rad + psi_ap / 2.0) - np.maximum(lo, bc.squint_rad - psi_ap / 2.0)
+    return np.clip(ov / psi_ap, 0.0, 1.0)
+
+
+def beam_centre_tiles(ps: PlatformState, pix_tiles: list, psi_ap: float, log: RunLog | None) -> list:
+    """Per-tile psi_c (UF-02-12 on the pixels with u_ref = aperture_ref) and the APERTURE_TRUNCATED warning
+    (UF-05-08, P21-D5)."""
+    from ..attitude import find_beam_centre
+    along = pulse_along_axes(ps)
+    out, cov = [], []
+    for pix in pix_tiles:
+        _, bc = find_beam_centre(ps.pos_m, ps.vel_mps, along, pix, u_ref=ps.aperture_ref)
+        out.append(bc.squint_rad)
+        cov.append(aperture_coverage(bc, psi_ap))
+    c = np.concatenate(cov) if cov else np.zeros(0)
+    short = c < 1.0 - 1e-9
+    if log is not None and np.any(short):
+        log.warn("APERTURE_TRUNCATED", f"uncovered pixel fraction {np.count_nonzero(short) / c.size:.6f}, "
+                                       f"minimum covered fraction {float(c.min()):.6f}")
+    return out
+
+
 def _flags(slc, *a, **k):
     return {"processing_delay_model": slc.processing_delay_model,
             "range_window": slc.range_gain.window.as_dict(),
@@ -55,7 +100,12 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
     up = vc["processing.upsample"]
     grid_spec = {"origin_m": vc["grid.origin_m"], "spacing_m": vc["grid.spacing_m"], "size": vc["grid.size"],
                  "z_m": vc["grid.z_m"]}
-    grid, tiles = make_bp_grid(grid_spec, ps.frame, vc["processing.tile_pixels"], grid_spacing_limits(vc.values, d))
+    apref = ps.aperture_ref                                  # P2-1: beam-centre processed aperture (P21-D4)
+    if getattr(d, "earth_curvature", False):                 # P2-1 (UF-05-04): z map on the ellipsoid
+        grid_spec["z_m"] = curvature_z_map(grid_spec, ps.frame)
+    heading = None if apref is None else float(np.arctan2(apref[1], apref[0]))
+    grid, tiles = make_bp_grid(grid_spec, ps.frame, vc["processing.tile_pixels"],
+                               grid_spacing_limits(vc.values, d, heading))
     rw = range_window_spec(vc.values)
     aw = az_window_spec(vc.values)
     kappa = echo.waveform.chirp_rate_hz_per_s if (echo.kind == "raw" and echo.waveform is not None) else None
@@ -85,9 +135,14 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
     ny, nx = grid.shape
     acc = np.zeros((ny, nx), np.complex128)
     pix_tiles = [grid.tile_xyz(t) for t in tiles]
-    u_along_all = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])[0]
     pb = pulse_block or vc["processing.pulse_block"]
     psi = d.processed_aperture_rad
+    pc_tiles = [None] * len(pix_tiles)
+    if apref is None:
+        u_along_all = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])[0]
+    else:
+        u_along_all = np.broadcast_to(np.asarray(apref, dtype=np.float64), (K, 3)).copy()
+        pc_tiles = beam_centre_tiles(ps, pix_tiles, psi, log)
     subs = tuple(d.subapertures)
     L = len(subs)
     acc_sub = np.zeros((L, ny, nx), np.complex128) if L else None
@@ -100,7 +155,8 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
                                    np.conj(S_rx) * W_f if echo.kind == "raw" else None,
                                    n_fft if echo.kind == "raw" else 0, n_rep if echo.kind == "raw" else 1, rc_ax, up,
                                    ps.pos_m, ps.vel_mps, u_along_all, np.concatenate(pix_tiles), model, f_c, kappa,
-                                   aw, psi, h, pb, rc_store, subapertures=subs)
+                                   aw, psi, h, pb, rc_store, subapertures=subs,
+                                   psi_c=None if apref is None else np.concatenate(pc_tiles))
         acc[...] = a.reshape(ny, nx)
         if L:
             acc_sub[...] = a_sub.reshape(L, ny, nx)
@@ -112,9 +168,9 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
         workers = max(1, min(int(workers), len(tiles)))
 
         def bp_tile(item, k0, k1, rc_up, up_ax):
-            tile, pix = item
+            tile, pix, pc = item
             if not L:
-                w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi)
+                w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi, psi_c=pc)
                 if not np.any(w):
                     return
                 a = np.zeros(pix.shape[0], np.complex128)
@@ -123,8 +179,8 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
                 return
             # UF-05-11: one squint evaluation, full and sub-aperture weights, shared interpolation
             ang = squint_angles(ps.pos_m[k0:k1], u_along_all[k0:k1], pix)
-            w = azimuth_weights(None, None, None, aw, psi, psi=ang)
-            sw = [subaperture_weights(None, None, None, aw, s, psi=ang) for s in subs]
+            w = azimuth_weights(None, None, None, aw, psi, psi=ang, psi_c=pc)
+            sw = [subaperture_weights(None, None, None, aw, s, psi=ang, psi_c=pc) for s in subs]
             full = bool(np.any(w))
             if not full and not any(np.any(x) for x in sw):
                 return
@@ -149,7 +205,7 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
                 else:
                     rc = blk.astype(np.complex128)
                 rc_up, up_ax = upsample_rc(rc, rc_ax, up)
-                items = list(zip(tiles, pix_tiles))
+                items = list(zip(tiles, pix_tiles, pc_tiles))
                 if pool is None:
                     for it in items:
                         bp_tile(it, k0, k1, rc_up, up_ax)

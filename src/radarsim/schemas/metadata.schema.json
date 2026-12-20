@@ -33,11 +33,21 @@
       "type": "object",
       "required": ["source", "n_pulses", "file", "sha256", "frame", "columns"],
       "properties": {
-        "source": {"enum": ["straight_line", "external"]},
+        "source": {"enum": ["straight_line", "external", "flight_plan"]},
         "n_pulses": {"type": "integer", "minimum": 2},
         "file": {"type": "string"}, "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
         "columns": {"type": "array", "items": {"type": "string"}},
-        "frame": {"type": "object", "required": ["lat0_deg", "lon0_deg", "h0_m"]}
+        "frame": {"type": "object", "required": ["lat0_deg", "lon0_deg", "h0_m"]},
+        "mode": {"enum": ["straight_line", "external", "flight_plan"]},
+        "frame_in": {"enum": ["enu", "ecef", "geodetic", "flight_plan"]},
+        "attitude": {"type": "object", "required": ["antenna"],
+                     "properties": {"antenna": {"enum": ["velocity", "body_fixed", "stabilized"]}}},
+        "flight_plan": {"type": "object", "required": ["plan", "segments", "crab_deg"]},
+        "turbulence": {"type": "object", "required": ["parameters", "stream", "rms"],
+                       "properties": {"stream": {"enum": ["turbulence"]}}},
+        "aperture": {"type": "object", "required": ["u_ref", "pulse_rule"],
+                     "properties": {"pulse_rule": {"enum": ["legacy", "beam_centre"]}}},
+        "earth_curvature": {"type": "object", "required": ["targets"]}
       }
     },
     "fast_time": {

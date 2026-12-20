@@ -27,7 +27,11 @@ ARRAY_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "
                # P1-4 truth_maps product (P14-D6)
                "truth_terrain_height_m", "truth_building", "truth_shadow", "truth_layover", "truth_material",
                # P1-5 land-cover truth maps (P15-D7)
-               "truth_canopy_height_m", "truth_land_cover_code")
+               "truth_canopy_height_m", "truth_land_cover_code",
+               # P2-1 platform products (P21-D11)
+               "platform_attitude_deg", "platform_flight_t_s", "platform_flight_pos_m", "platform_flight_vel_mps",
+               "platform_flight_attitude_deg", "platform_flight_nominal_pos_m", "platform_flight_delta_p_m",
+               "platform_flight_attitude_perturbation_deg")
 H5_NAME = "products.h5"
 H5_BLOCK_BYTES = 64 << 20  # ArrayStore arrays are copied into HDF5 in row blocks of about this size
 
@@ -130,6 +134,8 @@ def _p1_assumptions(fl: dict) -> dict:
         out["dielectric"] = "dielectric: " + ", ".join(dm)
     if fl.get("sigma0_db_polarization_rule"):
         out["sigma0_db_polarization"] = "sigma0_db surfaces: HH = VV = sigma0, cross-pol zero (P1-A16)"
+    from .platform_meta import p21_assumptions                  # P2-1 (UF-07-01): no flag, no sentence
+    out.update(p21_assumptions(fl.get("p21")))
     return out
 
 
@@ -286,6 +292,8 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
     for key in ("scene_geo", "truth_maps"):                     # P1-4: geo scene record and truth-map record
         if run_info.get(key) is not None:
             md[key] = run_info[key]
+    if run_info.get("platform_p21") is not None:              # P2-1 (UF-07-02): keys added to metadata.platform
+        md["platform"].update(run_info["platform_p21"])
     if run_info.get("raytracing") is not None:                # P1-1: RaytracingSummary of a scene with mesh targets
         md["raytracing"] = run_info["raytracing"]
     if echo.synthesis is not None:
@@ -523,7 +531,11 @@ def write_products(products: dict, execution_trace: ExecutionTrace, run_info: di
     if vc["run.mode"] == "fast" and (echo is not None and echo.kind == "raw" or "raw" in requested):
         raise ProductError("internal invariant: raw in fast mode", str(out_dir))
     arrays: dict = {}
+    from .platform_meta import platform_arrays
     for name in requested:
+        if name in ("platform_attitude", "platform_flight"):    # P2-1 (UF-07-04)
+            arrays.update(platform_arrays([name], vc, platform_state))
+            continue
         if name == "truth_maps":                                # P1-4: one product name, five arrays (P14-D6)
             tm = products.get("truth_maps")
             if tm is None:

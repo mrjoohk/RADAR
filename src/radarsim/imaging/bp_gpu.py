@@ -103,7 +103,16 @@ void bp_block(const double* __restrict__ rc, const long long n_up, const double 
 }
 """ % {"C0": float(C0)}
 
+# P2-1 (2026-12-18, UF-05-07): per-pixel window centre psi_c0 + psi_cp[p] (beam-centre aperture, P21-D4). A
+# separate kernel generated from the same source, so the source of bp_block above is unchanged.
+_SRC_PC = _SRC.replace("void bp_block(", "void bp_block_pc(").replace(
+    "const double psi_ap, const double psi_c,",
+    "const double psi_ap, const double psi_c0, const double* __restrict__ psi_cp,").replace(
+    "    if (p >= n_pix) return;\n", "    if (p >= n_pix) return;\n    const double psi_c = psi_c0 + psi_cp[p];\n")
+assert _SRC_PC.count("psi_cp[p]") == 1
+
 _KERNEL = None
+_KERNEL_PC = None
 
 
 def _kernel(cp):
@@ -113,10 +122,18 @@ def _kernel(cp):
     return _KERNEL
 
 
+def _kernel_pc(cp):
+    global _KERNEL_PC
+    if _KERNEL_PC is None:
+        _KERNEL_PC = cp.RawKernel(_SRC_PC, "bp_block_pc")
+    return _KERNEL_PC
+
+
 def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep: int, rc_ax: tuple, up: int,
                     pos_m: np.ndarray, vel_mps: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.ndarray,
                     model: str, f_c_hz: float, chirp_rate: float | None, az_window, processed_aperture_rad: float,
-                    h_taps: int, pulse_block: int, rc_store=None, subapertures: tuple = ()) -> tuple:
+                    h_taps: int, pulse_block: int, rc_store=None, subapertures: tuple = (),
+                    psi_c: np.ndarray | None = None) -> tuple:
     """(acc complex128 [n_pix], acc_sub complex128 [L, n_pix] | None): Σ_k (ascending)
     w·interp(rc_up_k, τ_q)·exp(+j2π f_c τ0) on the GPU.
 
@@ -150,6 +167,13 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
     n_rc = rc_ax[2]
     couple = int(model == "exact" and bool(chirp_rate))
     kern = _kernel(cp)
+    pc_d = None
+    if psi_c is not None:                                  # P2-1: per-pixel beam-centre window (u_ref rows in u_along)
+        pc = np.ascontiguousarray(psi_c, dtype=np.float64).reshape(-1)
+        if pc.shape[0] != n_pix:
+            raise ImagingError("psi_c length differs from the pixel count")
+        pc_d = cp.asarray(pc)
+        kern = _kernel_pc(cp)
     grid = ((n_pix + THREADS - 1) // THREADS,)
     for k0 in range(0, K, pulse_block):
         k1 = min(K, k0 + pulse_block)
@@ -170,8 +194,8 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
                   pos_d[k0:k1], vel_d[k0:k1], ual_d[k0:k1], np.int32(k1 - k0), pix_d, np.int64(n_pix),
                   np.int32(model == "exact"), np.int32(couple), np.float64(f_c_hz),
                   np.float64(chirp_rate if couple else 1.0), np.float64(2.0 * math.pi * f_c_hz),
-                  np.float64(width), np.float64(center), wa_d, np.int32(wa_d.size),
-                  T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC), out))
+                  np.float64(width), np.float64(center), *(() if pc_d is None else (pc_d,)), wa_d,
+                  np.int32(wa_d.size), T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC), out))
         if not bool(cp.isfinite(acc_d).all()) or not all(bool(cp.isfinite(d).all()) for d in sub_d):
             raise ImagingError(f"non-finite accumulation (pulse block from {k0})")
     return cp.asnumpy(acc_d), (cp.stack(sub_d).get() if L else None)

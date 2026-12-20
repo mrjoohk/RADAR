@@ -70,6 +70,14 @@ def make_volume_rng(scene_seed: int) -> np.random.Generator:
     return np.random.Generator(np.random.PCG64(np.random.SeedSequence(s).spawn(5)[4]))
 
 
+def make_turbulence_rng(seed: int) -> np.random.Generator:
+    """P2-1 turbulence stream SeedSequence(run.seed).spawn(6)[5] (UF-09-01, P21-D6). The first five children of
+    spawn(6) equal spawn(5), so every existing stream is unchanged. It depends on run.seed only: a repeat pass with the
+    same scene.seed and another run.seed flies through another turbulence realisation."""
+    s = _check_seed(seed, "run.seed")
+    return np.random.Generator(np.random.PCG64(np.random.SeedSequence(s).spawn(6)[5]))
+
+
 def make_epoch_rng(epoch_seed: int | None):
     """P1-3 epoch stream SeedSequence(epoch_seed).spawn(3)[2] (distinct spawn key from scene/noise); None -> None."""
     if epoch_seed is None:
@@ -254,7 +262,17 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     from ..products import write_products
     prof = bool(opts.get("profile", False))
     cpu = BackendHandle("cpu", np)
-    vc, _ = profile_stage("config", lambda: validate_config(config, backend=backend_req), cpu, prof, records)
+    vc, _ = profile_stage("config", lambda: validate_config(config, backend=backend_req,
+                                                            turbulence_rng=make_turbulence_rng), cpu, prof, records)
+    _tr0 = current_trace()
+    fg = _tr0.flags.get("flight_generation_s") if _tr0 is not None else None
+    if prof and fg is not None and records and records[-1].stage == "config":   # P2-1: flight generation stage
+        c = records.pop()
+        records.append(dataclasses.replace(c, wall_s=max(c.wall_s - fg, 0.0)))
+        records.append(dataclasses.replace(c, stage="flight_generation", wall_s=float(fg)))
+    from ..products.platform_meta import p21_flags
+    if p21_flags(vc) is not None:                              # P2-1 (UF-07-01)
+        set_flag("p21", p21_flags(vc))
     _gs = getattr(vc.derived, "geo_scene", None)
     if prof and _gs is not None and records and records[-1].stage == "config":   # P1-4: IF-11 time as its own stage
         g = float(sum(v for k, v in _gs.timing_s.items() if k != "land_cover"))
@@ -287,6 +305,12 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         if has_vol else None
     set_flag("mode", vc["run.mode"])
     ps, _ = profile_stage("trajectory", lambda: build_platform_state(vc, state_vectors), cpu, prof, records)
+    _tr1 = current_trace()
+    att_s = _tr1.flags.get("attitude_s") if _tr1 is not None else None
+    if prof and att_s is not None and records and records[-1].stage == "trajectory":   # P2-1: attitude stage
+        c = records.pop()
+        records.append(dataclasses.replace(c, wall_s=max(c.wall_s - att_s, 0.0)))
+        records.append(dataclasses.replace(c, stage="attitude", wall_s=float(att_s)))
     (sc, mesh), _ = profile_stage("scene", lambda: build_scene_and_mesh(vc, rng_scene, log, rng_epoch, rng_pol,
                                                                         rng_volume), cpu, prof, records)
     _tr = current_trace()
@@ -317,10 +341,9 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         gs = getattr(vc.derived, "geo_scene", None)
         if "truth_maps" in products:                       # P1-4: IF-12 on the CPU after imaging (P14-D4)
             from ..truth import assemble_truth_maps
-            k = ps.pos_m.shape[0] // 2
-            v = np.asarray(ps.vel_mps[k], np.float64)
-            truth, _ = profile_stage("truth_maps", lambda: assemble_truth_maps(gs, slc.grid, ps.pos_m[k],
-                                                                                v / np.linalg.norm(v)), cpu, prof, records)
+            origin, tdir = truth_track(ps)
+            truth, _ = profile_stage("truth_maps", lambda: assemble_truth_maps(gs, slc.grid, origin, tdir), cpu, prof,
+                                     records)
             truth = dataclasses.replace(truth, omitted_targets=tuple(
                 str(t["id"]) for t in vc["scene.targets"] if t.get("kind") != "geo"))   # IF-12: maps cover the geo scene only
         tr = current_trace()
@@ -345,6 +368,10 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
             run_info["scene_geo"] = gs.as_metadata(ps.frame)
         if truth is not None:
             run_info["truth_maps"] = truth.as_metadata()
+        from ..products.platform_meta import platform_record
+        rec = platform_record(vc, ps, _frame_in(vc, state_vectors), slc.grid if slc is not None else None)
+        if rec is not None:                                  # P2-1 (UF-07-02)
+            run_info["platform_p21"] = rec
         # release memmap views so ArrayStore.finalize can rename (Windows); metadata needs shapes only
         prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc", "slc_subaperture"),
                  "calibrated": _shape_only(cal, "beta0_db", "sigma0_db"), "truth_maps": truth}
@@ -366,6 +393,30 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         store.discard_all()
         raise
     return RunResult(bundle, ih, used, list(log.entries), metrics_path, None, tuple(records))
+
+
+def truth_track(ps) -> tuple:
+    """IF-12 track of the truth maps: the aperture-centre pulse position and its unit velocity; P2-1 (UF-12-04): with a
+    flight plan the direction is the horizontal u_ref (the turbulent velocity sway stays out of the truth geometry)."""
+    k = ps.pos_m.shape[0] // 2
+    v = np.asarray(ps.aperture_ref if ps.source == "flight_plan" else ps.vel_mps[k], np.float64)
+    return ps.pos_m[k], v / np.linalg.norm(v)
+
+
+def _frame_in(vc, state_vectors) -> str:
+    """Input frame of the trajectory source (metadata.platform.frame_in, P2-1)."""
+    mode = vc["platform.mode"]
+    if mode == "flight_plan":
+        return "flight_plan"
+    if mode != "external":
+        return "enu"
+    if state_vectors is not None:
+        return getattr(state_vectors, "frame_in", "enu")
+    try:
+        with np.load(Path(vc["platform.external.source"]), allow_pickle=False) as z:
+            return str(np.asarray(z["frame"]).reshape(-1)[0]) if "frame" in z.files else "enu"
+    except (OSError, ValueError):
+        return "enu"
 
 
 def gs_rule(vc) -> dict:

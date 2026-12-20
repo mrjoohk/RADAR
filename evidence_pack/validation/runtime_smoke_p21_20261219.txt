@@ -1,0 +1,67 @@
+runtime smoke P2-1 | python 3.14.3 numpy 2.4.3 | backends ['cpu', 'gpu', 'gpu']
+scene A cpu: 42.2 s, warnings []
+  ok   no warnings
+  ok   finite non-zero SLC
+  ok   metadata.platform keys ['aperture', 'attitude', 'earth_curvature', 'flight_plan', 'frame_in', 'mode', 'turbulence'] (missing [])
+  ok   mode/frame_in flight_plan/flight_plan
+  ok   platform products written
+  ok   profile stages ['attitude', 'bp', 'calibration', 'config', 'evaluation', 'flight_generation', 'products', 'raw', 'scene', 'trajectory']
+  ok   point peaks within 0.1 px (worst 0.024)
+  ok   p21 items measured ['curvature', 'doppler', 'psf'], skipped []
+    psi_c deg {'grid_centre': 4.55627110968021, 'max': 4.630675764612263, 'min': 4.4731543006473755}, crab {'max': -3.0002312285866495, 'min': -3.0002320081964493}, curvature targets 4
+scene A gpu: 15.1 s, warnings []
+  ok   no warnings
+  ok   finite non-zero SLC
+  ok   metadata.platform keys ['aperture', 'attitude', 'earth_curvature', 'flight_plan', 'frame_in', 'mode', 'turbulence'] (missing [])
+  ok   mode/frame_in flight_plan/flight_plan
+  ok   platform products written
+  ok   profile stages ['attitude', 'bp', 'calibration', 'config', 'evaluation', 'flight_generation', 'products', 'raw', 'scene', 'trajectory']
+  ok   point peaks within 0.1 px (worst 0.024)
+  ok   p21 items measured ['curvature', 'doppler', 'psf'], skipped []
+    psi_c deg {'grid_centre': 4.55627110968021, 'max': 4.630675764612263, 'min': 4.4731543006473755}, crab {'max': -3.0002312285866495, 'min': -3.0002320081964493}, curvature targets 4
+scene A gpu: 14.7 s, warnings []
+  ok   no warnings
+  ok   finite non-zero SLC
+  ok   metadata.platform keys ['aperture', 'attitude', 'earth_curvature', 'flight_plan', 'frame_in', 'mode', 'turbulence'] (missing [])
+  ok   mode/frame_in flight_plan/flight_plan
+  ok   platform products written
+  ok   profile stages ['attitude', 'bp', 'calibration', 'config', 'evaluation', 'flight_generation', 'products', 'raw', 'scene', 'trajectory']
+  ok   point peaks within 0.1 px (worst 0.024)
+  ok   p21 items measured ['curvature', 'doppler', 'psf'], skipped []
+    psi_c deg {'grid_centre': 4.55627110968021, 'max': 4.630675764612263, 'min': 4.4731543006473755}, crab {'max': -3.0002312285866495, 'min': -3.0002320081964493}, curvature targets 4
+scene A: CPU vs GPU |dSLC|/|SLC| = 2.20e-09
+  ok   CPU vs GPU within 1e-4
+  ok   GPU runs bit-identical
+  ok   platform products bit-identical on every run
+scene B cpu: 19.2 s, warnings []
+  ok   no warnings
+  ok   finite non-zero SLC
+  ok   metadata.platform keys ['aperture', 'attitude', 'flight_plan', 'frame_in', 'mode'] (missing [])
+  ok   mode/frame_in flight_plan/flight_plan
+  ok   platform products written
+  ok   profile stages ['attitude', 'bp', 'calibration', 'config', 'evaluation', 'flight_generation', 'products', 'raw', 'scene', 'trajectory']
+  ok   point peaks within 0.1 px (worst 0.009)
+    segments [('level', 0.0, 5.0), ('turn', 5.0, 35.0), ('level', 35.0, 60.0)], psi_c deg {'grid_centre': -0.00035901067197114387, 'max': 0.11875163494932882, 'min': -0.11923973067935337}
+scene B gpu: 7.8 s, warnings []
+  ok   no warnings
+  ok   finite non-zero SLC
+  ok   metadata.platform keys ['aperture', 'attitude', 'flight_plan', 'frame_in', 'mode'] (missing [])
+  ok   mode/frame_in flight_plan/flight_plan
+  ok   platform products written
+  ok   profile stages ['attitude', 'bp', 'calibration', 'config', 'evaluation', 'flight_generation', 'products', 'raw', 'scene', 'trajectory']
+  ok   point peaks within 0.1 px (worst 0.009)
+    segments [('level', 0.0, 5.0), ('turn', 5.0, 35.0), ('level', 35.0, 60.0)], psi_c deg {'grid_centre': -0.00035901067197114387, 'max': 0.11875163494932882, 'min': -0.11923973067935337}
+scene B gpu: 8.1 s, warnings []
+  ok   no warnings
+  ok   finite non-zero SLC
+  ok   metadata.platform keys ['aperture', 'attitude', 'flight_plan', 'frame_in', 'mode'] (missing [])
+  ok   mode/frame_in flight_plan/flight_plan
+  ok   platform products written
+  ok   profile stages ['attitude', 'bp', 'calibration', 'config', 'evaluation', 'flight_generation', 'products', 'raw', 'scene', 'trajectory']
+  ok   point peaks within 0.1 px (worst 0.009)
+    segments [('level', 0.0, 5.0), ('turn', 5.0, 35.0), ('level', 35.0, 60.0)], psi_c deg {'grid_centre': -0.00035901067197114387, 'max': 0.11875163494932882, 'min': -0.11923973067935337}
+scene B: CPU vs GPU |dSLC|/|SLC| = 4.99e-10
+  ok   CPU vs GPU within 1e-4
+  ok   GPU runs bit-identical
+  ok   platform products bit-identical on every run
+PASS

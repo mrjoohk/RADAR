@@ -224,3 +224,34 @@ def test_contributions_carry_pair_phase_from_channel_pattern():
     bad = dataclasses.replace(sc, pol_phase_rad=None)
     with pytest.raises(SignalError, match="channel pattern requires pol_phase_rad"):
         list(_src(cfg, bad)[2].iter_blocks())
+
+
+def test_contributions_pass_pulse_axes_to_antenna_frame():
+    """P2-1 (UF-04-14): Given PlatformState.antenna_axes equal to the A9 frame, When the contribution stream is built,
+    Then every pair is bit identical to the stream without axes; axes squinted by 1 deg change the amplitudes and keep
+    the pair order and delays."""
+    import dataclasses
+    from radarsim.signal.geometry import antenna_frame
+    tg = [{"id": f"p{i}", "kind": "point", "position_m": [float(4 * i - 8), 0.0, 0.0], "sigma_m2": 1.0}
+          for i in range(5)]
+    cfg = geom0_config("X", targets=tg, extra={"platform": {"n_pulses": 40}})
+    vc, ps, src = _src(cfg)
+    ua, ue, ub = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])
+    ax = np.stack([ua, ue, ub], axis=1)
+    sc = run_chain(cfg, "scene")["sc"]
+    d = vc.derived
+    ta = TimeAxis(d.t_win_s, vc["radar.f_s_hz"], d.n_fast)
+
+    def blocks(p):
+        return list(make_pulse_contributions(p, sc, radar_params(vc), ta, vc["radar.pulse_width_s"], None, 16,
+                                             4096).iter_blocks())
+    base = blocks(ps)
+    same = blocks(dataclasses.replace(ps, antenna_axes=ax))
+    for x, y in zip(base, same):
+        assert x.amp_sqrt_w.tobytes() == y.amp_sqrt_w.tobytes() and x.tau0_s.tobytes() == y.tau0_s.tobytes()
+    c, s = np.cos(np.radians(1.0)), np.sin(np.radians(1.0))
+    rot = np.stack([c * ua + s * ub, ue, -s * ua + c * ub], axis=1)          # squint the beam forward by 1 deg
+    sq = blocks(dataclasses.replace(ps, antenna_axes=rot))
+    assert all(np.array_equal(x.scat_index, y.scat_index) and np.array_equal(x.tau0_s, y.tau0_s)
+               for x, y in zip(base, sq))
+    assert not all(np.array_equal(x.amp_sqrt_w, y.amp_sqrt_w) for x, y in zip(base, sq))

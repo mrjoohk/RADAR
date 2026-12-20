@@ -18,7 +18,7 @@ import numpy as np
 import yaml
 
 from ..constants import BANDS, C0, PSF_MARGIN_CELLS
-from ..errors import ConfigError, RunLog
+from ..errors import ConfigError, RunLog, TrajectoryError
 from ..trace import traced
 from ..types import ConfigValue, DerivedQuantities, SubapertureSpec, ValidatedConfig, WindowSpec
 from .. import windows as win
@@ -416,6 +416,9 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
             v = _normalize_epoch(v)
         elif key == "processing.subaperture":
             v = _normalize_subapertures(v)
+        elif key == "platform.flight_plan" and v is not None:          # P2-1 (REQ-051, REQ-052)
+            from . import platform as p21
+            v = p21.normalize_flight_plan(v)
         elif key == "output.products":
             for p in v:
                 if p not in PRODUCT_NAMES:
@@ -425,6 +428,8 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
             out[name] = ConfigValue(None if v is None else math.radians(v), "rad", defaulted)
         else:
             out[key] = ConfigValue(v, spec.unit, defaulted)
+    from .platform import check_platform_required
+    check_platform_required(out)                             # P2-1: position_m, speed_mps unless flight_plan
     if any(k.startswith("raytracing.") for k in out):        # P1-1 defaults (P11-D7)
         for key, v in (("raytracing.shadow", True), ("raytracing.update", "block"),
                        ("raytracing.ray_spacing_lambda", mesh.DEFAULT_RAY_SPACING_LAMBDA)):
@@ -493,8 +498,33 @@ def scene_regions(values: Mapping[str, ConfigValue], meshes: dict | None = None)
     gx1 = ox + (nx - 1) * dx
     gy1 = oy + (ny - 1) * dy
     gpoly = np.array([[ox, oy], [gx1, oy], [gx1, gy1], [ox, gy1]], float)
-    regions.append((gpoly, float(values["grid.z_m"].value)))
+    span = values.get("grid.z_span_m")
+    if span is not None:                      # P2-1 curved grid (3-Gate 2026-12-19, A6): lowest and highest plane
+        regions.extend((gpoly, float(z)) for z in span.value)
+    regions.append((gpoly, float(values["grid.z_m"].value)))     # the grid-centre plane stays last
     return pts, regions
+
+
+def _n_grid_regions(values) -> int:
+    return 3 if values.get("grid.z_span_m") is not None else 1
+
+
+def check_side_per_pulse(points: list, positions: np.ndarray, velocities: np.ndarray, look_side: str) -> None:
+    """P2-1 (3-Gate 2026-12-19, A8): every scene point lies on the look side of every generated pulse (side =
+    horizontal velocity x up, negated for left)."""
+    if not points:
+        return
+    q = np.asarray(points, dtype=np.float64).reshape(-1, 3)
+    v = np.asarray(velocities, dtype=np.float64)
+    side = np.column_stack([v[:, 1], -v[:, 0], np.zeros(v.shape[0])])
+    side /= np.linalg.norm(side, axis=1, keepdims=True)
+    if look_side == "left":
+        side = -side
+    s = np.einsum("pki,ki->pk", q[:, None, :] - np.asarray(positions, dtype=np.float64)[None], side)
+    if np.any(s <= 0.0):
+        i, k = np.unravel_index(int(np.argmax(s <= 0.0)), s.shape)
+        raise ConfigError("scene", "scene_on_wrong_side",
+                          f"point {q[i].tolist()} is not on the {look_side} side of pulse {int(k)}")
 
 
 def multibounce_range_margin(values: Mapping[str, ConfigValue], pts: list, regions: list) -> float:
@@ -503,7 +533,8 @@ def multibounce_range_margin(values: Mapping[str, ConfigValue], pts: list, regio
     order = values.get("raytracing.max_order")
     if order is None or order.value is None or order.value < 2:
         return 0.0
-    v = [np.column_stack([p, np.full(len(p), z)]) if z is not None else np.asarray(p, float) for p, z in regions[:-1]]
+    v = [np.column_stack([p, np.full(len(p), z)]) if z is not None else np.asarray(p, float)
+         for p, z in regions[:-_n_grid_regions(values)]]
     v += [np.asarray(q, float)[None] for q in pts]
     v = np.concatenate(v)
     return float((order.value - 1) * np.linalg.norm(v.max(axis=0) - v.min(axis=0)) / 2.0)
@@ -583,8 +614,13 @@ def az_window_spec(values) -> WindowSpec:
                                   values["processing.az_window.sll_db"].value)
 
 
-def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: dict | None = None) -> DerivedQuantities:
-    """UF-01-03: analytic radar/geometry/receive-window quantities."""
+def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: dict | None = None,
+                               flight=None, judge_points: np.ndarray | None = None) -> DerivedQuantities:
+    """UF-01-03: analytic radar/geometry/receive-window quantities.
+
+    P2-1 (2026-12-18): with flight (FlightStates of a flight plan) the pulse times follow the beam-centre rule over
+    judge_points and the geometry (side, receive window, PRF, incidence) comes from the generated flight at the pulse
+    times instead of the nominal straight line."""
     V = normalized
     f_c = V["radar.f_c_hz"].value
     B = V["radar.bandwidth_hz"].value
@@ -593,13 +629,22 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: di
     prf = V["radar.prf_hz"].value
     L_a = V["radar.antenna_length_m"].value
     H_a = V["radar.antenna_height_m"].value
+    fpos = None
+    if flight is not None:
+        from .platform import flight_pulse_times, flight_view
+        if not (f_c > 0 and L_a > 0 and prf > 0):
+            raise ConfigError(None, "degenerate_parameter", "B, v, L_a, H_a, f_c, f_s, PRF must be > 0")
+        psi0 = V["processing.processed_aperture_rad"].value or 0.886 * (C0 / f_c) / L_a
+        t0f, nf = flight_pulse_times(V, flight.states, judge_points, psi0, prf)
+        V, fpos, fvel = flight_view(V, flight, t0f, nf, prf)
     v = V["platform.speed_mps"].value
     if not (B > 0 and v > 0 and L_a > 0 and H_a > 0 and f_c > 0 and f_s > 0 and prf > 0):
         raise ConfigError(None, "degenerate_parameter", "B, v, L_a, H_a, f_c, f_s, PRF must be > 0")
     lam = C0 / f_c
     th_az = 0.886 * lam / L_a
     th_el = 0.886 * lam / H_a
-    b_d = 2.0 * v * th_az / lam
+    v_bd = v if fpos is None else float(np.max(np.linalg.norm(fvel, axis=1)))
+    b_d = 2.0 * v_bd * th_az / lam
     psi = V["processing.processed_aperture_rad"].value
     if psi is None:
         psi = th_az
@@ -624,7 +669,11 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: di
     n_pulses = V["platform.n_pulses"].value
     if n_pulses is None:
         n_pulses = max(2, int(math.ceil((az_len + r_center * psi) / v * prf)) + 1)
-    positions, t, t0 = nominal_positions(V, n_pulses)
+    if fpos is None:
+        positions, t, t0 = nominal_positions(V, n_pulses)
+    else:
+        positions, t0 = fpos, V["platform.t0_s"].value
+        check_side_per_pulse(all_pts, fpos, fvel, V["radar.look_side"].value)
     R_min, R_max = range_extent(positions, pts, regions)
     R_max += multibounce_range_margin(V, pts, regions)
     cell = C0 / (2.0 * B)
@@ -672,7 +721,8 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: di
         polarization=pol_cv.value if pol_cv is not None else None, face_incidence_rad=face_inc,
         meshes=meshes, raytracing_block_deg=block_deg,
         mesh_face_incidence_rad=mesh.mesh_face_incidence(V["scene.targets"].value, meshes, positions) if has_mesh
-        else {})
+        else {},
+        flight_states=flight, pulse_rule="legacy" if flight is None else "beam_centre")
 
 
 def _face_incidence(V, positions: np.ndarray) -> dict:
@@ -691,9 +741,10 @@ def _face_incidence(V, positions: np.ndarray) -> dict:
 
 
 # ------------------------------------------------------------------ UF-01-04
-def grid_spacing_limits(values, derived: DerivedQuantities) -> tuple[float, float]:
-    """Max allowed grid spacing (dx, dy): Nyquist x2 for the rotated spectral support."""
-    h = values["platform.heading_rad"].value
+def grid_spacing_limits(values, derived: DerivedQuantities, heading_rad: float | None = None) -> tuple[float, float]:
+    """Max allowed grid spacing (dx, dy): Nyquist x2 for the rotated spectral support. P2-1: heading_rad (u_ref)
+    replaces platform.heading_rad when given."""
+    h = values["platform.heading_rad"].value if heading_rad is None else heading_rad
     u = np.array([math.cos(h), math.sin(h)])
     s = np.array([-u[1], u[0]])
     ra = derived.az_res_m
@@ -1083,28 +1134,66 @@ def compute_config_hash(normalized: Mapping[str, ConfigValue]) -> str:
 # ------------------------------------------------------------------ UF-01-06
 @traced("IF-01.validate_config")
 def validate_config(config: dict | Path | str, schema: ConfigSchema = DEFAULT_SCHEMA,
-                    backend: str | None = None) -> ValidatedConfig:
+                    backend: str | None = None, turbulence_rng=None) -> ValidatedConfig:
     """UF-01-06: load -> normalize -> derive -> check -> hash; returns a frozen ValidatedConfig."""
     if not isinstance(schema, ConfigSchema):
         raise ConfigError(None, "invalid_schema", f"type {type(schema).__name__}")
     raw = load_config_source(config)
     normalized = normalize_config(raw, schema)
     base_dir = Path(config).parent if isinstance(config, (str, Path)) else None
-    meshes, mesh_warnings = mesh.load_mesh_sources(normalized["scene.targets"].value, base_dir)     # P1-1, UF-01-09
+    from . import platform as p21
+    p21.check_p21_rules(normalized)                    # UF-01-13 (P2-1): combinations, attitude sources, 50 km
+    curv = bool(normalized.get("scene.earth_curvature") and normalized["scene.earth_curvature"].value)
+    frame = p21.frame_of(normalized)
+    mesh_refs = p21.file_mesh_refs(normalized, base_dir) if curv else None        # file meshes (3-Gate A3)
+    scene_n = p21.curvature_view(normalized, frame, mesh_refs) if curv else normalized       # UF-03-28 (P2-1)
+    meshes, mesh_warnings = mesh.load_mesh_sources(scene_n["scene.targets"].value, base_dir)       # P1-1, UF-01-09
     geo_scene = geo.build_geo_scene(normalized, base_dir)                                           # P1-4, IF-11
     if geo_scene is not None:
         meshes = {**meshes, geo_scene.geo_id: geo_scene.terrain}
-    W = geo.expanded_values(normalized, geo_scene)      # the scene as consumers see it; config_hash stays on `normalized`
+    W = geo.expanded_values(scene_n, geo_scene)         # the scene as consumers see it; config_hash stays on `normalized`
     # (P1-5: volume targets are expanded into their ground surface + a volume sub-mapping in the same view)
+    if curv:                                # P2-1: the moved grid-centre plane and the curved grid's height span
+        W = p21.curvature_grid_view(W, normalized, frame)
     mesh.check_mesh_structure(W, meshes)                                                            # UF-01-10
-    derived = compute_derived_quantities(W, meshes)
+    fs = None
+    if normalized["platform.mode"].value == "flight_plan":                                          # P2-1, P21-D2
+        fs = p21.generate_flight(normalized, turbulence_rng)
+    seed = normalized["run.seed"].value
+    try:
+        derived = compute_derived_quantities(W, meshes, fs, p21.judgement_points(normalized, frame if curv else None)
+                                             if fs is not None else None)
+    except TrajectoryError as exc:          # UF-02-11/12 in the beam-centre rule (3-Gate 2026-12-19, A2)
+        if fs is None:
+            raise
+        raise ConfigError(p21.KEY, "out_of_range", f"{exc.detail} (t_s={exc.t_s}, run.seed={seed})") from exc
+    except ConfigError as exc:              # side, window and pulse-count rules on the generated flight (A7)
+        if fs is None:
+            raise
+        detail = exc.detail.removeprefix(f"[{exc.violated_rule}]").strip()
+        raise ConfigError(exc.key, exc.violated_rule, f"{detail} (run.seed={seed})", exc.value) from exc
+    if fs is not None:
+        W = p21.flight_view(W, fs, derived.t0_pulse_s, derived.n_pulses, normalized["radar.prf_hz"].value)[0]
+    if curv:
+        derived = dataclasses.replace(derived, earth_curvature=True, curvature_mesh_refs=mesh_refs or None)
     if geo_scene is not None:
         derived = dataclasses.replace(derived, geo_scene=geo_scene)
     vol.check_volume_water_rules(normalized, derived)          # UF-01-12 (P1-5): before the generic rules
     if vol.has_volume(normalized["scene.targets"].value) or (
             geo_scene is not None and geo_scene.land_cover is not None):
         derived = dataclasses.replace(derived, volume_cell_m2=derived.density_cell_slant_m2)
-    warnings = check_config_rules(W, derived, backend)
+    try:
+        warnings = check_config_rules(W, derived, backend)
+    except ConfigError as exc:
+        if fs is None:
+            raise
+        short = ""
+        if exc.violated_rule == "echo_exceeds_pri":
+            prf = normalized["radar.prf_hz"].value
+            m = (2.0 * derived.r_max_m / C0 + normalized["radar.pulse_width_s"].value - 1.0 / prf) * C0 / 2.0
+            short = f", short by {m:.3f} m"
+        detail = exc.detail.removeprefix(f"[{exc.violated_rule}]").strip()
+        raise ConfigError(exc.key, exc.violated_rule, f"{detail} (run.seed={seed}{short})", exc.value) from exc
     mesh.check_mesh_rules(W, derived)
     geo.check_geo_rules(normalized, derived)                                                        # UF-01-11
     warnings = list(warnings) + mesh_warnings

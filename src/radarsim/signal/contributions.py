@@ -78,7 +78,8 @@ class PulseContributionSource:
         pos = ps.pos_m[ks]
         vel = ps.vel_mps[ks]
         x = sc.pos_m[lo:hi]
-        frame = antenna_frame(vel, rp.look_side, rp.look_angle_rad)
+        frame = antenna_frame(vel, rp.look_side, rp.look_angle_rad,
+                              None if ps.antenna_axes is None else ps.antenna_axes[ks])    # P2-1 (UF-04-14)
         # same results as pulse_scatterer_geometry + two_way_delay(..., "exact"); p - x and |p - x| computed once
         delta, R = _pair_offsets(pos, x)
         R, los, dc, fwd = _geometry_from_offsets(delta, R, frame)

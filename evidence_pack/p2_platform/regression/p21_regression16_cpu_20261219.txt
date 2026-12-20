@@ -1,0 +1,18 @@
+P0/X_point_truth                           cpu      1.6 s  equal
+P0/X_surface_noise                         cpu      0.8 s  equal
+P0/C_surface_taylor                        cpu      0.5 s  equal
+P0/L_point_noise                           cpu      0.4 s  equal
+P0/X_point_fast                            cpu      0.4 s  equal
+P12/REQ027_oh_look30_HV                    cpu    127.3 s  equal
+P12/REQ027_spm_look45_VV                   cpu    104.5 s  equal
+P12/REQ028_oh_noise_HV                     cpu     66.6 s  equal
+P12/REQ029_canonical_HV                    cpu     23.6 s  equal
+P12/REQ029_quad_pol_VV                     cpu    123.7 s  equal
+P12/REQ030_slopes_HV                       cpu    118.5 s  equal
+P11/REQ031_box0_building                   cpu      3.9 s  equal
+P11/REQ032_box0_shadow                     cpu     28.3 s  equal
+P11/REQ033_canonical_HH                    cpu      6.4 s  equal
+P11/REQ034_box1_HH                         cpu    360.3 s  equal
+P11/REQ035_box1_block_0p8                  cpu    702.5 s  equal
+16/16 scenes equal to the CPU record
+exit 0

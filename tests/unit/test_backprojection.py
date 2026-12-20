@@ -151,3 +151,55 @@ def test_form_slc_full_aperture_bytes_unchanged_with_subapertures():
         out.append(form_slc(ch["echo"], ch["ps"], ch["vc"], CPU))
     assert out[0].slc.tobytes() == out[1].slc.tobytes()
     assert out[0].slc_subaperture is None and out[1].slc_subaperture.shape == (1,) + out[1].slc.shape
+
+
+# ---------------------------------------------------------------- P2-1 (2026-12-18): beam-centre aperture
+def _crab_chain():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p21_support import flight_config, level_plan
+    cfg = flight_config(level_plan(wind={"speed_mps": 5.234, "from_deg": 0.0}), af=0.5, half=4.0)
+    return run_chain(cfg, "echo")
+
+
+def test_tile_uses_per_pixel_beam_centre():
+    """Given a 3 deg crab (beam squinted +2.1 deg, processed aperture 0.4 deg), When imaged with the beam-centre
+    windows, Then the peak is more than 10 dB above the same raw imaged with windows centred on psi = 0, and the
+    per-tile psi_c equals the whole-grid psi_c (tile independent)."""
+    from radarsim.attitude import find_beam_centre
+    from radarsim.imaging.form_slc import beam_centre_tiles, pulse_along_axes
+    ch = _crab_chain()
+    ps, vc = ch["ps"], ch["vc"]
+    a = np.abs(form_slc(ch["echo"], ps, vc, CPU).slc).max()
+    b = np.abs(form_slc(ch["echo"], dataclasses.replace(ps, aperture_ref=None), vc, CPU).slc).max()
+    assert a > 10 ** (10.0 / 20) * b       # > 10 dB; also holds without a divide when b is 0
+    pix = np.column_stack([np.linspace(-5, 5, 40), np.linspace(-3, 3, 40), np.zeros(40)])
+    whole = beam_centre_tiles(ps, [pix], vc.derived.processed_aperture_rad, None)[0]
+    split = np.concatenate(beam_centre_tiles(ps, [pix[:13], pix[13:]], vc.derived.processed_aperture_rad, None))
+    assert np.array_equal(whole, split)
+    _u, bc = find_beam_centre(ps.pos_m, ps.vel_mps, pulse_along_axes(ps), pix, u_ref=ps.aperture_ref)
+    assert np.array_equal(whole, bc.squint_rad)
+
+
+def test_aperture_truncated_warning_detail():
+    """Given the crab pulses cut to their first half, When the beam-centre windows are formed, Then one
+    APERTURE_TRUNCATED warning carries the uncovered pixel fraction in (0, 1] and the minimum covered fraction in
+    [0, 1); the full pulse set gives no warning."""
+    import re
+    from radarsim.errors import RunLog
+    from radarsim.imaging.form_slc import beam_centre_tiles
+    ch = _crab_chain()
+    ps, vc = ch["ps"], ch["vc"]
+    pix = np.column_stack([np.linspace(-3, 3, 20), np.zeros(20), np.zeros(20)])
+    log = RunLog()
+    beam_centre_tiles(ps, [pix], vc.derived.processed_aperture_rad, log)
+    assert not log.has("APERTURE_TRUNCATED")
+    h = ps.n_pulses // 2
+    cut = dataclasses.replace(ps, t_s=ps.t_s[:h], pos_m=ps.pos_m[:h], vel_mps=ps.vel_mps[:h],
+                              attitude_rad=ps.attitude_rad[:h], antenna_axes=ps.antenna_axes[:h])
+    beam_centre_tiles(cut, [pix], vc.derived.processed_aperture_rad, log)
+    msgs = [d for c, d in log.entries if c == "APERTURE_TRUNCATED"]
+    assert len(msgs) == 1
+    u, m = (float(x) for x in re.findall(r"[-+]?\d*\.\d+", msgs[0])[:2])
+    assert 0.0 < u <= 1.0 and 0.0 <= m < 1.0

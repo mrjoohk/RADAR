@@ -1,0 +1,6 @@
+UF blocks: 173
+  IF-acceptance      PASS   10
+  UF-local           PASS   148
+  guard-rail+chain   PASS   15
+non-PASS tokens:
+PASS* = all declared tokens passed except ones skipped for absent hardware/libraries

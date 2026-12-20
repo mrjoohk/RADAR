@@ -72,6 +72,9 @@ _SPECS = [
     _k("radar.noise_figure_db", "float", "dB", 3.0, lo=0.0, hi=15.0, consumers=("IF-04",)),
     _k("radar.look_angle_deg", "float", "deg", lo=15.0, hi=75.0, consumers=("IF-04",)),
     _k("radar.look_side", "enum", "1", "right", choices=("right", "left"), consumers=("IF-04",)),
+    # P2-1 (2026-12-18, optional, omitted when absent): mount squint s_m, nose side + (attitude pointing only)
+    _k("radar.mount_squint_deg", "float", "deg", None, lo=-45.0, hi=45.0, nullable=True, omit_when_absent=True,
+       consumers=("IF-02", "IF-08")),
     # P1-2 (2026-12-07, optional, omitted when absent): one polarization channel per run, BSA (REQ-028)
     _k("radar.polarization", "enum", "1", None, choices=("HH", "HV", "VH", "VV"), nullable=True,
        omit_when_absent=True, consumers=("IF-01", "IF-03", "IF-07", "IF-09"),
@@ -82,10 +85,14 @@ _SPECS = [
     _k("receiver.filter.rolloff", "float", "1", None, lo=0.0, hi=0.2, lo_open=True, nullable=True,
        consumers=("IF-04",)),
     # platform
-    _k("platform.mode", "enum", "1", "straight_line", choices=("straight_line", "external"), consumers=("IF-02",)),
-    _k("platform.position_m", "vec3", "m", consumers=("IF-02",),
+    _k("platform.mode", "enum", "1", "straight_line", choices=("straight_line", "external", "flight_plan"),
+       consumers=("IF-02",)),
+    # P2-1: position_m and speed_mps are required unless mode = flight_plan (checked in normalize_config); a config
+    # that gives them normalises exactly as before
+    _k("platform.position_m", "vec3", "m", None, nullable=True, omit_when_absent=True, consumers=("IF-02",),
        doc="nominal platform ENU position at t = 0 (aperture centre); z = altitude"),
-    _k("platform.speed_mps", "float", "m/s", lo=50.0, hi=300.0, consumers=("IF-02",)),
+    _k("platform.speed_mps", "float", "m/s", None, lo=50.0, hi=300.0, nullable=True, omit_when_absent=True,
+       consumers=("IF-02",)),
     _k("platform.heading_deg", "float", "deg", 0.0, consumers=("IF-02",),
        doc="flight direction, counter-clockwise from +x (East)"),
     _k("platform.n_pulses", "int", "1", None, lo=2, nullable=True, consumers=("IF-02",)),
@@ -93,6 +100,12 @@ _SPECS = [
        doc="first pulse time; default centres the aperture on t = 0"),
     _k("platform.external.source", "str", "1", None, nullable=True, consumers=("IF-02",),
        doc="npz file with t_s, pos_m, vel_mps"),
+    # P2-1 (2026-12-18, optional, omitted when absent; defaults are filled where used, not in the normalized config)
+    _k("platform.flight_plan", "dict", "1", None, nullable=True, omit_when_absent=True, consumers=("IF-01", "IF-02"),
+       doc="{start, course_deg, airspeed_mps, wind?, segments, sample_rate_hz?, turbulence?} (REQ-051, REQ-052)"),
+    _k("platform.attitude.antenna", "enum", "1", None, choices=("velocity", "body_fixed", "stabilized"),
+       nullable=True, omit_when_absent=True, consumers=("IF-02", "IF-04", "IF-05", "IF-06"),
+       doc="antenna pointing; absent = velocity (A9)"),
     # frame
     _k("frame.lat0_deg", "float", "deg", 0.0, lo=-90.0, hi=90.0, consumers=("IF-06",)),
     _k("frame.lon0_deg", "float", "deg", 0.0, lo=-180.0, hi=360.0, consumers=("IF-06",)),
@@ -101,6 +114,9 @@ _SPECS = [
     _k("scene.targets", "list", "1", (), consumers=("IF-03",),
        doc="list of target dicts; field units are carried in the field names"),
     _k("scene.patterns", "list", "1", (), consumers=("IF-03",)),
+    # P2-1 (2026-12-18, optional): synthetic targets and grid z read as ellipsoid height - h0 (REQ-054)
+    _k("scene.earth_curvature", "bool", "1", None, nullable=True, omit_when_absent=True,
+       consumers=("IF-01", "IF-03", "IF-05", "IF-06")),
     # P1-3 (2026-12-05, optional, omitted when absent)
     _k("scene.seed", "int", "1", None, lo=0, hi=2 ** 63 - 1, nullable=True, omit_when_absent=True,
        consumers=("IF-03", "IF-09"), doc="scene stream seed; default run.seed (REQ-017)"),
@@ -162,7 +178,8 @@ _SPECS = [
 
 DEFAULT_SCHEMA = ConfigSchema({s.key: s for s in _SPECS})
 
-PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "truth_maps")    # truth_maps: P1-4
+PRODUCT_NAMES = ("raw", "rc", "slc", "beta0_db", "sigma0_db", "slc_subaperture", "truth_maps",    # truth_maps: P1-4
+                 "platform_attitude", "platform_flight")                                         # P2-1
 
 # Per-kind target field schema: field -> (type, unit, required)
 TARGET_FIELDS = {

@@ -35,3 +35,20 @@ def test_tiles_cover_grid_without_overlap():
     assert np.all(cover == 1)
     starts = [t[0].start for t in tiles]
     assert starts == sorted(starts)  # fixed row-major order
+
+
+def test_curvature_grid_z_map():
+    """P2-1 (UF-05-04): Given grid.z_m 0 around (0, 8000) under earth_curvature, When the z map is formed, Then every
+    pixel's ENU z puts it on the ellipsoid (independent height <= 1e-6 m), about -5.0 m and varying with x, y."""
+    from radarsim.evaluation.platform_ref import height_above
+    from radarsim.imaging.form_slc import curvature_z_map
+    spec = {"origin_m": [-50.0, 7950.0], "spacing_m": [5.0, 5.0], "size": [21, 21], "z_m": 0.0}
+    fr = EnuFrame(37.5, 127.0, 0.0)
+    z = curvature_z_map(spec, fr)
+    assert z.shape == (21, 21) and -5.2 < z.mean() < -4.8 and np.ptp(z) > 0.05
+    X, Y = np.meshgrid(-50.0 + 5 * np.arange(21), 7950.0 + 5 * np.arange(21))
+    h = height_above(np.column_stack([X.ravel(), Y.ravel(), z.ravel()]), {"lat0_deg": 37.5, "lon0_deg": 127.0,
+                                                                          "h0_m": 0.0})
+    assert np.max(np.abs(h)) <= 1e-6
+    grid, _t = make_bp_grid({**spec, "z_m": z}, fr)
+    assert grid.z_at(slice(0, 1), slice(0, 1))[0, 0] == z[0, 0]

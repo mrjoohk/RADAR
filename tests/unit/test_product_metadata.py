@@ -501,3 +501,63 @@ def test_land_cover_flag_is_set_by_the_scene_without_volume_rows(tmp_path):
         build_scene_and_mesh(vc, np.random.default_rng(0), RunLog())
     assert tr.flags["land_cover"] == ["10", "50"] and tr.flags["land_cover_water"] == ["10"]
     assert "volume" not in tr.flags
+
+
+# ---------------------------------------------------------------- P2-1 (2026-12-18)
+def _p21_support():
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import p21_support
+    return p21_support
+
+
+@pytest.fixture(scope="module")
+def p21_run(tmp_path_factory):
+    s = _p21_support()
+    cfg = s.flight_config(s.level_plan(turbulence={"sigma_mps": [1.0, 1.0, 1.0]}), af=0.5, half=4.0,
+                          products=("raw", "slc", "platform_attitude"))
+    cfg["grid"]["spacing_m"] = [cfg["grid"]["spacing_m"][0] * 0.8, cfg["grid"]["spacing_m"][1] * 0.8]
+    return run_scenario(cfg, output_dir=tmp_path_factory.mktemp("p21") / "r", options={"backend": "cpu"})
+
+
+def test_p21_assumption_sentences_from_flags():
+    """UF-07-01: Given the p21 flag with stabilized pointing and no turbulence, When the assumptions are built, Then
+    the mount and stabilisation sentences appear and the Dryden sentence does not; without the flag no p21 sentence."""
+    tr = ExecutionTrace(flags=dict(FLAGS, p21={"flight_plan": False, "turbulence": False, "attitude": "stabilized",
+                                               "earth_curvature": False}))
+    a = build_model_assumptions(tr)
+    assert "p21_stabilized" in a and "p21_antenna_mount" in a and "p21_turbulence" not in a
+    assert "P2-A7" in a["p21_stabilized"]
+    b = build_model_assumptions(ExecutionTrace(flags=dict(FLAGS)))
+    assert not any(k.startswith("p21_") for k in b)
+    c = build_model_assumptions(ExecutionTrace(flags=dict(FLAGS, p21={"flight_plan": True, "turbulence": True,
+                                                                      "attitude": None, "earth_curvature": True})))
+    assert {"p21_turbulence", "p21_flight_kinematics", "p21_ellipsoid_scene", "p21_heights"} <= set(c)
+
+
+def test_platform_metadata_block(p21_run, full_run):
+    """UF-07-02: Given a turbulent flight-plan run, When metadata is written, Then metadata.platform carries mode,
+    frame_in, attitude ranges, the flight plan with segments and crab, turbulence rms and stream, and the aperture
+    (u_ref, psi_c, pulse_rule); a P1-5 run's metadata.platform has none of these keys."""
+    md = json.loads(p21_run.bundle.metadata_path.read_text(encoding="utf-8"))
+    p = md["platform"]
+    assert p["mode"] == "flight_plan" and p["frame_in"] == "flight_plan" and p["source"] == "flight_plan"
+    assert p["attitude"]["antenna"] == "body_fixed" and set(p["attitude"]["yaw_deg"]) == {"min", "max"}
+    assert p["flight_plan"]["segments"][0]["kind"] == "level" and "crab_deg" in p["flight_plan"]
+    assert p["turbulence"]["stream"] == "turbulence" and len(p["turbulence"]["rms"]["position_m"]) == 3
+    assert p["aperture"]["pulse_rule"] == "beam_centre" and len(p["aperture"]["u_ref"]) == 3
+    assert set(p["aperture"]["psi_c_deg"]) == {"grid_centre", "min", "max"}
+    old = full_run[1]["platform"]
+    assert not {"mode", "frame_in", "attitude", "flight_plan", "turbulence", "aperture", "earth_curvature"} & set(old)
+
+
+def test_schema_accepts_platform_block(p21_run):
+    """UF-07-03: Given the P2-1 metadata, When validated, Then it passes; a pulse_rule outside the enumeration raises
+    ProductError naming the field path."""
+    md = json.loads(p21_run.bundle.metadata_path.read_text(encoding="utf-8"))
+    assert validate_metadata(md)
+    bad = copy.deepcopy(md)
+    bad["platform"]["aperture"]["pulse_rule"] = "nominal"
+    with pytest.raises(ProductError) as e:
+        validate_metadata(bad)
+    assert "pulse_rule" in str(e.value)

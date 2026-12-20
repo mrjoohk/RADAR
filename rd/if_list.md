@@ -100,7 +100,7 @@
 | `StateVectors` 추가 필드 | IF-02 (2026-12-18, 선택) | `attitude_rad: float64 [M,3] \| None`(외부 npz 자세 열 또는 비행 계획 생성값); `frame_in ∈ {enu, ecef, geodetic}`(입력 형식 기록. 위치·속도는 언제나 E로 옮긴 값) |
 | `FlightStates` | IF-02 → IF-01 (2026-12-18) | `states: StateVectors`(E, 표본율 간격, 자세 포함); `nominal_attitude_rad: float64 [M,3]`(난류 섭동 전); `turbulence: {delta_p_m: float64 [M,3](대기 속도 축 앞·오른쪽·아래), attitude_perturbation_rad: float64 [M,3], rms: {position_m [3], attitude_rad [3]}} \| None`; `segments: list[{kind, t_start_s, t_end_s, window_s (판정 창 시작, 끝)}]`; `crab_rad: float64 [M]`. 궤적과 장면이 정해지기 전의 생성 결과이며 run.seed에만 의존합니다 |
 | `BeamCentre` | IF-02 (2026-12-18) | `pulse_index: int64 [P]`(점마다 \|d̂_k·a_k\|가 최소인 펄스 k_c, 같으면 앞 펄스); `squint_rad: float64 [P]`(그 펄스에서 그 점으로 가는 시선(안테나 보어사이트가 아님)과 u_ref에 수직인 면 사이 사각, 진행 방향 앞이면 +. u가 k_c와 이웃 펄스 사이에서 부호를 바꾸면 u = 0으로 선형 보간, UF 설계 2026-12-18); `u_min: float64 [P]`(그때의 \|u\|, 빔 밖 점 판별용); `psi_first_rad`, `psi_last_rad: float64 [P]`(첫·끝 펄스에서 그 점의 ψ, 개구 덮임 판정용) |
-| `DerivedQuantities` 추가 필드 | IF-01 (2026-12-18) | `flight_states: FlightStates \| None`(flight_plan일 때만); `pulse_rule ∈ {legacy, beam_centre}`(beam_centre는 flight_plan일 때만, P21-D5); `earth_curvature: bool` |
+| `DerivedQuantities` 추가 필드 | IF-01 (2026-12-18) | `flight_states: FlightStates \| None`(flight_plan일 때만); `pulse_rule ∈ {legacy, beam_centre}`(beam_centre는 flight_plan일 때만, P21-D5); `earth_curvature: bool`; `curvature_mesh_refs: dict[target_id, float64 [3]] \| None`(earth_curvature에서 파일 메시의 기준점 = 읽은 ENU 꼭짓점 평균, 3-Gate 2026-12-19) |
 
 ---
 

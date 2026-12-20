@@ -17,11 +17,19 @@ _Z = np.array([0.0, 0.0, 1.0])
 
 
 # ------------------------------------------------------------------ UF-04-03
-def antenna_frame(vel_mps: np.ndarray, look_side: str, look_angle_rad: float):
-    """Orthonormal right-handed (u_along, u_el, u_bore) per pulse, antenna follows velocity (A9)."""
+def antenna_frame(vel_mps: np.ndarray, look_side: str, look_angle_rad: float, antenna_axes: np.ndarray | None = None):
+    """Orthonormal right-handed (u_along, u_el, u_bore) per pulse, antenna follows velocity (A9).
+
+    P2-1 (2026-12-18): antenna_axes [k,3,3] (rows a, e, d from IF-02 UF-02-11) are returned as (a, e, d) without
+    computing; None keeps the A9 frame."""
     v = np.atleast_2d(np.asarray(vel_mps, dtype=np.float64))
     if v.shape[-1] != 3:
         raise SignalError("velocity must be [k, 3]")
+    if antenna_axes is not None:
+        ax = np.asarray(antenna_axes, dtype=np.float64).reshape(-1, 3, 3)
+        if ax.shape[0] != v.shape[0]:
+            raise SignalError("antenna axes length mismatch")
+        return ax[:, 0], ax[:, 1], ax[:, 2]
     speed = np.linalg.norm(v, axis=1)
     bad = ~np.isfinite(speed) | (speed == 0.0)
     if np.any(bad):

@@ -1,0 +1,9 @@
+{
+ "contrast": {
+  "max_abs_diff_db": 10.644709661035051,
+  "mode": "body_fixed"
+ },
+ "max_abs_diff_db": 0.03584282685800654,
+ "n_pulses": 668,
+ "target": "p0"
+}

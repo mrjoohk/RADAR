@@ -147,3 +147,66 @@ def run_raytracing_benchmark(config: dict, output_dir: Path | str, backends: tup
     out.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
     return path
+
+
+# ------------------------------------------------------------------ P2-1 (2026-12-18, REQ-056)
+PLATFORM_RESULT_NAME = "p2_platform.json"
+PLATFORM_STAGES = ("flight_generation", "trajectory", "attitude", "scene", "raw", "bp")
+
+
+def _platform_child(job_path: str) -> None:
+    """Benchmark process of one P2-1 scene: stage times, peak host and device memory."""
+    job = json.loads(Path(job_path).read_text(encoding="utf-8"))
+    res = run_scenario(job["config"], None, job["run_dir"], {"backend": job["backend"], "gpu_fallback": "forbid",
+                                                             "profile": True})
+    wall = {r.stage: r.wall_s for r in res.stage_records}
+    dev = [r.peak_device_mem_b for r in res.stage_records if r.peak_device_mem_b is not None]
+    md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+    rec = {"backend_used": res.backend_used, "hardware": hardware_spec(), "code_version": code_version(),
+           "n_pulses": md["platform"]["n_pulses"],
+           "stage_s": {**{k: wall.get(k) for k in PLATFORM_STAGES}, "total": sum(wall.values())},
+           "peak_host_mem_b": _peak_rss(), "peak_device_mem_b": max(dev) if dev else None,
+           "warnings": [list(w) for w in res.warnings], "slc_sha256": md["products"]["slc"]["sha256"]}
+    Path(job["result"]).write_text(json.dumps(rec, indent=1), encoding="utf-8")
+
+
+def run_platform_benchmark(configs: dict, output_dir: Path | str, backends: tuple = ("cpu", "gpu"),
+                           work_dir: Path | str | None = None, record_name: str = PLATFORM_RESULT_NAME) -> Path:
+    """UF-09-08 (P2-1): one record entry per scene and backend in reports/performance/p2_platform.json, each backend
+    in its own process; a missing GPU is recorded as skipped with the reason (the CPU entry stays).
+
+    Args:
+        configs: {scene name: config} (ATT0, CRAB0, TURB0A, CURV0).
+        output_dir: folder of the JSON record; entries of other scenes already in it are kept.
+    """
+    out = Path(output_dir)
+    work = Path(work_dir) if work_dir is not None else out / "platform_runs"
+    work.mkdir(parents=True, exist_ok=True)
+    gpu = probe_gpu()
+    path = out / record_name
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    scenes = data.setdefault("scenes", {})
+    src = str(Path(__file__).resolve().parents[2])
+    env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (src, os.environ.get("PYTHONPATH")) if p),
+           "PYTHONIOENCODING": "utf-8"}
+    for name, cfg in configs.items():
+        entry = {}
+        for b in backends:
+            if b == "gpu" and not gpu:
+                entry[b] = {"skipped": "no CUDA device"}
+                continue
+            run_dir, result, job = work / f"{name}_{b}", work / f"{name}_{b}.json", work / f"{name}_{b}_job.json"
+            job.write_text(json.dumps({"config": cfg, "backend": b, "run_dir": str(run_dir), "result": str(result)}),
+                           encoding="utf-8")
+            code = "import sys; from radarsim.runner.raytracing_benchmark import _platform_child; " \
+                   "_platform_child(sys.argv[1])"
+            p = subprocess.run([sys.executable, "-c", code, str(job)], env=env, capture_output=True,
+                               encoding="utf-8", errors="replace")
+            if p.returncode != 0 or not result.exists():
+                tail = "\n".join((p.stderr or "").strip().splitlines()[-5:])
+                raise RadarSimError("benchmark_run_failed", None, f"{name} {b}: {tail}")
+            entry[b] = json.loads(result.read_text(encoding="utf-8"))
+        scenes[name] = entry
+    out.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    return path

@@ -175,3 +175,74 @@ def test_compare_rejects_empty_reference():
     assert "empty reference" in ei.value.detail
     with pytest.raises(EvaluationError):
         compare_to_reference(np.ones((4, 4)), np.ones((4, 5)), [])
+
+
+def test_psf_cuts_along_beam_centre_los():
+    """P2-1 (UF-08-06, P21-D8): Given a separable sinc^2 point response rotated by a beam-centre squint of 2.12 deg
+    (ground range 0.353 m, azimuth 1.129 m resolution), When cut along the line of sight of the beam-centre pulse
+    and its perpendicular, Then both IRW are 0.886 x resolution within 0.2 %; the grid-axis azimuth cut is narrower
+    (about 0.5 %)."""
+    from radarsim.evaluation.p21_eval import los_axes
+    ang = math.radians(2.12)
+    rr, ra = 0.353, 1.129
+    dx, dy = ra / 4, rr / 4
+    nx, ny = 257, 257
+    x = (np.arange(nx) - nx // 2) * dx
+    y = (np.arange(ny) - ny // 2) * dy
+    X, Y = np.meshgrid(x, y)
+    rdir = np.array([math.sin(ang), -math.cos(ang)])          # line of sight towards -y, rotated forward
+    adir = np.array([math.cos(ang), math.sin(ang)])           # its perpendicular, along the track
+    u = X * adir[0] + Y * adir[1]
+    v = X * rdir[0] + Y * rdir[1]
+    img = (np.sinc(u / ra) * np.sinc(v / rr)).astype(np.complex128)
+    pos = np.array([[-7000.0 * math.sin(ang), 7000.0 * math.cos(ang), 5000.0]])
+    r, a = los_axes(pos, 0, np.zeros(3), np.array([1.0, 0.0]))
+    assert r == pytest.approx(rdir, abs=1e-12) and a == pytest.approx(adir, abs=1e-12)
+    peak = (ny // 2, nx // 2)
+    rot = measure_psf_cuts(img, peak, (r, a), (dx, dy), (16 * rr, 16 * ra))
+    grid = measure_psf_cuts(img, peak, (np.array([0.0, -1.0]), np.array([1.0, 0.0])), (dx, dy), (16 * rr, 16 * ra))
+    assert rot["azimuth"]["irw_m"] / (0.8859 * ra) == pytest.approx(1.0, abs=2e-3)
+    assert rot["range"]["irw_m"] / (0.8859 * rr) == pytest.approx(1.0, abs=2e-3)
+    assert 0.002 < 1.0 - grid["azimuth"]["irw_m"] / rot["azimuth"]["irw_m"] < 0.01
+
+
+# ---------------------------------------------------------------- P2-1 3-Gate review 2026-12-19 (B1)
+def _carrier_psf(n=96, dx=0.25, x_off=0.5, y_off=0.1):
+    x = np.arange(n) * dx
+    y = np.arange(n) * dx
+    X, Y = np.meshgrid(x, y)
+    x0, y0 = x[48] + x_off * dx, y[48] + y_off * dx
+    car = np.exp(2j * np.pi * (0.45 * np.arange(n)[None, :] + 0.3 * np.arange(n)[:, None]))
+    return x, y, (x0, y0), np.sinc(X - x0) * np.sinc(Y - y0) * car
+
+
+def test_point_chip_keeps_the_sample_phase():
+    """Given a point response carrying a spatial carrier of (0.3, 0.45) cycles per sample, When the chip is extracted,
+    Then on the integer positions the chip equals fft_interpolate_2d of the SLC chip (the phase convention of the
+    P1-2 readers; magnitude = |SLC|, to 1e-9) and its magnitude is the band-centred interpolation (the P2-1 chip
+    demodulation changes no phase)."""
+    from radarsim.evaluation.metrics import centre_spectrum, extract_point_chip, fft_interpolate_2d
+    x, y, p0, s = _carrier_psf()
+    chip, _axes, raw, (r0, c0) = extract_point_chip(s, x, y, p0, (1.0, 1.0), 8, "t", cells=4.0)
+    h, w = raw.shape
+    seg = s[r0:r0 + h, c0:c0 + w]
+    assert np.allclose(chip[::8, ::8], fft_interpolate_2d(seg, 8)[::8, ::8], rtol=0, atol=1e-9)
+    assert np.allclose(np.abs(chip[::8, ::8]), np.abs(seg), rtol=0, atol=1e-9)
+    ref = np.abs(fft_interpolate_2d(centre_spectrum(s[r0:r0 + h, c0:c0 + w]), 8))
+    assert np.allclose(np.abs(chip), ref, rtol=0, atol=1e-9)
+
+
+def test_polarimetric_peak_values_keep_the_channel_phase():
+    """Given HH = s and VV = -s with a spatial carrier, the two channels' peak pixels one column apart (the chips are
+    cut at different origins), When the peak values are read, Then VV/HH is -1 (phase 180 deg to 0.5 deg, magnitude
+    to 1 %)."""
+    import cmath
+    import math
+    from radarsim.evaluation.pol_eval import _peak_values
+    x, y, (x0, y0), hh = _carrier_psf()
+    vv = -hh.copy()
+    vv[48, 48] *= 1.002
+    hh[48, 49] *= 1.002
+    pv = _peak_values({"HH": hh, "VV": vv}, x, y, np.array([x0, y0, 0.0]), (1.0, 1.0))
+    q = pv["VV"] / pv["HH"]
+    assert abs(abs(math.degrees(cmath.phase(q))) - 180.0) <= 0.5 and abs(abs(q) - 1.0) <= 0.01

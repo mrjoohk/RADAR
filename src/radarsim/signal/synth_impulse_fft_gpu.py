@@ -212,7 +212,8 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
         P = k1 - k0
         pos_h = np.asarray(ps.pos_m[k0:k1], dtype=np.float64)
         vel_h = np.asarray(ps.vel_mps[k0:k1], dtype=np.float64)
-        ua, ue, ub = (cp.asarray(a) for a in antenna_frame(vel_h, rp.look_side, rp.look_angle_rad))
+        axes_h = None if ps.antenna_axes is None else np.asarray(ps.antenna_axes[k0:k1], dtype=np.float64)   # P2-1
+        ua, ue, ub = (cp.asarray(a) for a in antenna_frame(vel_h, rp.look_side, rp.look_angle_rad, axes_h))
         p = cp.asarray(pos_h)
         v = cp.asarray(vel_h)
         vv = cp.sum(v * v, axis=1)

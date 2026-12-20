@@ -133,3 +133,46 @@ def test_kg_and_incidence_threads_are_bit_identical():
     i1, n1 = compute_incidence_map(g, ps, tile_rows=4, workers=1)
     i4, n4 = compute_incidence_map(g, ps, tile_rows=4, workers=4)
     assert i1.tobytes() == i4.tobytes() and n1 == n4
+
+
+# ---------------------------------------------------------------- P2-1 (2026-12-18)
+def test_incidence_from_ellipsoid_normal():
+    """UF-06-01: Given pixels at the frame origin and 8 km north, When theta_i is taken from the ellipsoid normal,
+    Then the origin pixel keeps its flat theta_i (1e-12 rad) and the 8 km pixel changes by about 8000 / R."""
+    ps = _ps(z=5000.0)
+    ps = dataclasses.replace(ps, pos_m=ps.pos_m + np.array([0.0, 8000.0, 0.0]))
+    fr = EnuFrame(37.5, 127.0, 0.0)
+    g0, _ = make_bp_grid({"origin_m": [-1.0, -1.0], "spacing_m": [1.0, 1.0], "size": [3, 3], "z_m": 0.0}, fr)
+    g8, _ = make_bp_grid({"origin_m": [-1.0, 3999.0], "spacing_m": [1.0, 1.0], "size": [3, 3], "z_m": 0.0}, fr)
+    a, _ = compute_incidence_map(g0, ps)
+    b, _ = compute_incidence_map(g0, ps, ellipsoid_normal=True)
+    assert abs(float(a[1, 1]) - float(b[1, 1])) <= 1e-7          # float32 map; the origin normal is the frame z
+    c, _ = compute_incidence_map(g8, ps)
+    d, _ = compute_incidence_map(g8, ps, ellipsoid_normal=True)
+    tilt = 4000.0 / 6.36e6
+    assert abs(abs(float(c[1, 1]) - float(d[1, 1])) / tilt - 1.0) < 0.05
+
+
+def test_cal_map_uses_axes_and_beam_centre_window():
+    """UF-06-02: Given the crab scene (squint +2.1 deg, processed aperture 0.4 deg), When K_g is evaluated with the
+    pulse axes and the beam-centre window, Then it is within 0.5 dB of the no-wind LEVEL0 K_g at the same point and
+    more than 10 dB above the K_g that keeps the beam-centre window but takes the gain from the velocity (A9)
+    frame, whose beam is not squinted (so the axes are really used)."""
+    import sys
+    from pathlib import Path
+    from radarsim.calibration.calibrate import kg_at_points
+    from radarsim.windows import window_from_values
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p21_support import flight_config, level_plan
+    out = {}
+    for tag, plan in (("crab", level_plan(wind={"speed_mps": 5.234, "from_deg": 0.0})), ("level", level_plan())):
+        ch = run_chain(flight_config(plan, af=0.5, half=4.0), "scene")
+        ps, vc = ch["ps"], ch["vc"]
+        aw = window_from_values("uniform", 5, -35.0)
+        pts = np.array([[0.0, 0.0, 0.0]])
+        out[tag] = kg_at_points(pts, ps, vc, aw, vc.derived.processed_aperture_rad, 1.0)[0]
+        if tag == "crab":
+            out["zero"] = kg_at_points(pts, dataclasses.replace(ps, antenna_axes=None), vc, aw,
+                                       vc.derived.processed_aperture_rad, 1.0)[0]
+    assert abs(10 * np.log10(out["crab"] / out["level"])) <= 0.5
+    assert 10 * np.log10(out["crab"] / out["zero"]) > 10.0

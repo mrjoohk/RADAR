@@ -80,8 +80,8 @@
       - tests/unit/test_config_validation.py::test_p14_geo_sub_keys_unknown_and_missing
       - tests/unit/test_config_validation.py::test_p14_geo_field_types_height_rule_and_one_geo_target
       - tests/unit/test_config_validation.py::test_p15_keys_normalised_with_units
-      - tests/unit/test_config_validation.py::test_p21_keys_normalised_with_units  (PLANNED P2-1)
-      - tests/unit/test_config_validation.py::test_config_hash_unchanged_without_p21_keys  (PLANNED P2-1)
+      - tests/unit/test_config_validation.py::test_p21_keys_normalised_with_units
+      - tests/unit/test_config_validation.py::test_config_hash_unchanged_without_p21_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -99,7 +99,7 @@
 - Algorithm Summary:
     λ = c/f_c, θ_az = 0.886·λ/L_a, θ_el = 0.886·λ/H_a, B_D = 2v·θ_az/λ를 계산합니다. 해상도 단위는 거리 c/(2B)(지상 ÷ sinθ_i), 방위 λ/(2Ψ)이고 Ψ 기본값은 θ_az입니다.
     공칭 궤적의 첫·끝 펄스 위치에서 장면∪격자 꼭짓점까지 거리로 R_min/R_max를 구합니다. t_win = 2R_min/c − tp/2 − 16/B, 창 끝 = 2R_max/c + tp/2 + 16/B, n_fast = ceil(창 길이·f_s)입니다.
-    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다. P1-2 개정(2026-12-07): DerivedQuantities에 polarization(str | None)과 face_incidence_rad(dict[target_id → (θ_min, θ_max) | None])를 더합니다. face_incidence_rad는 scattering 면마다 UF-03-06 FaceFrame과 공칭 직선 궤적 p_k = p_0 + v·t_k(k = 0 … n_pulses − 1)로 UF-01-08을 불러 구합니다. 기존 필드 값은 바뀌지 않습니다. P1-1 개정(2026-12-10): DerivedQuantities에 meshes(dict[target_id, MeshSource]), raytracing_block_deg(사용자 값, 없으면 {0.8, 0.4, 0.2, 0.1, 0.05, 0.025}° 중 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse나 메시 없음은 None), mesh_face_incidence_rad(메시 rough scattering 면마다 UF-01-08)를 더합니다. 메시 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣고, max_order ≥ 2면 R_max에 (max_order − 1)·D/2를 더합니다(D = 메시 경계 상자 대각선, P11-D11). P1-4 개정(2026-12-14): geo 표적이면 IF-11(UF-11-07)을 불러 geo_scene을 채우고, 그 지형·건물을 장면 경계(수신창, 측면 검사, P11-D11 다중 반사 여유)와 mesh_face_incidence_rad에 building·mesh 표적과 같이 넣습니다. P1-5 개정(2026-12-17): 체적 표적이나 volume 분류가 있으면 DerivedQuantities.volume_cell_m2 = density_cell_slant_m2를 채우고, 체적 표적의 윗면 꼭짓점(바닥 + h_v)을 수신창·측면 검사·n_pulses 추정에 넣습니다. P2-1 개정(2026-12-18): flight_plan이면 UF-02-08과 UF-02-09(IF-09의 turbulence 스트림 함수로 Generator를 받음)로 FlightStates를 만들어 derived.flight_states에 두고, 관측 쪽·수신창·PRF·펄스 수 판정의 기하를 공칭 직선 대신 그 표본(생성 표본율)에서 구합니다. 이 판정이 실패하면 ConfigError의 detail에 run.seed와 모자란 여유(m 또는 표본)를 적습니다(P21-D2). pulse_rule은 flight_plan이면 beam_centre, 아니면 legacy입니다. beam_centre면 생성 표본에서 길이 축(자세 지향이면 UF-02-11 축의 a, 아니면 v/|v|)으로 UF-02-12를 판정 점(격자 네 모서리·중심과 점 표적)에 불러 점마다 ψ_c를 얻고, ψ = asin(d̂·u_ref)가 ψ_c ± Ψ/2를 지나는 경계 시각을 인접 생성 표본 사이 선형 보간으로 구해 모든 점 구간의 합집합 [t_a, t_b]를 정합니다. 양 끝을 각각 max(1 펄스, 0.01·Ψ에 해당하는 시간)만큼 넓혀 t0 = 중점, n_pulses = ceil((t_b − t_a)·PRF) + 1로 둡니다. u_ref는 [t_a, t_b] 안 생성 표본의 수평 속도 방향 평균으로 두 번 고정점 반복해 정합니다(IF-02가 펄스로 구하는 u_ref와 같은 구간). t0_s만 주면 n_pulses를, n_pulses만 주면 t0를 이 규칙으로 정합니다(감사 2026-12-19). 생성·빔 중심 UF가 낸 TrajectoryError는 ConfigError(key="platform.flight_plan", violated_rule="out_of_range", detail에 원래 메시지·t_s·run.seed)로 바꿔 올립니다. earth_curvature이면 장면 경계 점(표적 꼭짓점, 격자 모서리)을 UF-03-28로 옮겨 수신창·측면 검사에 씁니다. DerivedQuantities.earth_curvature를 채웁니다.
+    n_rep = ceil(tp·f_s)입니다. n_pulses는 config 값을 쓰고, 없으면 ceil((방위 장면 길이 + R_max·Ψ)/v·PRF)입니다. P1-3 개정(2026-12-05): 3D 다각형 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣습니다. DerivedQuantities에 density_cell_slant_m2 = slant_res_unit_m·az_res_unit_m와 subapertures(SubapertureSpec 튜플, rad)를 더합니다. 기존 필드 값은 바뀌지 않습니다. P1-2 개정(2026-12-07): DerivedQuantities에 polarization(str | None)과 face_incidence_rad(dict[target_id → (θ_min, θ_max) | None])를 더합니다. face_incidence_rad는 scattering 면마다 UF-03-06 FaceFrame과 공칭 직선 궤적 p_k = p_0 + v·t_k(k = 0 … n_pulses − 1)로 UF-01-08을 불러 구합니다. 기존 필드 값은 바뀌지 않습니다. P1-1 개정(2026-12-10): DerivedQuantities에 meshes(dict[target_id, MeshSource]), raytracing_block_deg(사용자 값, 없으면 {0.8, 0.4, 0.2, 0.1, 0.05, 0.025}° 중 Ψ 이하인 가장 큰 값, 그것도 없으면 Ψ. update = pulse나 메시 없음은 None), mesh_face_incidence_rad(메시 rough scattering 면마다 UF-01-08)를 더합니다. 메시 꼭짓점을 수신창·측면 검사·n_pulses 추정에 넣고, max_order ≥ 2면 R_max에 (max_order − 1)·D/2를 더합니다(D = 메시 경계 상자 대각선, P11-D11). P1-4 개정(2026-12-14): geo 표적이면 IF-11(UF-11-07)을 불러 geo_scene을 채우고, 그 지형·건물을 장면 경계(수신창, 측면 검사, P11-D11 다중 반사 여유)와 mesh_face_incidence_rad에 building·mesh 표적과 같이 넣습니다. P1-5 개정(2026-12-17): 체적 표적이나 volume 분류가 있으면 DerivedQuantities.volume_cell_m2 = density_cell_slant_m2를 채우고, 체적 표적의 윗면 꼭짓점(바닥 + h_v)을 수신창·측면 검사·n_pulses 추정에 넣습니다. P2-1 개정(2026-12-18): flight_plan이면 UF-02-08과 UF-02-09(IF-09의 turbulence 스트림 함수로 Generator를 받음)로 FlightStates를 만들어 derived.flight_states에 두고, 관측 쪽·수신창·PRF·펄스 수 판정의 기하를 공칭 직선 대신 그 표본(생성 표본율)에서 구합니다. 이 판정이 실패하면 ConfigError의 detail에 run.seed와 모자란 여유(m 또는 표본)를 적습니다(P21-D2). pulse_rule은 flight_plan이면 beam_centre, 아니면 legacy입니다. beam_centre면 생성 표본에서 길이 축(자세 지향이면 UF-02-11 축의 a, 아니면 v/|v|)으로 UF-02-12를 판정 점(격자 네 모서리·중심과 점 표적)에 불러 점마다 ψ_c를 얻고, ψ = asin(d̂·u_ref)가 ψ_c ± Ψ/2를 지나는 경계 시각을 인접 생성 표본 사이 선형 보간으로 구해 모든 점 구간의 합집합 [t_a, t_b]를 정합니다. 양 끝을 각각 max(1 펄스, 0.01·Ψ에 해당하는 시간)만큼 넓혀 t0 = 중점, n_pulses = ceil((t_b − t_a)·PRF) + 1로 둡니다. u_ref는 [t_a, t_b] 안 생성 표본의 수평 속도 방향 평균으로 두 번 고정점 반복해 정합니다(IF-02가 펄스로 구하는 u_ref와 같은 구간). t0_s만 주면 n_pulses를, n_pulses만 주면 t0를 이 규칙으로 정합니다(감사 2026-12-19). 생성·빔 중심 UF가 낸 TrajectoryError는 ConfigError(key="platform.flight_plan", violated_rule="out_of_range", detail에 원래 메시지·t_s·run.seed)로 바꿔 올립니다. earth_curvature이면 장면 경계 점(표적 꼭짓점, 격자 모서리)을 UF-03-28로 옮겨 수신창·측면 검사에 씁니다. DerivedQuantities.earth_curvature를 채웁니다. 3-Gate(2026-12-19): 빔 중심 규칙에서 난 TrajectoryError와 생성 궤적 판정의 ConfigError(관측 쪽, 수신창, 펄스 수, 처리 개구 부족)는 validate_config가 감싸 detail에 run.seed를 붙이고, 처리 개구 부족에는 모자란 생성 표본 수("short by N samples")를 적습니다(A2, A7). flight_plan이면 관측 쪽을 개구 중심 한 점이 아니라 모든 펄스에서 판정합니다(펄스마다 수평 속도 × 위쪽, A8, `check_side_per_pulse`). earth_curvature이면 격자 위 9 × 9 점을 옮긴 높이의 최저·최고 평면 둘을 장면 경계에 더해 수신창이 굽은 격자를 담습니다(grid.z_span_m, A6). 입사각은 격자 중심 평면 그대로입니다. u_ref 고정점 반복은 여백을 넣기 전 구간 [t_a, t_b]의 생성 표본에서 합니다. IF-02가 펄스로 구하는 u_ref와의 차는 TURB0·CRAB0·선회·복합 장면에서 ≤ 4.0e-5 rad(Ψ의 0.29 %)라 펄스 범위 여백(0.01 Ψ)이 덮으므로 그대로 둡니다(A13).
 - Edge Cases:
     - B = 0, v = 0, L_a·H_a ≤ 0 (스키마 범위를 통과했더라도): ZeroDivision 대신 ConfigError(violated_rule="degenerate_parameter")
     - 장면·격자 꼭짓점이 공칭 궤적의 반대편(look_side 반대쪽)에 있음: ConfigError(key="scene", violated_rule="scene_on_wrong_side")
@@ -113,8 +113,9 @@
     - (P1-1) 메시 표적 없음: meshes = 빈 dict, raytracing_block_deg = None, 나머지 값 불변
     - (P1-4) geo 표적 없음: geo_scene = None, 나머지 값 불변
     - (P1-4) GEOREG0: 수신창이 지형 최고점(기복 59.5 m)과 72 m 건물을 담음
-    - (P2-1) TURB0 같은 기하에서 수신창 여유가 모자란 seed: ConfigError(key="processing.receive_window", violated_rule="scene_outside_window", detail에 "run.seed=<n>, short by <m> m"). 빔 중심이 생성 구간의 첫·끝 표본에 걸려 처리 개구를 다 덮을 수 없음: ConfigError(key="platform.flight_plan.segments", violated_rule="out_of_range", detail="flight too short for processed aperture")
+    - (P2-1) TURB0 같은 기하에서 PRF가 모자란 seed: ConfigError(key="radar.prf_hz", violated_rule="echo_exceeds_pri", detail에 "run.seed=<n>, short by <m> m"). IF-01의 수신창은 생성 펄스 위치로 만들므로 여기서 scene_outside_window는 생기지 않습니다(3-Gate 2026-12-19, A7). 빔 중심이 생성 구간의 첫·끝 표본에 걸려 처리 개구를 다 덮을 수 없음: ConfigError(key="platform.flight_plan.segments", violated_rule="out_of_range", detail="flight too short for processed aperture, short by <N> samples (run.seed=<n>)")
     - (P2-1) TURB0의 x = ±20 m 표적: 기본 펄스 범위가 그 표적의 처리 개구까지 덮어 APERTURE_TRUNCATED 없음. t0_s만 준 config: n_pulses는 빔 중심 규칙의 길이
+    - (P2-1, 3-Gate 2026-12-19) 왼쪽 bank 30°에 오른쪽 look 75°(빔이 수평선 위) 또는 70 s 45° 선회(u_ref 정의 불가): ConfigError(key="platform.flight_plan", violated_rule="out_of_range", detail에 원래 메시지·t_s·run.seed)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
@@ -128,12 +129,17 @@
       - tests/unit/test_config_validation.py::test_receive_window_extended_for_multibounce
       - tests/unit/test_config_validation.py::test_geo_scene_extents_enter_receive_window
       - tests/unit/test_config_validation.py::test_volume_target_top_widens_receive_window
-      - tests/unit/test_config_validation.py::test_flight_plan_derives_from_generated_trajectory  (PLANNED P2-1)
-      - tests/unit/test_config_validation.py::test_beam_centre_pulse_default_covers_aperture  (PLANNED P2-1)
-      - tests/unit/test_config_validation.py::test_receive_window_error_reports_seed_and_margin  (PLANNED P2-1)
-      - tests/unit/test_config_validation.py::test_curvature_moves_scene_bounds  (PLANNED P2-1)
-      - tests/unit/test_config_validation.py::test_beam_centre_pulse_default_covers_grid_azimuth_extent  (PLANNED P2-1)
-      - tests/unit/test_config_validation.py::test_beam_centre_partial_pulse_keys  (PLANNED P2-1)
+      - tests/unit/test_config_validation.py::test_flight_plan_derives_from_generated_trajectory
+      - tests/unit/test_config_validation.py::test_beam_centre_pulse_default_covers_aperture
+      - tests/unit/test_config_validation.py::test_receive_window_error_reports_seed_and_margin
+      - tests/unit/test_config_validation.py::test_curvature_moves_scene_bounds
+      - tests/unit/test_config_validation.py::test_beam_centre_pulse_default_covers_grid_azimuth_extent
+      - tests/unit/test_config_validation.py::test_beam_centre_partial_pulse_keys
+      - tests/unit/test_config_validation.py::test_receive_window_uses_generated_pulse_positions
+      - tests/unit/test_p21_config_rules.py::test_beam_centre_trajectory_errors_become_config_errors_with_seed
+      - tests/unit/test_p21_config_rules.py::test_flight_geometry_errors_carry_run_seed_and_shortfall
+      - tests/unit/test_p21_config_rules.py::test_side_check_on_every_pulse
+      - tests/unit/test_earth_curvature.py::test_receive_window_regions_bracket_the_curved_grid
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -181,7 +187,7 @@
       - tests/unit/test_config_validation.py::test_p12_rule_violations_each_raise_matching_rule
       - tests/unit/test_config_validation.py::test_p12_validity_boundaries_and_warnings
       - tests/unit/test_config_validation.py::test_flat_face_upper_incidence_limit_unchanged
-      - tests/unit/test_config_validation.py::test_prf_rules_use_generated_flight  (PLANNED P2-1)
+      - tests/unit/test_config_validation.py::test_prf_rules_use_generated_flight
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -474,7 +480,7 @@
 - Algorithm Summary:
     정해진 순서로 판정하고 첫 위반에서 멈춥니다. (1) 범위(out_of_range): P2-1 경계 조건표의 각 값, radar.mount_squint_deg ∉ [−45°, 45°], 그리고 생성 궤적 FlightStates.states의 ENU 속도 ∉ [50, 300] m/s·ENU z ∉ [500, 15 000] m·|롤| > 60°·|피치| > 30°(detail에 표본 시각과 run.seed). 진입 + 이탈 시간과 크랩 30° 한계는 생성 중 UF-02-08이 판정합니다(감사 2026-12-19).
     (2) 조합(conflicting_fields): flight_plan과 platform.position_m·speed_mps·heading_deg, attitude.antenna = velocity와 mount_squint ≠ 0, attitude.antenna ≠ velocity와 output.products의 truth_maps. (3) 출처(missing_required): body_fixed·stabilized인데 자세 출처 없음(flight_plan도 아니고 npz에 roll_deg·pitch_deg·yaw_deg 세 열이 다 있지도 않음. npz는 allow_pickle=False로 열어 키만 봄), platform_attitude인데 자세가 생길 출처 없음, platform_flight인데 flight_plan 아님.
-    (4) earth_curvature이면 합성 표적마다 UF-03-28의 기준점 규칙으로 기준점을 구해 frame 원점에서 수평 50 km 밖이면 out_of_range(key = scene.targets[i]). 자세 지향의 부개구는 center를 ψ_c 기준으로 읽으므로 UF-01-04의 outside_beam·outside_processed_aperture 식을 그대로 둡니다(여기서 다시 판정하지 않음). P2-1 키가 하나도 없으면 아무것도 하지 않습니다.
+    (4) earth_curvature이면 합성 표적마다 UF-03-28의 기준점 규칙으로 기준점을 구해 frame 원점에서 수평 50 km 밖이면 out_of_range(key = scene.targets[i]). 자세 지향의 부개구는 center를 ψ_c 기준으로 읽으므로 UF-01-04의 outside_beam·outside_processed_aperture 식을 그대로 둡니다(여기서 다시 판정하지 않음). P2-1 키가 하나도 없으면 아무것도 하지 않습니다. 구현 반영(2026-12-19): 판정 위치를 셋으로 나눴습니다. 필드 범위(1)는 정규화(UF-01-02, `config/platform.normalize_flight_plan`)에서, 조합·출처·50 km(2 ~ 4)는 파생량 계산 전에(`check_p21_rules`), 생성 궤적의 속도·고도·롤·피치(1의 뒷부분)는 생성 직후에(`check_generated_flight`) 판정합니다. 범위가 틀린 계획으로 생성기를 돌리지 않으려는 것이고, 규칙 이름과 키는 그대로입니다.
 - Edge Cases:
     - bank_deg 45는 통과, 45.1이면 ConfigError(key="platform.flight_plan.segments[i].bank_deg", violated_rule="out_of_range")
     - V_a 50 m/s에 맞바람 40 m/s(대지 속도 10 m/s): ConfigError(key="platform.flight_plan", violated_rule="out_of_range", detail에 첫 표본 시각)
@@ -482,15 +488,18 @@
     - body_fixed와 output.products의 truth_maps: ConfigError(key="output.products", violated_rule="conflicting_fields")
     - external npz에 roll_deg·yaw_deg 두 열만 있고 body_fixed: ConfigError(key="platform.external.source", violated_rule="missing_required"). npz 파일을 열 수 없으면 source_unreadable
     - earth_curvature의 표적 기준점이 정확히 50 km: 통과. 60 km: out_of_range. geo 표적은 기준점을 보지 않음
+    - (3-Gate 2026-12-19, A1) platform.mode = flight_plan인데 platform.flight_plan이 없음: ConfigError(key="platform.flight_plan", violated_rule="missing_required")(KeyError가 아님)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_p21_config_rules.py::test_flight_plan_and_turbulence_ranges  (PLANNED P2-1)
-      - tests/unit/test_p21_config_rules.py::test_generated_flight_speed_altitude_and_attitude_limits  (PLANNED P2-1)
-      - tests/unit/test_p21_config_rules.py::test_conflicting_combinations  (PLANNED P2-1)
-      - tests/unit/test_p21_config_rules.py::test_attitude_source_and_platform_products_required  (PLANNED P2-1)
-      - tests/unit/test_p21_config_rules.py::test_curvature_reference_point_within_50km  (PLANNED P2-1)
-      - tests/unit/test_p21_config_rules.py::test_config_without_p21_keys_skips_rules  (PLANNED P2-1)
+      - tests/unit/test_p21_config_rules.py::test_flight_plan_and_turbulence_ranges
+      - tests/unit/test_p21_config_rules.py::test_generated_flight_speed_altitude_and_attitude_limits
+      - tests/unit/test_p21_config_rules.py::test_conflicting_combinations
+      - tests/unit/test_p21_config_rules.py::test_attitude_source_and_platform_products_required
+      - tests/unit/test_p21_config_rules.py::test_curvature_reference_point_within_50km
+      - tests/unit/test_p21_config_rules.py::test_config_without_p21_keys_skips_rules
+      - tests/unit/test_p21_config_rules.py::test_flight_plan_mode_without_plan_is_missing_required
+      - tests/unit/test_p21_config_rules.py::test_flight_plan_field_boundaries_pass_and_exact_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -574,8 +583,8 @@
       - tests/unit/test_platform_trajectory.py::test_state_vectors_reject_non_monotonic
       - tests/unit/test_platform_trajectory.py::test_state_vectors_reject_low_rate_gap
       - tests/unit/test_platform_trajectory.py::test_state_vectors_reject_non_finite_and_speed
-      - tests/unit/test_geodetic_trajectory.py::test_speed_altitude_checks_after_conversion  (PLANNED P2-1)
-      - tests/unit/test_geodetic_trajectory.py::test_attitude_limits_checked_on_samples  (PLANNED P2-1)
+      - tests/unit/test_geodetic_trajectory.py::test_speed_altitude_checks_after_conversion
+      - tests/unit/test_geodetic_trajectory.py::test_attitude_limits_checked_on_samples
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -605,7 +614,7 @@
       - tests/unit/test_platform_trajectory.py::test_hermite_error_below_0p1mm_on_curved_path
       - tests/unit/test_platform_trajectory.py::test_hermite_no_extrapolation
       - tests/unit/test_platform_trajectory.py::test_hermite_exact_at_knots
-      - tests/unit/test_flight_plan.py::test_pulses_interpolate_flight_states  (PLANNED P2-1)
+      - tests/unit/test_flight_plan.py::test_pulses_interpolate_flight_states
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -645,7 +654,7 @@
       - tests/unit/test_platform_trajectory.py::test_mesh_vertices_checked_against_receive_window
       - tests/unit/test_platform_trajectory.py::test_recheck_includes_geo_scene
       - tests/unit/test_platform_trajectory.py::test_bragg_incidence_rechecked_on_real_track
-      - tests/unit/test_earth_curvature.py::test_trajectory_recheck_uses_moved_points  (PLANNED P2-1)
+      - tests/unit/test_earth_curvature.py::test_trajectory_recheck_uses_moved_points
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -669,20 +678,22 @@
     - API 인자와 config 경로가 둘 다 있음: ConfigError(violated_rule="ambiguous_source")
     - straight_line인데 state_vectors가 주어짐: ConfigError(violated_rule="unexpected_state_vectors")
     - (P2-1) API 인자 StateVectors에 attitude_rad가 없고 body_fixed: ConfigError(key="platform.attitude.antenna", violated_rule="missing_required"). external + velocity + 자세 열: attitude_rad만 채우고 antenna_axes·aperture_ref는 None(SLC 불변)
+    - (3-Gate 2026-12-19, A5) P2-1 필드 없는 npz에 다른 필드(object dtype 포함)가 더 있음: t_s·pos_m·vel_mps와 P2-1 필드만 읽으므로 P1-5와 같이 통과
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
       - tests/unit/test_platform_trajectory.py::test_build_rejects_ambiguous_or_missing_source
       - tests/unit/test_platform_trajectory.py::test_build_returns_frozen_state_with_frame
-      - tests/unit/test_platform_trajectory.py::test_build_flight_plan_state_fields  (PLANNED P2-1)
-      - tests/unit/test_platform_trajectory.py::test_api_vectors_without_attitude_rejected_for_pointing  (PLANNED P2-1)
-      - tests/unit/test_platform_trajectory.py::test_velocity_mode_keeps_optional_fields_none  (PLANNED P2-1)
+      - tests/unit/test_platform_trajectory.py::test_build_flight_plan_state_fields
+      - tests/unit/test_platform_trajectory.py::test_api_vectors_without_attitude_rejected_for_pointing
+      - tests/unit/test_platform_trajectory.py::test_velocity_mode_keeps_optional_fields_none
+      - tests/unit/test_geodetic_trajectory.py::test_legacy_npz_with_an_extra_object_field_still_loads
     Chain Verification:
       - tests/integration/test_external_trajectory_integration.py::test_external_vectors_to_platform_state
       - tests/e2e/test_curved_trajectory_focus_e2e.py::test_curved_external_trajectory_focuses_point_target
-      - tests/integration/test_external_geodetic_integration.py::test_three_frames_give_same_platform_state_and_slc  (PLANNED P2-1)
-      - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction  (PLANNED P2-1)
-      - tests/e2e/test_turbulent_flight_e2e.py::test_turb0_nominal_trajectory_control_drops_3db  (PLANNED P2-1)
+      - tests/integration/test_external_geodetic_integration.py::test_three_frames_give_same_platform_state_and_slc
+      - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction
+      - tests/e2e/test_turbulent_flight_e2e.py::test_turb0_nominal_trajectory_control_drops_3db
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P2-1 추가 (2026-12-18)
@@ -711,9 +722,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geodetic_trajectory.py::test_ecef_and_geodetic_match_enu_samples  (PLANNED P2-1)
-      - tests/unit/test_geodetic_trajectory.py::test_frame_and_attitude_column_errors  (PLANNED P2-1)
-      - tests/unit/test_geodetic_trajectory.py::test_enu_without_frame_is_bitwise_unchanged  (PLANNED P2-1)
+      - tests/unit/test_geodetic_trajectory.py::test_ecef_and_geodetic_match_enu_samples
+      - tests/unit/test_geodetic_trajectory.py::test_frame_and_attitude_column_errors
+      - tests/unit/test_geodetic_trajectory.py::test_enu_without_frame_is_bitwise_unchanged
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -733,10 +744,10 @@
 - Algorithm Summary:
     상태 (φ, λ, h, 항적 방위 α, 기수 방위 ψ_a)를 표본 간격 1/f_s의 RK4로 적분합니다. 발밑점 진행 거리율은 ṡ = V_h·R_α/(R_α + h)(R_α = 방위 α의 법곡률 반경, V_h = 비행 높이의 수평 대지 속도)이고, 측지선 수송은 α̇ = ṡ·sin α·tan φ / N(φ)입니다.
     level·climb: 항적이 측지선을 따르고(α는 수송만), 표본마다 바람의 항적 기준 성분으로 sin β_c = W_⊥/(V_a cos γ), V_h = V_a cos γ cos β_c + W_∥, ḣ = V_a sin γ; climb의 γ는 0 → γ를 일정 피치율로 올리고 끝에서 같은 율로 내립니다. turn: 기수 방위가 수송 + g tan φ_b / V_a로 돌고(φ_b는 일정 롤 속도로 0 → φ_c → 0), 대지 속도 = 대기 속도 + 바람으로 α를 정합니다.
-    위치는 (φ, λ, h) → ECEF → E, 속도는 NED(a)의 (V_h cos α, V_h sin α, −ḣ)를 E로 돌립니다. 구간 경계는 상태를 이어받아 위치·속도가 연속이고, 판정 창 = 진입 끝 ~ 이탈 시작(level은 구간 전체)입니다. g = 9.80665 m/s².
+    위치는 (φ, λ, h) → ECEF → E, 속도는 NED(a)의 (V_h cos α, V_h sin α, −ḣ)를 E로 돌립니다. 구간 경계는 상태를 이어받아 위치·속도가 연속이고, 판정 창 = 진입 끝 ~ 이탈 시작(level은 구간 전체)입니다. g = 9.80665 m/s². 구현 반영(2026-12-19): 발밑점 진행률은 근사식 ṡ = V_h R_α/(R_α + h) 대신 같은 뜻의 정확한 꼴 φ̇ = V_N/(M + h), λ̇ = V_E/((N + h) cos φ)로 적분합니다(V_N, V_E는 비행 높이의 수평 대지 속도). 그래서 상태의 항적각은 발밑점 측지선 방위 α_f이고, course_deg와 바람 성분은 비행 높이의 속도 방향 α로 읽습니다(둘의 차는 약 e²h/R ≈ 2e-6 rad). 표본 수는 M = max(2, ⌊T f_s⌋ + 1)이고 t_s = i/f_s입니다(T < 1/f_s면 마지막 구간 규칙으로 1/f_s까지 이어 감).
 - Edge Cases:
     - 진입 + 이탈 > duration_s, |β_c| > 30°: ConfigError(violated_rule="out_of_range", detail에 구간 번호 또는 표본 시각). IF-01 검증 중에 불리므로 이 UF가 두 규칙의 유일한 판정 위치이고 UF-01-13은 다시 보지 않음
-    - 발밑점 위도 |φ| > 89.9°(tan φ 발산): TrajectoryError(t_s = 첫 시각, detail="polar latitude")
+    - 발밑점 위도 |φ| > 89.9°(tan φ 발산): TrajectoryError(t_s = 한계에 닿은 적분 걸음의 시작 시각, detail="polar latitude")(3-Gate 2026-12-19, A9)
     - 측지 시작점과 position_m 시작점을 함께 줌: ConfigError(violated_rule="conflicting_fields")(UF-01-02 스키마)
     - 바람 0이면 β_c = 0, V_h = V_a cos γ 정확히(크랩 배열이 모두 0.0)
     - 구간 하나·duration_s가 1/f_s보다 짧음: M = 2 표본(시작·끝)을 만들고, 펄스 시간이 더 길면 UF-02-04가 외삽을 거부
@@ -744,13 +755,14 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_flight_plan.py::test_level_geodesic_height_speed_and_azimuth  (PLANNED P2-1)
-      - tests/unit/test_flight_plan.py::test_tangent_line_drop_at_2km  (PLANNED P2-1)
-      - tests/unit/test_flight_plan.py::test_coordinated_turn_radius_and_roll  (PLANNED P2-1)
-      - tests/unit/test_flight_plan.py::test_wind_crab_per_sample_and_climb_rate  (PLANNED P2-1)
-      - tests/unit/test_flight_plan.py::test_segment_boundaries_continuous  (PLANNED P2-1)
-      - tests/unit/test_flight_plan.py::test_invalid_plans_rejected  (PLANNED P2-1)
-      - tests/unit/test_flight_plan.py::test_entry_exit_and_crab_limits  (PLANNED P2-1)
+      - tests/unit/test_flight_plan.py::test_level_geodesic_height_speed_and_azimuth
+      - tests/unit/test_flight_plan.py::test_tangent_line_drop_at_2km
+      - tests/unit/test_flight_plan.py::test_coordinated_turn_radius_and_roll
+      - tests/unit/test_flight_plan.py::test_wind_crab_per_sample_and_climb_rate
+      - tests/unit/test_flight_plan.py::test_segment_boundaries_continuous
+      - tests/unit/test_flight_plan.py::test_invalid_plans_rejected
+      - tests/unit/test_flight_plan.py::test_entry_exit_and_crab_limits
+      - tests/unit/test_flight_plan.py::test_polar_latitude_error_carries_the_sample_time
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -770,24 +782,25 @@
 - Algorithm Summary:
     대기 속도 축 i(앞 = 공칭 기수 방향의 수평 단위, 오른쪽, 아래 = NED(a) 아래)마다 연속 선형계 = Dryden 성형 필터(Taylor 가설 ω = ΩV_a, u는 1차, v·w는 2차, MIL-F-8785C 3.7.1.2 식) → 항공기 응답 1/(1 + T_r s) → 경로 유지 δṗ = w_f − δp/T_ap를 세우고, 표본 간격으로 정확히 이산화합니다(Φ = expm(AΔt), 공정 잡음 공분산 Q_d는 Van Loan, 인수는 대칭 고유분해 V√Λ(음의 고유값은 0)로 구해 작은 Δt에서 Q_d가 거의 특이해도 안정). 첫 상태는 정상 공분산(Lyapunov 해)에서 뽑습니다. 자세 섭동은 축마다 a_{n+1} = e^{−Δt/τ}a_n + σ√(1 − e^{−2Δt/τ})·z(첫 값 N(0, σ²)).
     난수는 축 순서(앞, 오른쪽, 아래, 롤, 피치, 요)대로 축마다 rng.standard_normal((M, n_i))를 한 번에 뽑습니다(n_i = 그 축의 상태 수, 0행은 정상 분포 첫 상태, 1 ~ M − 1행은 걸음, IF 목록 공통 규약과 같음). δp는 공칭 표본의 대기 속도 축(f, r = d × f, d)으로 E에 돌려 위치에 더하고, 속도에는 R·δṗ + ω_k × (R·δp)를 더합니다(ω_k = 공칭 기수 방위 변화율의 아래축 둘레 각속도. 그래서 선회 중에도 위치와 속도가 일관됨, 감사 2026-12-19).
-    spec이 None이면 states = nominal, turbulence = None입니다. σ = 0인 축은 상태를 0으로 두고 더하므로 σ와 자세 σ가 모두 0이면 states가 nominal과 비트 동일합니다. rms는 실현의 표본 RMS입니다.
+    spec이 None이면 states = nominal, turbulence = None입니다. σ = 0인 축은 상태를 0으로 두고 더하므로 σ와 자세 σ가 모두 0이면 states가 nominal과 비트 동일합니다. rms는 실현의 표본 RMS입니다. 구현 반영(2026-12-19): ω_k는 공칭 앞축 f의 E 성분 변화율(np.gradient)에서 ω = ((f × ḟ)·d) d로 구합니다. 기수 방위 변화와 NED(a) 자체의 회전이 함께 들어갑니다.
 - Edge Cases:
     - spec이 있는데 rng가 None: ValueError("turbulence stream required")(프로그램 오류, 사용자 config로는 생기지 않음)
     - σ_i = 0인 축: 공정 잡음 공분산이 특이하므로 촐레스키 대신 그 축을 0으로 두고 난수 열은 그대로 소비(다른 축 실현이 σ_i 값과 무관)
     - M = 2(아주 짧은 계획): 정상 분포 첫 상태와 한 걸음만 계산
     - 같은 config·같은 run.seed: 비트 동일. run.seed만 다르면 delta_p_m이 다름
-    - 비유한 결과(매개변수 범위 안에서는 생기지 않음): TrajectoryError(첫 시각)
+    - 비유한 결과(매개변수 범위 안에서는 생기지 않음): TrajectoryError(첫 시각) — 위치·속도·자세 중 어느 하나라도 비유한인 첫 표본의 시각(3-Gate 2026-12-19, A15)
     - sample_rate_hz 1000(Δt = 1 ms): Q_d의 최소 고유값이 float64 반올림 아래여도 인수분해가 실패하지 않고 통계가 같은 허용치 안
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_turbulence.py::test_spectra_match_analytic_within_1db  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_std_within_5_percent  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_same_seed_bitwise_and_seed_changes_realisation  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_zero_sigma_equals_no_turbulence  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_delta_p_rotates_into_track_axes  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_high_sample_rate_factorisation_stable  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_turning_flight_velocity_consistent_with_position  (PLANNED P2-1)
+      - tests/unit/test_turbulence.py::test_spectra_match_analytic_within_1db
+      - tests/unit/test_turbulence.py::test_std_within_5_percent
+      - tests/unit/test_turbulence.py::test_same_seed_bitwise_and_seed_changes_realisation
+      - tests/unit/test_turbulence.py::test_zero_sigma_equals_no_turbulence
+      - tests/unit/test_turbulence.py::test_delta_p_rotates_into_track_axes
+      - tests/unit/test_turbulence.py::test_high_sample_rate_factorisation_stable
+      - tests/unit/test_turbulence.py::test_turning_flight_velocity_consistent_with_position
+      - tests/unit/test_turbulence.py::test_non_finite_attitude_reports_its_sample_time
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -815,9 +828,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_geodetic_trajectory.py::test_slerp_attitude_boresight_within_1e-4_rad  (PLANNED P2-1)
-      - tests/unit/test_geodetic_trajectory.py::test_attitude_limits_raise_with_time  (PLANNED P2-1)
-      - tests/unit/test_geodetic_trajectory.py::test_yaw_continuous_across_360  (PLANNED P2-1)
+      - tests/unit/test_geodetic_trajectory.py::test_slerp_attitude_boresight_within_1e_4_rad
+      - tests/unit/test_geodetic_trajectory.py::test_attitude_limits_raise_with_time
+      - tests/unit/test_geodetic_trajectory.py::test_yaw_continuous_across_360
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -847,10 +860,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_attitude_pointing.py::test_axes_match_independent_rotation_1e-12  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_body_fixed_level_equals_a9_with_ellipsoid_normal  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_stabilized_ignores_roll_and_pitch  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_beam_above_horizon_raises_with_time  (PLANNED P2-1)
+      - tests/unit/test_attitude_pointing.py::test_axes_match_independent_rotation_1e_12
+      - tests/unit/test_attitude_pointing.py::test_body_fixed_level_equals_a9_with_ellipsoid_normal
+      - tests/unit/test_attitude_pointing.py::test_stabilized_ignores_roll_and_pitch
+      - tests/unit/test_attitude_pointing.py::test_beam_above_horizon_raises_with_time
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -878,13 +891,15 @@
     - 점이 펄스 위치와 겹침(‖p − pos_k‖ = 0): TrajectoryError(detail="point coincides with platform")(IF-01이 부르면 UF-01-03이 ConfigError로 바꿈)
     - |u|가 같은 펄스 둘: 앞 펄스. 모든 펄스에서 점이 빔 밖이어도 최소 |u|의 펄스를 돌려주고 u_min으로 판별하게 둠
     - K = 1: k_c = 0, ψ_c = ψ_0, 보간 없음
+    - (3-Gate 2026-12-19, A14) 수평 속도가 0인 펄스가 있음: TrajectoryError(detail="aperture reference undefined")(NaN 대신)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_attitude_pointing.py::test_beam_centre_pulse_and_squint_for_crab  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_u_ref_is_mean_horizontal_direction  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_beam_centre_ties_pick_first_pulse  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_beam_centre_independent_of_block_size  (PLANNED P2-1)
+      - tests/unit/test_attitude_pointing.py::test_beam_centre_pulse_and_squint_for_crab
+      - tests/unit/test_attitude_pointing.py::test_u_ref_is_mean_horizontal_direction
+      - tests/unit/test_attitude_pointing.py::test_beam_centre_ties_pick_first_pulse
+      - tests/unit/test_attitude_pointing.py::test_beam_centre_independent_of_block_size
+      - tests/unit/test_attitude_pointing.py::test_aperture_reference_refuses_zero_horizontal_speed
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1062,7 +1077,7 @@
       - tests/unit/test_mesh_scatterers.py::test_every_mesh_point_lies_in_its_triangle
       - tests/unit/test_mesh_scatterers.py::test_geo_target_expands_into_ground_and_buildings
       - tests/unit/test_scatterer_contract.py::test_volume_rows_appended_after_all_targets
-      - tests/unit/test_earth_curvature.py::test_assembly_without_curvature_bitwise_unchanged  (PLANNED P2-1)
+      - tests/unit/test_earth_curvature.py::test_assembly_without_curvature_bitwise_unchanged
     Chain Verification:
       - tests/integration/test_volume_sigma0_integration.py::test_forest0_channel_sigma0_matches_layer_prediction
       - tests/integration/test_surface_speckle_integration.py::test_scene_to_image_speckle_statistics
@@ -1071,7 +1086,7 @@
       - tests/e2e/test_tessellation_independence_e2e.py::test_one_polygon_vs_64_triangles_enl_and_beta0
       - tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
       - tests/integration/test_canonical_polarimetry_integration.py::test_trihedral_and_dihedral_channel_ratios_and_phases
-      - tests/integration/test_earth_curvature_integration.py::test_curv0_peak_on_true_position_and_tangent_control  (PLANNED P2-1)
+      - tests/integration/test_earth_curvature_integration.py::test_curv0_peak_on_true_position_and_tangent_control
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -1830,7 +1845,7 @@
       - 같은 형: 옮긴 표적 dict 목록(새 dict, 입력은 바꾸지 않음) 또는 points float64 m [P,3](E)
 - Algorithm Summary:
     점: 수평 (x, y)를 두고 측지 높이 h(x, y, z')가 h0 + z가 되는 ENU z'를 연직선 위 Newton으로 풉니다(시작 z' = z, 갱신 z' −= (h − h0 − z)/(∂h/∂z'), 잔차 ≤ 1e-6 m, 최대 10회. h는 UF-06-04 역변환).
-    강체 표적: 기준점 r(surface·volume = 꼭짓점 평균, building = 바닥 윤곽 꼭짓점 평균(바닥 높이), mesh = transform.translate_m이 있으면 그 점, 없으면 메시 꼭짓점 평균(감사 2026-12-19), canonical = position_m)을 점 규칙으로 r'에 옮기고, frame 연직 ẑ를 r'의 타원체 법선 n̂(E)로 보내는 최소 회전 R(Rodrigues)로 v' = r' + R(v − r)를 적용합니다. canonical의 orientation도 R을 받고, 메시는 꼭짓점 전체에 같은 강체 변환을 적용합니다. point 표적은 점 규칙, geo 표적은 그대로 둡니다(이미 정확 변환).
+    강체 표적: 기준점 r(surface·volume = 꼭짓점 평균, building = 바닥 윤곽 꼭짓점 평균(바닥 높이), mesh = 꼭짓점 평균(inline은 config의 꼭짓점, 파일은 IF-01이 읽은 ENU 꼭짓점(units·yaw·translate 적용)의 평균을 DerivedQuantities.curvature_mesh_refs로 넘김. 3-Gate 2026-12-19, A3), canonical = position_m)을 점 규칙으로 r'에 옮기고, frame 연직 ẑ를 r'의 타원체 법선 n̂(E)로 보내는 최소 회전 R(Rodrigues)로 v' = r' + R(v − r)를 적용합니다. canonical의 orientation도 R을 받고, 메시는 꼭짓점 전체에 같은 강체 변환을 적용합니다. point 표적은 점 규칙, geo 표적은 그대로 둡니다(이미 정확 변환). 구현 반영(2026-12-19): 회전 R은 point·surface 다각형·inline mesh 꼭짓점에 적용합니다. building·volume(연직 기둥 스키마), canonical(스칼라 orientation), 파일 mesh(translate_m만 바꿀 수 있음)는 기준점 이동 r' − r만 적용합니다. 이 스키마에는 기울기를 담을 곳이 없기 때문이며, 남는 기울기는 수평 거리/R(8 km에서 1.3 mrad)입니다. 구현 보고서에 남겼습니다. 3-Gate(2026-12-19): 정규화가 파일 mesh에 translate_m을 늘 써 넣어 기준점이 원점이 되던 것을 고쳤습니다(파일 mesh는 읽은 꼭짓점의 평균, 50 km 규칙도 그 점). inline mesh는 정규화 뒤 transform이 없으므로 transform을 굽는 분기를 지웠습니다(A12). 2-D 면(polygon_m + z_m)은 R = I(frame 원점)이면 2-D 꼴을 지켜 P0 표본 경로가 그대로이고, R ≠ I이면 회전한 3-D 다각형이 되어 P1-3 면 경로(자동 face 패턴)로 표본화됩니다(A4).
 - Edge Cases:
     - 기준점이 frame 원점에서 수평 50 km 밖: ConfigError(key="scene.targets[i]", violated_rule="out_of_range", detail에 거리 km). 정확히 50 km는 통과
     - Newton이 10회 안에 1e-6 m에 못 미침(수평 50 km 안·z ∈ [−100, 3000] m에서는 생기지 않음): ConfigError(violated_rule="out_of_range", detail="curvature solve did not converge")
@@ -1840,11 +1855,17 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_earth_curvature.py::test_points_height_matches_geodetic_1e-6  (PLANNED P2-1)
-      - tests/unit/test_earth_curvature.py::test_rigid_polygon_normal_and_distances  (PLANNED P2-1)
-      - tests/unit/test_earth_curvature.py::test_canonical_orientation_and_mesh_reference_point  (PLANNED P2-1)
-      - tests/unit/test_earth_curvature.py::test_geo_targets_skipped  (PLANNED P2-1)
-      - tests/unit/test_earth_curvature.py::test_reference_beyond_50km_rejected  (PLANNED P2-1)
+      - tests/unit/test_earth_curvature.py::test_points_height_matches_geodetic_1e_6
+      - tests/unit/test_earth_curvature.py::test_rigid_polygon_normal_and_distances
+      - tests/unit/test_earth_curvature.py::test_canonical_orientation_and_mesh_reference_point
+      - tests/unit/test_earth_curvature.py::test_geo_targets_skipped
+      - tests/unit/test_earth_curvature.py::test_reference_beyond_50km_rejected
+      - tests/unit/test_earth_curvature.py::test_file_mesh_reference_is_its_loaded_vertex_mean
+      - tests/unit/test_earth_curvature.py::test_flat_surface_at_origin_keeps_its_form
+      - tests/unit/test_earth_curvature.py::test_volume_moves_rigidly_with_its_reference_point
+      - tests/unit/test_earth_curvature.py::test_three_d_polygon_reference_is_its_vertex_mean
+      - tests/unit/test_earth_curvature.py::test_file_mesh_without_loaded_reference_is_refused
+      - tests/unit/test_earth_curvature.py::test_empty_normals_and_non_convergence
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1947,8 +1968,8 @@
       - tests/unit/test_pulse_geometry.py::test_antenna_frame_orthonormal_right_handed
       - tests/unit/test_pulse_geometry.py::test_antenna_frame_right_left_mirror
       - tests/unit/test_pulse_geometry.py::test_antenna_frame_rejects_vertical_velocity
-      - tests/unit/test_attitude_pointing.py::test_antenna_frame_uses_axes_when_given  (PLANNED P2-1)
-      - tests/unit/test_attitude_pointing.py::test_antenna_frame_without_axes_bitwise_a9  (PLANNED P2-1)
+      - tests/unit/test_attitude_pointing.py::test_antenna_frame_uses_axes_when_given
+      - tests/unit/test_attitude_pointing.py::test_antenna_frame_without_axes_bitwise_a9
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2292,12 +2313,12 @@
       - tests/unit/test_raw_echo_radar_equation.py::test_map_blocks_independent_of_worker_count_and_workers_resolved_within_budget
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_carry_pair_phase_from_channel_pattern
       - tests/unit/test_shadow_visibility.py::test_inactive_equivalent_rows_are_skipped
-      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_pass_pulse_axes_to_antenna_frame  (PLANNED P2-1)
+      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_pass_pulse_axes_to_antenna_frame
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
       - tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
       - tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
-      - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction  (PLANNED P2-1)
+      - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-15
@@ -2335,7 +2356,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_hv_vh_raw_bit_identical
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_volume_and_bragg_rows_match_cpu
-      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_uses_pulse_antenna_axes  (PLANNED P2-1)
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_uses_pulse_antenna_axes
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2511,7 +2532,7 @@
     Unit Verification:
       - tests/unit/test_bp_grid.py::test_grid_axes_exact
       - tests/unit/test_bp_grid.py::test_tiles_cover_grid_without_overlap
-      - tests/unit/test_bp_grid.py::test_curvature_grid_z_map  (PLANNED P2-1)
+      - tests/unit/test_bp_grid.py::test_curvature_grid_z_map
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2540,8 +2561,8 @@
     Unit Verification:
       - tests/unit/test_azimuth_weights.py::test_weights_zero_outside_aperture
       - tests/unit/test_azimuth_weights.py::test_hamming_weights_profile
-      - tests/unit/test_azimuth_weights.py::test_aperture_ref_window_centred_on_beam_centre  (PLANNED P2-1)
-      - tests/unit/test_azimuth_weights.py::test_without_aperture_ref_bitwise_unchanged  (PLANNED P2-1)
+      - tests/unit/test_azimuth_weights.py::test_aperture_ref_window_centred_on_beam_centre
+      - tests/unit/test_azimuth_weights.py::test_without_aperture_ref_bitwise_unchanged
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2602,8 +2623,8 @@
       - tests/unit/test_backprojection.py::test_pulse_order_accumulation_deterministic
       - tests/unit/test_backprojection_gpu.py::test_gpu_form_slc_matches_cpu (GPU 커널 = CPU 식, 상대오차 ≤ 1e-9; GPU 없으면 skip, 통과로 세지 않음)
       - tests/unit/test_backprojection_gpu.py::test_gpu_form_slc_bit_identical_across_runs_and_pulse_blocks
-      - tests/unit/test_backprojection.py::test_tile_uses_per_pixel_beam_centre  (PLANNED P2-1)
-      - tests/unit/test_backprojection_gpu.py::test_gpu_window_centre_array_matches_cpu  (PLANNED P2-1)
+      - tests/unit/test_backprojection.py::test_tile_uses_per_pixel_beam_centre
+      - tests/unit/test_backprojection_gpu.py::test_gpu_window_centre_array_matches_cpu
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2637,13 +2658,13 @@
       - tests/unit/test_backprojection.py::test_form_slc_threads_over_tiles_bit_identical
       - tests/unit/test_backprojection.py::test_form_slc_uses_worker_threads
       - tests/unit/test_backprojection.py::test_form_slc_full_aperture_bytes_unchanged_with_subapertures
-      - tests/unit/test_backprojection.py::test_aperture_truncated_warning_detail  (PLANNED P2-1)
+      - tests/unit/test_backprojection.py::test_aperture_truncated_warning_detail
     Chain Verification:
       - tests/integration/test_rc_to_bp_integration.py::test_bp_vs_direct_reference_minus40db
       - tests/integration/test_waveform_matched_filter_integration.py::test_matched_filter_psf_per_window
       - tests/e2e/test_point_target_chain_e2e.py::test_point_target_timing_phase_power_and_geolocation
       - tests/integration/test_subaperture_decorrelation_integration.py::test_subaperture_coherence_follows_spectral_overlap
-      - tests/integration/test_attitude_pointing_integration.py::test_aperture_truncated_warning_only_when_shifted  (PLANNED P2-1)
+      - tests/integration/test_attitude_pointing_integration.py::test_aperture_truncated_warning_only_when_shifted
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-05-09
@@ -2659,7 +2680,7 @@
 - Algorithm Summary:
     격자 꼭짓점·중심 5점에서 처리 개구 안 펄스마다 UF-04-05로 exact와 stop-and-go τ를 구합니다. 위상차 2πf_c·Δτ에 최소제곱으로 상수·선형항을 맞춰 잔차 최대값과 선형항의 방위 이동을 구합니다.
     거리-도플러 결합 이동 f_c·τ̇/κ도 화소 단위로 함께 구합니다. 잔차 > π/8, 이동 > 0.1 px, 결합 이동 > 0.1 px 중 하나라도 해당하면 exact를 고르고 DELAY_MODEL_EXACT 경고를 냅니다.
-    화소 단위 환산에는 격자 간격 중 작은 쪽을 씁니다. 비행 방향이 격자 축과 어긋날 때 보수적인 값이 됩니다(구현 반영 2026-12-01).
+    화소 단위 환산에는 격자 간격 중 작은 쪽을 씁니다. 비행 방향이 격자 축과 어긋날 때 보수적인 값이 됩니다(구현 반영 2026-12-01). 구현 반영(2026-12-19, P2-1 UF 설계에서 빠진 연결): PlatformState.aperture_ref가 있으면 stop-and-go 예산의 방위 창도 결상과 같은 빔 중심 창(UF-05-05에 u_ref와 UF-02-12의 ψ_c)으로 잽니다. 그렇지 않으면 크랩 2.1°에서 ψ = 0 창 안의 펄스가 없어 예산이 inf가 되고 metadata 검사가 실패했습니다(CRAB0 통합 시험에서 발견). aperture_ref가 없으면 지금 식 그대로입니다.
 - Edge Cases:
     - 처리 개구 안 펄스 < 3(최소제곱 불가): exact를 고르고 detail에 사유 기록
     - config가 결상 지연 모델을 명시(processing.delay_model): 명시값을 쓰되 stop_and_go 명시 + 예산 초과면 ConfigError(violated_rule="stop_and_go_budget_exceeded")
@@ -2701,7 +2722,7 @@
       - tests/unit/test_subaperture_weights.py::test_subaperture_weights_zero_outside_window
       - tests/unit/test_subaperture_weights.py::test_full_width_subaperture_equals_azimuth_weights
       - tests/unit/test_subaperture_weights.py::test_subaperture_weights_reject_bad_width
-      - tests/unit/test_subaperture_weights.py::test_subaperture_centre_relative_to_beam_centre  (PLANNED P2-1)
+      - tests/unit/test_subaperture_weights.py::test_subaperture_centre_relative_to_beam_centre
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2768,7 +2789,7 @@
       - tests/unit/test_radiometric_calibration.py::test_incidence_rejects_invalid_geometry
       - tests/unit/test_radiometric_calibration.py::test_kg_and_incidence_threads_are_bit_identical
       - tests/unit/test_calibration_gpu.py::test_gpu_incidence_and_kg_match_cpu
-      - tests/unit/test_radiometric_calibration.py::test_incidence_from_ellipsoid_normal  (PLANNED P2-1)
+      - tests/unit/test_radiometric_calibration.py::test_incidence_from_ellipsoid_normal
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2787,7 +2808,7 @@
       - cal_derivation: dict, 식 문자열, 항별 수치(Pt, G0, λ, 압축 이득, 윈도우 손실, 결합점 간격, 보간 오차 추정)
 - Algorithm Summary:
     지상 공간주파수 영역 Parseval로 K_g(x) = Σ_k w_k²·P_k·c²/(4·sin²θ_k·Δψ_k)·∫G(f)²·|H_i(f)|²/(f_c + f) df를 구합니다(구현 반영 2026-12-01). 유도는 docs/calibration_derivation.md에 있습니다. P_k는 단위 σ 수신전력(UF-04-06·08 식), G(f)는 RangeGain.spectrum_density(압축·윈도우를 반영한 거리 스펙트럼 밀도, RangeGain의 선택 필드), H_i는 BP 거리 보간기의 주파수 응답(분수 위치 평균), sinθ_k = |û_h,k|, Δψ_k는 펄스 간 aspect 각 간격, w_k는 UF-05-05 가중입니다.
-    결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간(축별 차수 min(3, 결합점 수 − 1))하고, 보간 오차 ≤ 0.01 dB를 확인합니다. K_g는 CPU에서 펄스 × 점 ≤ 2²¹/스레드 수 쌍씩 점 묶음으로(스레드 가능), GPU에서 점당 CUDA 스레드가 펄스 오름차순으로 계산합니다(점별 합은 묶음·스레드와 무관, 2026-12-03). cal_map = K_g·sinθ_i입니다. P2-1 개정(2026-12-18): 보정 지도 K_cal의 안테나 이득은 PlatformState.antenna_axes가 있으면 UF-04-03에 그 축을 넘겨 구하고, 방위 창은 결상과 같은 UF-05-05(u_ref, 화소별 ψ_c = UF-02-12)로 구합니다. 그래서 자세·크랩 장면의 σ⁰가 결상과 같은 지향·개구로 보정됩니다. 두 필드가 없으면 지금 경로와 비트 동일합니다.
+    결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간(축별 차수 min(3, 결합점 수 − 1))하고, 보간 오차 ≤ 0.01 dB를 확인합니다. K_g는 CPU에서 펄스 × 점 ≤ 2²¹/스레드 수 쌍씩 점 묶음으로(스레드 가능), GPU에서 점당 CUDA 스레드가 펄스 오름차순으로 계산합니다(점별 합은 묶음·스레드와 무관, 2026-12-03). cal_map = K_g·sinθ_i입니다. P2-1 개정(2026-12-18): 보정 지도 K_cal의 안테나 이득은 PlatformState.antenna_axes가 있으면 UF-04-03에 그 축을 넘겨 구하고, 방위 창은 결상과 같은 UF-05-05(u_ref, 화소별 ψ_c = UF-02-12)로 구합니다. 그래서 자세·크랩 장면의 σ⁰가 결상과 같은 지향·개구로 보정됩니다. 두 필드가 없으면 지금 경로와 비트 동일합니다. 3-Gate(2026-12-19): PlatformState에 antenna_axes나 aperture_ref가 있으면 K_g는 GPU 백엔드에서도 CPU 경로로 계산합니다(calib_gpu에 펄스별 축·화소별 ψ_c가 없음). 값은 같고 속도만 다르며, 이 전환은 기록하지 않습니다(B11, 후속 과제).
 - Edge Cases:
     - 어떤 화소에서 Σ_k w_k² = 0(처리 개구 밖 화소): CalibrationError(detail="pixel outside processed aperture", 화소 범위)
     - 결합점 보간 오차 > 0.01 dB: 결합점 간격을 절반으로 줄여 재계산, 4 화소에서도 초과면 화소별 직접 계산(균일 윈도우는 개구에 드나드는 펄스 때문에 K_g에 약 0.03 dB 잔물결이 있어 대개 화소별 계산으로 감). 화소별 계산도 점 묶음으로 하므로 메모리는 화소 수와 무관합니다
@@ -2799,10 +2820,10 @@
     Unit Verification:
       - tests/unit/test_radiometric_calibration.py::test_calibration_map_on_grid_with_few_tie_columns (guard-rail: 좁은 격자)
       - tests/unit/test_radiometric_calibration.py::test_kg_at_points_chunking_is_bit_identical (guard-rail: 묶음 크기 불변)
-      - tests/unit/test_radiometric_calibration.py::test_cal_map_uses_axes_and_beam_centre_window  (PLANNED P2-1)
+      - tests/unit/test_radiometric_calibration.py::test_cal_map_uses_axes_and_beam_centre_window
     Chain Verification:
       - tests/e2e/test_radiometry_bandset_e2e.py::test_point_rcs_and_sigma0_within_0p5db_all_bands
-      - tests/integration/test_attitude_pointing_integration.py::test_crab_uniform_surface_sigma0_matches_no_wind  (PLANNED P2-1)
+      - tests/integration/test_attitude_pointing_integration.py::test_crab_uniform_surface_sigma0_matches_no_wind
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-06-03
@@ -2920,7 +2941,7 @@
       - tests/unit/test_product_metadata.py::test_raytracing_assumptions_from_flags
       - tests/unit/test_product_metadata.py::test_p14_assumptions_from_flags
       - tests/unit/test_product_metadata.py::test_p15_model_assumptions_from_flags
-      - tests/unit/test_product_metadata.py::test_p21_assumption_sentences_from_flags  (PLANNED P2-1)
+      - tests/unit/test_product_metadata.py::test_p21_assumption_sentences_from_flags
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2937,7 +2958,7 @@
 - Algorithm Summary:
     고정 매핑 표로 필드를 채웁니다. 펄스별 t_k·위치·속도는 별도 npy(platform_state.npy)로 쓰고 metadata에는 파일 참조와 sha256만 둡니다. scene_truth는 TargetRecord 요약입니다.
     P1-3 개정(2026-12-05): 선택 필드 subapertures(center_rad·width_rad, slc_subaperture 첫 축 순서), scene_seed, epoch(seed·sigma_m·targets), scene_truth의 TargetRecord 추가 필드를 기록합니다. 스키마는 선택 필드만 더합니다.
-    P1-2 개정(2026-12-07): polarization이 있으면 metadata.polarization {channel, basis: "BSA"}를 쓰고, 없으면 키를 생략합니다. scene_truth의 TargetRecord에 material(name·eps [re, im]·model·extrapolated·pec)·scattering·scattering_matrix([2,2] 원소마다 [re, im])·channel을 기록합니다. config_values의 복소수(rho_hhvv, scattering_matrix 원소)도 [re, im]으로 바꿔 기록합니다(현재 _jsonable에 complex 분기가 없어 json 직렬화가 실패함). 스키마는 선택 필드만 더합니다. P1-1 개정(2026-12-10): 최상위 raytracing(RaytracingSummary)과 scene_truth 메시 표적의 n_triangles·faces(face_id 목록)·source를 기록합니다. P1-4 개정(2026-12-14): 최상위 `scene_geo`(source, origin = frame, region, terrain, buildings = records)와 `truth_maps`(legend, track_origin_m, track_dir, terrain_foldover_pixels)를 기록합니다. geo 표적이 없으면 두 키를 생략합니다. P1-5 개정(2026-12-17): scene_truth의 volume·land_cover 기록, bragg 매개변수, scene_geo.land_cover {files, class_pixels, class_sub_scatterers, canopy_height_source, classes}, metadata.truth_maps.legend의 4·5를 더합니다. P2-1 개정(2026-12-18): 최상위 선택 객체 platform {mode, frame_in, attitude {antenna, mount_squint_deg, look_angle_deg, roll·pitch·yaw 최솟값·최댓값 deg}, flight_plan {정규화본, segments의 시작·끝·판정 창 s, crab 최솟값·최댓값 deg}, turbulence {매개변수, stream "turbulence", rms {position_m [3], attitude_deg [3]}}, aperture {u_ref, psi_c_deg {grid_centre, min, max}, pulse_rule}, earth_curvature {targets [{id, lat_deg, lon_deg, h_m}]}}를 기록합니다. 해당 키가 없으면 생략합니다(velocity이고 자세 출처가 없으면 attitude도 생략).
+    P1-2 개정(2026-12-07): polarization이 있으면 metadata.polarization {channel, basis: "BSA"}를 쓰고, 없으면 키를 생략합니다. scene_truth의 TargetRecord에 material(name·eps [re, im]·model·extrapolated·pec)·scattering·scattering_matrix([2,2] 원소마다 [re, im])·channel을 기록합니다. config_values의 복소수(rho_hhvv, scattering_matrix 원소)도 [re, im]으로 바꿔 기록합니다(현재 _jsonable에 complex 분기가 없어 json 직렬화가 실패함). 스키마는 선택 필드만 더합니다. P1-1 개정(2026-12-10): 최상위 raytracing(RaytracingSummary)과 scene_truth 메시 표적의 n_triangles·faces(face_id 목록)·source를 기록합니다. P1-4 개정(2026-12-14): 최상위 `scene_geo`(source, origin = frame, region, terrain, buildings = records)와 `truth_maps`(legend, track_origin_m, track_dir, terrain_foldover_pixels)를 기록합니다. geo 표적이 없으면 두 키를 생략합니다. P1-5 개정(2026-12-17): scene_truth의 volume·land_cover 기록, bragg 매개변수, scene_geo.land_cover {files, class_pixels, class_sub_scatterers, canopy_height_source, classes}, metadata.truth_maps.legend의 4·5를 더합니다. P2-1 개정(2026-12-18): 최상위 선택 객체 platform {mode, frame_in, attitude {antenna, mount_squint_deg, look_angle_deg, roll·pitch·yaw 최솟값·최댓값 deg}, flight_plan {정규화본, segments의 시작·끝·판정 창 s, crab 최솟값·최댓값 deg}, turbulence {매개변수, stream "turbulence", rms {position_m [3], attitude_deg [3]}}, aperture {u_ref, psi_c_deg {grid_centre, min, max}, pulse_rule}, earth_curvature {targets [{id, lat_deg, lon_deg, h_m}]}}를 기록합니다. 해당 키가 없으면 생략합니다(velocity이고 자세 출처가 없으면 attitude도 생략). 구현 반영(2026-12-19): metadata에는 이미 최상위 platform 객체(source, n_pulses, file, frame)가 있어, P2-1 기록(mode, frame_in, attitude, flight_plan, turbulence, aperture, earth_curvature)은 그 객체에 키를 더하는 방식으로 씁니다. ECEF·측지 npz나 자세 열이 있는 외부 궤적은 P2-1 config 키가 없어도 frame_in·attitude를 기록합니다. ENU npz(frame 없음)·자세 열 없음·P2-1 키 없음이면 키를 더하지 않아 P1-5 metadata와 같습니다.
 - Edge Cases:
     - 선택 산출물이 없음(rc 미요청): 해당 항목 생략, 스키마의 선택 필드로 처리
     - 비유한 수치(NaN): ProductError(detail="non-finite metadata value", 필드 경로)
@@ -2961,11 +2982,11 @@
       - tests/unit/test_product_metadata.py::test_raytracing_metadata_recorded
       - tests/unit/test_product_metadata.py::test_scene_geo_and_truth_maps_metadata
       - tests/unit/test_product_metadata.py::test_scene_geo_land_cover_metadata
-      - tests/unit/test_product_metadata.py::test_platform_metadata_block  (PLANNED P2-1)
+      - tests/unit/test_product_metadata.py::test_platform_metadata_block
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
-      - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler  (PLANNED P2-1)
+      - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-07-03
@@ -2999,7 +3020,7 @@
       - tests/unit/test_product_metadata.py::test_schema_accepts_optional_raytracing
       - tests/unit/test_product_metadata.py::test_schema_accepts_scene_geo_and_truth_maps
       - tests/unit/test_product_metadata.py::test_metadata_schema_accepts_p15_keys
-      - tests/unit/test_product_metadata.py::test_schema_accepts_platform_block  (PLANNED P2-1)
+      - tests/unit/test_product_metadata.py::test_schema_accepts_platform_block
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3045,9 +3066,9 @@
       - tests/unit/test_product_metadata.py::test_write_arrays_accepts_slc_subaperture
       - tests/unit/test_product_metadata.py::test_truth_map_arrays_written_with_dtypes
       - tests/unit/test_product_metadata.py::test_truth_maps_seven_arrays_with_land_cover
-      - tests/unit/test_platform_products.py::test_platform_attitude_and_flight_arrays_written  (PLANNED P2-1)
-      - tests/unit/test_platform_products.py::test_yaw_anchor_shared_with_flight_source  (PLANNED P2-1)
-      - tests/unit/test_turbulence.py::test_turb0a_flight_products_consistent  (PLANNED P2-1)
+      - tests/unit/test_platform_products.py::test_platform_attitude_and_flight_arrays_written
+      - tests/unit/test_platform_products.py::test_yaw_anchor_shared_with_flight_source
+      - tests/unit/test_turbulence.py::test_turb0a_flight_products_consistent
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3210,6 +3231,8 @@
     Unit Verification:
       - tests/unit/test_quality_metrics.py::test_chip_extraction_centered_on_peak
       - tests/unit/test_quality_metrics.py::test_chip_out_of_grid_raises
+      - tests/unit/test_quality_metrics.py::test_point_chip_keeps_the_sample_phase
+      - tests/unit/test_quality_metrics.py::test_polarimetric_peak_values_keep_the_channel_phase
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3225,7 +3248,7 @@
     Output:
       - psf: dict, axis별 irw_m float64 > 0, pslr_db float64 ≤ 0, islr_db float64
 - Algorithm Summary:
-    피크를 지나는 각 방향의 1D 절단에서 −3 dB 폭을 선형 보간으로 구합니다. 첫 영점(국소 최소)으로 주엽을 나누고 PSLR = 최대 부엽/피크, ISLR = 부엽 에너지/주엽 에너지(칩 전체 적분)를 계산합니다. P2-1 개정(2026-12-18): 표적의 빔 중심 사각 ψ_c(metadata.platform.aperture가 있을 때 이 IF 안에서 UF-08-44 규칙으로 다시 구함)가 0이 아니면 절단 축을 격자 축 대신 표적의 k_c 펄스 시선 수평 투영(거리)과 그 수직(방위)으로 두고, 칩을 그 축으로 보간해 IRW·PSLR을 잽니다(P21-D8). ψ_c = 0이거나 metadata.platform이 없으면 지금과 같습니다.
+    피크를 지나는 각 방향의 1D 절단에서 −3 dB 폭을 선형 보간으로 구합니다. 첫 영점(국소 최소)으로 주엽을 나누고 PSLR = 최대 부엽/피크, ISLR = 부엽 에너지/주엽 에너지(칩 전체 적분)를 계산합니다. P2-1 개정(2026-12-18): 표적의 빔 중심 사각 ψ_c(metadata.platform.aperture가 있을 때 이 IF 안에서 UF-08-44 규칙으로 다시 구함)가 0이 아니면 절단 축을 격자 축 대신 표적의 k_c 펄스 시선 수평 투영(거리)과 그 수직(방위)으로 두고, 칩을 그 축으로 보간해 IRW·PSLR을 잽니다(P21-D8). ψ_c = 0이거나 metadata.platform이 없으면 지금과 같습니다. 구현 반영(2026-12-19): 칩을 잘라낸 뒤 축마다 전력 스펙트럼의 원형 중심으로 복조합니다(`evaluation/metrics.centre_spectrum`, 크기는 그대로). BP 영상은 거리 2 f_c sinθ/c, 방위(스퀸트) 2 sinψ/λ의 공간 반송파를 가져, 격자 간격에 따라 ±1/2 표본⁻¹을 넘어 접히면 fft_interpolate_2d·trig_line의 0 중심 가정이 깨지고 절단·피크가 울렸습니다(격자 간격 = 해상도 단위/2가 아니면 직선 비행 P0 장면에서도 생김, TURB0A 방위에서 발견). 해상도 단위/2 격자에서는 반송파가 0 근처라 값이 거의 바뀌지 않습니다. 3-Gate(2026-12-19): 복조는 보간 안에서만 합니다(`metrics.interpolate_chip`: 복조 → 보간 → 고운 격자에서 반송파를 되돌림). 보간 칩은 SLC의 위상을 지키고(P1-2 채널 위상 판독, B1), 크기는 대역 중심 보간입니다. raw 칩(trig_line·절단용)은 복조한 표본입니다(크기만 씀). 이 변경은 P2-1 키가 없는 실행에도 적용되어 PSF·위치 지표가 바뀝니다. 기존 보고 reports/psf_bandset/summary.json과 reports/fast_mode/*.json은 0.01 % 이하로 바뀌었고 기존 PSF·위치 시험 13건이 통과합니다(B8).
 - Edge Cases:
     - 부엽이 칩 안에 없음: PSLR·ISLR skipped(reason="no sidelobe in chip")
     - −3 dB 점이 칩 밖: EvaluationError(metric="psf", detail="mainlobe exceeds chip")
@@ -3236,7 +3259,7 @@
     Unit Verification:
       - tests/unit/test_quality_metrics.py::test_psf_cuts_on_analytic_sinc_chip
       - tests/unit/test_quality_metrics.py::test_psf_cuts_skip_without_sidelobes
-      - tests/unit/test_quality_metrics.py::test_psf_cuts_along_beam_centre_los  (PLANNED P2-1)
+      - tests/unit/test_quality_metrics.py::test_psf_cuts_along_beam_centre_los
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3426,7 +3449,7 @@
       - tests/integration/test_double_bounce_integration.py::test_double_bounce_line_matches_prediction
       - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions
       - tests/unit/test_truth_consistency.py::test_evaluate_run_records_or_skips_truth_consistency
-      - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler  (PLANNED P2-1)
+      - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -4440,11 +4463,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_platform_references.py::test_pointing_axes_match_analytic_rotation  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_gain_and_pulse_peak_prediction_known_geometry  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_beam_centre_window_prediction_for_crab  (PLANNED P2-1)
-      - tests/unit/test_reference_independence.py::test_p21_references_do_not_import_chain  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_subaperture_peak_prediction  (PLANNED P2-1)
+      - tests/unit/test_platform_references.py::test_pointing_axes_match_analytic_rotation
+      - tests/unit/test_platform_references.py::test_gain_and_pulse_peak_prediction_known_geometry
+      - tests/unit/test_platform_references.py::test_beam_centre_window_prediction_for_crab
+      - tests/unit/test_reference_independence.py::test_p21_references_do_not_import_chain
+      - tests/unit/test_platform_references.py::test_subaperture_peak_prediction
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4460,7 +4483,7 @@
     Output:
       - peak_w: ndarray float64 [K](펄스별 |압축 피크|², raw 단위의 전력)
 - Algorithm Summary:
-    IF-08 머리말 규약의 기준 conj(s_rx(−t))/‖s_rx‖를 이 UF 안에서 만들어 FFT 정합 압축(창 없음)하고, 피크 이웃 ±4 표본을 0 채움 FFT로 8배 업샘플한 뒤 최대 표본과 양옆으로 포물선 보정해 피크 |·|²를 냅니다. range_gate가 있으면 그 구간에서만 찾습니다.
+    IF-08 머리말 규약의 기준 conj(s_rx(−t))/‖s_rx‖를 이 UF 안에서 만들어 FFT 정합 압축(창 없음)하고, 피크 이웃 ±4 표본을 0 채움 FFT로 8배 업샘플한 뒤 최대 표본과 양옆으로 포물선 보정해 피크 |·|²를 냅니다. range_gate가 있으면 그 구간에서만 찾습니다. 구현 반영(2026-12-19): range_gate는 펄스마다 [K, 2](표본 단위)도 받습니다(여러 점 표적 장면의 펄스별 예상 지연 ±16 표본). 업샘플은 피크 이웃 대신 기록 전체의 0 채움 스펙트럼으로 합니다(같은 대역 제한 보간).
 - Edge Cases:
     - 모든 표본이 0인 펄스: peak 0.0(호출자가 dB 비교에서 제외)
     - n_fast < 기준 신호 길이: EvaluationError(metric="p21", detail="record shorter than pulse")
@@ -4469,8 +4492,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_platform_references.py::test_pulse_peak_profile_matches_known_echo  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_pulse_peak_zero_and_short_record  (PLANNED P2-1)
+      - tests/unit/test_platform_references.py::test_pulse_peak_profile_matches_known_echo
+      - tests/unit/test_platform_references.py::test_pulse_peak_zero_and_short_record
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4494,8 +4517,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_platform_references.py::test_accc_single_tone_and_folding  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_accc_rejects_short_or_zero_input  (PLANNED P2-1)
+      - tests/unit/test_platform_references.py::test_accc_single_tone_and_folding
+      - tests/unit/test_platform_references.py::test_accc_rejects_short_or_zero_input
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4521,9 +4544,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_platform_references.py::test_vincenty_against_numerical_geodesic  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_ecef_geodetic_roundtrip_independent  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_vincenty_degenerate_cases  (PLANNED P2-1)
+      - tests/unit/test_platform_references.py::test_vincenty_against_numerical_geodesic
+      - tests/unit/test_platform_references.py::test_ecef_geodetic_roundtrip_independent
+      - tests/unit/test_platform_references.py::test_vincenty_degenerate_cases
+      - tests/unit/test_platform_references.py::test_vincenty_against_normal_section_arc_1e_9
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4540,7 +4564,7 @@
       - bands: [{f_lo, f_hi, f_c Hz, diff_db [6]}](1/3 옥타브, 0.05 ≤ f ≤ 5 Hz); std_ratio: float64 [6](측정 표준편차 / 해석값); skipped_axes: list[int]
 - Algorithm Summary:
     해석: S_w(ω) = Φ(ω/V_a)/V_a(MIL-F-8785C 3.7.1.2 식을 이 UF 안에서 다시 씀), S_δp = S_w/((1 + ω²T_r²)(ω² + T_ap⁻²))(rad/s 당 한쪽)이고, Welch와 비교할 때 Hz 당 한쪽 S(f) = 2π·S(ω = 2πf)로 바꿉니다. 자세 섭동은 S(f) = 4σ²τ/(1 + (2πfτ)²)(Hz 당 한쪽, ∫₀^∞ S df = σ²)입니다. 분산은 해석 스펙트럼의 수치 적분입니다.
-    측정: 실현마다 Welch(Hann, 세그먼트 = 길이 262.144 s 이상인 가장 짧은 2의 거듭제곱 표본(100 Hz에서 2¹⁵ = 327.68 s, Δf ≈ 0.0031 Hz), 50 % 겹침) 한쪽 PSD를 구해 실현 평균을 내고, 1/3 옥타브 대역마다 측정·해석의 대역 평균 비를 dB로 냅니다. 대역마다 Welch 빈이 3개 이상이어야 합니다(0.05 Hz 대역 폭 약 0.0115 Hz).
+    측정: 실현마다 Welch(Hann, 세그먼트 = 길이 262.144 s 이상인 가장 짧은 2의 거듭제곱 표본(100 Hz에서 2¹⁵ = 327.68 s, Δf ≈ 0.0031 Hz), 50 % 겹침) 한쪽 PSD를 구해 실현 평균을 내고, 1/3 옥타브 대역마다 측정·해석의 대역 평균 비를 dB로 냅니다. 대역마다 Welch 빈이 3개 이상이어야 합니다(0.05 Hz 대역 폭 약 0.0115 Hz). 구현 반영(2026-12-19): 1/3 옥타브 대역 중심은 밑 10 계열 10^(k/10)이고, 공칭 0.05 ~ 5 Hz를 5 % 여유로 포함합니다(실제 중심 0.0501 ~ 5.012 Hz, 21대역).
 - Edge Cases:
     - σ_i = 0인 축: 비교하지 않고 skipped_axes에 넣음(diff·ratio는 NaN)
     - 실현 길이 < 세그먼트 길이, 또는 빈이 3개 미만인 대역: EvaluationError(metric="p21", detail="record too short for 0.05 Hz bands")
@@ -4549,9 +4573,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_platform_references.py::test_turbulence_reference_on_synthetic_spectrum  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_turbulence_reference_skips_zero_axes  (PLANNED P2-1)
-      - tests/unit/test_platform_references.py::test_welch_bins_per_third_octave_band  (PLANNED P2-1)
+      - tests/unit/test_platform_references.py::test_turbulence_reference_on_synthetic_spectrum
+      - tests/unit/test_platform_references.py::test_turbulence_reference_skips_zero_axes
+      - tests/unit/test_platform_references.py::test_welch_bins_per_third_octave_band
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4569,23 +4593,27 @@
       - p21: {pulse_profile: [{target, max_abs_diff_db, n_pulses, contrast: {mode, max_abs_diff_db} | None}](stabilized 실행이면 contrast는 같은 자세로 body_fixed 예측과의 차), doppler: {measured_hz, predicted_hz, diff_prf}, peaks: [{target, offset_px, intensity_ratio_db, predicted_ratio_db}], subapertures: [{target, l, offset_px, ratio_db, predicted_ratio_db}](slc_subaperture 산출물에서), psf: [{target, axis_rad, irw_range_m, irw_az_m, pslr_db}], curvature: [{target, offset_px, true_position_m}], skipped: [{metric, reason}]}
 - Algorithm Summary:
     지표마다 필요한 입력을 확인하고 UF-08-44 ~ UF-08-47과 기존 UF-08-06(빔 중심 축 절단)·UF-08-07을 불러 값을 냅니다. 펄스 프로파일은 예측 왕복 이득이 최댓값 −6 dB 이상인 펄스만 비교합니다. 도플러 예측은 평균 2v·d/λ를 PRF로 접은 값입니다.
-    곡률 대조의 참 위치는 표적의 측지 좌표를 UF-08-47로 E에 옮긴 값입니다. 입력이 없으면 그 지표를 skipped(reason)에 적고 나머지를 계속합니다.
+    곡률 대조의 참 위치는 config 표적의 (x, y, z)에서 UF-08-47 height_above로 타원체 높이 h0 + z가 되는 z'를 푼 E 점입니다(사슬의 metadata 기록과 독립. 기록 점과의 거리는 record_error_m, 3-Gate 2026-12-19, B5). 입력이 없으면 그 지표를 skipped(reason)에 적고 나머지를 계속합니다. 구현 반영(2026-12-19): eval_spec["p21"]은 항목 목록이거나 {items, reference_dir}입니다. reference_dir은 세기 비의 기준 실행 산출물 폴더입니다. items에 빔 중심 축 PSF "psf"를 더했습니다. 3-Gate(2026-12-19): 칩 단계의 Skipped·EvaluationError(예: grid undersampled)는 표적마다 skipped에 적고 계속합니다(B4). 이름은 요청한 항목(peaks 또는 psf)입니다(B10). 펄스 프로파일은 모든 펄스에서 G < 1e-12이면 "target outside beam", 고른 펄스가 없으면 그 사유로 건너뜁니다(B2, B3). 세기 비는 측정·예측 피크가 0이면 건너뜁니다. 부개구는 (표적, l)마다 한 행(offset_px, peak, l ≥ 1이면 ratio_db·predicted_ratio_db)이고 방위 해상도 단위는 Ψ/width_l배입니다(B7).
 - Edge Cases:
     - attitude.antenna ≠ velocity인데 platform_attitude_deg가 없음: pulse_profile·peaks를 skipped(reason "platform_attitude product required")
     - raw가 없음: pulse_profile·doppler를 skipped(reason "raw product required")
     - reference가 None: peaks의 세기 비만 skipped, 위치 오차는 계산
-    - metadata.platform이 없음(P2-1 키 없는 실행): p21 블록 없이 반환(UF-08-12가 부르지 않음)
+    - metadata.platform에 P2-1 기록(mode)이 없음(P2-1 키 없는 실행): p21 블록을 계산하지 않고 skipped에 {metric: "p21", reason: "no P2-1 platform record"}를 적음(3-Gate 2026-12-19, B9: 문서를 코드에 맞춤)
+    - (3-Gate 2026-12-19) 표적이 모든 펄스에서 빔 밖이거나 고른 펄스가 없음, 격자가 해상도 단위/2보다 성김: 그 표적을 skipped에 적고 JSON에 inf를 쓰지 않음
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_platform_references.py::test_p21_metrics_skips_missing_products  (PLANNED P2-1)
+      - tests/unit/test_platform_references.py::test_p21_metrics_skips_missing_products
+      - tests/unit/test_platform_references.py::test_p21_pulse_profile_skips_targets_without_pulses_or_gain
+      - tests/unit/test_platform_references.py::test_p21_chip_skips_are_recorded_not_raised
+      - tests/unit/test_platform_references.py::test_p21_curvature_true_position_is_independent_of_the_record
     Chain Verification:
-      - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction  (PLANNED P2-1)
-      - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler  (PLANNED P2-1)
-      - tests/integration/test_earth_curvature_integration.py::test_curv0_peak_on_true_position_and_tangent_control  (PLANNED P2-1)
-      - tests/e2e/test_turbulent_flight_e2e.py::test_turb0_focus_and_intensity_ratio  (PLANNED P2-1)
-      - tests/integration/test_attitude_pointing_integration.py::test_crab_subapertures_peaks_and_ratio  (PLANNED P2-1)
-      - tests/integration/test_attitude_pointing_integration.py::test_att0s_differs_from_body_fixed_prediction  (PLANNED P2-1)
+      - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction
+      - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler
+      - tests/integration/test_earth_curvature_integration.py::test_curv0_peak_on_true_position_and_tangent_control
+      - tests/e2e/test_turbulent_flight_e2e.py::test_turb0_focus_and_intensity_ratio
+      - tests/integration/test_attitude_pointing_integration.py::test_crab_subapertures_peaks_and_ratio
+      - tests/integration/test_attitude_pointing_integration.py::test_att0s_differs_from_body_fixed_prediction
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-09 — 실행 조정 (공개 API)
@@ -4627,7 +4655,7 @@
       - tests/unit/test_rng_streams.py::test_pol_stream_shared_across_channels_noise_per_channel
       - tests/unit/test_rng_streams.py::test_no_channel_keeps_p13_streams
       - tests/unit/test_rng_streams.py::test_volume_stream_independent_of_scene_and_pol
-      - tests/unit/test_rng_streams.py::test_turbulence_stream_prefix_stable  (PLANNED P2-1)
+      - tests/unit/test_rng_streams.py::test_turbulence_stream_prefix_stable
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4765,9 +4793,9 @@
       - tests/unit/test_profiling.py::test_input_hash_includes_geo_files
       - tests/unit/test_profiling.py::test_truth_maps_stage_only_when_requested
       - tests/unit/test_profiling.py::test_cleanup_removes_truth_and_subaperture_arrays
-      - tests/integration/test_p21_regression_integration.py::test_regression_hashes_unchanged  (PLANNED P2-1)
-      - tests/integration/test_p21_regression_integration.py::test_gpu_cpu_equivalence_p21_scenes  (PLANNED P2-1)
-      - tests/e2e/test_turbulent_flight_e2e.py::test_turb0a_focus_and_attitude_intensity_ratio  (PLANNED P2-1)
+      - tests/integration/test_p21_regression_integration.py::test_regression_hashes_unchanged
+      - tests/integration/test_p21_regression_integration.py::test_gpu_cpu_equivalence_p21_scenes
+      - tests/e2e/test_turbulent_flight_e2e.py::test_turb0a_focus_and_attitude_intensity_ratio
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -4839,7 +4867,7 @@
       - p1_raytracing_urban0.json: {backends: {cpu | gpu: {hardware, bvh_build_s, rays_by_order, n_equivalents, stage_s{scene, visibility, paths, raw, bp, total}, peak_host_mem_b, peak_device_mem_b | null, warnings, slc_sha256}}, block_vs_reference: {block_deg, reference_block_deg, diff_energy_db} | null}
 - Algorithm Summary:
     백엔드마다 run_scenario(gpu_fallback = forbid)를 warmup 없이 한 번 실행하고, 단계 시간은 StageRecord와 RaytracingSummary.stage_s에서, 최대 호스트 메모리는 프로세스 최대 작업 집합에서 읽습니다. 백엔드마다 새 프로세스로 돌려 최대 메모리가 섞이지 않게 합니다.
-    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다. P1-4 개정(2026-12-14): 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 reports/performance/p1_geo_georeg0.json을 같은 방식(백엔드별 별도 프로세스)으로 남깁니다. URBAN0 기록 형식은 그대로입니다. P1-5 개정(2026-12-17): 기록 파일 p1_volume_georeg0.json과 추가 필드(land_cover 단계 시간, 체적·수면 부산란체 수)를 더합니다(REQ-049). P2-1 개정(2026-12-18): 같은 백엔드별 별도 프로세스 방식으로 reports/performance/p2_platform.json({장면, backend, 측정 환경, 단계별 시간 s(궤적 생성·자세 보간·장면·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B})을 ATT0·CRAB0·TURB0A·CURV0에 대해 남깁니다.
+    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다. P1-4 개정(2026-12-14): 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 reports/performance/p1_geo_georeg0.json을 같은 방식(백엔드별 별도 프로세스)으로 남깁니다. URBAN0 기록 형식은 그대로입니다. P1-5 개정(2026-12-17): 기록 파일 p1_volume_georeg0.json과 추가 필드(land_cover 단계 시간, 체적·수면 부산란체 수)를 더합니다(REQ-049). P2-1 개정(2026-12-18): 같은 백엔드별 별도 프로세스 방식으로 reports/performance/p2_platform.json({장면, backend, 측정 환경, 단계별 시간 s(궤적 생성·자세 보간·장면·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B})을 ATT0·CRAB0·TURB0A·CURV0에 대해 남깁니다. 구현 반영(2026-12-19): `runner/raytracing_benchmark.run_platform_benchmark`가 장면·백엔드마다 별도 프로세스로 실행해 p2_platform.json의 scenes.<장면>.<backend>에 단계 시간(flight_generation, trajectory, attitude, scene, raw, bp, total)·최대 호스트·GPU 메모리·측정 환경을 씁니다.
 - Edge Cases:
     - GPU 없음: gpu 항목을 사유와 함께 생략(CPU로 대신하지 않음)
     - 실행 실패: 예외를 그대로 올리고 파일을 쓰지 않음
@@ -4860,7 +4888,7 @@
       - tests/e2e/test_urban_scene_e2e.py::test_back_row_shadow_without_multibounce
       - tests/integration/test_raytracing_benchmark_integration.py::test_geo_record_name_and_fields
       - tests/e2e/test_geo_scene_e2e.py::test_georeg0_cpu_gpu_record_and_equivalence
-      - tests/integration/test_p21_regression_integration.py::test_performance_record_fields  (PLANNED P2-1)
+      - tests/integration/test_p21_regression_integration.py::test_performance_record_fields
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-10 — 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)
@@ -5662,7 +5690,7 @@
       - truth: TruthMaps(if_list.md 공통 데이터형)
 - Algorithm Summary:
     UF-12-01로 지형점을 구하고, 지형점을 담는 포함 건물(수평 투영, 윤곽 안)을 찾아 building = records 순번(1부터)으로 둡니다. 윤곽 밖 지형점은 UF-12-02(skip 없음)로 shadow를 정하고, 윤곽 안 지형점의 shadow는 0입니다.
-    UF-12-03의 layover·material_building을 쓰고, material = material_building > 지면(1, 윤곽 밖 지형점이 있는 화소) > 0 순서입니다. terrain_height = 지형점 z(float32, 없으면 NaN), legend와 궤적선, foldover_pixels를 채웁니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고, IF-09가 그 id를 omitted_targets에 적습니다 (3-Gate 2026-12-16). P1-5 개정(2026-12-17): GeoScene.land_cover가 있으면 UF-12-05를 불러 material, canopy_height_m, land_cover_code를 채웁니다. 없으면 두 지도는 None이고 경로 불변입니다. P2-1 개정(2026-12-18): flight_plan이면 track_dir을 개구 중심 펄스의 순간 속도 대신 PlatformState.aperture_ref(u_ref)의 수평 방향으로 둡니다(track_origin_m은 그대로 개구 중심 펄스 위치). flight_plan이 아니면 지금 그대로입니다. 자세 지향과 truth_maps는 IF-01이 거부하므로 여기 오지 않습니다.
+    UF-12-03의 layover·material_building을 쓰고, material = material_building > 지면(1, 윤곽 밖 지형점이 있는 화소) > 0 순서입니다. terrain_height = 지형점 z(float32, 없으면 NaN), legend와 궤적선, foldover_pixels를 채웁니다. 같은 장면의 다른 표적(점, 면, building·mesh)은 지도에 넣지 않고, IF-09가 그 id를 omitted_targets에 적습니다 (3-Gate 2026-12-16). P1-5 개정(2026-12-17): GeoScene.land_cover가 있으면 UF-12-05를 불러 material, canopy_height_m, land_cover_code를 채웁니다. 없으면 두 지도는 None이고 경로 불변입니다. P2-1 개정(2026-12-18): flight_plan이면 track_dir을 개구 중심 펄스의 순간 속도 대신 PlatformState.aperture_ref(u_ref)의 수평 방향으로 둡니다(track_origin_m은 그대로 개구 중심 펄스 위치). flight_plan이 아니면 지금 그대로입니다. 자세 지향과 truth_maps는 IF-01이 거부하므로 여기 오지 않습니다. 구현 반영(2026-12-19): 선택 규칙은 `runner.core.truth_track(ps)`(개구 중심 펄스 위치, flight_plan이면 u_ref, 아니면 그 펄스 속도 방향)입니다.
 - Edge Cases:
     - geo_scene None: TruthMapError(map="input")
     - 지도 다섯의 크기 = [Ny, Nx](방어 시험)
@@ -5676,7 +5704,7 @@
       - tests/unit/test_truth_maps.py::test_truth_maps_deterministic
       - tests/unit/test_truth_maps.py::test_missing_geo_scene_raises
       - tests/unit/test_truth_maps.py::test_truth_maps_without_land_cover_unchanged
-      - tests/unit/test_truth_maps.py::test_flight_plan_track_dir_from_aperture_ref  (PLANNED P2-1)
+      - tests/unit/test_truth_maps.py::test_flight_plan_track_dir_from_aperture_ref
     Chain Verification:
       - tests/integration/test_truth_maps_integration.py::test_box0_truth_intervals
       - tests/integration/test_truth_maps_integration.py::test_tilted_plane_truth_heights

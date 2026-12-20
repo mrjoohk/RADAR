@@ -270,3 +270,29 @@ def test_gpu_volume_and_bragg_rows_match_cpu(tmp_path):
             slc.append(np.load(r.bundle.output_dir / "slc.npy"))
         assert np.linalg.norm(slc[1] - slc[0]) / np.linalg.norm(slc[0]) <= 1e-4
         assert np.array_equal(slc[1], slc[2])
+
+
+@pytest.mark.gpu
+def test_gpu_uses_pulse_antenna_axes():
+    """P2-1 (UF-04-15): Given the crab scene with body_fixed pulse axes, When raw is synthesised on the GPU and the
+    CPU, Then ||raw_gpu - raw_cpu|| / ||raw_cpu|| <= 1e-4 and two GPU runs are bit identical."""
+    import sys
+    from pathlib import Path
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU synthesis not exercised (not counted as a pass)")
+    import cupy
+    from radarsim.signal import synthesize_echo
+    from radarsim.testing import CPU, run_chain
+    from radarsim.types import BackendHandle
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p21_support import flight_config, level_plan
+    ch = run_chain(flight_config(level_plan(wind={"speed_mps": 5.234, "from_deg": 0.0}), af=0.5, half=4.0), "scene")
+    gpu = BackendHandle("gpu", cupy)
+    from radarsim.runner import make_rng_streams
+    out = []
+    for be in (CPU, gpu, gpu):
+        e = synthesize_echo(ch["vc"], ch["ps"], ch["sc"], make_rng_streams(1)[1], be)
+        out.append(np.asarray(e.data).astype(np.complex128))
+    assert np.linalg.norm(out[1] - out[0]) / np.linalg.norm(out[0]) <= 1e-4
+    assert out[1].tobytes() == out[2].tobytes()

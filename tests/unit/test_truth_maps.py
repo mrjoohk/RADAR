@@ -276,3 +276,23 @@ def test_truth_maps_without_land_cover_unchanged():
     t = TruthMaps(np.zeros((1, 1), np.float32), np.zeros((1, 1), np.int32), np.zeros((1, 1), np.uint8),
                   np.zeros((1, 1), np.uint8), np.ones((1, 1), np.uint8), {}, np.zeros(3), np.array([1.0, 0, 0]), 0)
     assert list(t.arrays()) == list(TruthMaps.ARRAYS)
+
+
+def test_flight_plan_track_dir_from_aperture_ref():
+    """P2-1 (UF-12-04): Given a flight-plan PlatformState whose aperture-centre pulse velocity is 0.6 deg off u_ref
+    (turbulent sway), When the truth track is chosen, Then track_dir = u_ref and the origin is that pulse; a
+    straight-line state keeps the pulse velocity."""
+    import math
+    from radarsim.runner.core import truth_track
+    from radarsim.types import PlatformState
+    K = 11
+    a = math.radians(0.6)
+    vel = np.tile([100.0, 0.0, 0.0], (K, 1))
+    vel[K // 2] = [100.0 * math.cos(a), 100.0 * math.sin(a), 0.0]
+    pos = np.column_stack([np.arange(K) * 0.3, np.full(K, 5000.0), np.full(K, 5000.0)])
+    fp = PlatformState(np.arange(K) / 300.0, pos, vel, EnuFrame(), "flight_plan", aperture_ref=np.array([1.0, 0, 0]))
+    o, d = truth_track(fp)
+    assert np.array_equal(o, pos[K // 2]) and np.array_equal(d, [1.0, 0.0, 0.0])
+    sl = PlatformState(np.arange(K) / 300.0, pos, vel, EnuFrame(), "straight_line")
+    _o, d2 = truth_track(sl)
+    assert d2 == pytest.approx([math.cos(a), math.sin(a), 0.0])

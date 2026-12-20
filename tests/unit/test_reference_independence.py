@@ -45,3 +45,20 @@ def test_oracles_do_not_import_chain():
             "print(sorted(m for m in sys.modules if m.startswith(%r)))" % (str(PKG.parent), BANNED))
     loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
     assert loaded == "[]", loaded
+
+
+P21_REFS = [PKG / "evaluation" / "platform_ref.py", PKG / "evaluation" / "p21_eval.py"]
+P21_BANNED = BANNED + ("radarsim.attitude", "radarsim.flight", "radarsim.trajectory", "radarsim.curvature",
+                       "radarsim.config.platform")
+
+
+def test_p21_references_do_not_import_chain():
+    """P2-1 (UF-08-44 .. UF-08-49): the platform references import neither IF-02 (attitude, flight, trajectory),
+    the UF-03-28 curvature module nor IF-04/05/06 modules, statically and when loaded."""
+    for f in P21_REFS:
+        bad = {m for m in _imports(f) if m.startswith(P21_BANNED)}
+        assert not bad, (f.name, bad)
+    code = ("import sys; sys.path.insert(0, %r); import radarsim.evaluation.platform_ref, radarsim.evaluation.p21_eval; "
+            "print(sorted(m for m in sys.modules if m.startswith(%r)))" % (str(PKG.parent), P21_BANNED))
+    loaded = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip()
+    assert loaded == "[]", loaded

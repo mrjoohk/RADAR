@@ -61,3 +61,18 @@ def test_gpu_form_slc_bit_identical_across_runs_and_pulse_blocks():
     imgs = [form_slc(ch["echo"], ch["ps"], ch["vc"], gpu, pulse_block=pb) for pb in (64, 64, 7, 120)]
     assert all(i.bp_backend == "gpu" for i in imgs)
     assert len({i.slc.tobytes() for i in imgs}) == 1
+
+
+def test_gpu_window_centre_array_matches_cpu():
+    """P2-1 (UF-05-07): Given the crab scene with per-pixel beam-centre windows, When imaged on the GPU (per-pixel
+    centre kernel) and the CPU, Then ||SLC_gpu - SLC_cpu|| / ||SLC_cpu|| <= 1e-4 and two GPU runs are bit identical."""
+    import sys
+    from pathlib import Path
+    gpu = _gpu()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from p21_support import flight_config, level_plan
+    ch = run_chain(flight_config(level_plan(wind={"speed_mps": 5.234, "from_deg": 0.0}), af=0.5, half=4.0), "echo")
+    c = form_slc(ch["echo"], ch["ps"], ch["vc"], CPU).slc
+    g1 = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu).slc
+    g2 = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu).slc
+    assert _rel(g1, c) <= 1e-4 and g1.tobytes() == g2.tobytes()

@@ -37,7 +37,7 @@ KG_CHUNK_ELEMS = 1 << 21   # pulses x points per K_g evaluation chunk (~16 MB pe
 
 # ------------------------------------------------------------------ UF-06-01
 def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows: int = 64,
-                          backend: BackendHandle | None = None, workers: int = 1):
+                          backend: BackendHandle | None = None, workers: int = 1, ellipsoid_normal: bool = False):
     """θ_i per pixel at the closest-range pulse (flat normal ẑ). Returns (incidence float32, n_truncated).
 
     backend gpu: one CUDA thread per pixel (calib_gpu). CPU: row tiles, optionally on `workers` threads; tiles
@@ -45,7 +45,7 @@ def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows
     ny, nx = grid.shape
     pos = platform_state.pos_m
     K = pos.shape[0]
-    if backend is not None and backend.kind == "gpu":
+    if backend is not None and backend.kind == "gpu" and not ellipsoid_normal:
         from .calib_gpu import incidence_map_gpu
         th, n_trunc, first_bad = incidence_map_gpu(backend.xp, pos, grid.tile_xyz((slice(0, ny), slice(0, nx))))
         if first_bad >= 0:
@@ -68,7 +68,11 @@ def compute_incidence_map(grid: BPGrid, platform_state: PlatformState, tile_rows
             best = np.where(better, m, best)
             bidx = np.where(better, i + k0, bidx)
         u = pos[bidx] - pix
-        cos_t = u[:, 2] / np.linalg.norm(u, axis=1)
+        if ellipsoid_normal:                     # P2-1 (UF-06-01): theta_i from the ellipsoid normal at the pixel
+            from ..curvature import ellipsoid_normal_e
+            cos_t = np.einsum("ni,ni->n", u, ellipsoid_normal_e(pix, grid.frame)) / np.linalg.norm(u, axis=1)
+        else:
+            cos_t = u[:, 2] / np.linalg.norm(u, axis=1)
         th = np.arccos(np.clip(cos_t, -1.0, 1.0))
         ok = bool(np.all((th > 0) & (th < math.pi / 2)))
         return rows, th.reshape(-1, nx).astype(np.float32), int(np.count_nonzero((bidx == 0) | (bidx == K - 1))), ok
@@ -109,6 +113,8 @@ def kg_at_points(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedCo
     chunking or the threads, so the CPU result is the same for any chunk size and thread count."""
     pts = np.asarray(pts, dtype=np.float64).reshape(-1, 3)
     ps = platform_state
+    if ps.antenna_axes is not None or ps.aperture_ref is not None:
+        backend = None                           # P2-1: attitude axes and beam-centre windows on the host (UF-06-02)
     if backend is not None and backend.kind == "gpu":
         from .calib_gpu import kg_at_points_gpu
         frame = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])
@@ -134,11 +140,18 @@ def _kg_chunk(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedConfi
     ps = platform_state
     f_c = vc["radar.f_c_hz"]
     lam = C0 / f_c
-    frame = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])
+    frame = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"], ps.antenna_axes)
     R, los, dc, fwd = pulse_scatterer_geometry(ps.pos_m, frame, pts)
     G, _ = antenna_gain(dc, fwd, vc["radar.antenna_length_m"], vc["radar.antenna_height_m"], lam)
     A = radar_equation_amplitude(vc["radar.pt_w"], vc["radar.loss_db"], lam, G, np.ones_like(G), R)
-    w = azimuth_weights(ps.pos_m, frame[0], pts, az_window, processed_aperture_rad)
+    if ps.aperture_ref is None:
+        w = azimuth_weights(ps.pos_m, frame[0], pts, az_window, processed_aperture_rad)
+    else:                                        # P2-1: the window of the image (UF-05-05 with u_ref and psi_c)
+        from ..attitude import find_beam_centre
+        from ..imaging.form_slc import pulse_along_axes
+        _, bc = find_beam_centre(ps.pos_m, ps.vel_mps, pulse_along_axes(ps), pts, u_ref=ps.aperture_ref)
+        w = azimuth_weights(ps.pos_m, None, pts, az_window, processed_aperture_rad, u_ref=ps.aperture_ref,
+                            psi_c=bc.squint_rad)
     uh = los[..., :2]
     sin_t = np.linalg.norm(uh, axis=-1)
     psi = np.unwrap(np.arctan2(uh[..., 1], uh[..., 0]), axis=0)
@@ -268,13 +281,15 @@ def calibrate_slc(slc_image: SLCImage, platform_state: PlatformState, validated_
     vc = validated_config
     grid = slc_image.grid
     workers = vc["processing.workers"] or min(os.cpu_count() or 1, DEFAULT_MAX_WORKERS)
-    inc, n_trunc = compute_incidence_map(grid, platform_state, backend=backend, workers=workers)
+    curv = bool(getattr(vc.derived, "earth_curvature", False))
+    inc, n_trunc = compute_incidence_map(grid, platform_state, backend=backend, workers=workers,
+                                         ellipsoid_normal=curv)
     cal, deriv, _kg = derive_calibration_map(vc, platform_state, grid, inc, slc_image.range_gain,
                                              slc_image.az_window, vc.derived.processed_aperture_rad,
                                              slc_image.upsample, slc_image.interp_half_width_cells,
                                              vc["calibration.tie_step_px"], backend, workers)
     deriv["truncated_aperture_pixels"] = int(n_trunc)
-    deriv["surface_normal"] = "flat_normal"
+    deriv["surface_normal"] = "ellipsoid_normal" if curv else "flat_normal"
     deriv["point_rcs_convention"] = "sigma = sum_chip (sigma0_lin - background) * pixel_area_m2"
     b_db, s_db, n_floor = apply_calibration(slc_image.slc, cal, inc)
     if n_floor > 0 and log is not None:

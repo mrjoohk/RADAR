@@ -28,7 +28,8 @@ def extract_point_chip(slc: np.ndarray, x_m: np.ndarray, y_m: np.ndarray, target
 
     resolution_m = (range_unit_ground, azimuth_unit) in metres along y (range) and x (azimuth)
     for heading-0 grids; for other headings both are applied as (y, x) extents.
-    Returns chip [M_y, M_x], (cx [M_x], cy [M_y]), raw chip (uninterpolated), (r0, c0) offsets."""
+    Returns chip [M_y, M_x], (cx [M_x], cy [M_y]), raw chip (uninterpolated, band-centred: magnitude only), (r0, c0)
+    offsets. The interpolated chip keeps the SLC phase (P2-1 3-Gate 2026-12-19)."""
     if factor < 8:
         raise EvaluationError("psf", "interpolation factor below 8")
     s = np.asarray(slc)
@@ -56,11 +57,48 @@ def extract_point_chip(slc: np.ndarray, x_m: np.ndarray, y_m: np.ndarray, target
     hy = int(math.ceil(cells * rr / dy))
     if pr - hy < 0 or pr + hy >= s.shape[0] or pc - hx < 0 or pc + hx >= s.shape[1]:
         raise EvaluationError("psf", f"{target_id}: chip exceeds grid")
-    raw = np.asarray(s[pr - hy:pr + hy + 1, pc - hx:pc + hx + 1], dtype=np.complex128)
-    chip = fft_interpolate_2d(raw, factor)
+    seg = np.asarray(s[pr - hy:pr + hy + 1, pc - hx:pc + hx + 1], dtype=np.complex128)
+    chip, raw = interpolate_chip(seg, factor)
     cx = x_m[pc - hx] + np.arange(chip.shape[1]) * dx / factor
     cy = y_m[pr - hy] + np.arange(chip.shape[0]) * dy / factor
     return chip, (cx, cy), raw, (pr - hy, pc - hx)
+
+
+def centre_spectrum(raw: np.ndarray) -> np.ndarray:
+    """Demodulate a chip so that its spectrum is centred on zero along each axis (circular power centroid).
+
+    The BP image carries a spatial carrier (range: 2 f_c sin(theta) / c per metre; azimuth: 2 sin(psi) / lambda for a
+    squinted aperture) that aliases to grid-spacing-dependent frequencies. fft_interpolate_2d and trig_line assume a
+    band around zero; a band across +-1/2 cycle per sample is split and the interpolated magnitude rings. The phase
+    ramp changes no magnitude (P2-1, 2026-12-19)."""
+    a = np.asarray(raw, dtype=np.complex128)
+    ky, kx = spectrum_centre(a)
+    return a * np.exp(-2j * np.pi * (ky * np.arange(a.shape[0])[:, None] + kx * np.arange(a.shape[1])[None, :]))
+
+
+def spectrum_centre(a: np.ndarray) -> tuple[float, float]:
+    """(ky, kx) cycles per sample: circular power centroid of the chip spectrum along each axis (0, 0 if empty)."""
+    ny, nx = a.shape
+    P = np.abs(np.fft.fft2(a)) ** 2
+    if not np.any(P > 0):
+        return 0.0, 0.0
+    ky = np.angle(np.sum(P.sum(axis=1) * np.exp(2j * np.pi * np.arange(ny) / ny))) / (2 * np.pi)
+    kx = np.angle(np.sum(P.sum(axis=0) * np.exp(2j * np.pi * np.arange(nx) / nx))) / (2 * np.pi)
+    return float(ky), float(kx)
+
+
+def interpolate_chip(seg: np.ndarray, factor: int) -> tuple[np.ndarray, np.ndarray]:
+    """(interpolated chip, band-centred samples) of an SLC chip: demodulate by the spectrum centre, interpolate,
+    then put the carrier back on the fine grid. The magnitude is the band-centred interpolation; the phase follows the
+    SLC with the same convention as fft_interpolate_2d of the chip itself, so channels read through this function
+    keep their relative phase (P1-2; 3-Gate 2026-12-19, B1)."""
+    seg = np.asarray(seg, dtype=np.complex128)
+    ky, kx = spectrum_centre(seg)
+    raw = seg * np.exp(-2j * np.pi * (ky * np.arange(seg.shape[0])[:, None] + kx * np.arange(seg.shape[1])[None, :]))
+    chip = fft_interpolate_2d(raw, factor)
+    fy = np.arange(chip.shape[0]) / factor
+    fx = np.arange(chip.shape[1]) / factor
+    return chip * np.exp(2j * np.pi * (ky * fy[:, None] + kx * fx[None, :])), raw
 
 
 def fft_interpolate_2d(a: np.ndarray, factor: int) -> np.ndarray:

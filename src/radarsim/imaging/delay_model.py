@@ -22,8 +22,15 @@ def stop_and_go_budget(platform_state: PlatformState, grid: BPGrid, derived: Der
     pts_rc = [(0, 0), (0, nx - 1), (ny - 1, 0), (ny - 1, nx - 1), (ny // 2, nx // 2)]
     pts = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
                     for r, c in pts_rc])
-    u_along = antenna_frame(ps.vel_mps, look_side, look_angle_rad)[0]
-    w = azimuth_weights(ps.pos_m, u_along, pts, WindowSpec("uniform"), derived.processed_aperture_rad)
+    if ps.aperture_ref is None:
+        u_along = antenna_frame(ps.vel_mps, look_side, look_angle_rad)[0]
+        w = azimuth_weights(ps.pos_m, u_along, pts, WindowSpec("uniform"), derived.processed_aperture_rad)
+    else:                       # P2-1: the beam-centre processed aperture of the image (UF-05-05 with u_ref, psi_c)
+        from ..attitude import find_beam_centre
+        from .form_slc import pulse_along_axes
+        _u, bc = find_beam_centre(ps.pos_m, ps.vel_mps, pulse_along_axes(ps), pts, u_ref=ps.aperture_ref)
+        w = azimuth_weights(ps.pos_m, None, pts, WindowSpec("uniform"), derived.processed_aperture_rad,
+                            u_ref=ps.aperture_ref, psi_c=bc.squint_rad)
     tau_e, rate = two_way_delay(ps.pos_m, ps.vel_mps, pts, "exact")
     tau_s, _ = two_way_delay(ps.pos_m, ps.vel_mps, pts, "stop_and_go")
     lam = C0 / f_c_hz

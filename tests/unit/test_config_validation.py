@@ -898,3 +898,186 @@ def test_volume_target_top_widens_receive_window():
     flat = validate_config(geom0_config("X", grid_cells=(10, 10), targets=[volume_target(half=20.0, h_v=1.0)],
                                         extra=vv))
     assert vc.derived.t_win_s < flat.derived.t_win_s              # the 40 m top is nearer the radar
+
+
+# ---------------------------------------------------------------- P2-1 (2026-12-18): UF-01-02, UF-01-03, UF-01-04
+def _p21():
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import p21_support
+    return p21_support
+
+
+def test_p21_keys_normalised_with_units():
+    """Given a flight plan with degrees, attitude pointing, a mount squint and earth_curvature, When normalised, Then
+    angles are stored in rad under *_rad names, defaults are not written and absent P2-1 keys stay absent."""
+    s = _p21()
+    plan = s.level_plan(60.0, wind={"speed_mps": 5.0, "from_deg": 30.0})
+    plan["segments"] = [{"kind": "turn", "duration_s": 30.0, "bank_deg": 20.0}]
+    plan["turbulence"] = {"sigma_mps": [1.0, 1.0, 1.0], "attitude_sigma_deg": [1.0, 0.5, 0.3]}
+    cfg = s.flight_config(plan, mount_squint_deg=2.0)
+    cfg["scene"]["earth_curvature"] = False
+    n = normalize_config(cfg)
+    fp = n["platform.flight_plan"].value
+    assert fp["course_rad"] == pytest.approx(math.radians(90.0)) and fp["wind"]["from_rad"] == pytest.approx(math.radians(30.0))
+    assert fp["segments"][0]["bank_rad"] == pytest.approx(math.radians(20.0)) and "roll_rate_rad_s" not in fp["segments"][0]
+    assert fp["turbulence"]["attitude_sigma_rad"] == pytest.approx([math.radians(x) for x in (1.0, 0.5, 0.3)])
+    assert "length_m" not in fp["turbulence"] and "sample_rate_hz" not in fp
+    assert n["radar.mount_squint_rad"].value == pytest.approx(math.radians(2.0))
+    assert n["platform.attitude.antenna"].value == "body_fixed" and n["scene.earth_curvature"].value is False
+    assert "platform.position_m" not in n and "platform.speed_mps" not in n
+    p0 = normalize_config(geom0_config("X"))
+    assert not any(k in p0 for k in ("platform.flight_plan", "platform.attitude.antenna", "radar.mount_squint_rad",
+                                     "scene.earth_curvature"))
+    cfg = geom0_config("X")
+    del cfg["platform"]["speed_mps"]
+    assert _rule(cfg) == ("platform.speed_mps", "missing_required")
+
+
+def test_config_hash_unchanged_without_p21_keys():
+    """Given the five P0 regression configs, When hashed with the P2-1 code, Then the hashes equal the 2026-12-05
+    record (the P1-5 normalized key set)."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "evidence_pack" / "p1_speckle"))
+    from record_p0_regression_hashes import P0_REGRESSION_CONFIGS
+    rec = json.loads((Path(__file__).resolve().parents[2] / "evidence_pack" / "p1_speckle"
+                      / "p0_config_hashes_20261205.json").read_text(encoding="utf-8"))
+    for k, make in P0_REGRESSION_CONFIGS.items():
+        assert compute_config_hash(normalize_config(make())) == rec[k], k
+
+
+def test_flight_plan_derives_from_generated_trajectory():
+    """Given LEVEL0, When validated, Then derived.flight_states holds the generated flight, pulse_rule is beam_centre
+    and the receive window is the range extent of the generated pulse positions."""
+    s = _p21()
+    vc = validate_config(s.flight_config(s.level_plan()))
+    d = vc.derived
+    assert d.pulse_rule == "beam_centre" and d.flight_states is not None
+    from radarsim.trajectory import hermite_interpolate
+    t = d.t0_pulse_s + np.arange(d.n_pulses) / vc["radar.prf_hz"]
+    pos, _ = hermite_interpolate(d.flight_states.states, t)
+    from radarsim.config.validate import range_extent, scene_regions
+    pts, regions = scene_regions(vc.values)
+    R_min, R_max = range_extent(pos, pts, regions)
+    cell = C0 / (2 * vc["radar.bandwidth_hz"])
+    assert d.r_min_m == pytest.approx(R_min - 16 * cell, abs=1e-9)
+    assert d.r_max_m == pytest.approx(R_max + 16 * cell, abs=1e-9)
+
+
+def _psi_window(vc, pts):
+    """Beam-centre windows of the points on the pulses of vc: (covered fraction) per point."""
+    from radarsim.attitude import find_beam_centre
+    from radarsim.trajectory import build_platform_state
+    from radarsim.imaging.form_slc import aperture_coverage, pulse_along_axes
+    ps = build_platform_state(vc)
+    _u, bc = find_beam_centre(ps.pos_m, ps.vel_mps, pulse_along_axes(ps), pts, u_ref=ps.aperture_ref)
+    return aperture_coverage(bc, vc.derived.processed_aperture_rad)
+
+
+def test_beam_centre_pulse_default_covers_aperture():
+    """Given CRAB0 (crab -3 deg, body_fixed), When the pulse default is derived, Then the origin target's processed
+    aperture lies inside the pulse span (coverage 1) and the span is centred near its beam-centre passage."""
+    s = _p21()
+    vc = validate_config(s.flight_config(s.level_plan(wind={"speed_mps": 5.234, "from_deg": 0.0}), af=0.5))
+    assert _psi_window(vc, np.array([[0.0, 0.0, 0.0]]))[0] >= 1.0 - 1e-9
+    assert 6.0 < vc.derived.t0_pulse_s < 8.0           # the forward squint (+2.1 deg) passes the target ~2.6 s early
+
+
+def test_beam_centre_pulse_default_covers_grid_azimuth_extent():
+    """Given TURB0's five targets (0, 0), (+-20, 0), (0, +-20) on a +-30 m grid, When the pulse default is derived,
+    Then every target and grid corner has full aperture coverage (no APERTURE_TRUNCATED)."""
+    s = _p21()
+    tg = [s.point("c", 0, 0), s.point("e", 20, 0), s.point("w", -20, 0), s.point("n", 0, 20), s.point("s", 0, -20)]
+    vc = validate_config(s.flight_config(s.level_plan(turbulence={"sigma_mps": [1.5, 1.5, 1.5]}), tg, af=0.5,
+                                         half=30.0, extra={"grid": {}}))
+    g = vc["grid.origin_m"], vc["grid.spacing_m"], vc["grid.size"]
+    x1 = g[0][0] + (g[2][0] - 1) * g[1][0]
+    y1 = g[0][1] + (g[2][1] - 1) * g[1][1]
+    pts = np.array([t["position_m"] for t in tg] + [[g[0][0], g[0][1], 0], [x1, y1, 0], [g[0][0], y1, 0], [x1, g[0][1], 0]])
+    assert np.all(_psi_window(vc, pts) >= 1.0 - 1e-9)
+
+
+def test_beam_centre_partial_pulse_keys():
+    """Given LEVEL0 with only t0_s, and with only n_pulses, When validated, Then the missing one follows the rule:
+    pulses from t0_s up to the covered end, or n_pulses centred on the covered interval."""
+    s = _p21()
+    base = validate_config(s.flight_config(s.level_plan())).derived
+    t_end = base.t0_pulse_s + (base.n_pulses - 1) / 300.0
+    cfg = s.flight_config(s.level_plan(), extra={"platform": {"t0_s": base.t0_pulse_s - 0.5}})
+    d = validate_config(cfg).derived
+    assert d.t0_pulse_s == base.t0_pulse_s - 0.5
+    assert abs(d.t0_pulse_s + (d.n_pulses - 1) / 300.0 - t_end) <= 1.0 / 300.0 + 1e-9
+    cfg = s.flight_config(s.level_plan(), extra={"platform": {"n_pulses": base.n_pulses + 100}})
+    d = validate_config(cfg).derived
+    mid0 = base.t0_pulse_s + (base.n_pulses - 1) / 600.0
+    assert d.n_pulses == base.n_pulses + 100
+    assert abs(d.t0_pulse_s + (d.n_pulses - 1) / 600.0 - mid0) <= 1e-9
+
+
+def test_receive_window_error_reports_seed_and_margin():
+    """Given a turbulent flight whose PRI is too short for the range extent, When validated, Then the ConfigError
+    keeps its rule (echo_exceeds_pri) and its detail carries run.seed and the shortfall in m."""
+    s = _p21()
+    cfg = s.flight_config(s.level_plan(turbulence={"sigma_mps": [1.5, 1.5, 1.5]}), af=0.5, seed=7)
+    cfg["radar"]["prf_hz"] = 25000.0                  # PRI 40 us < 2 R_max / c (47 us)
+    cfg["radar"]["pulse_width_s"] = 1e-6
+    k, r = _rule(cfg)
+    with pytest.raises(ConfigError) as e:
+        validate_config(cfg)
+    assert r == "echo_exceeds_pri" and "run.seed=7" in e.value.detail and "short by" in e.value.detail
+
+
+def test_curvature_moves_scene_bounds():
+    """Given a point 8 km from the frame origin with and without earth_curvature, When validated, Then the receive
+    window of the curved scene starts farther (the target is ~5 m lower) and derived.earth_curvature is set."""
+    s = _p21()
+    cfg = geom0_config("X", targets=[s.point("p", 0.0, 8000.0)], grid_center=(0.0, 8000.0), grid_cells=(20, 20),
+                       extra={"platform": {"position_m": [0.0, 13000.0, 5000.0]}, "frame": dict(s.FRAME)})
+    flat = validate_config(cfg).derived
+    cfg["scene"]["earth_curvature"] = True
+    curv = validate_config(cfg).derived
+    assert curv.earth_curvature and not flat.earth_curvature
+    assert 2.5 < curv.r_min_m - flat.r_min_m < 4.5
+
+
+def test_prf_rules_use_generated_flight():
+    """Given a flight that turns (the pulse span ends inside a turn) and the same PRF that passes for LEVEL0, When the
+    PRF and single-PRI rules are judged, Then they use the generated flight: the Doppler bandwidth uses the largest
+    generated pulse speed and R_max the generated pulse positions."""
+    s = _p21()
+    plan = s.level_plan(10.5, wind={"speed_mps": 20.0, "from_deg": 270.0})        # tailwind: ground speed 120 m/s
+    plan["segments"] = [{"kind": "level", "duration_s": 10.5}, {"kind": "turn", "duration_s": 20.0, "bank_deg": 30.0}]
+    vc = validate_config(s.flight_config(plan, af=0.25))
+    d = vc.derived
+    t = d.t0_pulse_s + np.arange(d.n_pulses) / 300.0
+    from radarsim.trajectory import hermite_interpolate
+    pos, vel = hermite_interpolate(d.flight_states.states, t)
+    vmax = np.max(np.linalg.norm(vel, axis=1))
+    assert d.doppler_bw_hz == pytest.approx(2 * vmax * d.theta_az_3db_rad / d.wavelength_m, rel=1e-12)
+    assert vmax > 115.0
+    cfg = s.flight_config(plan, af=0.25)
+    cfg["radar"]["prf_hz"] = 1.2 * 2 * 110.0 * d.theta_az_3db_rad / d.wavelength_m        # enough for 110 m/s only
+    assert _rule(cfg) == ("radar.prf_hz", "prf_below_doppler_bandwidth")
+
+
+def test_receive_window_uses_generated_pulse_positions():
+    """Given the turning flight of test_prf_rules_use_generated_flight (3-Gate 2026-12-19, A11), When validated, Then
+    r_min and r_max are the range extent from the generated pulse positions at the pulse times +- 16 range cells
+    (to 1e-9 relative), not the extent from the nominal straight line."""
+    s = _p21()
+    plan = s.level_plan(10.5, wind={"speed_mps": 20.0, "from_deg": 270.0})
+    plan["segments"] = [{"kind": "level", "duration_s": 10.5}, {"kind": "turn", "duration_s": 20.0, "bank_deg": 30.0}]
+    vc = validate_config(s.flight_config(plan, af=0.25))
+    d = vc.derived
+    from radarsim.config.validate import range_extent, scene_regions
+    from radarsim.constants import C0
+    from radarsim.trajectory import hermite_interpolate
+    t = d.t0_pulse_s + np.arange(d.n_pulses) / vc["radar.prf_hz"]
+    pos, _vel = hermite_interpolate(d.flight_states.states, t)
+    pts, regions = scene_regions(vc.values, d.meshes)
+    lo, hi = range_extent(pos, pts, regions)
+    cell = C0 / (2.0 * vc["radar.bandwidth_hz"])
+    assert d.r_min_m == pytest.approx(lo - 16 * cell, rel=1e-9)
+    assert d.r_max_m == pytest.approx(hi + 16 * cell, rel=1e-9)
+    straight = np.asarray(d.flight_states.states.pos_m)[[0, -1]]
+    assert abs(range_extent(straight, pts, regions)[1] - hi) > 1.0

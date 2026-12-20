@@ -34,20 +34,46 @@ def _window_weights(psi: np.ndarray, az_window: WindowSpec, center_rad: float, w
     return np.where(inside, w, 0.0)
 
 
+def _centre(psi_c, n_pix: int):
+    if psi_c is None:
+        return 0.0
+    c = np.asarray(psi_c, dtype=np.float64).reshape(-1)
+    if c.shape[0] != n_pix:
+        raise ValueError(f"psi_c length {c.shape[0]} != {n_pix} pixels")
+    return c
+
+
 def azimuth_weights(pos_m: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.ndarray, az_window: WindowSpec,
-                    processed_aperture_rad: float, psi: np.ndarray | None = None) -> np.ndarray:
-    """w [k, n_pix]: window(ψ/Ψ + 1/2) for |ψ| <= Ψ/2, ψ = asin(d·u_along), d = (x - p)/|x - p|."""
+                    processed_aperture_rad: float, psi: np.ndarray | None = None,
+                    u_ref: np.ndarray | None = None, psi_c: np.ndarray | None = None) -> np.ndarray:
+    """w [k, n_pix]: window(ψ/Ψ + 1/2) for |ψ| <= Ψ/2, ψ = asin(d·u_along), d = (x - p)/|x - p|.
+
+    P2-1 (2026-12-18): with u_ref [3] and psi_c [n_pix] (UF-02-12) ψ = asin(d·u_ref) and the window is centred on
+    each pixel's beam-centre squint, w = window((ψ − ψ_c)/Ψ + 1/2) for |ψ − ψ_c| <= Ψ/2. psi given (precomputed
+    angles) may come with psi_c alone. Without them the weights are the former ones bit for bit."""
+    if u_ref is not None and psi_c is None:
+        raise ValueError("u_ref and psi_c go together")
     if psi is None:
+        if u_ref is not None:
+            p = np.atleast_2d(np.asarray(pos_m, dtype=np.float64))
+            u_along = np.broadcast_to(np.asarray(u_ref, dtype=np.float64), p.shape)
         psi = squint_angles(pos_m, u_along, pix_xyz_m)
     if psi.shape[1] == 0:
         return psi
-    return _window_weights(psi, az_window, 0.0, processed_aperture_rad)
+    return _window_weights(psi, az_window, _centre(psi_c, psi.shape[1]), processed_aperture_rad)
 
 
 def subaperture_weights(pos_m: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.ndarray, az_window: WindowSpec,
-                        sub: SubapertureSpec, psi: np.ndarray | None = None) -> np.ndarray:
+                        sub: SubapertureSpec, psi: np.ndarray | None = None, u_ref: np.ndarray | None = None,
+                        psi_c: np.ndarray | None = None) -> np.ndarray:
     """UF-05-10: w [k, n_pix] = window((ψ − center)/width + 1/2) for |ψ − center| <= width/2, else 0.
-    center = 0, width = Ψ gives the UF-05-05 weights bit for bit."""
+    center = 0, width = Ψ gives the UF-05-05 weights bit for bit. P2-1: with psi_c the centre is ψ_c + center
+    (sub-aperture centres relative to each pixel's beam centre, P21-D9) and ψ is measured from u_ref."""
+    if u_ref is not None and psi_c is None:
+        raise ValueError("u_ref and psi_c go together")
+    if psi is None and u_ref is not None:
+        p = np.atleast_2d(np.asarray(pos_m, dtype=np.float64))
+        u_along = np.broadcast_to(np.asarray(u_ref, dtype=np.float64), p.shape)
     c, wd = float(sub.center_rad), float(sub.width_rad)
     if not (math.isfinite(wd) and wd > 0.0 and math.isfinite(c)):
         raise ImagingError("invalid subaperture width")
@@ -55,6 +81,8 @@ def subaperture_weights(pos_m: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.nd
         psi = squint_angles(pos_m, u_along, pix_xyz_m)
     if psi.shape[1] == 0:
         return psi
+    if psi_c is not None:
+        return _window_weights(psi, az_window, _centre(psi_c, psi.shape[1]) + c, wd)
     return _window_weights(psi, az_window, c, wd)
 
 

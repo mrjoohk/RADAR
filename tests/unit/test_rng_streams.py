@@ -105,3 +105,23 @@ def test_volume_stream_independent_of_scene_and_pol():
     assert not np.array_equal(a, make_volume_rng(6).random(8))
     with pytest.raises(ConfigError):
         make_volume_rng(-1)
+
+
+def test_turbulence_stream_prefix_stable():
+    """P2-1 (UF-09-01): the turbulence stream is SeedSequence(run.seed).spawn(6)[5]; the first five children of
+    spawn(6) equal spawn(5), so every existing stream keeps its numbers; the stream depends on run.seed only and
+    differs from the scene, noise, pol and volume streams."""
+    from radarsim.runner.core import make_pol_rng, make_turbulence_rng, make_volume_rng
+    for s in (0, 1, 12345):
+        a, b = np.random.SeedSequence(s).spawn(6), np.random.SeedSequence(s).spawn(5)
+        for x, y in zip(a[:5], b):
+            assert np.array_equal(x.generate_state(8), y.generate_state(8))
+    t1 = make_turbulence_rng(7).standard_normal(16)
+    assert np.array_equal(t1, make_turbulence_rng(7).standard_normal(16))
+    assert not np.array_equal(t1, make_turbulence_rng(8).standard_normal(16))
+    sc, nz = make_rng_streams(7)
+    others = [sc.standard_normal(16), nz.standard_normal(16), make_pol_rng(7).standard_normal(16),
+              make_volume_rng(7).standard_normal(16)]
+    assert not any(np.array_equal(t1, o) for o in others)
+    with pytest.raises(ConfigError):
+        make_turbulence_rng(-1)

@@ -139,8 +139,14 @@ def expanded_values(V, geo_scene):
 
 
 def scene_targets(vc) -> list:
-    """Expanded scene targets of a ValidatedConfig."""
-    return expand_targets(vc["scene.targets"], getattr(vc.derived, "geo_scene", None))
+    """Expanded scene targets of a ValidatedConfig. P2-1 (UF-03-05): with earth_curvature the synthetic targets are
+    first moved onto the ellipsoid (UF-03-28, geo targets unchanged); without it the list is the former one."""
+    targets = vc["scene.targets"]
+    if getattr(vc.derived, "earth_curvature", False):
+        from ..curvature import move_targets
+        from .platform import frame_of
+        targets = move_targets(list(targets), frame_of(vc.values), getattr(vc.derived, "curvature_mesh_refs", None))
+    return expand_targets(targets, getattr(vc.derived, "geo_scene", None))
 
 
 # ------------------------------------------------------------------ UF-01-11

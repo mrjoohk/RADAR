@@ -145,7 +145,7 @@ def _theory_matrix(t: dict) -> np.ndarray:
 
 def _peak_values(slcs: dict, x, y, pos_m, units) -> dict:
     """Complex value of every channel at the strongest channel's interpolated peak (UF-08-05 chip, factor 8)."""
-    from .metrics import Skipped, extract_point_chip, fft_interpolate_2d, subpixel_peak
+    from .metrics import Skipped, extract_point_chip, interpolate_chip, subpixel_peak
     chips = {}
     for ch, s in slcs.items():
         try:
@@ -163,8 +163,8 @@ def _peak_values(slcs: dict, x, y, pos_m, units) -> dict:
     h, w = chips[best][2].shape
     out = {}
     for ch, s in slcs.items():
-        chip = chips[ch][0] if chips[ch][3] == (r0, c0) else fft_interpolate_2d(
-            np.asarray(s[r0:r0 + h, c0:c0 + w], dtype=np.complex128), 8)
+        chip = chips[ch][0] if chips[ch][3] == (r0, c0) else interpolate_chip(
+            np.asarray(s[r0:r0 + h, c0:c0 + w], dtype=np.complex128), 8)[0]
         out[ch] = complex(chip[r, c])
     return out
 

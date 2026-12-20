@@ -66,7 +66,18 @@ def check_state_vectors(state_vectors: StateVectors) -> StateVectors:
     if np.any((p[:, 2] < 500.0) | (p[:, 2] > 15000.0)):
         i = int(np.argmax((p[:, 2] < 500.0) | (p[:, 2] > 15000.0)))
         raise TrajectoryError(f"altitude {p[i, 2]:.1f} m outside [500, 15000]", float(t[i]))
-    return StateVectors(_ro(t), _ro(p), _ro(v))
+    att = state_vectors.attitude_rad
+    if att is not None:                                    # P2-1: attitude columns on every input sample
+        from .attitude import check_attitude_limits
+        att = np.asarray(att, dtype=np.float64)
+        if att.shape != (t.shape[0], 3):
+            raise TrajectoryError("attitude shape")
+        bad = ~np.all(np.isfinite(att), axis=1)
+        if np.any(bad):
+            raise TrajectoryError("non-finite attitude", float(t[int(np.argmax(bad))]))
+        check_attitude_limits(att, t)
+        att = _ro(att)
+    return StateVectors(_ro(t), _ro(p), _ro(v), att, state_vectors.frame_in)
 
 
 # ------------------------------------------------------------------ UF-02-04
@@ -115,7 +126,13 @@ def recheck_geometry(pos_m: np.ndarray, vel_mps: np.ndarray, validated_config: V
     if prf < 1.2 * b_d * (1 - 1e-12):
         raise ConfigError("radar.prf_hz", "prf_below_doppler_bandwidth", f"PRF={prf} < 1.2 B_D={1.2 * b_d}", prf)
     from .config.geo import expanded_values
-    W = expanded_values(vc.values, getattr(vc.derived, "geo_scene", None))       # P1-4: geo terrain and buildings
+    V = vc.values
+    if getattr(d, "earth_curvature", False):                # P2-1: the same moved points as IF-01 (UF-03-28)
+        from .config.platform import curvature_grid_view, curvature_view, frame_of
+        V = curvature_view(V, frame_of(V), getattr(d, "curvature_mesh_refs", None))
+    W = expanded_values(V, getattr(vc.derived, "geo_scene", None))       # P1-4: geo terrain and buildings
+    if getattr(d, "earth_curvature", False):
+        W = curvature_grid_view(W, vc.values, frame_of(vc.values))      # moved grid (A6, as IF-01)
     pts, regions = scene_regions(W, vc.derived.meshes)
     cell = C0 / (2.0 * vc["radar.bandwidth_hz"])
     t_end = d.t_win_s + d.n_fast / vc["radar.f_s_hz"]
@@ -171,12 +188,21 @@ def _recheck_face_incidence(pos_m: np.ndarray, vc: ValidatedConfig) -> None:
 
 
 # ------------------------------------------------------------------ UF-02-06
-def _load_npz(path: str) -> StateVectors:
+def _load_npz(path: str, frame: EnuFrame | None = None) -> StateVectors:
+    """Read the external npz; P2-1 (UF-02-07): optional frame (enu, ecef, geodetic) and attitude columns."""
     try:
-        with np.load(Path(path)) as z:
-            return StateVectors(z["t_s"], z["pos_m"], z["vel_mps"])
+        from .attitude import P21_NPZ_FIELDS
+        with np.load(Path(path), allow_pickle=False) as z:      # only the fields used (3-Gate 2026-12-19, A5)
+            arrays = {k: z[k] for k in z.files if k in {"t_s", "pos_m", "vel_mps"} | P21_NPZ_FIELDS}
     except (OSError, KeyError, ValueError) as exc:
         raise ConfigError("platform.external.source", "source_unreadable", f"{path}: {exc}") from exc
+    from .attitude import convert_external_states
+    if not (set(arrays) - {"t_s", "pos_m", "vel_mps"}) & P21_NPZ_FIELDS:
+        try:
+            return StateVectors(arrays["t_s"], arrays["pos_m"], arrays["vel_mps"])
+        except KeyError as exc:
+            raise ConfigError("platform.external.source", "source_unreadable", f"{path}: {exc}") from exc
+    return convert_external_states(arrays, frame if frame is not None else EnuFrame())
 
 
 @traced("IF-02.build_platform_state")
@@ -187,7 +213,15 @@ def build_platform_state(validated_config: ValidatedConfig, state_vectors: State
     d = vc.derived
     t = make_pulse_times(vc["radar.prf_hz"], d.n_pulses, d.t0_pulse_s)
     frame = EnuFrame(math.degrees(vc["frame.lat0_rad"]), math.degrees(vc["frame.lon0_rad"]), vc["frame.h0_m"])
-    if mode == "straight_line":
+    ant = vc.get("platform.attitude.antenna") or "velocity"
+    if mode == "flight_plan":                               # P2-1 (UF-02-04 on the generated samples)
+        if state_vectors is not None or src_path is not None:
+            raise ConfigError("platform.external.source", "unexpected_state_vectors", "flight_plan mode")
+        sv = d.flight_states.states
+        pos, vel = hermite_interpolate(sv, t)
+        source = "flight_plan"
+    elif mode == "straight_line":
+        sv = None
         if state_vectors is not None or src_path is not None:
             raise ConfigError("platform.external.source", "unexpected_state_vectors", "straight_line mode")
         p_ref = np.asarray(vc["platform.position_m"], dtype=np.float64)
@@ -202,9 +236,43 @@ def build_platform_state(validated_config: ValidatedConfig, state_vectors: State
             raise ConfigError("platform.external.source", "ambiguous_source", "API argument and config path")
         if state_vectors is None and src_path is None:
             raise ConfigError("platform.external.source", "missing_source", "external mode needs state vectors")
-        sv = state_vectors if state_vectors is not None else _load_npz(src_path)
+        sv = state_vectors if state_vectors is not None else _load_npz(src_path, frame)
         sv = check_state_vectors(sv)
+        if ant != "velocity" and sv.attitude_rad is None:
+            raise ConfigError("platform.attitude.antenna", "missing_required",
+                              f"{ant} pointing needs attitude (roll_deg, pitch_deg, yaw_deg) in the state vectors")
         pos, vel = hermite_interpolate(sv, t)
         source = "external"
     recheck_geometry(pos, vel, vc)
-    return PlatformState(_ro(t), _ro(pos), _ro(vel), frame, source)
+    if sv is None or sv.attitude_rad is None:
+        return PlatformState(_ro(t), _ro(pos), _ro(vel), frame, source)
+    return _with_attitude(vc, t, pos, vel, frame, source, sv, ant)
+
+
+def yaw_anchor_rad(first_yaw_rad: float) -> float:
+    """The 2 pi multiple that puts the trajectory source's first yaw in [0, 2 pi) (shared by the two attitude
+    products, UF-07-04)."""
+    return -2.0 * math.pi * math.floor(first_yaw_rad / (2.0 * math.pi))
+
+
+def _with_attitude(vc, t, pos, vel, frame, source, sv, ant) -> PlatformState:
+    """P2-1 (UF-02-10 .. UF-02-12): pulse attitude, antenna axes (attitude pointing) and u_ref."""
+    import time
+    from .attitude import aperture_reference, build_antenna_axes, interpolate_attitude, unwrap_adjacent
+    from .trace import set_flag
+    t_start = time.perf_counter()
+    att_s = np.asarray(sv.attitude_rad, dtype=np.float64).copy()
+    att_s[:, 2] = unwrap_adjacent(att_s[:, 2])
+    att_s[:, 2] += yaw_anchor_rad(float(att_s[0, 2]))
+    try:
+        att = interpolate_attitude(att_s, sv.t_s, t)
+        axes = None
+        if ant != "velocity":
+            axes = build_antenna_axes(pos, att, frame, vc["radar.look_angle_rad"],
+                                      vc.get("radar.mount_squint_rad") or 0.0, vc["radar.look_side"], ant, t)
+        u_ref = aperture_reference(vel) if (source == "flight_plan" or ant != "velocity") else None
+    except TrajectoryError:
+        raise
+    set_flag("attitude_s", time.perf_counter() - t_start)
+    return PlatformState(_ro(t), _ro(pos), _ro(vel), frame, source, _ro(att),
+                         None if axes is None else _ro(axes), None if u_ref is None else _ro(u_ref))

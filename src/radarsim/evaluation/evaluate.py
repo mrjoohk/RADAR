@@ -67,6 +67,27 @@ def _scattering_prediction(t, vc, pos, x, y, z, eval_spec, n_sp=None) -> dict:
                            vc["radar.f_c_hz"], n_sp)
 
 
+def _beam_centre_cut_axes(md: dict, arr: dict, points: list, vc) -> dict:
+    """P2-1 (UF-08-06, P21-D8): {target id: (range_dir, azimuth_dir)} along the horizontal line of sight of the
+    target's beam-centre pulse when its beam-centre squint is not zero; empty without a P2-1 aperture record."""
+    if "aperture" not in md.get("platform", {}) or not points:
+        return {}
+    from .p21_eval import _attitude_record, los_axes
+    from .platform_ref import beam_centre_ref, pointing_axes
+    ant, mount = _attitude_record(md)
+    att = arr.get("platform_attitude_deg")
+    if ant != "velocity" and att is None:
+        return {}
+    ps = np.asarray(arr["platform_state"], dtype=np.float64)
+    pos, vel = ps[:, 1:4], ps[:, 4:7]
+    axes = pointing_axes(pos, vel, att, mount, ant, md["platform"]["frame"])
+    tgt = np.array([t.nominal_pos_m for t in points], dtype=np.float64)
+    _u, kc, psi_c, _p = beam_centre_ref(pos, vel, axes, tgt)
+    _r, adir = _axes_dirs(vel, vc["radar.look_side"])
+    return {t.id: los_axes(pos, int(kc[j]), t.nominal_pos_m, adir) for j, t in enumerate(points)
+            if abs(psi_c[j]) > 1e-9}
+
+
 @traced("IF-08.evaluate_products")
 def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validated_config, eval_spec: dict,
                       report_dir: Path | str | None = None) -> dict:
@@ -103,6 +124,7 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
         sig = 10.0 ** (np.asarray(arr["sigma0_db"], np.float64) / 10.0) if "sigma0_db" in arr else None
         dx, dy = float(x[1] - x[0]), float(y[1] - y[0])
         height_mm = any(c == "GRID_SURFACE_HEIGHT_MISMATCH" for c, _ in md["warnings"])
+        bc_axes = _beam_centre_cut_axes(md, arr, points, vc) if want & {"psf"} else {}    # P2-1 (UF-08-06)
         for t in (points if want & {"psf", "position", "point_rcs"} else []):   # chips only when asked for
             rec = {}
             th, R = _incidence(pos, t.nominal_pos_m)
@@ -115,7 +137,8 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                 pr, pc, _, _ = subpixel_peak(chip)
                 peak_rc = (pr / 8.0, pc / 8.0)
                 if want & {"psf"}:
-                    cuts = measure_psf_cuts(raw_chip, peak_rc, (rdir, adir), (dx, dy), (16 * units[0], 16 * units[1]))
+                    cut_dirs = bc_axes.get(t.id, (rdir, adir))
+                    cuts = measure_psf_cuts(raw_chip, peak_rc, cut_dirs, (dx, dy), (16 * units[0], 16 * units[1]))
                     rec["psf"] = cuts
                     rec["theory"] = theory
                 if "position" in want:
@@ -241,6 +264,15 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                     x, y, vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m, adir, windows=(rw, aw))
             except _Sk as s:
                 metrics["skipped"].append({"metric": "truth_consistency", "reason": s.reason})
+        if "p21" in want:   # P2-1 (2026-12-18, UF-08-49)
+            if "mode" not in md["platform"]:
+                metrics["skipped"].append({"metric": "p21", "reason": "no P2-1 platform record"})
+            else:
+                from .p21_eval import check_items, p21_metrics
+                check_items(eval_spec.get("p21"))
+                th_c = vc.derived.incidence_center_rad
+                units_c = (ph.C / (2 * B) / math.sin(th_c), lam / (2 * psi_eff))
+                metrics["p21"] = p21_metrics(eval_spec.get("p21"), md, arr, points, vc, units_c, rdir, adir)
         p15_want = want & {"volume", "water", "volume_shadow", "vegetation_consistency"}
         if p15_want:   # P1-5 (2026-12-17): optional keys volume / water / volume_shadow / vegetation_consistency
             _p15_metrics(p15_want, arr, scatterers, vc, pos, x, y, z, adir, (rw, aw), eval_spec, metrics)

@@ -73,7 +73,8 @@ for line in sect.splitlines():
         print(f"SKIP  {key}: no class found"); continue
     have = set.intersection(*(attrs(c) for c in clss)) if key == "AspectPattern" else set().union(*(attrs(c) for c in clss))
     toks = re.findall(r"`([a-z_][a-z0-9_]*)\b", m.group(3))
-    want = [t for t in dict.fromkeys(toks) if t not in ("kind_", "convert_enu_geodetic")]
+    # `flight_plan` in the PlatformState extra row is a new value of `source`, not a field (P2-1 3-Gate 2026-12-19)
+    want = [t for t in dict.fromkeys(toks) if t not in ("kind_", "convert_enu_geodetic", "flight_plan")]
     missing = [t for t in want if t not in have]
     rows += 1
     status = "OK  " if not missing else "MISS"

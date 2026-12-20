@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="16" time="289.761" timestamp="2026-12-19T07:13:42.391181+09:00" hostname="DESKTOP-CCPD2TI"><testcase classname="tests.integration.test_attitude_pointing_integration" name="test_att0_pulse_peak_profile_matches_prediction" time="2.881" /><testcase classname="tests.integration.test_attitude_pointing_integration" name="test_att0s_differs_from_body_fixed_prediction" time="1.486" /><testcase classname="tests.integration.test_attitude_pointing_integration" name="test_crab_peak_irw_intensity_and_doppler" time="4.407" /><testcase classname="tests.integration.test_attitude_pointing_integration" name="test_crab_uniform_surface_sigma0_matches_no_wind" time="45.332" /><testcase classname="tests.integration.test_attitude_pointing_integration" name="test_crab_subapertures_peaks_and_ratio" time="7.011" /><testcase classname="tests.integration.test_attitude_pointing_integration" name="test_aperture_truncated_warning_only_when_shifted" time="1.561" /><testcase classname="tests.integration.test_earth_curvature_integration" name="test_curv0_peak_on_true_position_and_tangent_control" time="2.387" /><testcase classname="tests.integration.test_external_geodetic_integration" name="test_three_frames_give_same_platform_state_and_slc" time="1.003" /><testcase classname="tests.integration.test_p21_regression_integration" name="test_gpu_cpu_equivalence_p21_scenes[ATT0]" time="4.243" /><testcase classname="tests.integration.test_p21_regression_integration" name="test_gpu_cpu_equivalence_p21_scenes[CRAB0]" time="5.053" /><testcase classname="tests.integration.test_p21_regression_integration" name="test_gpu_cpu_equivalence_p21_scenes[TURB0A]" time="24.847" /><testcase classname="tests.integration.test_p21_regression_integration" name="test_gpu_cpu_equivalence_p21_scenes[CURV0]" time="4.332" /><testcase classname="tests.integration.test_p21_regression_integration" name="test_performance_record_fields" time="61.428" /><testcase classname="tests.e2e.test_turbulent_flight_e2e" name="test_turb0_focus_and_intensity_ratio" time="73.325"><failure message="AssertionError: ('c', {'irw_ratio': {'azimuth': 1.0084810723712967, 'range': 1.0010732814946248}, 'offset_px': {'azimuth': 0.016360340... {'azimuth': 0.3831200883505961, 'range': 0.18881237308852228}, 'ratio': (0.012792999964449738, 0.012596733853716964)})&#10;assert False&#10; +  where False = all(&lt;generator object test_turb0_focus_and_intensity_ratio.&lt;locals&gt;.&lt;genexpr&gt; at 0x000002174F5A34C0&gt;)">runs = {'level': (RunResult(bundle=ProductBundle(output_dir=WindowsPath('C:/Users/user/AppData/Local/Temp/pytest-of-user/pyte...l mainlobe, L_eff = min(processed aperture, λR/L_a), azimuth includes two-way antenna taper', 'range': {...}}}, ...}})}
+
+    @pytest.mark.slow
+    def test_turb0_focus_and_intensity_ratio(runs):
+        """Given TURB0 (Dryden 1.5 m/s, T_r 1 s, T_ap 10 s, run.seed 1) and LEVEL0-5, When run on the CPU, Then all five
+        peaks are within 0.1 pixel of the true positions, range and azimuth IRW are the theory +-2 %, PSLR the theory
+        +-0.3 dB, and each peak intensity is the LEVEL0-5 one times the predicted ratio +-0.3 dB."""
+        _r, m = runs["turb"]
+        rec = {}
+        for tid in IDS:
+            t = m["targets"][tid]
+            rec[tid] = {"offset_px": t["position_offset_px"],
+                        "irw_ratio": {a: t["psf"][a]["irw_m"] / t["theory"][a]["irw_m"] for a in ("range", "azimuth")},
+                        "pslr_diff_db": {a: t["psf"][a]["pslr_db"] - t["theory"][a]["pslr_db"] for a in ("range", "azimuth")}}
+        peaks = {p["target"]: p for p in m["p21"]["peaks"]}
+        for tid in IDS:
+            rec[tid]["ratio"] = (peaks[tid]["intensity_ratio_db"], peaks[tid]["predicted_ratio_db"])
+        record("turbulence", "turb0_focus", rec)
+        for tid, v in rec.items():
+            assert abs(v["offset_px"]["range"]) &lt;= 0.1 and abs(v["offset_px"]["azimuth"]) &lt;= 0.1, (tid, v)
+            assert all(abs(x - 1.0) &lt;= 0.02 for x in v["irw_ratio"].values()), (tid, v)
+&gt;           assert all(abs(x) &lt;= 0.3 for x in v["pslr_diff_db"].values()), (tid, v)
+E           AssertionError: ('c', {'irw_ratio': {'azimuth': 1.0084810723712967, 'range': 1.0010732814946248}, 'offset_px': {'azimuth': 0.016360340... {'azimuth': 0.3831200883505961, 'range': 0.18881237308852228}, 'ratio': (0.012792999964449738, 0.012596733853716964)})
+E           assert False
+E            +  where False = all(&lt;generator object test_turb0_focus_and_intensity_ratio.&lt;locals&gt;.&lt;genexpr&gt; at 0x000002174F5A34C0&gt;)
+
+tests\e2e\test_turbulent_flight_e2e.py:59: AssertionError</failure></testcase><testcase classname="tests.e2e.test_turbulent_flight_e2e" name="test_turb0_nominal_trajectory_control_drops_3db" time="48.593" /><testcase classname="tests.e2e.test_turbulent_flight_e2e" name="test_turb0a_focus_and_attitude_intensity_ratio" time="0.002" /></testsuite></testsuites>
