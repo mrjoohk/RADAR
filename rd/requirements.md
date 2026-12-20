@@ -1623,7 +1623,7 @@
 - Title: 대기 블록의 기체(ITU-R P.676)와 강우(ITU-R P.838) 감쇠를 다리마다 경로 적분해 raw 진폭에 곱하고, 편파 채널마다 송신·수신 다리의 편파 감쇠를 쓴다
 - Context: 지금 대기 감쇠는 레이더 방정식의 상수 손실 L뿐입니다(A4). X 대역 기체 감쇠는 GEOM0에서 왕복 약 0.1 dB, 강우 10 mm/h(강우 높이 3 km)는 왕복 약 1.5 ~ 1.6 dB이고 수평·수직 편파가 다릅니다(P.838 결합 식, 경로 앙각 45°).
 - Inputs:
-    scene.atmosphere.gases {rho0_gm3}(P.835 연평균 전 지구 기준 대기), scene.atmosphere.rain {rate_mm_h (0, 150], height_m (0, 8000]}, f_c, radar.polarization, 펄스·산란체 기하
+    scene.atmosphere.gases {rho0_gm3}(P.835-7 Annex 1 ITU-R 기준 대기, 기본 7.5 g/m³), scene.atmosphere.rain {rate_mm_h (0, 150], height_m (0, 8000]}, f_c, radar.polarization, 펄스·산란체 기하
 - Outputs:
     raw 진폭 × 10^{−(A_tx + A_rx)/20}, metadata.atmosphere(기준점의 다리별 감쇠 dB, 편파별)
 - Constraints:
@@ -1631,10 +1631,10 @@
 - Acceptance Criteria:
     Given 기준 대기의 높이 0, 2, 5, 10 km와 f_c 1.25, 5.4, 9.65 GHz,
     When  사슬의 기체 비감쇠 γ_gas를 구하면,
-    Then  IF-08의 독립 구현(P.676 Annex 1 선 목록을 사슬과 따로 옮긴 코드) 대비 1 % 안이고, 그 독립 구현이 원문 대조 기록(`evidence_pack/p2_atmosphere/source_check/`: 원문 그림에서 읽은 값 또는 ITU-R 검증 예제)과 5 % 안이다.
+    Then  IF-08의 독립 구현(P.676 Annex 1 선 목록을 사슬과 따로 옮긴 코드) 대비 1 % 안이고, 그 독립 구현이 ITU-R 제3연구반 검증 예제(`CG-3M3J-13-ValEx-Rev8.3.1.xlsx`) 시트 P.676-13 SpAtt의 산소·수증기 비감쇠(건조 기압 1013.25 hPa, 수증기압 9.973 hPa, 288.15 K, 1 ~ 350 GHz 1 GHz 간격 350행; 기준값은 `evidence_pack/p2_atmosphere/source_check/source_check.json`)와 상대 10⁻⁶ 안이다.
     Given f_c 9.65 GHz, 강우율 1, 10, 50 mm/h, 경로 앙각 0°, 45°, 90°, 편파 H·V,
     When  사슬의 강우 비감쇠를 구하면,
-    Then  P.838 원문 계수(f_c에서 원문 규칙으로 보간)와 결합 식으로 IF-08이 독립 계산한 값과 10⁻⁶ dB/km 안이다.
+    Then  P.838-3 식 (2)·(3)(Tables 1 ~ 4 상수)과 결합 식 (4)·(5)로 IF-08이 독립 계산한 값과 10⁻⁶ dB/km 안이고, 그 독립 계산이 같은 검증 예제 시트 P.838-3 Sp.Att(14.25·29 GHz, τ 0°·90°, 16행)의 k, α, γ_R과 상대 10⁻⁶ 안이다.
     Given 쌍 10⁴ 표본(REQ-057과 같은 범위, 두 높이 정의)과 ATM1의 대기,
     When  사슬의 한 다리 감쇠 A를 구하면,
     Then  같은 높이 정의의 IF-08 독립 수치 적분 대비 0.001 dB 안이다.
