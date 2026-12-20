@@ -228,16 +228,16 @@
   -25.762792,
   23.882533
  ],
- "run_seconds": 63.8,
+ "run_seconds": 56.0,
  "backend": "gpu",
  "materials": {
   "steel_galvanized": {
    "00h": {
-    "bt_mean_k": 283.27,
+    "bt_mean_k": 283.61,
     "pixels": 659
    },
    "12h": {
-    "bt_mean_k": 320.44,
+    "bt_mean_k": 320.55,
     "pixels": 659
    }
   },
@@ -247,33 +247,33 @@
     "pixels": 12027
    },
    "12h": {
-    "bt_mean_k": 301.23,
+    "bt_mean_k": 301.24,
     "pixels": 12027
    }
   },
   "roof_tile_clay": {
    "00h": {
-    "bt_mean_k": 286.13,
+    "bt_mean_k": 286.26,
     "pixels": 24650
    },
    "12h": {
-    "bt_mean_k": 321.31,
+    "bt_mean_k": 321.49,
     "pixels": 24650
    }
   },
   "wood_pine": {
    "00h": {
-    "bt_mean_k": 286.59,
+    "bt_mean_k": 286.67,
     "pixels": 653
    },
    "12h": {
-    "bt_mean_k": 302.75,
+    "bt_mean_k": 302.78,
     "pixels": 653
    }
   },
   "foliage_conifer": {
    "00h": {
-    "bt_mean_k": 288.55,
+    "bt_mean_k": 288.56,
     "pixels": 29671
    },
    "12h": {
@@ -287,17 +287,17 @@
     "pixels": 15338
    },
    "12h": {
-    "bt_mean_k": 317.74,
+    "bt_mean_k": 317.89,
     "pixels": 15338
    }
   },
   "soil_dry": {
    "00h": {
-    "bt_mean_k": 287.04,
+    "bt_mean_k": 287.12,
     "pixels": 224202
    },
    "12h": {
-    "bt_mean_k": 323.04,
+    "bt_mean_k": 323.25,
     "pixels": 224202
    }
   }
