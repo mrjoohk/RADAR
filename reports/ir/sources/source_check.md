@@ -1,6 +1,6 @@
 # 식 출처 대조: 태양 위치, 굴절, 적위 기준, 대류 계수, 하늘 장파
 
-Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석, Passman–Larmore 표의 Beer 꼴, Kimball 반구 환산, 밤낮 유효 방사율 추가)
+Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석, Passman–Larmore 표의 Beer 꼴, Kimball 반구 환산, 밤낮 유효 방사율 추가; 2026-12-21 맑은 하늘 광대역 식)
 관련: A10, A14, REQ-004, REQ-043, UF-03-01 solar_position, UF-10-06 evaluate_solar, UF-05-02 열 강제력
 자료: `evidence_pack/ir/source_check/` (`check_solar.py`, `solar_check.json`)
 
@@ -25,6 +25,7 @@ Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 �
 | 수증기 연속 흡수(8–14 µm) | NASA TP 1357(1979) 18쪽 식 10–11(McClatchey & D'Agati 인용) | C_s = (4.18 + 5578·e^{−7.87×10⁻³ν})·e^{1800(1/T − 1/296)}, C_N = 0.002·C_s, (pr-cm)⁻¹·atm⁻¹. 그날 습도에서 Passman–Larmore 표의 10–10.5 µm 흡수와 같은 크기 → 표에 이미 들어 있다고 보고 **더하지 않음**(2026-12-19) | 2차 확인 |
 | Passman–Larmore 표의 흡수량 의존 | Minkina & Klecha 2016 표 1·2(재수록, CC BY) | 수증기 0.2–20 mm, CO₂ 0.2–20 km에서 단위 양당 −ln t가 일정 → Beer 꼴. 습도 비례(REQ-042)와 경사 경로 1/cos θ가 표와 맞음. 선 포화는 표로 알 수 없음(2026-12-20) | 재수록 확인 |
 | 밤낮 유효 방사율 차 | Alados-Arboledas & Jiménez 1988 초록(Springer) | 맑은 하늘 유효 방사율이 밤낮으로 다르게 움직이고 상공 조건과 관련됨. 지면 값만 쓰는 식은 시간 단위로 정확하지 않아 시각 보정항을 제안. 광대역 자료. Idso 일교차의 남는 몫을 읽는 데 씀(2026-12-20, `sky_sensitivity.md` "밤에 남는 차") | 초록 확인 |
+| 맑은 하늘 광대역 하향 장파 식 | Flerchinger 외 2009 표 1(사본, 화면으로 읽음)과 초록 | Dilley & O'Brien, Prata, Brutsaert, Idso-2, Swinbank, Ångström의 계수를 표대로 씀. 각주의 w = 4650·e/T는 kg/m²(mm)라 Prata(cm)에는 1/10로 씀. Ångström은 각주대로 e를 kPa로 넣으면 다른 식보다 40–55 W/m² 낮아 단위를 확인하지 못함. 초록: Dilley·Prata·Ångström이 맑은 하늘에서 가장 잘 맞고 시간 RMSD 약 23 W/m²(2026-12-21, `thermal_sky_lw.md`) | 2차 확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
 
@@ -228,6 +229,7 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Passman & Larmore(1956): RAND 저자 목록에 없고 사본을 찾지 못했습니다. 연속 흡수가 표에 들어 있는지, 들어 있다면 어느 습도의 자료인지는 여전히 원문으로 확인해야 합니다. 그 습도에 따라 모델 하늘의 밤 천정 방사율이 0.37–0.53으로 갈립니다(`sky_sensitivity.md` "밤에 남는 차").
 - Idso(1981) 본문: 초록만 읽었습니다.
 - Kimball 외(1982) 본문: 1.4 − 0.4·ε8z 환산의 근거. 초록만 읽었습니다.
+- Ångström(1918) 식의 수증기압 단위(Flerchinger 표 각주는 kPa).
 - 2026-12-20 확인을 마친 것: NREL 표 A5.1(원문), Swinbank 초록, Idso 식의 천정 해석(2차 출처 둘), Passman–Larmore 표의 Beer 꼴(Minkina & Klecha 표 1·2)
 
 ## 출처
