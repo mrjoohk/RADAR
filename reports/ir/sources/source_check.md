@@ -21,6 +21,7 @@ Date: 2026-12-19
 | Spencer(1971) 적위 | 논문 재수록(Sundial 메일링 리스트, 1998) | 계수 일치. **하루 기준(d = 0의 시각)이 달랐음 → 고침** | 재수록 확인 |
 | McAdams h = 5.7 + 3.8·V | 검색 요약(건물 에너지 검토 논문, Palyvos 2008 표) | 꼴과 계수 일치. 같은 표가 2.8 + 3.0·V를 "복사를 뺀 개정값"으로 적음 → 복사 포함 합계 계수. **기본값을 2.8 + 3.0·V로 바꿈**(2026-12-19) | 2차 확인 |
 | Swinbank(1963) | 검색 요약만 | 5.31×10⁻¹³·T⁶ W/m²(= 5.31×10⁻¹⁴ mW/cm²). 초록 본문은 읽지 못함 | 미확인 |
+| 수증기 연속 흡수(8–14 µm) | NASA TP 1357(1979) 18쪽 식 10–11(McClatchey & D'Agati 인용) | C_s = (4.18 + 5578·e^{−7.87×10⁻³ν})·e^{1800(1/T − 1/296)}, C_N = 0.002·C_s, (pr-cm)⁻¹·atm⁻¹. 그날 습도에서 Passman–Larmore 표의 10–10.5 µm 흡수와 같은 크기 → 표에 이미 들어 있다고 보고 **더하지 않음**(2026-12-19) | 2차 확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
 
@@ -157,6 +158,17 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 
 **irsim:** `SWINBANK = 5.31e-13`이고 T_air⁶에 곱합니다. 요약과 같은 값입니다. 이 식은 기상 자료에 하늘 장파 열이 없을 때만 쓰이고, 그때는 경고 `SKY_LW_ESTIMATED`가 남습니다.
 
+## 7. 수증기 연속 흡수 (REQ-042, `reports/ir/p1_chain/sky_sensitivity.md`)
+
+**대조 자료**
+- Roberts, Selby, Biberman(1976, Applied Optics 15, 2085; DTIC ADA025377)은 DTIC가 점검 중이라 열지 못했습니다.
+- NASA TP 1357(1979) 18쪽이 McClatchey & D'Agati의 식을 싣고 있습니다. 브라우저에서 PDF 글자층을 뽑아 읽었고, 식 10·11과 단위 문장은 화면으로 직접 확인했습니다.
+  - C_s(ν, T) = C_s(ν, 296)·exp[1800·(1/T − 1/296)] (식 10)
+  - C_s(ν, 296) = 4.18 + 5578·exp(−7.87×10⁻³·ν) (식 11)
+  - C_N(ν, T) = 0.002·C_s(ν, T), 단위 (pr-cm)⁻¹·atm⁻¹. 흡수 계수는 (C_s·p + C_N·P)·w입니다(같은 쪽 앞 문단의 C = C_s·p + C_B·P 꼴).
+
+**irsim:** 식을 코드에 넣지 않았습니다. 대조 스크립트(`evidence_pack/ir/sky_sensitivity/continuum_check.py`)에서만 씁니다. 그날 습도(16.8 hPa)에서 1 pr-cm당 연속 흡수는 10 µm 0.12, 10.5 µm 0.14이고, Passman–Larmore 표는 0.12, 0.12입니다. 표에 이미 들어 있다고 보고 더하지 않았습니다(두 번 세지 않도록). 표가 어떤 측정·계산에서 왔는지는 원문을 읽지 못해 확인하지 않았습니다.
+
 ## 바꾼 것
 
 **코드**
@@ -185,6 +197,7 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - Meeus(1991) 16장
 - McAdams(1954), Watmuff 외(1977), 또는 Duffie & Beckman 3.15절. 복사를 뺀 개정값과 그 귀속을 원문으로 확인해야 합니다.
 - Swinbank(1963) 초록
+- Roberts, Selby, Biberman(1976)과 Passman & Larmore(1956). 연속 흡수가 표에 들어 있는지 원문으로 확인해야 합니다.
 
 ## 출처
 
@@ -197,3 +210,5 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - pvlib declination_spencer71 문서: https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.solarposition.declination_spencer71.html
 - Swinbank(1963) DOI(열리지 않음): https://doi.org/10.1002/qj.49708938105
 - Palyvos(2008) 리뷰 사본(본문 열리지 않음, 표 내용은 검색 요약): https://www.scribd.com/document/367609908/palyvos2008-pdf
+- NASA TP 1357(1979), 18쪽: https://ntrs.nasa.gov/citations/19790005436
+- Roberts, Selby, Biberman(1976) 초록: https://opg.optica.org/abstract.cfm?URI=ao-15-9-2085

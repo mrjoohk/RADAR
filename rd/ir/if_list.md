@@ -204,7 +204,7 @@
 - Consumer: IF-07(면 온도·V_sky·T_env), IF-09(진실 레이어·ThermalReport)
 - Input Contract:
     thermal 절(dt_s, spinup_h, mean_reset(REQ-039), ground_cell_m, ground_extent_m, svf_directions, sun_samples_per_facet, convection{a, b}, t_env_mode, weather_path, enclosures[{object, air_changes_per_hour, h_inside_wm2k}]), frames.t_utc [K]
-    weather: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2[, dlw_wm2]), 오름차순, [t_first − spinup, t_last]를 덮음
+    weather: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2[, dlw_wm2][, q_gkg, p_kpa](REQ-042)), 오름차순, [t_first − spinup, t_last]를 덮음
 - Output Contract:
     facets: ThermalFacets, result: ThermalResult
 - Constraints:
@@ -233,7 +233,7 @@
 - Input Contract:
     atmosphere: {model ∈ {none, homogeneous, table}, ...}(REQ-007), spectral: SpectralGrid, h_sensor_m(프레임 평균 고도), view_zenith_range_rad
 - Output Contract:
-    model: AtmosphereModel, frame_state(sun, h_sensor_m, frame = 0) → AtmosphereState. t_air_source = weather이면 frame이 기상 자료의 기온을 고름. diffuse_sun = weather이면 그 프레임의 날씨 DHI를 태양 스펙트럼 모양으로 e_sky에 더함(REQ-041)
+    model: AtmosphereModel, frame_state(sun, h_sensor_m, frame = 0) → AtmosphereState. t_air_source = weather이면 frame이 기상 자료의 기온을 고름. diffuse_sun = weather이면 그 프레임의 날씨 DHI를 태양 스펙트럼 모양으로 e_sky에 더함(REQ-041). humidity_source = weather이면 그 프레임의 날씨 절대습도로 β의 수증기 몫을 바꿈(REQ-042)
 - Constraints:
     표는 적재할 때 분광 격자로 한 번 보간해 둡니다(λ 선형). 시선 천정각은 질의 때 선형 보간하고, 태양 천정각은 frame_state에서 한 번 보간합니다.
     표 단위 W/(m²·sr·μm)는 적재 때 ×1e6으로 W/(m²·sr·m)로 바꿉니다.
@@ -243,7 +243,7 @@
     - 격자가 요청 범위를 덮지 않음 → ConfigError(table_coverage)
     - τ ∉ [0, 1] 또는 음의 복사량 → ConfigError(out_of_range)
     - 표 고도 불일치 > 5 % → 경고 ATMOSPHERE_ALTITUDE_MISMATCH
-- Linked REQs: REQ-007, REQ-041
+- Linked REQs: REQ-007, REQ-041, REQ-042
 
 ---
 
@@ -438,6 +438,7 @@
 | REQ-039 | IF-01, IF-05 | COVERED |
 | REQ-040 | IF-05 | COVERED |
 | REQ-041 | IF-01, IF-06 | COVERED |
+| REQ-042 | IF-01, IF-06 | COVERED |
 
 고아 IF 없음: IF-01 ~ IF-12가 모두 REQ 하나 이상에 연결됩니다. 책임 중복 없음: 래스터는 IF-04만, 분광 적분은 IF-07만, 파일 쓰기는 IF-09만 합니다.
 

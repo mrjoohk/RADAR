@@ -133,6 +133,16 @@ def diffuse_sun_spectrum(lam_m: np.ndarray, dhi_wm2: float) -> np.ndarray:
     return float(dhi_wm2) * math.pi * b / (SIGMA_SB * T_SUN_K ** 4)
 
 
+def absolute_humidity_gm3(t_air_k: float, q_gkg: float, p_kpa: float) -> float:
+    """Water vapour density, g/m³, from specific humidity and pressure (REQ-042).
+
+    e = p·q/(0.622 + 0.378·q) (q in kg/kg, e in hPa), ρ_w = 216.7·e/T — the forms make_extinction.py uses.
+    """
+    q = float(q_gkg) * 1e-3
+    e_hpa = 10.0 * float(p_kpa) * q / (0.622 + 0.378 * q)
+    return 216.7 * e_hpa / float(t_air_k)
+
+
 @traced("irsim.atmosphere.homogeneous_state", assumptions=("A6",))
 def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_sensor_m: float,
                       sun: SunState, grid: SpectralGrid, dhi_wm2: float = 0.0) -> AtmosphereState:
@@ -245,12 +255,15 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                            theta_v_range: tuple[float, float], suns: Sequence[SunState],
                            log: IrRunLog | None = None,
                            t_air_frames: Sequence[float] | None = None,
-                           dhi_frames: Sequence[float] | None = None) -> AtmosphereModel:
+                           dhi_frames: Sequence[float] | None = None,
+                           humidity_frames: Sequence[float] | None = None) -> AtmosphereModel:
     """Dispatch on atmosphere.model, check coverage/altitude, record the source (UF-06-05).
 
     values: normalized config mapping (IrConfigValue values). t_air_frames: air temperature (K) of
     each frame, needed when atmosphere.homogeneous.t_air_source = weather. dhi_frames: weather diffuse
     horizontal irradiance (W/m²) of each frame, needed when atmosphere.homogeneous.diffuse_sun = weather (REQ-041).
+    humidity_frames: weather water vapour density (g/m³) of each frame, needed when atmosphere.homogeneous.
+    humidity_source = weather; then β = max(0, β_ref + k_w·(ρ_frame − ρ_ref)) for the path and the sky (REQ-042).
     """
     log = log if log is not None else IrRunLog()
 
@@ -287,12 +300,32 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                 raise ConfigError("thermal.weather_path", "missing_required", "diffuse_sun = weather")
             dhi = [max(0.0, float(x)) for x in dhi_frames]
             extra = {**extra, "diffuse_sun": "weather", "dhi_wm2": dhi}
+        betas = None
+        if g("atmosphere.homogeneous.humidity_source") == "weather":
+            if humidity_frames is None:
+                raise ConfigError("thermal.weather_path", "missing_required", "humidity_source = weather")
+            wx = g("atmosphere.homogeneous.water_extinction_per_km")
+            if isinstance(wx, dict):
+                lw_ = wx["lambda_m"]
+                if grid.lam_m[0] < lw_[0] * (1 - 1e-12) or grid.lam_m[-1] > lw_[-1] * (1 + 1e-12):
+                    raise ConfigError("atmosphere.homogeneous.water_extinction_per_km", "table_coverage",
+                                      "water extinction table does not cover the sensor grid")
+                k_w = interp_knots(grid.lam_m, np.asarray(wx["lambda_m"]), np.asarray(wx["value"]))
+                wx_src: Any = {"lambda_m": list(wx["lambda_m"]), "value_per_m_per_gm3": list(wx["value"])}
+            else:
+                k_w, wx_src = np.full(grid.n, float(wx)), float(wx)
+            rho_ref = float(g("atmosphere.homogeneous.reference_humidity_gm3"))
+            rho = [float(x) for x in humidity_frames]
+            betas = [beta if r == rho_ref else np.maximum(0.0, beta + k_w * (r - rho_ref)) for r in rho]
+            extra = {**extra, "humidity_source": "weather", "humidity_gm3": rho, "reference_humidity_gm3": rho_ref,
+                     "water_extinction_per_m": wx_src}
         hs = g("atmosphere.homogeneous.scale_height_m", 2000.0)
         src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs,
                **extra}
         return AtmosphereModel("homogeneous", src,
                                lambda sun, h, frame=0: homogeneous_state(
-                                   beta, t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid,
+                                   beta if betas is None else betas[frame],
+                                   t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid,
                                    0.0 if dhi is None or sun.below_horizon else dhi[frame]))
     if kind == "table":
         path = Path(g("atmosphere.table.path"))

@@ -9,6 +9,9 @@ MW above 4.0 um: no table found. Estimated; only "opaque near 4.3 um (CO2)" is c
 Aerosol: SW Kruse, 3.91/V (lambda/0.55)^-1.3 with an assumed V = 23 km; MW, LW 0.02 per km, from an optical
     depth of about 0.04 over the column (NASA TM-75852, 1979) and the 2 km scale height.
 Check: zenith emissivity 8-14 um of Idso 1981, 0.24 + 2.98e-8 e^2 exp(3000/T) (as quoted in arXiv astro-ph/9810496).
+Water part (REQ-042): d(beta)/d(rho_w) per band at the day's mean humidity, per km per g/m3, by a central difference of
+    the same formulas (exact for LW, where the Passman-Larmore form is linear in water; a linearization for SW, MW).
+    irsim moves beta by it with each frame's humidity: beta + k_w (rho - rho_ref).
 """
 from __future__ import annotations
 
@@ -48,23 +51,36 @@ def mixed_gas(a_u, mass):
     return 1.41 * a_u * mass / (1.0 + 118.93 * a_u * mass) ** 0.45
 
 
+def build_tables(w, digits=4):
+    """Extinction per km per band for a surface water vapour density w (g/m3)."""
+    rd = (lambda v: round(v, digits)) if digits is not None else (lambda v: v)   # noqa: E731
+    lw = [rd(-math.log(a) / 10.0 * w - math.log(c) + AEROSOL_IR) for a, c in zip(PL_H2O_10MM, PL_CO2_1KM)]
+    mw_l = [x[0] for x in BIRD_MW] + [x[0] for x in MW_ESTIMATE]
+    mw = [rd(leckner(a, 0.1 * w) + mixed_gas(u, 1.0 / 8.0) + AEROSOL_IR) for _, a, u in BIRD_MW]
+    mw += [b for _, b in MW_ESTIMATE]
+    col_w = 0.1 * w * H_S
+    sw = [rd((leckner(a, col_w) + mixed_gas(u, 1.0)) / H_S
+             + 3.91 / VISIBILITY_KM * (x / 0.55) ** -1.3) for x, a, u in BIRD_SW]
+    return {"SW0": {"lambda_um": [x[0] for x in BIRD_SW], "value": sw},
+            "MW0": {"lambda_um": mw_l, "value": mw}, "LW0": {"lambda_um": list(PL_UM), "value": lw}}
+
+
 def main():
     rows = [r for r in csv.DictReader(open(sys.argv[1], encoding="utf-8")) if sys.argv[2] <= r["time_utc"] <= sys.argv[3]]
     t, q, p = (np.array([float(r[k]) for r in rows]) for k in ("t_air_k", "q_gkg", "p_kpa"))
     e_mb = 10.0 * p * q * 1e-3 / (0.622 + 0.378e-3 * q)          # vapour pressure
     rho_w = 216.7 * e_mb / t                                     # absolute humidity, g/m3 (= mm of water per km)
     w = float(rho_w.mean())
-    lw = [round(-math.log(a) / 10.0 * w - math.log(c) + AEROSOL_IR, 4) for a, c in zip(PL_H2O_10MM, PL_CO2_1KM)]
-    mw_l = [x[0] for x in BIRD_MW] + [x[0] for x in MW_ESTIMATE]
-    mw = [round(leckner(a, 0.1 * w) + mixed_gas(u, 1.0 / 8.0) + AEROSOL_IR, 4) for _, a, u in BIRD_MW]
-    mw += [b for _, b in MW_ESTIMATE]
+    tables = build_tables(w)
     col_w = 0.1 * w * H_S                                        # cm of water above the ground
-    sw = [round((leckner(a, col_w) + mixed_gas(u, 1.0)) / H_S
-                + 3.91 / VISIBILITY_KM * (x / 0.55) ** -1.3, 4) for x, a, u in BIRD_SW]
-    tables = {"SW0": {"lambda_um": [x[0] for x in BIRD_SW], "value": sw},
-              "MW0": {"lambda_um": mw_l, "value": mw}, "LW0": {"lambda_um": list(PL_UM), "value": lw}}
+    dw = 0.01 * w                                                # central difference, +-1 % of the humidity
+    lo_t, hi_t = build_tables(w - dw, digits=None), build_tables(w + dw, digits=None)
+    water = {b: {"lambda_um": tables[b]["lambda_um"],
+                 "value": [round(max(0.0, (h - l) / (2 * dw)), 6) for l, h in zip(lo_t[b]["value"], hi_t[b]["value"])]}
+             for b in tables}
     doc = {"window_utc": sys.argv[2:4], "hours": len(rows), "absolute_humidity_gm3": round(w, 3),
-           "precipitable_water_cm": round(col_w, 3), "scale_height_km": H_S, "extinction_per_km": tables}
+           "precipitable_water_cm": round(col_w, 3), "scale_height_km": H_S, "extinction_per_km": tables,
+           "water_extinction_per_km_per_gm3": water}
     # 300 K band averages of the 1 km transmittance, and the sky check
     summary = {}
     for band, (lo, hi, temp) in {"SW0": (0.9, 1.7, 5772.0), "MW0": (3.7, 4.8, 300.0), "LW0": (8.0, 12.0, 300.0)}.items():

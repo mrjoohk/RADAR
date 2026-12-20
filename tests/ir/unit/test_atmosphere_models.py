@@ -218,6 +218,51 @@ def test_homogeneous_air_temperature_per_frame():
         build_atmosphere_model(vals, MW, 3000.0, th, [_sun(30)])
 
 
+def test_absolute_humidity_from_weather_columns():
+    """REQ-042: ρ_w = 216.7·e/T with e = p·q/(0.622 + 0.378·q) (hPa; q in kg/kg), as make_extinction.py uses."""
+    from irsim.atmosphere.models import absolute_humidity_gm3
+
+    e_hpa = 10.0 * 100.0 * 0.010 / (0.622 + 0.378 * 0.010)
+    assert absolute_humidity_gm3(300.0, 10.0, 100.0) == pytest.approx(216.7 * e_hpa / 300.0, rel=1e-12)
+    assert absolute_humidity_gm3(300.0, 10.0, 100.0) == pytest.approx(11.54, abs=0.01)
+    assert absolute_humidity_gm3(280.0, 0.0, 100.0) == 0.0
+
+
+def test_homogeneous_beta_follows_weather_humidity():
+    """REQ-042: with humidity_source = weather, β(λ) = max(0, β_ref + k_w·(ρ_frame − ρ_ref)) for the path and the sky.
+    The reference humidity reproduces the plain model bit for bit; a wetter frame has a brighter sky and a lower
+    path transmittance; β never goes below 0; the source records the frame humidities."""
+    lw, _ = build_spectral_grid({"band_um": (7.5e-6, 13e-6), "n_lambda": 23}, {"kind": "photon", "qe": 0.8})
+    th = (math.radians(40), math.radians(50))
+    base = {"atmosphere.model": "homogeneous", "atmosphere.homogeneous.extinction_per_km": 2e-4,
+            "atmosphere.homogeneous.t_air_k": 290.0}
+    hum = {**base, "atmosphere.homogeneous.humidity_source": "weather",
+           "atmosphere.homogeneous.water_extinction_per_km": {"lambda_m": (7.5e-6, 13e-6), "value": (1e-5, 1.4e-5)},
+           "atmosphere.homogeneous.reference_humidity_gm3": 12.0}
+    suns = [_sun(30)] * 3
+    plain = build_atmosphere_model(_vals(base), lw, 3000.0, th, suns)
+    wet = build_atmosphere_model(_vals(hum), lw, 3000.0, th, suns, humidity_frames=(12.0, 18.0, 40.0))
+    assert wet.source["humidity_source"] == "weather" and wet.source["humidity_gm3"] == [12.0, 18.0, 40.0]
+    assert wet.source["reference_humidity_gm3"] == 12.0 and "humidity_source" not in plain.source
+    tv = np.radians([45.0])
+    p0, w0 = plain.frame_state(suns[0], 3000.0, 0), wet.frame_state(suns[0], 3000.0, 0)
+    assert np.array_equal(w0.e_sky, p0.e_sky) and np.array_equal(w0.tau_v(tv), p0.tau_v(tv))
+    assert np.array_equal(w0.l_path(tv), p0.l_path(tv)) and np.array_equal(w0.tau_s, p0.tau_s)
+    kw = np.interp(lw.lam_m, (7.5e-6, 13e-6), (1e-5, 1.4e-5))
+    w1 = wet.frame_state(suns[1], 3000.0, 1)
+    ref = homogeneous_state(2e-4 + kw * 6.0, 290.0, 2000.0, 3000.0, suns[1], lw)
+    np.testing.assert_allclose(w1.e_sky, ref.e_sky, rtol=1e-12)
+    np.testing.assert_allclose(w1.tau_v(tv), ref.tau_v(tv), rtol=1e-12)
+    assert np.all(w1.e_sky > p0.e_sky) and np.all(w1.tau_v(tv) < p0.tau_v(tv))
+    dry = build_atmosphere_model(_vals({**hum, "atmosphere.homogeneous.reference_humidity_gm3": 40.0}), lw, 3000.0,
+                                 th, suns, humidity_frames=(0.0, 0.0, 0.0))
+    d0 = dry.frame_state(suns[0], 3000.0, 0)                            # 2e-4 − k_w·40 < 0 everywhere → β = 0
+    assert np.all(d0.e_sky == 0.0) and np.all(d0.tau_v(tv) == 1.0) and np.all(d0.l_path(tv) == 0.0)
+    with pytest.raises(ConfigError) as ei:
+        build_atmosphere_model(_vals(hum), lw, 3000.0, th, suns)
+    assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"
+
+
 def test_homogeneous_diffuse_sun_from_weather_dhi():
     """REQ-041: with diffuse_sun = weather the sky irradiance gains DHI shaped like the 5772 K sun spectrum (over the
     whole solar spectrum it integrates back to DHI); night frames (DHI 0) and the default add nothing."""

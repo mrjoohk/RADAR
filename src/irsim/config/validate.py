@@ -407,6 +407,18 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
         dif = n.get("atmosphere.homogeneous.diffuse_sun")
         if dif is not None and dif.value == "weather" and "thermal.weather_path" not in n:
             raise ConfigError("thermal.weather_path", "missing_required", "diffuse_sun = weather")   # REQ-041
+        hs = n.get("atmosphere.homogeneous.humidity_source")                                          # REQ-042
+        water_keys = ("atmosphere.homogeneous.water_extinction_per_km", "atmosphere.homogeneous.reference_humidity_gm3")
+        if hs is not None and hs.value == "weather":
+            if "thermal.weather_path" not in n:
+                raise ConfigError("thermal.weather_path", "missing_required", "humidity_source = weather")
+            for k in water_keys:
+                if k not in n:
+                    raise ConfigError(k, "missing_required", "humidity_source = weather")
+        else:
+            for k in water_keys:
+                if k in n:
+                    raise ConfigError(k, "conflicting_fields", "only with humidity_source = weather")
     for i, obj in enumerate(n["scene.objects"].value):
         where = f"scene.objects[{i}]"
         if Path(obj["mesh_path"]).suffix.lower() == ".obj":

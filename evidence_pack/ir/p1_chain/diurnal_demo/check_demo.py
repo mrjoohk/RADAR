@@ -20,7 +20,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "src"))
-from make_demo import EXTINCTION, MATERIALS_DB, TIMES, VEHICLES, WEATHER_CSV  # noqa: E402
+from make_demo import EXTINCTION, MATERIALS_DB, REF_HUMIDITY, TIMES, VEHICLES, WATER, WEATHER_CSV  # noqa: E402
 
 H, C, KB, SIGMA = 6.62607015e-34, 299792458.0, 1.380649e-23, 5.670374419e-8
 T_SUN, R_SUN, AU = 5772.0, 6.957e8, 1.495978707e11
@@ -78,10 +78,12 @@ def planck(lam, t):
     return 2 * H * C ** 2 / lam ** 5 / np.expm1(H * C / (lam * KB * t))
 
 
-def brightness(band, eps, t, when, t_air, dhi=0.0):
+def brightness(band, eps, t, when, t_air, dhi=0.0, rho=REF_HUMIDITY):
     lam = np.linspace(*BAND[band], 801)
     f = lambda y: float(np.sum((y[1:] + y[:-1]) / 2 * np.diff(lam)))   # noqa: E731
     beta = np.interp(lam * 1e6, EXTINCTION[band]["lambda_um"], EXTINCTION[band]["value"]) * 1e-3
+    k_w = np.interp(lam * 1e6, WATER[band]["lambda_um"], WATER[band]["value"]) * 1e-3
+    beta = np.maximum(0.0, beta + k_w * (rho - REF_HUMIDITY))      # each frame's humidity (REQ-042)
     hs, air = 2000.0, planck(lam, t_air)
     tau = np.exp(-beta * hs * (1 - math.exp(-568.0 / hs)) / math.cos(math.radians(45.0)))
     zen, au = sun_zenith(utc(when))
@@ -120,6 +122,10 @@ def main():
                       [float(r["t_air_k"]) for r in rows])
     dhi = np.interp([utc(s).timestamp() for s in TIMES], [utc(r["time_utc"]).timestamp() for r in rows],
                     [float(r["dhi_wm2"]) for r in rows])
+    at = lambda k: np.interp([utc(s).timestamp() for s in TIMES],   # noqa: E731
+                             [utc(r["time_utc"]).timestamp() for r in rows], [float(r[k]) for r in rows])
+    q, p = at("q_gkg") * 1e-3, at("p_kpa")
+    rho = 216.7 * (10.0 * p * q / (0.622 + 0.378 * q)) / t_air     # water vapour density, g/m3
     doc, worst = {"times_utc": TIMES, "roof": {}}, {"temperature_k": 0.0, "brightness_k": 0.0}
     for vid, (mat, *_rest) in VEHICLES.items():
         rec = doc["roof"][vid] = {}
@@ -130,8 +136,8 @@ def main():
             rec[band] = {"n_pixels": int(m.sum()), "truth_mean_k": truth.mean(1).tolist(),
                          "truth_spread_k": np.ptp(truth, axis=1).tolist(), "brightness_mean_k": bt.mean(1).tolist()}
             if mat in PROPS:
-                pred = [brightness(band, PROPS[mat][2][band], t, w, ta, dh)
-                        for t, w, ta, dh in zip(truth.mean(1), TIMES, t_air, dhi)]
+                pred = [brightness(band, PROPS[mat][2][band], t, w, ta, dh, rh)
+                        for t, w, ta, dh, rh in zip(truth.mean(1), TIMES, t_air, dhi, rho)]
                 rec[band]["brightness_predicted_k"] = pred
                 worst["brightness_k"] = max(worst["brightness_k"], float(np.max(np.abs(np.array(pred) - bt.mean(1)))))
         if mat in PROPS:

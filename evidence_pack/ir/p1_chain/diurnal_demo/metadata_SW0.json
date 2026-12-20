@@ -1,19 +1,19 @@
 {
  "schema_version": "1.0",
- "code_version": "irsim 0.1.0+g83ff9ad",
- "config_hash": "9b3478756ae8e49c57c853d11f0e82265a808424b51aa1a39fc496e30d0b7f65",
- "input_hash": "9b3478756ae8e49c57c853d11f0e82265a808424b51aa1a39fc496e30d0b7f65",
+ "code_version": "irsim 0.1.0+g92fbd77",
+ "config_hash": "c9689ce18cfba70c338369615d9b6084ebfa11dc0f6c68a622b992ba8c698342",
+ "input_hash": "c9689ce18cfba70c338369615d9b6084ebfa11dc0f6c68a622b992ba8c698342",
  "backend_used": "gpu",
  "seed": 0,
  "phase": "P1",
  "radiometry_mode": "p1",
  "timing_s": {
-  "prepare": 34.320798599976115,
-  "render": 4.612184800032992,
-  "radiometry": 4.116701200022362,
-  "sensor": 0.4321976999635808,
-  "write": 0.013402099953964353,
-  "total": 43.756891099968925
+  "prepare": 106.11655919998884,
+  "render": 5.396752200089395,
+  "radiometry": 8.518666799995117,
+  "sensor": 0.5482946999254636,
+  "write": 0.015489599900320172,
+  "total": 120.90943709999556
  },
  "frames": [
   {
@@ -873,7 +873,103 @@
    182.84,
    96.57,
    0.0
-  ]
+  ],
+  "humidity_source": "weather",
+  "humidity_gm3": [
+   13.78434418327108,
+   13.8951224468498,
+   13.772316990644002,
+   11.779373951093238,
+   11.698446469465402,
+   11.254955882048307,
+   10.987108354541697,
+   12.254294310792124
+  ],
+  "reference_humidity_gm3": 12.389,
+  "water_extinction_per_m": {
+   "lambda_m": [
+    8.799999999999999e-07,
+    9.05e-07,
+    9.15e-07,
+    9.25e-07,
+    9.3e-07,
+    9.37e-07,
+    9.479999999999999e-07,
+    9.649999999999999e-07,
+    9.8e-07,
+    9.935e-07,
+    1.04e-06,
+    1.07e-06,
+    1.1e-06,
+    1.12e-06,
+    1.1299999999999998e-06,
+    1.145e-06,
+    1.161e-06,
+    1.1699999999999998e-06,
+    1.2e-06,
+    1.24e-06,
+    1.27e-06,
+    1.29e-06,
+    1.32e-06,
+    1.35e-06,
+    1.395e-06,
+    1.4424999999999997e-06,
+    1.4624999999999998e-06,
+    1.477e-06,
+    1.497e-06,
+    1.5199999999999998e-06,
+    1.5389999999999998e-06,
+    1.558e-06,
+    1.578e-06,
+    1.592e-06,
+    1.61e-06,
+    1.6299999999999999e-06,
+    1.6459999999999998e-06,
+    1.6779999999999999e-06,
+    1.7399999999999999e-06
+   ],
+   "value_per_m_per_gm3": [
+    5.6e-08,
+    6.6020000000000005e-06,
+    5.489e-06,
+    5.489e-06,
+    1.3860000000000001e-05,
+    2.0495e-05,
+    1.8354e-05,
+    4.856e-06,
+    2.819e-06,
+    6.669999999999999e-07,
+    0.0,
+    2.3e-08,
+    4.297e-06,
+    3.0746e-05,
+    2.3401000000000002e-05,
+    2.4306e-05,
+    8.030000000000001e-06,
+    5.489e-06,
+    3.323e-06,
+    4.4e-08,
+    4.4e-08,
+    6.669999999999999e-07,
+    4.856e-06,
+    4.1684e-05,
+    0.000101015,
+    3.9934e-05,
+    2.5184e-05,
+    2.5184e-05,
+    8.876000000000001e-06,
+    8.540000000000001e-07,
+    4.4e-08,
+    1.2e-08,
+    2e-09,
+    0.0,
+    2e-09,
+    2.3e-08,
+    1.69e-07,
+    3.8499999999999997e-07,
+    2.3990000000000002e-06
+   ]
+  }
  },
  "solar_spectrum_source": "blackbody 5772 K, R_sun/1AU",
  "thermal": {
@@ -928,7 +1024,7 @@
    ],
    "dtype": "uint16",
    "unit": "DN",
-   "sha256": "18afb7c4837da76b308fbe5e7cd1f56904b48a400569f785e1fa75f2e2f7483c"
+   "sha256": "d0e9f32ff471c6e690dc61babaa13712096e670c8b4714f960087eb4bafefeee"
   },
   {
    "name": "signal_ideal",
@@ -940,7 +1036,7 @@
    ],
    "dtype": "float32",
    "unit": "e-",
-   "sha256": "0f2fd72fc6b0482d61d7e954511ca12452385e500c652eaed968d04dd20267cf"
+   "sha256": "346d296fd9332f8f6066c090c19b9e9a85c14affac677185ac64e3158bab15f5"
   },
   {
    "name": "saturated",
@@ -964,7 +1060,7 @@
    ],
    "dtype": "float32",
    "unit": "W/(m2 sr)",
-   "sha256": "51452e7914df4a127bfca513a811da7558832587577fd7c899c948455e60b1b3"
+   "sha256": "0e238e509f3f2b32bf6a0cba9bffb2db537b1877fd11ccacca4455c569a6243b"
   },
   {
    "name": "brightness_temp_k",
@@ -976,7 +1072,7 @@
    ],
    "dtype": "float32",
    "unit": "K",
-   "sha256": "b768b9cfeb932c40a31e48472d2e3d6e34f5df8051aa8f5e84dc09e0185095b4"
+   "sha256": "1992d6d3ec27e2d633fde1cd6d9b9c3752a839746b4c85c2633c86e779624598"
   },
   {
    "name": "dead",
@@ -1101,28 +1197,28 @@
  "scene_models": [
   {
    "id": "painted",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150
   },
   {
    "id": "engine_on",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150
   },
   {
    "id": "low_emissivity",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150
   },
   {
    "id": "covered",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\conv2\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150

@@ -186,6 +186,9 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "t_air_source": K("choice", choices=("config", "weather")),      # absent = config
             "scale_height_m": K("float", 2000.0, lo=0.0, lo_open=True),
             "diffuse_sun": K("choice", "none", choices=("none", "weather")),  # REQ-041: weather DHI in the sky
+            "humidity_source": K("choice", choices=("none", "weather")),      # REQ-042; absent = none
+            "water_extinction_per_km": K("float_or_table", lo=0.0, hi=10.0),  # per (g/m³) of water vapour
+            "reference_humidity_gm3": K("float", lo=0.0, lo_open=True, hi=60.0),  # humidity of extinction_per_km
         }, conditional=True),
         "table": Section({"path": K("str", REQUIRED)}, conditional=True),
     }),

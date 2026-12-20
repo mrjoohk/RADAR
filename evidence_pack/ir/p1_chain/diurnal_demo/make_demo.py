@@ -30,7 +30,10 @@ SENSOR = {                                                      # ≈ 0.06 m GSD
 }
 ATMOSPHERE = REPO / "evidence_pack" / "ir" / "atmosphere_sources"
 WEATHER_CSV = ATMOSPHERE / "weather_20260604_20260614.csv"
-EXTINCTION = json.loads((ATMOSPHERE / "extinction_20260612.json").read_text(encoding="utf-8"))["extinction_per_km"]
+_EXT = json.loads((ATMOSPHERE / "extinction_20260612.json").read_text(encoding="utf-8"))
+EXTINCTION = _EXT["extinction_per_km"]
+WATER = _EXT["water_extinction_per_km_per_gm3"]                 # REQ-042: β follows each frame's humidity
+REF_HUMIDITY = _EXT["absolute_humidity_gm3"]
 SPINUP_H = 168.0                                                 # dry soil: start value still moves it 0.28 K
 MATERIALS_DB = REPO / "data" / "materials" / "irsim_reference.yaml"
 
@@ -109,7 +112,9 @@ def config(band, work):
                    "frame": {"times_utc": TIMES, "geometry": "fixed"}, **SENSOR[band]},
         "atmosphere": {"model": "homogeneous",
                        "homogeneous": {"extinction_per_km": EXTINCTION[band], "t_air_source": "weather",
-                                       "diffuse_sun": "weather"}},                     # REQ-041
+                                       "diffuse_sun": "weather",                       # REQ-041
+                                       "humidity_source": "weather", "water_extinction_per_km": WATER[band],
+                                       "reference_humidity_gm3": REF_HUMIDITY}},       # REQ-042
         "thermal": {"weather_path": str(WEATHER_CSV), "dt_s": 60.0, "spinup_h": SPINUP_H, "ground_cell_m": 0.25,
                     "ground_extent_m": [-20.0, 20.0, -14.0, 14.0], "max_facet_m": 0.3},
     }

@@ -352,6 +352,24 @@ def _frame_dhi(validated: ValidatedIrConfig, frames: FrameSet):
     return tuple(weather.at((t - weather.t0).total_seconds())["dhi_wm2"] for t in frames.t_utc)
 
 
+def _frame_humidity(validated: ValidatedIrConfig, frames: FrameSet):
+    """Weather water vapour density (g/m³) at each frame when β follows the humidity (REQ-042), else None."""
+    if validated.get("atmosphere.homogeneous.humidity_source") != "weather":
+        return None
+    from ..atmosphere.models import absolute_humidity_gm3
+    from ..thermal.model import load_weather
+
+    weather = load_weather(validated.get("thermal.weather_path"), frames.t_utc[0], frames.t_utc[-1])
+    for c in ("q_gkg", "p_kpa"):
+        if c not in weather.cols:
+            raise ConfigError("thermal.weather_path", "missing_required", f"column {c!r} (humidity_source = weather)")
+    out = []
+    for t in frames.t_utc:
+        w = weather.at((t - weather.t0).total_seconds())
+        out.append(absolute_humidity_gm3(w["t_air_k"], w["q_gkg"], w["p_kpa"]))
+    return tuple(out)
+
+
 def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend_kind: str = "cpu") -> RunContext:
     g = validated.get
     frames = build_frame_set(validated, state_vectors)
@@ -362,7 +380,8 @@ def _prepare(validated: ValidatedIrConfig, state_vectors, log: IrRunLog, backend
     solar = build_solar_spectrum(g("solar.spectrum.model", "blackbody"), g("solar.spectrum.table_path"), grid)
     atm = build_atmosphere_model(validated.values, grid, float(frames.pos_m[:, 2].mean()),
                                  validated.derived.view_zenith_range_rad, frames.suns, log,
-                                 _frame_air_temperature(validated, frames), _frame_dhi(validated, frames))
+                                 _frame_air_temperature(validated, frames), _frame_dhi(validated, frames),
+                                 _frame_humidity(validated, frames))
     sp = sensor_params(validated.values)
     w = weight_spectrum(grid, validated.derived.band, sp["kind"], sp["weight_t_ref_k"])
     mtf = build_system_mtf(sp["f_number"], sp["focal_m"], sp["aberration_sigma_m"], sp["jitter_rad"], sp["pitch_m"],

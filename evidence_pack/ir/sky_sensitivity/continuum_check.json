@@ -1,0 +1,149 @@
+{
+ "per_pr_cm": {
+  "lambda_um": [
+   7.5,
+   8.0,
+   8.5,
+   9.0,
+   9.5,
+   10.0,
+   10.5,
+   11.0,
+   11.5,
+   12.0,
+   12.5,
+   13.0
+  ],
+  "table": [
+   2.7181,
+   0.5058,
+   0.2877,
+   0.1649,
+   0.1358,
+   0.1244,
+   0.121,
+   0.1244,
+   0.1416,
+   0.1301,
+   0.1381,
+   0.1672
+  ],
+  "continuum": [
+   0.0845,
+   0.0873,
+   0.0918,
+   0.0988,
+   0.1089,
+   0.123,
+   0.1419,
+   0.1664,
+   0.1974,
+   0.2356,
+   0.2818,
+   0.3367
+  ],
+  "at": {
+   "t_air_k": 293.59,
+   "e_hpa": 16.77,
+   "p_kpa": 100.93
+  }
+ },
+ "zenith_emissivity_8_12um": [
+  {
+   "time_utc": "2026-06-11T15:00:00Z",
+   "hour_kst": 0,
+   "humidity_gm3": 13.78,
+   "e_hpa": 18.36,
+   "t_air_k": 288.69,
+   "table": 0.398,
+   "table_plus_continuum": 0.533,
+   "larger_of_two": 0.4,
+   "co2_over_8km": 0.416,
+   "idso_8_14um": 0.568
+  },
+  {
+   "time_utc": "2026-06-11T18:00:00Z",
+   "hour_kst": 3,
+   "humidity_gm3": 13.9,
+   "e_hpa": 18.47,
+   "t_air_k": 288.06,
+   "table": 0.4,
+   "table_plus_continuum": 0.538,
+   "larger_of_two": 0.403,
+   "co2_over_8km": 0.418,
+   "idso_8_14um": 0.579
+  },
+  {
+   "time_utc": "2026-06-11T21:00:00Z",
+   "hour_kst": 6,
+   "humidity_gm3": 13.77,
+   "e_hpa": 18.39,
+   "t_air_k": 289.32,
+   "table": 0.398,
+   "table_plus_continuum": 0.531,
+   "larger_of_two": 0.4,
+   "co2_over_8km": 0.416,
+   "idso_8_14um": 0.561
+  },
+  {
+   "time_utc": "2026-06-12T00:00:00Z",
+   "hour_kst": 9,
+   "humidity_gm3": 11.78,
+   "e_hpa": 16.06,
+   "t_air_k": 295.53,
+   "table": 0.359,
+   "table_plus_continuum": 0.458,
+   "larger_of_two": 0.359,
+   "co2_over_8km": 0.379,
+   "idso_8_14um": 0.437
+  },
+  {
+   "time_utc": "2026-06-12T03:00:00Z",
+   "hour_kst": 12,
+   "humidity_gm3": 11.7,
+   "e_hpa": 16.13,
+   "t_air_k": 298.71,
+   "table": 0.358,
+   "table_plus_continuum": 0.451,
+   "larger_of_two": 0.358,
+   "co2_over_8km": 0.378,
+   "idso_8_14um": 0.418
+  },
+  {
+   "time_utc": "2026-06-12T06:00:00Z",
+   "hour_kst": 15,
+   "humidity_gm3": 11.25,
+   "e_hpa": 15.55,
+   "t_air_k": 299.42,
+   "table": 0.349,
+   "table_plus_continuum": 0.437,
+   "larger_of_two": 0.349,
+   "co2_over_8km": 0.369,
+   "idso_8_14um": 0.402
+  },
+  {
+   "time_utc": "2026-06-12T09:00:00Z",
+   "hour_kst": 18,
+   "humidity_gm3": 10.99,
+   "e_hpa": 15.06,
+   "t_air_k": 297.12,
+   "table": 0.343,
+   "table_plus_continuum": 0.431,
+   "larger_of_two": 0.343,
+   "co2_over_8km": 0.363,
+   "idso_8_14um": 0.404
+  },
+  {
+   "time_utc": "2026-06-12T12:00:00Z",
+   "hour_kst": 21,
+   "humidity_gm3": 12.25,
+   "e_hpa": 16.48,
+   "t_air_k": 291.42,
+   "table": 0.368,
+   "table_plus_continuum": 0.48,
+   "larger_of_two": 0.369,
+   "co2_over_8km": 0.388,
+   "idso_8_14um": 0.479
+  }
+ ]
+}

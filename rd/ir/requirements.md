@@ -235,7 +235,7 @@
 - Context: MWIR·LWIR는 대기 흡수와 경로 방출이 영상 대비를 크게 바꿉니다. 대기 RT 도구는 미정이라(Q-05), 외부 도구 산출 표를 받는 계약으로 설계합니다.
 - Inputs:
     atmosphere.model ∈ {none, homogeneous, table}
-    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000)}
+    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000), diffuse_sun(REQ-041), humidity_source·water_extinction_per_km·reference_humidity_gm3(REQ-042)}
     table: {path: .npz} — 배열 lambda_um [L], view_zenith_deg [V], sun_zenith_deg [Z], tau_view [V,L], path_radiance [Z,V,L] W/(m²·sr·μm), tau_sun [Z,L], sky_irradiance [Z,L] W/(m²·μm); 속성 sensor_alt_m, ground_alt_m, source(도구·버전·대기 모델)
 - Outputs:
     AtmosphereState(frame): tau_v(θ_v) [·,L], L_path(θ_v) [·,L], tau_s [L], E_sky [L] — 분광 격자 λ_j에서
@@ -534,7 +534,7 @@
 - Title: 기상 시계열과 일사 비율·조망 계수로 면별 표면 에너지 수지를 세우고, 1D 다층 전도를 시간 적분해 프레임 시각의 면 온도를 낸다
 - Context: 시각에 따른 IR 영상(Q-01)의 온도는 일주기 열이력이 정합니다. 온도를 입력으로 받는 P0만으로는 시각 변화를 재현할 수 없습니다.
 - Inputs:
-    thermal.weather_path: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2, dlw_wm2(선택)), 시간 오름차순
+    thermal.weather_path: CSV(time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2, dlw_wm2(선택), q_gkg·p_kpa(선택, REQ-042)), 시간 오름차순
     thermal: {dt_s ∈ [10, 900](기본 60), spinup_h ≥ 24(기본 48), convection: {a, b}(기본 2.8, 3.0; 대류만 — 장파 복사는 따로 셈, A14), t_env_mode ∈ {scene_mean, air}(기본 scene_mean)}
     material.thermal: {solar_absorptivity α_s ∈ [0, 1], emissivity_lw ε_lw ∈ [0, 1], layers: [{thickness_m, k_wmk, rho_kgm3, cp_jkgk}], back: {type ∈ {adiabatic, fixed_temp, convective, heat_flux, exposed}, value(s)}, source}
     고정 온도 부품: parts[].temperature_k가 있는 면은 풀지 않고 그 값을 씁니다.
@@ -1341,6 +1341,40 @@
     Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py::test_diffuse_sun_lights_the_swir_shadow
     E2E:         N/A (시연: evidence_pack/ir/p1_chain/diurnal_demo/)
 - Evidence:
+    reports/ir/p1_chain/diurnal_demo.md
+
+### REQ-042 — 균질 대기 소광계수가 프레임 시각 습도를 따름
+- ID: REQ-042
+- Title: atmosphere.homogeneous.humidity_source = weather이면 프레임 시각 날씨의 절대습도로 소광계수의 수증기 몫을 바꿔, 시선 경로와 하늘이 그 시각의 습도를 쓴다
+- Context: 균질 대기의 β는 그날 평균 습도 하나로 만든 표라 하루 내내 같았습니다. 그래서 LWIR 하늘의 천정 방사율이 밤(습함)에도 오후(건조)에도 0.37이었습니다(reports/ir/p1_chain/sky_sensitivity.md). 열 모델은 이미 시간별 날씨를 씁니다.
+- Inputs:
+    atmosphere.homogeneous.humidity_source ∈ {none, weather}(선택, 없으면 none)
+    atmosphere.homogeneous.water_extinction_per_km: float ∈ [0, 10] 또는 {lambda_um[], value[]}, 수증기 1 g/m³당 소광계수 1/km(weather일 때 필수)
+    atmosphere.homogeneous.reference_humidity_gm3: float ∈ (0, 60] g/m³, extinction_per_km을 만든 습도(weather일 때 필수)
+    thermal.weather_path의 q_gkg(비습 g/kg, [0, 40])·p_kpa(기압 kPa, [50, 110])·t_air_k를 프레임 시각에 선형 보간
+- Outputs:
+    ρ_w = 216.7·e/T, e = p·q/(0.622 + 0.378·q)(hPa, q는 kg/kg), β_frame(λ) = max(0, β_ref(λ) + k_w(λ)·(ρ_w − ρ_ref)). 이 β가 그 프레임의 τ_v, L_path, τ_s, E_sky에 모두 쓰임
+    메타데이터 atmosphere_source에 humidity_source: weather, 프레임별 humidity_gm3, reference_humidity_gm3, water_extinction_per_m
+- Constraints:
+    β를 습도에 대해 선형으로 바꿉니다. LWIR 수증기 표(Passman–Larmore)는 원래 수증기량에 선형이고, SWIR·MWIR(Leckner형)은 기준 습도에서 선형화한 값입니다. 수증기 연속 흡수(습도²에 비례)는 더하지 않습니다. 표의 10–10.5 µm 흡수가 그날 습도의 연속 흡수 식(NASA TP 1357 식 10–11) 값과 같은 크기여서 이미 들어 있는 것으로 보고, 더하면 두 번 세기 때문입니다. 다른 기체와 에어로졸 몫은 그대로입니다. 두 키를 humidity_source = weather 없이 주면 ConfigError(conflicting_fields), weather인데 둘 중 하나나 thermal.weather_path가 없으면 ConfigError(missing_required), 날씨 파일에 q_gkg·p_kpa 열이 없으면 실행 때 ConfigError(thermal.weather_path, missing_required). 표가 센서 격자를 덮지 않으면 ConfigError(table_coverage). 주지 않으면 이전과 같고 config 해시도 같습니다.
+- Acceptance Criteria:
+    Given T 300 K, q 10 g/kg, p 100 kPa,
+    When  절대습도를 구하면,
+    Then  216.7·e/T(e = 10·p·q/(0.622 + 0.378·q))와 1e-12 상대 안에서 같고 11.54 ± 0.01 g/m³이다.
+    Given LW 격자, β_ref 2e-4 /m, k_w 1.0e-5–1.4e-5 /m/(g/m³), ρ_ref 12 g/m³,
+    When  프레임 습도 12, 18 g/m³로 대기 상태를 만들면,
+    Then  12는 humidity_source 없는 상태와 비트 단위로 같고, 18은 β_ref + 6·k_w로 만든 상태와 1e-12 상대 안에서 같으며 E_sky가 크고 τ_v가 작다. β_ref − k_w·ρ_ref < 0이면 β = 0(E_sky 0, τ_v 1)이다.
+    Given LW P1 장면, 밤(03시)이 오후(15시)보다 3 g/m³ 넘게 습한 날씨, ρ_ref = 밤 프레임 습도,
+    When  humidity_source = weather로 실행하면,
+    Then  밤 프레임은 humidity_source 없는 실행과 비트 단위로 같고, 오후 프레임은 그 프레임의 β로 고정한 실행과 1e-9 상대 안에서 같으며, q_gkg 열이 없는 날씨는 ConfigError다.
+- Tests:
+    Unit:        tests/ir/unit/test_atmosphere_models.py::test_absolute_humidity_from_weather_columns
+    Unit:        tests/ir/unit/test_atmosphere_models.py::test_homogeneous_beta_follows_weather_humidity
+    Unit:        tests/ir/unit/test_ir_config_validation.py::test_humidity_source_rules
+    Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py::test_extinction_follows_weather_humidity
+    E2E:         N/A (시연: evidence_pack/ir/p1_chain/diurnal_demo/)
+- Evidence:
+    reports/ir/p1_chain/sky_sensitivity.md
     reports/ir/p1_chain/diurnal_demo.md
 
 ---

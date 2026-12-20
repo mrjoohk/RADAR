@@ -334,3 +334,39 @@ def test_air_temperature_source_rules():
         with pytest.raises(ConfigError) as ei:
             run(atm, thermal)
         assert _rule(ei) == expected, expected
+
+
+def test_humidity_source_rules():
+    """REQ-042: humidity_source = weather needs the weather file, the water extinction table and the reference
+    humidity; those two keys without it conflict; the default (absent) behaves as before."""
+    def hom(**kw):
+        return {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.2, "t_air_k": 288.0, **kw}}
+
+    def run(atm, thermal=True):
+        def mutate(c):
+            c["atmosphere"] = atm
+            if thermal:
+                c["thermal"] = {"weather_path": "w.csv"}
+        return _rules(mutate)
+
+    water = {"water_extinction_per_km": 0.012, "reference_humidity_gm3": 12.4}
+    assert run(hom(humidity_source="weather", **water)) == "P1"
+    assert run(hom(humidity_source="none"), thermal=False) == "P0"
+    key = "atmosphere.homogeneous."
+    for atm, thermal, expected in (
+            (hom(humidity_source="weather", **water), False, ("thermal.weather_path", "missing_required")),
+            (hom(humidity_source="weather", reference_humidity_gm3=12.4), True,
+             (key + "water_extinction_per_km", "missing_required")),
+            (hom(humidity_source="weather", water_extinction_per_km=0.012), True,
+             (key + "reference_humidity_gm3", "missing_required")),
+            (hom(**water), True, (key + "water_extinction_per_km", "conflicting_fields")),
+            (hom(humidity_source="none", reference_humidity_gm3=12.4), True,
+             (key + "reference_humidity_gm3", "conflicting_fields")),
+            (hom(humidity_source="weather", water_extinction_per_km=-0.01, reference_humidity_gm3=12.4), True,
+             (key + "water_extinction_per_km", "out_of_range")),
+            (hom(humidity_source="weather", water_extinction_per_km=0.012, reference_humidity_gm3=0.0), True,
+             (key + "reference_humidity_gm3", "out_of_range")),
+            (hom(humidity_source="radiosonde"), True, (key + "humidity_source", "invalid_choice"))):
+        with pytest.raises(ConfigError) as ei:
+            run(atm, thermal)
+        assert _rule(ei) == expected, expected

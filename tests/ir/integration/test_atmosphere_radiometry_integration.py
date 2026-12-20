@@ -145,3 +145,62 @@ def test_diffuse_sun_lights_the_swir_shadow(tmp_path):
           f"{np.median(shade0):.2e}->{np.median(shade1):.3f} ratio {ratio:.4f} n_shade {shade1.size}")
     assert 0.3 * w["dhi_wm2"] / (w["dni_wm2"] + w["dhi_wm2"]) < ratio < 1.5 * w["dhi_wm2"] / w["dni_wm2"], ratio
     assert lit1 > lit0
+
+
+def test_extinction_follows_weather_humidity(tmp_path):
+    """REQ-042: with humidity_source = weather each frame's β is β_ref + k_w·(ρ_frame − ρ_ref), ρ from the weather's
+    q_gkg, p_kpa and t_air_k at the frame time. A frame at the reference humidity equals the plain run bit for bit; the
+    other equals a plain run whose extinction is fixed at that frame's β; a weather file without q_gkg is refused."""
+    import csv
+    import json
+    from datetime import datetime
+
+    from irsim.atmosphere.models import absolute_humidity_gm3
+    from irsim.runner.run import run_ir_scenario
+    from irsim.thermal.model import load_weather
+
+    times = ("2026-06-20T18:00:00Z", "2026-06-21T06:00:00Z")           # 03 h and 15 h local
+
+    def config(name, hom, q_column=True):
+        d = tmp_path / name
+        d.mkdir()
+        cfg = p1_config(d, times=times, background={"material": "gray_0p7", "temperature_k": 300.0})
+        path = Path(cfg["thermal"]["weather_path"])
+        rows = list(csv.DictReader(path.open(encoding="utf-8")))
+        for r in rows:                                                  # humid nights, drier afternoons
+            hour_local = (datetime.fromisoformat(r["time_utc"][:-1]).hour + 9) % 24
+            r["q_gkg"] = f"{12.0 + 3.0 * math.cos(2 * math.pi * (hour_local - 3.0) / 24.0):.4f}"
+            r["p_kpa"] = "100.5"
+        cols = list(rows[0]) if q_column else [c for c in rows[0] if c != "q_gkg"]
+        with path.open("w", encoding="utf-8", newline="") as fh:
+            w = csv.DictWriter(fh, cols, extrasaction="ignore", lineterminator="\n")
+            w.writeheader()
+            w.writerows(rows)
+        cfg["atmosphere"] = {"model": "homogeneous", "homogeneous": {"t_air_k": 293.0, **hom}}
+        return d, cfg
+
+    def run(d, cfg):
+        out = run_ir_scenario(cfg, d / "run", backend="cpu").bundle.output_dir
+        return np.load(out / "radiance_ap.npy"), json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+
+    d, cfg = config("probe", {"extinction_per_km": 0.3})
+    t = [datetime.fromisoformat(x.replace("Z", "+00:00")) for x in times]
+    series = load_weather(cfg["thermal"]["weather_path"], t[0], t[-1])
+    rho = []
+    for x in t:
+        w = series.at((x - series.t0).total_seconds())
+        rho.append(absolute_humidity_gm3(w["t_air_k"], w["q_gkg"], w["p_kpa"]))
+    assert rho[0] - rho[1] > 3.0                                       # the night frame is clearly wetter
+    k_w = 0.02
+    hum = {"extinction_per_km": 0.3, "humidity_source": "weather", "water_extinction_per_km": k_w,
+           "reference_humidity_gm3": rho[0]}
+    rad, meta = run(*config("hum", hum))
+    src = meta["atmosphere_source"]
+    assert src["humidity_source"] == "weather" and src["humidity_gm3"] == pytest.approx(rho, rel=1e-12)
+    plain, _ = run(d, cfg)
+    assert np.array_equal(rad[0], plain[0]) and not np.array_equal(rad[1], plain[1])
+    fixed, _ = run(*config("fixed", {"extinction_per_km": 0.3 + k_w * (rho[1] - rho[0])}))
+    np.testing.assert_allclose(rad[1], fixed[1], rtol=1e-9)
+    with pytest.raises(ConfigError) as ei:
+        run(*config("noq", hum, q_column=False))
+    assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"

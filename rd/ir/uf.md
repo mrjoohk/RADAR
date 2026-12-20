@@ -18,7 +18,7 @@
 | sensor.detector (photon) | qe (스칼라) 또는 qe_table{lambda_um[], value[]}, t_int_s, well_e, read_noise_e, dark_current_eps, adc_bits, fpn_gain_pct (0), fpn_offset_e (0), dead_fraction (0) |
 | sensor.detector (bolometer) | absorptance (스칼라) 또는 absorptance_table, netd_mk, netd_ref_k (300), dn_per_k, adc_bits, fpn_gain_pct (0), fpn_offset_dn (0), dead_fraction (0) |
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
-| atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000), diffuse_sun ∈ {none, weather} (none, REQ-041)}; table{path} |
+| atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000), diffuse_sun ∈ {none, weather} (none, REQ-041), humidity_source ∈ {none, weather} (없음 = none, REQ-042), water_extinction_per_km 스칼라 \| {lambda_um[], value[]} (1 g/m³당, weather일 때 필수), reference_humidity_gm3 ((0, 60], weather일 때 필수)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
 | thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), mean_reset (true, REQ-039), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (2.8), b (3.0); 대류만, A14}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
 
@@ -102,10 +102,12 @@
     - t_int_s > 프레임 간격: ConfigError(key="sensor.detector.t_int_s", violated_rule="out_of_range")
     - sun_samples_per_facet이 제곱수가 아님(예: 10): ConfigError(key="thermal.sun_samples_per_facet", violated_rule="out_of_range")
     - atmosphere.model = table인데 path 없음: ConfigError("missing_required")
+    - humidity_source = weather인데 weather_path·water_extinction_per_km·reference_humidity_gm3 중 하나 없음: ConfigError("missing_required"). 뒤의 두 키를 weather 없이 줌: ConfigError("conflicting_fields")(REQ-042)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_ir_config_validation.py::test_key_combination_rules
+      - tests/ir/unit/test_ir_config_validation.py::test_humidity_source_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1169,11 +1171,11 @@
 - Goal: (P1) 기상 CSV를 읽고 필요한 시간 구간을 덮는지 검사한다
 - I/O Contract:
     Input:
-      - path: pathlib.Path(CSV 머리글 time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2[, dlw_wm2]), t_start, t_end: datetime UTC
+      - path: pathlib.Path(CSV 머리글 time_utc, t_air_k, wind_mps, dni_wm2, dhi_wm2[, dlw_wm2][, q_gkg, p_kpa]), t_start, t_end: datetime UTC
     Output:
-      - weather: WeatherSeries(t_s float64 [Nw](t_start 기준 초), t_air_k, wind_mps, dni_wm2, dhi_wm2 float64 [Nw], dlw_wm2 float64 [Nw] | None), at(t_s) → 선형 보간 값
+      - weather: WeatherSeries(t_s float64 [Nw](t_start 기준 초), t_air_k, wind_mps, dni_wm2, dhi_wm2 float64 [Nw], dlw_wm2 float64 [Nw] | None, q_gkg·p_kpa float64 [Nw](있을 때, REQ-042)), at(t_s) → 선형 보간 값
 - Algorithm Summary:
-    CSV를 파싱해 열 존재·단위 범위를 검사합니다(t_air 200–330 K, 바람 0–60 m/s, 복사 0–1500 W/m², dlw 50–600 W/m²). 시각 오름차순과 [t_start, t_end] 피복을 확인하고, 질의는 시간 선형 보간입니다.
+    CSV를 파싱해 열 존재·단위 범위를 검사합니다(t_air 200–330 K, 바람 0–60 m/s, 복사 0–1500 W/m², dlw 50–600 W/m², q 0–40 g/kg, p 50–110 kPa). 시각 오름차순과 [t_start, t_end] 피복을 확인하고, 질의는 시간 선형 보간입니다.
 - Edge Cases:
     - 필수 열 누락: ConfigError(key="thermal.weather_path", violated_rule="missing_required")
     - 시각 비오름차순·중복: ConfigError("non_monotonic")
@@ -1532,28 +1534,32 @@
 - Goal: atmosphere 절에 따라 대기 모델을 만들고 피복·고도 검사와 출처 정리를 한다
 - I/O Contract:
     Input:
-      - atmosphere: 정규화 절, grid: SpectralGrid, h_sensor_m: float(프레임 평균 고도), theta_v_range: (float, float), sun_zenith_range: (float, float)(프레임들), t_air_frames: 프레임별 기온 K(t_air_source = weather일 때), dhi_frames: 프레임별 날씨 DHI W/m²(diffuse_sun = weather일 때, REQ-041)
+      - atmosphere: 정규화 절, grid: SpectralGrid, h_sensor_m: float(프레임 평균 고도), theta_v_range: (float, float), sun_zenith_range: (float, float)(프레임들), t_air_frames: 프레임별 기온 K(t_air_source = weather일 때), dhi_frames: 프레임별 날씨 DHI W/m²(diffuse_sun = weather일 때, REQ-041), humidity_frames: 프레임별 날씨 절대습도 g/m³(humidity_source = weather일 때, REQ-042; 실행기가 q_gkg·p_kpa·t_air_k로 ρ_w = 216.7·e/T를 구함)
     Output:
       - model: AtmosphereModel(kind, source dict, frame_state(sun, h_sensor_m, frame = 0) → AtmosphereState)
 - Algorithm Summary:
-    none은 상수 상태(τ = 1, 0)이고, homogeneous는 UF-06-03을 감쌉니다(t_air_source = weather이면 그 프레임의 기온을 넣음). table은 UF-06-01 → 02를 한 번 하고, θ_v 범위·태양 위 프레임의 θ_s 범위 피복을 검사한 뒤 UF-06-04를 감쌉니다.
+    none은 상수 상태(τ = 1, 0)이고, homogeneous는 UF-06-03을 감쌉니다(t_air_source = weather이면 그 프레임의 기온을 넣음. humidity_source = weather이면 β = max(0, β_ref + k_w·(ρ_frame − ρ_ref))를 넣음, REQ-042). table은 UF-06-01 → 02를 한 번 하고, θ_v 범위·태양 위 프레임의 θ_s 범위 피복을 검사한 뒤 UF-06-04를 감쌉니다.
     |sensor_alt_m − h_sensor|/h_sensor > 0.05면 경고 ATMOSPHERE_ALTITUDE_MISMATCH입니다. source는 none·homogeneous면 {"model": kind, 매개변수}, table이면 파일 속성과 sha256입니다.
 - Edge Cases:
     - θ_v 범위 미피복: ConfigError("table_coverage")
     - 야간 프레임(solar.enabled = false 포함)이 하나라도 있음: 표의 최대 θ_s 행 ≥ 90°인지 검사, 아니면 ConfigError("table_coverage")(야간 행 없음). 모든 프레임이 야간이면 태양 위 피복 검사는 생략
     - t_air_source = weather인데 t_air_frames 없음: ConfigError("missing_required")
     - diffuse_sun = weather인데 dhi_frames 없음: ConfigError(key="thermal.weather_path", "missing_required"). 태양 아래 프레임은 DHI를 더하지 않음
+    - humidity_source = weather인데 humidity_frames 없음(또는 날씨에 q_gkg·p_kpa 열 없음): ConfigError(key="thermal.weather_path", "missing_required"). 수증기 표가 격자 미피복: ConfigError("table_coverage"). ρ_frame = ρ_ref이면 β_ref 그대로(비트 동일), β < 0은 0으로 자름
     - 하위 UF 예외: 전파
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
       - tests/ir/unit/test_atmosphere_models.py::test_build_model_dispatch_and_warnings
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_air_temperature_per_frame
+      - tests/ir/unit/test_atmosphere_models.py::test_absolute_humidity_from_weather_columns
+      - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_beta_follows_weather_humidity
     Chain Verification:
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_air_temperature_follows_weather
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_table_coverage_and_altitude_warning
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_isothermal_blackbody_through_chain
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_diffuse_sun_lights_the_swir_shadow
+      - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_extinction_follows_weather_humidity
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---
