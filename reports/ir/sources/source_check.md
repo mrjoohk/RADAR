@@ -1,7 +1,7 @@
 # 식 출처 대조: 태양 위치, 굴절, 적위 기준, 대류 계수, 하늘 장파
 
-Date: 2026-12-19
-관련: A10, A14, REQ-004, UF-03-01 solar_position, UF-10-06 evaluate_solar, UF-05-02 열 강제력
+Date: 2026-12-19 (2026-12-20 NREL 원문, Swinbank 초록, Idso 식의 천정 해석 추가)
+관련: A10, A14, REQ-004, REQ-043, UF-03-01 solar_position, UF-10-06 evaluate_solar, UF-05-02 열 강제력
 자료: `evidence_pack/ir/source_check/` (`check_solar.py`, `solar_check.json`)
 
 ## 목적
@@ -17,11 +17,11 @@ Date: 2026-12-19
 | Michalsky(1988) 상수 | sunae.f(Michalsky·Wiscombe 수정판 Fortran) | 모든 상수 일치. 방위각 꼴이 달라 수치로 비교 → 차 1e-10° | 2차 확인 |
 | 남반구 방위 문제 | sunae.f, solposx 문서 | atan2 꼴이라 해당 없음. 수치 비교로 확인 | 확인 |
 | Sæmundsson 굴절 | Wikipedia "Atmospheric refraction"(Meeus 1991 인용) | 상수 1.02, 10.3, 5.11과 보정 인자 일치 | 2차 확인 |
-| NREL SPA 예제 | pvlib `tests/test_spa.py` | 입력과 천정각 50.11162°, 방위각 194.340241° 일치 | 2차 확인 |
+| NREL SPA 예제 | NREL/TP-560-34302(2008 개정) A.5절·표 A5.1, pvlib `tests/test_spa.py` | 입력과 천정각 50.11162°, 방위각 194.34024°(pvlib 194.340241°) 일치. 기준 상태를 validated로 바꿈(2026-12-20) | 원문 확인 |
 | Spencer(1971) 적위 | 논문 재수록(Sundial 메일링 리스트, 1998) | 계수 일치. **하루 기준(d = 0의 시각)이 달랐음 → 고침** | 재수록 확인 |
 | McAdams h = 5.7 + 3.8·V | 검색 요약(건물 에너지 검토 논문, Palyvos 2008 표) | 꼴과 계수 일치. 같은 표가 2.8 + 3.0·V를 "복사를 뺀 개정값"으로 적음 → 복사 포함 합계 계수. **기본값을 2.8 + 3.0·V로 바꿈**(2026-12-19) | 2차 확인 |
-| Swinbank(1963) | 검색 요약만 | 5.31×10⁻¹³·T⁶ W/m²(= 5.31×10⁻¹⁴ mW/cm²). 초록 본문은 읽지 못함 | 미확인 |
-| Idso 8–14 µm 식의 뜻 | Buckley 외 1999(arXiv astro-ph/9810496, 4.2절 식 3) | 천정 방사율(반구 아님), e는 mb. kPa 꼴은 계수 2.98×10⁻⁶. 같은 논문의 영국 수정식(식 4)은 글("약 10 % 낮춤")과 계산 결과가 맞지 않아 쓰지 않음(2026-12-20) | 2차 확인 |
+| Swinbank(1963) | 초록(OpenAlex에 실린 출판사 초록, 2026-12-20) | R = 5.31×10⁻¹⁴·T⁶ mW·cm⁻²(= 5.31×10⁻¹³·T⁶ W/m²), 확률 오차 0.5 mW·cm⁻² 미만 | 초록 확인 |
+| Idso 8–14 µm 식의 뜻 | Buckley 외 1999(arXiv astro-ph/9810496, 4.2절 식 3), Flerchinger 외 2009 표 2(Kimball 1982 꼴), Idso 1981 초록 | 천정 방사율(반구 아님), e는 mb. kPa 꼴은 계수 2.98×10⁻⁶(Flerchinger 표에서 확인). Kimball 꼴은 이 값을 ε8z로 적고 반구 창 투과율을 1 − ε8z·(1.4 − 0.4·ε8z)로 바꿔 씀 → 천정 값으로 쓰는 것과 맞음. 초록은 천정·반구를 밝히지 않음. 같은 논문의 영국 수정식(식 4)은 글("약 10 % 낮춤")과 계산 결과가 맞지 않아 쓰지 않음(2026-12-20) | 2차 확인 |
 | 수증기 연속 흡수(8–14 µm) | NASA TP 1357(1979) 18쪽 식 10–11(McClatchey & D'Agati 인용) | C_s = (4.18 + 5578·e^{−7.87×10⁻³ν})·e^{1800(1/T − 1/296)}, C_N = 0.002·C_s, (pr-cm)⁻¹·atm⁻¹. 그날 습도에서 Passman–Larmore 표의 10–10.5 µm 흡수와 같은 크기 → 표에 이미 들어 있다고 보고 **더하지 않음**(2026-12-19) | 2차 확인 |
 
 ## 1. Michalsky(1988) 태양 위치 (A10, UF-03-01)
@@ -83,8 +83,12 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 ## 3. NREL SPA 예제 (REQ-004)
 
 **대조 자료**
-- NREL 보고서(NREL/TP-560-34302)를 받으려 했지만, `midcdmz.nrel.gov`와 `www.nrel.gov` 모두 이름 풀이가 되지 않았습니다.
-- 대신 pvlib의 `tests/test_spa.py`를 읽었습니다. 그 파일은 출처를 따로 적지 않지만, 보고서 예제와 같은 입력을 씁니다.
+- 2026-12-19에는 NREL 보고서(NREL/TP-560-34302)를 받으려 했지만, `midcdmz.nrel.gov`와 `www.nrel.gov` 모두 이름 풀이가 되지 않았습니다. 그래서 pvlib의 `tests/test_spa.py`를 읽었습니다. 그 파일은 출처를 따로 적지 않지만, 보고서 예제와 같은 입력을 씁니다.
+- 2026-12-20 보고서를 `docs.nlr.gov`에서 열어 A.5절과 표 A5.1을 PDF 글자층으로 읽었습니다(2008년 1월 개정판, 40쪽).
+  - 입력: 2003-10-17 12:30:30 LST, TZ −7 h, 경도 −105.1786°, 위도 39.742476°, 기압 820 mbar, 고도 1830.14 m, 기온 11 °C, ΔT 67 s. pvlib과 같습니다.
+  - 표 A5.1: JD 2452930.312847, 지구중심 적위 −9.31434°, 위상 천정각 50.11162°, 위상 방위각 194.34024°, 경사면 입사각 25.18700°.
+  - 원문은 방위각을 소수 5자리(194.34024°)로 적습니다. pvlib의 194.340241°는 그 자릿수까지 같습니다. 그리스 문자 기호는 글자층에서 빠져, 값의 뜻은 표 순서와 본문 정의로 맞췄습니다.
+- 이로써 `solar_reference.REFERENCE_CASES`의 SPA 예제 상태를 validated로 바꿨습니다. 하지·동지 사례(Spencer 기준)는 unvalidated로 둡니다.
 
 **예제 값(pvlib)**
 - 입력
@@ -154,8 +158,8 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 ## 6. Swinbank(1963) 하늘 장파 (A14)
 
 **대조 자료**
-- 출판사(Wiley)는 403을 냈습니다. 초록을 싣는 다른 사이트들도 비어 있거나 403이었습니다.
-- 검색 결과 요약에 따르면 초록은 5.31×10⁻¹⁴·T⁶ mW·cm⁻²(T in K)로 적고, 이는 5.31×10⁻¹³·T⁶ W·m⁻²와 같습니다. 오차는 0.5 mW·cm⁻²(5 W·m⁻²) 미만입니다. 이 값은 요약을 거친 것이고, 초록 본문을 직접 읽지는 않았습니다.
+- 출판사(Wiley)는 403을 냈고, 2026-12-20 브라우저로 열었을 때는 봇 확인 화면이 나와 더 진행하지 않았습니다.
+- 2026-12-20 OpenAlex(공개 서지 DB)에 실린 출판사 초록을 읽었습니다. 초록은 R = 5.31×10⁻¹⁴·T⁶ mW·cm⁻²(T in K)로 적고, 이는 5.31×10⁻¹³·T⁶ W·m⁻²와 같습니다. 확률 오차는 0.5 mW·cm⁻²(5 W·m⁻²) 미만입니다. 같은 초록은 σT⁴에 대한 선형 회귀식도 적지만, 그 식의 계수는 글자 변환에서 깨져 읽지 못했습니다(irsim은 쓰지 않음).
 
 **irsim:** `SWINBANK = 5.31e-13`이고 T_air⁶에 곱합니다. 요약과 같은 값입니다. 이 식은 기상 자료에 하늘 장파 열이 없을 때만 쓰이고, 그때는 경고 `SKY_LW_ESTIMATED`가 남습니다.
 
@@ -169,6 +173,18 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
   - C_N(ν, T) = 0.002·C_s(ν, T), 단위 (pr-cm)⁻¹·atm⁻¹. 흡수 계수는 (C_s·p + C_N·P)·w입니다(같은 쪽 앞 문단의 C = C_s·p + C_B·P 꼴).
 
 **irsim:** 식을 코드에 넣지 않았습니다. 대조 스크립트(`evidence_pack/ir/sky_sensitivity/continuum_check.py`)에서만 씁니다. 그날 습도(16.8 hPa)에서 1 pr-cm당 연속 흡수는 10 µm 0.12, 10.5 µm 0.14이고, Passman–Larmore 표는 0.12, 0.12입니다. 표에 이미 들어 있다고 보고 더하지 않았습니다(두 번 세지 않도록). 표가 어떤 측정·계산에서 왔는지는 원문을 읽지 못해 확인하지 않았습니다.
+
+## 8. Idso(1981) 8–14 µm 식 (REQ-043, `reports/ir/p1_chain/sky_sensitivity.md`)
+
+**대조 자료**
+- 원 논문(Water Resources Research 17, 295–304)은 열리는 사본을 찾지 못했습니다.
+- 초록(OpenAlex): 피닉스에서 전 파장 하늘 열복사와 그중 8–14 µm, 10.5–12.5 µm 몫, 지면 기온과 수증기압을 쟀고, 수증기에 따른 방사율 변화를 물 이량체로 설명해 8–14 µm, 10.5–12.5 µm, 전 파장의 실효 방사율 식(식 15–17)을 냈다고 적습니다. 천정 값인지 반구 값인지는 적지 않습니다.
+- Flerchinger 외 2009(Water Resources Research 45, W03423, UTS 저장소 사본) 표 2의 Kimball 외 1982 구름 보정:
+  - ε8z = 0.24 + 2.98×10⁻⁶·e_o²·exp(3000/T_o), e_o는 kPa, T_o는 K. irsim 대조식의 mb 꼴(2.98×10⁻⁸)과 같은 식입니다.
+  - 창 투과율 τ8 = 1 − ε8z·(1.4 − 0.4·ε8z). 반구로 받는 구름 몫에 쓰는 값이라, ε8z를 천정 값으로 보고 반구로 바꾸는 꼴입니다. 글에는 z의 뜻이 적혀 있지 않아 이것은 해석입니다.
+- 결론: Buckley 외 1999의 "천정" 기술과 Kimball 꼴이 서로 맞습니다. 앞의 비교(모델 천정 방사율 대 Idso) 방식은 그대로 둡니다.
+
+**곁에서 본 것:** Kimball의 환산으로 모델 천정 방사율(밤 0.42)을 반구로 바꾸면 0.51입니다. 모델의 반구 값은 파장마다 확산 인자 1.66을 써서 0.58입니다. 파장별 환산과 띠 평균 경험식의 차로 보이지만, 나눠 재지 않았습니다.
 
 ## 바꾼 것
 
@@ -193,12 +209,13 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 ## 남은 것
 
 다음 원문은 열리는 환경에서 읽어야 합니다.
-- Michalsky(1988) 본문과 정오표
-- NREL/TP-560-34302 표 A5.1
-- Meeus(1991) 16장
-- McAdams(1954), Watmuff 외(1977), 또는 Duffie & Beckman 3.15절. 복사를 뺀 개정값과 그 귀속을 원문으로 확인해야 합니다.
-- Swinbank(1963) 초록
-- Roberts, Selby, Biberman(1976)과 Passman & Larmore(1956). 연속 흡수가 표에 들어 있는지 원문으로 확인해야 합니다.
+- Michalsky(1988) 본문과 정오표(OpenAlex에도 초록 없음)
+- Meeus(1991) 16장(책)
+- McAdams(1954), Watmuff 외(1977), 또는 Duffie & Beckman 3.15절. 복사를 뺀 개정값과 그 귀속을 원문으로 확인해야 합니다. Watmuff 외는 학술 DB에서 찾지 못했습니다.
+- Roberts, Selby, Biberman(1976): DTIC가 2026-12-20에도 점검 중이었습니다(HTML판 ADA025377이 있음).
+- Passman & Larmore(1956): RAND 저자 목록에 없고 사본을 찾지 못했습니다. 연속 흡수가 표에 들어 있는지는 여전히 원문으로 확인해야 합니다.
+- Idso(1981) 본문: 초록만 읽었습니다.
+- 2026-12-20 확인을 마친 것: NREL 표 A5.1(원문), Swinbank 초록, Idso 식의 천정 해석(2차 출처 둘)
 
 ## 출처
 
@@ -209,7 +226,10 @@ sunae.f의 주석도 GMST에서 hour를 항성시로 바꾸지 않는다고 적�
 - pvlib SPA 시험: https://raw.githubusercontent.com/pvlib/pvlib-python/main/tests/test_spa.py
 - Spencer(1971) 재수록: https://www.mail-archive.com/sundial@uni-koeln.de/msg01050.html
 - pvlib declination_spencer71 문서: https://pvlib-python.readthedocs.io/en/stable/reference/generated/pvlib.solarposition.declination_spencer71.html
-- Swinbank(1963) DOI(열리지 않음): https://doi.org/10.1002/qj.49708938105
+- Swinbank(1963) DOI(봇 확인으로 열리지 않음): https://doi.org/10.1002/qj.49708938105 , 초록: https://api.openalex.org/works/doi:10.1002/qj.49708938105
+- NREL/TP-560-34302(2008 개정): https://docs.nlr.gov/docs/fy08osti/34302.pdf
+- Idso(1981) 초록: https://api.openalex.org/works/doi:10.1029/WR017i002p00295
+- Flerchinger 외(2009) 사본: https://opus.lib.uts.edu.au/bitstream/10453/12351/1/2008006445OK.pdf
 - Palyvos(2008) 리뷰 사본(본문 열리지 않음, 표 내용은 검색 요약): https://www.scribd.com/document/367609908/palyvos2008-pdf
 - NASA TP 1357(1979), 18쪽: https://ntrs.nasa.gov/citations/19790005436
 - Roberts, Selby, Biberman(1976) 초록: https://opg.optica.org/abstract.cfm?URI=ao-15-9-2085

@@ -1,7 +1,7 @@
 """UF-03-01 solar_position (IR:REQ-004).
 
-The NREL SPA example values match pvlib tests/test_spa.py (a secondary copy of the report's example;
-reports/ir/sources/source_check.md).
+The NREL SPA example values are those of the report's Table A5.1 (NREL/TP-560-34302, revised 2008), read in the
+report on 2026-12-20; pvlib tests/test_spa.py carries the same values (reports/ir/sources/source_check.md).
 """
 from __future__ import annotations
 

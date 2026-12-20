@@ -141,7 +141,7 @@ def test_solar_reference_cases_structure():
         return math.degrees(s.zenith_rad), math.degrees(s.azimuth_rad)
     res = evaluate_solar(sun_fn, solstices=(("2026-06-21", 36.0),))
     assert [r["case"] for r in res] == ["nrel_spa_example", "noon_2026-06-21_lat36"]
-    assert all(r["pass"] for r in res) and res[0]["status"] == "unvalidated" == REFERENCE_CASES[0]["status"]
+    assert all(r["pass"] for r in res) and res[0]["status"] == "validated" == REFERENCE_CASES[0]["status"]
     high = [{**REFERENCE_CASES[0], "case": "low_sun", "zenith_ref": 85.0}]
     assert evaluate_solar(sun_fn, cases=high, solstices=())[0]["pass"] is None
     with pytest.raises(EvaluationError) as ei:

@@ -31,12 +31,13 @@ def spencer_declination_rad(t_utc: datetime) -> float:
 
 
 # ------------------------------------------------------------------ UF-10-06
-# NREL SPA report example. Inputs and outputs match pvlib tests/test_spa.py (a secondary copy); the report
-# itself was not reachable, so the status stays unvalidated (reports/ir/sources/source_check.md).
+# NREL SPA report example: NREL/TP-560-34302 (revised 2008), section A.5 and Table A5.1, read in the report itself
+# (zenith 50.11162°, azimuth 194.34024° there; pvlib tests/test_spa.py carries 194.340241°, the same to the printed
+# digits). Validated against the original on 2026-12-20 (reports/ir/sources/source_check.md).
 REFERENCE_CASES = (
     {"case": "nrel_spa_example", "t_utc": "2003-10-17T19:30:30+00:00", "lat_deg": 39.742476, "lon_deg": -105.1786,
      "h_m": 1830.14, "p_hpa": 820.0, "t_c": 11.0, "zenith_ref": 50.11162, "azimuth_ref": 194.340241,
-     "status": "unvalidated", "source": "NREL SPA report example as reproduced in pvlib tests/test_spa.py"},
+     "status": "validated", "source": "NREL/TP-560-34302 (rev. 2008) Table A5.1"},
 )
 SOLSTICE_CASES = tuple((day, lat) for day in ("2026-06-21", "2026-12-21") for lat in (0.0, 36.0, 60.0))
 

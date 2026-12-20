@@ -6,7 +6,8 @@ Usage: python check_solar.py <out.json>
    Michalsky and Wiscombe, https://kcg.chpc.utah.edu/radiant/sunae.f), 20,000 random times 1950–2050 and
    latitudes −89…89°, refraction off. The constants (mean longitude, anomaly, ecliptic longitude, obliquity,
    GMST, Earth–Sun distance) were compared by reading; this checks the remaining formula difference.
-2. NREL SPA example (inputs and outputs as in pvlib tests/test_spa.py; the NREL report host was unreachable).
+2. NREL SPA example (inputs and outputs as in pvlib tests/test_spa.py; the NREL report host was unreachable on
+   2026-12-19. On 2026-12-20 the same values were read in the report's Table A5.1, NREL/TP-560-34302 rev. 2008).
 3. Spencer (1971) declination against the Michalsky declination, hourly over 2024–2027, for the day number d
    counted from 0 h on 1 January (the reprint's "0 on 1 January") and from 12 h (the convention used before).
 """

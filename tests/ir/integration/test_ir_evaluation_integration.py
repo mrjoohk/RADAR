@@ -39,7 +39,7 @@ def test_metrics_json_from_real_run(tmp_path):
     items = m["items"]
     assert items["brightness"]["pass"] and abs(items["brightness"]["measured"] - 300.0) < 0.01
     assert "outside the image" in items["mtf_edge"]["skipped"]
-    assert items["solar"]["pass"] and items["solar"]["cases"][0]["status"] == "unvalidated"
+    assert items["solar"]["pass"] and items["solar"]["cases"][0]["status"] == "validated"
     assert items["netd"]["n_pixels"] >= 100 and abs(items["netd"]["rel_err"]) < 0.25
     assert "measured" in items["geometry"] or "skipped" in items["geometry"]
     doc = json.loads((tmp_path / "metrics.json").read_text(encoding="utf-8"))

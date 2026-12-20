@@ -171,5 +171,6 @@ if_list 공통 규약의 경고 코드 11개가 모두 발생 UF를 가집니다
   - NREL SPA 예제 값: pvlib 사본과 일치(방위각 194.340241°)
   - Spencer 1971: 재수록본과 계수 일치. 하루 기준을 1월 1일 0시로 고침(UF-10-06)
   - McAdams 대류 계수 5.7 + 3.8·V: 복사를 포함한 합계 계수(Palyvos 2008 표가 2.8 + 3.0·V를 같은 자료에서 복사를 뺀 개정값으로 적음, 검색 요약). 열 모델은 장파를 따로 세므로 기본값을 2.8 + 3.0·V로 바꿈(2026-12-19, 사용자 결정, A14). 코드의 열수지가 복사·대류를 한 번씩만 세는지는 tests/ir/unit/test_surface_energy_balance.py::test_steady_plate_counts_long_wave_and_convection_once로 고정. Swinbank 식: 검색 요약으로만 확인
-  - 남은 원문 대조: Michalsky 본문·정오표, NREL 보고서 표 A5.1, Meeus 16장, McAdams(또는 Duffie & Beckman 3.15절), Swinbank 초록
+  - 2026-12-20 원문 대조: NREL 보고서 표 A5.1(예제 입력·천정각 50.11162°·방위각 194.34024° 일치, 기준 상태 validated), Swinbank 초록(5.31×10⁻¹⁴·T⁶ mW/cm² 일치)
+  - 남은 원문 대조: Michalsky 본문·정오표, Meeus 16장, McAdams(또는 Duffie & Beckman 3.15절)
 - 설계 결정 D-IR1 ~ D-IR8과 감사에서 생긴 설계 선택(`rd/ir/if_list.md` 설계 결정 절)은 2026-12-09 사용자가 승인했습니다.
