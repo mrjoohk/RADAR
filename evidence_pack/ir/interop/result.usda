@@ -3,10 +3,10 @@
     customLayerData = {
         dictionary irsim = {
             double[] color_scale_k = [283.6418151855469, 339.524169921875]
-            string config_hash = "bf7bc84edf0f26302cc4e41a93f6966de37f718bd77123ce671426471bf3c1ac"
+            string config_hash = "518c582ef0ffa6e7ef8abd3c97658e14b5f1e44acc1b9618fc7a994b61f16a28"
             string[] frames_utc = ["2026-06-11T15:00:00Z", "2026-06-12T03:00:00Z"]
             string object = "painted"
-            string run_dir = "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\interop\\usd"
+            string run_dir = "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\co2a\\interop\\usd"
             string[] skipped_prims = []
         }
     }

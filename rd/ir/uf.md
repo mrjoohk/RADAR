@@ -18,7 +18,7 @@
 | sensor.detector (photon) | qe (스칼라) 또는 qe_table{lambda_um[], value[]}, t_int_s, well_e, read_noise_e, dark_current_eps, adc_bits, fpn_gain_pct (0), fpn_offset_e (0), dead_fraction (0) |
 | sensor.detector (bolometer) | absorptance (스칼라) 또는 absorptance_table, netd_mk, netd_ref_k (300), dn_per_k, adc_bits, fpn_gain_pct (0), fpn_offset_dn (0), dead_fraction (0) |
 | render | engine (builtin), shadow_texel_m (= min(gsd_aim_m 두 성분)/(2s)), max_glass_layers (4, [1, 16], REQ-032) |
-| atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000), diffuse_sun ∈ {none, weather} (none, REQ-041), humidity_source ∈ {none, weather} (없음 = none, REQ-042), water_extinction_per_km 스칼라 \| {lambda_um[], value[]} (1 g/m³당, weather일 때 필수), reference_humidity_gm3 ((0, 60], weather일 때 필수)}; table{path} |
+| atmosphere | model ∈ {none, homogeneous, table} (필수, 기본 없음); homogeneous{extinction_per_km 스칼라 \| {lambda_um[], value[]}, t_air_k, t_air_source ∈ {config, weather} (없음 = config), scale_height_m (2000), diffuse_sun ∈ {none, weather} (none, REQ-041), humidity_source ∈ {none, weather} (없음 = none, REQ-042), water_extinction_per_km 스칼라 \| {lambda_um[], value[]} (1 g/m³당, weather일 때 필수), reference_humidity_gm3 ((0, 60], weather일 때 필수), mixed_extinction_per_km 스칼라 \| {lambda_um[], value[]} ([0, 100], 선택, REQ-043), mixed_scale_height_m (> 0, 없음 = 8000, mixed와 함께만)}; table{path} |
 | solar | spectrum{model ∈ {blackbody, table} (blackbody), table_path}, pressure_hpa (1013.25), temp_c (15), enabled (true) |
 | thermal (P1) | weather_path (필수), dt_s (60), spinup_h (48), mean_reset (true, REQ-039), ground_cell_m (0.5), ground_extent_m [xmin, xmax, ymin, ymax] (객체 경계 상자 + 30 m), max_facet_m (1.0), svf_directions (256), sun_samples_per_facet (16, 제곱수), sample_seed (0), convection{a (2.8), b (3.0); 대류만, A14}, t_env_mode ∈ {scene_mean, air} (scene_mean), enclosures [{object (필수), air_changes_per_hour (필수, [0, 100]), h_inside_wm2k (2.5), parts (선택, REQ-037)}] ([], REQ-031) |
 
@@ -103,11 +103,13 @@
     - sun_samples_per_facet이 제곱수가 아님(예: 10): ConfigError(key="thermal.sun_samples_per_facet", violated_rule="out_of_range")
     - atmosphere.model = table인데 path 없음: ConfigError("missing_required")
     - humidity_source = weather인데 weather_path·water_extinction_per_km·reference_humidity_gm3 중 하나 없음: ConfigError("missing_required"). 뒤의 두 키를 weather 없이 줌: ConfigError("conflicting_fields")(REQ-042)
+    - mixed_scale_height_m을 mixed_extinction_per_km 없이 줌: ConfigError("conflicting_fields")(REQ-043)
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
       - tests/ir/unit/test_ir_config_validation.py::test_key_combination_rules
       - tests/ir/unit/test_ir_config_validation.py::test_humidity_source_rules
+      - tests/ir/unit/test_ir_config_validation.py::test_mixed_gas_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1481,14 +1483,16 @@
 - Goal: 균질 등온층 근사로 프레임 대기 상태를 만든다
 - I/O Contract:
     Input:
-      - beta: float64 [L] 1/m(지면 소광계수, config _per_km에서 ×1e-3 변환, 스칼라는 상수 배열), t_air_k: float ∈ [200, 330], H_s: float m > 0, h_sensor_m: float, sun: SunState, grid: SpectralGrid, dhi_wm2: float ≥ 0(기본 0, REQ-041)
+      - beta: float64 [L] 1/m(지면 소광계수, config _per_km에서 ×1e-3 변환, 스칼라는 상수 배열), t_air_k: float ∈ [200, 330], H_s: float m > 0, h_sensor_m: float, sun: SunState, grid: SpectralGrid, dhi_wm2: float ≥ 0(기본 0, REQ-041), beta_mixed: float64 [L] 1/m | None(기본 None, REQ-043), H_m: float m > 0(기본 8000)
     Output:
       - state: AtmosphereState(tau_v(θ_v), l_path(θ_v), tau_s [L], e_sky [L])
 - Algorithm Summary:
     소광계수 β·e^{−z/H_s} 한 연직 분포에서 τ_v(θ) = exp(−β·H_s·(1 − e^{−h_sensor/H_s})/cos θ), L_path = (1 − τ_v)·B_λ(T_air)입니다. τ_s = exp(−β·H_s/cos θ_s)(전층)이고 태양 아래면 0입니다.
     E_sky = π·(1 − exp(−1.66·β·H_s))·B_λ(T_air) + DHI·π·B_λ(λ, 5772 K)/(σ·5772⁴)(REQ-041, 산란 햇빛, 회색 모양)입니다. B는 UF-07-01입니다.
+    beta_mixed가 있으면 β_m·H_m·(1 − e^{−h_sensor/H_m})를 시선 두께에, β_m·H_m을 전층 두께에 더해 같은 식들에 씁니다(REQ-043).
 - Edge Cases:
     - β = 0: τ = 1, L_path = 0, E_sky = 0(none과 같음)
+    - beta_mixed = None: 이전과 비트 단위로 같음. H_m = H_s: β + β_m 하나와 같음(시험)
     - h_sensor ≫ H_s(15 km, H_s 2 km): 시선 광학 두께가 전층 β·H_s/cos θ에 다가가고 넘지 않음(시험)
     - θ_v ≥ 89.9°: IF-01이 거부했으므로 방어적으로 RadiometryError("grazing_view")
     - 태양 천정각 > 89°이고 위에 있음: τ_s 식 그대로(1/cos θ_s 큼)
@@ -1499,6 +1503,7 @@
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_zero_extinction_equals_none
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_high_sensor_bounded_by_column
       - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_diffuse_sun_from_weather_dhi
+      - tests/ir/unit/test_atmosphere_models.py::test_homogeneous_mixed_gas_scale_height
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -1538,7 +1543,7 @@
     Output:
       - model: AtmosphereModel(kind, source dict, frame_state(sun, h_sensor_m, frame = 0) → AtmosphereState)
 - Algorithm Summary:
-    none은 상수 상태(τ = 1, 0)이고, homogeneous는 UF-06-03을 감쌉니다(t_air_source = weather이면 그 프레임의 기온을 넣음. humidity_source = weather이면 β = max(0, β_ref + k_w·(ρ_frame − ρ_ref))를 넣음, REQ-042). table은 UF-06-01 → 02를 한 번 하고, θ_v 범위·태양 위 프레임의 θ_s 범위 피복을 검사한 뒤 UF-06-04를 감쌉니다.
+    none은 상수 상태(τ = 1, 0)이고, homogeneous는 UF-06-03을 감쌉니다(t_air_source = weather이면 그 프레임의 기온을 넣음. humidity_source = weather이면 β = max(0, β_ref + k_w·(ρ_frame − ρ_ref))를 넣음, REQ-042. mixed_extinction_per_km이 있으면 β_m과 H_m을 넣음, REQ-043). table은 UF-06-01 → 02를 한 번 하고, θ_v 범위·태양 위 프레임의 θ_s 범위 피복을 검사한 뒤 UF-06-04를 감쌉니다.
     |sensor_alt_m − h_sensor|/h_sensor > 0.05면 경고 ATMOSPHERE_ALTITUDE_MISMATCH입니다. source는 none·homogeneous면 {"model": kind, 매개변수}, table이면 파일 속성과 sha256입니다.
 - Edge Cases:
     - θ_v 범위 미피복: ConfigError("table_coverage")
@@ -1546,6 +1551,7 @@
     - t_air_source = weather인데 t_air_frames 없음: ConfigError("missing_required")
     - diffuse_sun = weather인데 dhi_frames 없음: ConfigError(key="thermal.weather_path", "missing_required"). 태양 아래 프레임은 DHI를 더하지 않음
     - humidity_source = weather인데 humidity_frames 없음(또는 날씨에 q_gkg·p_kpa 열 없음): ConfigError(key="thermal.weather_path", "missing_required"). 수증기 표가 격자 미피복: ConfigError("table_coverage"). ρ_frame = ρ_ref이면 β_ref 그대로(비트 동일), β < 0은 0으로 자름
+    - mixed 표가 격자 미피복: ConfigError(key="atmosphere.homogeneous.mixed_extinction_per_km", "table_coverage")
     - 하위 UF 예외: 전파
 - Verification Plan:
     Ownership: guard-rail+chain
@@ -1560,6 +1566,7 @@
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_isothermal_blackbody_through_chain
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_diffuse_sun_lights_the_swir_shadow
       - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_extinction_follows_weather_humidity
+      - tests/ir/integration/test_atmosphere_radiometry_integration.py::test_mixed_gas_scale_height_run
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ---

@@ -20,7 +20,7 @@ import yaml
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[3] / "src"))
-from make_demo import EXTINCTION, MATERIALS_DB, REF_HUMIDITY, TIMES, VEHICLES, WATER, WEATHER_CSV  # noqa: E402
+from make_demo import EXTINCTION, MATERIALS_DB, MIXED, MIXED_H_M, REF_HUMIDITY, TIMES, VEHICLES, WATER, WEATHER_CSV  # noqa: E402
 
 H, C, KB, SIGMA = 6.62607015e-34, 299792458.0, 1.380649e-23, 5.670374419e-8
 T_SUN, R_SUN, AU = 5772.0, 6.957e8, 1.495978707e11
@@ -85,12 +85,15 @@ def brightness(band, eps, t, when, t_air, dhi=0.0, rho=REF_HUMIDITY):
     k_w = np.interp(lam * 1e6, WATER[band]["lambda_um"], WATER[band]["value"]) * 1e-3
     beta = np.maximum(0.0, beta + k_w * (rho - REF_HUMIDITY))      # each frame's humidity (REQ-042)
     hs, air = 2000.0, planck(lam, t_air)
-    tau = np.exp(-beta * hs * (1 - math.exp(-568.0 / hs)) / math.cos(math.radians(45.0)))
+    bm = np.interp(lam * 1e6, MIXED[band]["lambda_um"], MIXED[band]["value"]) * 1e-3 if band in MIXED else 0.0
+    col_v = beta * hs * (1 - math.exp(-568.0 / hs)) + bm * MIXED_H_M * (1 - math.exp(-568.0 / MIXED_H_M))
+    col = beta * hs + bm * MIXED_H_M                        # CO2 over its own scale height (REQ-043)
+    tau = np.exp(-col_v / math.cos(math.radians(45.0)))
     zen, au = sun_zenith(utc(when))
     sun = 0.0
     if zen < math.pi / 2:
-        sun = planck(lam, T_SUN) * math.pi * (R_SUN / (au * AU)) ** 2 * np.exp(-beta * hs / math.cos(zen)) * math.cos(zen)
-    sky = math.pi * (1 - np.exp(-1.66 * beta * hs)) * air
+        sun = planck(lam, T_SUN) * math.pi * (R_SUN / (au * AU)) ** 2 * np.exp(-col / math.cos(zen)) * math.cos(zen)
+    sky = math.pi * (1 - np.exp(-1.66 * col)) * air
     if zen < math.pi / 2:                                   # diffuse sunlight: DHI with the sun's spectral shape
         sky = sky + dhi * math.pi * planck(lam, T_SUN) / (SIGMA * T_SUN ** 4)
     target = f(tau * (eps * planck(lam, t) + (1 - eps) / math.pi * (sun + sky)) + (1 - tau) * air)

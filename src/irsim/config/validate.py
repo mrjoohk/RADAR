@@ -419,6 +419,9 @@ def check_ir_key_rules(normalized: Mapping[str, IrConfigValue], has_state_vector
             for k in water_keys:
                 if k in n:
                     raise ConfigError(k, "conflicting_fields", "only with humidity_source = weather")
+        if "atmosphere.homogeneous.mixed_scale_height_m" in n and "atmosphere.homogeneous.mixed_extinction_per_km" not in n:
+            raise ConfigError("atmosphere.homogeneous.mixed_scale_height_m", "conflicting_fields",
+                              "only with mixed_extinction_per_km")                              # REQ-043
     for i, obj in enumerate(n["scene.objects"].value):
         where = f"scene.objects[{i}]"
         if Path(obj["mesh_path"]).suffix.lower() == ".obj":

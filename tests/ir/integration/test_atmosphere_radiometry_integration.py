@@ -147,6 +147,30 @@ def test_diffuse_sun_lights_the_swir_shadow(tmp_path):
     assert lit1 > lit0
 
 
+def test_mixed_gas_scale_height_run(tmp_path):
+    """REQ-043: splitting extinction 0.3/km into 0.2 + a mixed 0.1 with mixed_scale_height_m = scale_height_m gives the
+    same image (1e-9); the default 8 km mixed column changes it and the metadata records both mixed keys."""
+    import json
+
+    from irsim.runner.run import run_ir_scenario
+
+    def run(name, hom):
+        d = tmp_path / name
+        d.mkdir()
+        cfg = p1_config(d, background={"material": "gray_0p7", "temperature_k": 300.0})
+        cfg["atmosphere"] = {"model": "homogeneous", "homogeneous": {"t_air_k": 293.0, **hom}}
+        out = run_ir_scenario(cfg, d / "run", backend="cpu").bundle.output_dir
+        return np.load(out / "radiance_ap.npy"), json.loads((out / "metadata.json").read_text(encoding="utf-8"))
+
+    plain, _ = run("plain", {"extinction_per_km": 0.3})
+    split, _ = run("split", {"extinction_per_km": 0.2, "mixed_extinction_per_km": 0.1, "mixed_scale_height_m": 2000.0})
+    np.testing.assert_allclose(split, plain, rtol=1e-9)
+    tall, meta = run("tall", {"extinction_per_km": 0.2, "mixed_extinction_per_km": 0.1})
+    src = meta["atmosphere_source"]
+    assert src["mixed_scale_height_m"] == 8000.0 and src["mixed_extinction_per_m"] == pytest.approx(1e-4)
+    assert not np.allclose(tall, plain, rtol=1e-6)
+
+
 def test_extinction_follows_weather_humidity(tmp_path):
     """REQ-042: with humidity_source = weather each frame's β is β_ref + k_w·(ρ_frame − ρ_ref), ρ from the weather's
     q_gkg, p_kpa and t_air_k at the frame time. A frame at the reference humidity equals the plain run bit for bit; the

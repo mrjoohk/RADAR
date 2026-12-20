@@ -2,12 +2,12 @@
  "LW0": {
   "armor_olive": {
    "pixels": 11664,
-   "image_mean": 330.97526885190945,
+   "image_mean": 331.011508114871,
    "temperature_mean_k": 338.9195755904921
   },
   "armor_carc383": {
    "pixels": 16136,
-   "image_mean": 325.133284635454,
+   "image_mean": 325.17383105647286,
    "temperature_mean_k": 331.88863306608187
   }
  },

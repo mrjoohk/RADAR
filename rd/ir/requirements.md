@@ -235,7 +235,7 @@
 - Context: MWIR·LWIR는 대기 흡수와 경로 방출이 영상 대비를 크게 바꿉니다. 대기 RT 도구는 미정이라(Q-05), 외부 도구 산출 표를 받는 계약으로 설계합니다.
 - Inputs:
     atmosphere.model ∈ {none, homogeneous, table}
-    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000), diffuse_sun(REQ-041), humidity_source·water_extinction_per_km·reference_humidity_gm3(REQ-042)}
+    homogeneous: {extinction_per_km: float ≥ 0 또는 {lambda_um[], value[]}, t_air_k ∈ [200, 330], t_air_source ∈ {config, weather}(선택, 없으면 config), scale_height_m > 0(기본 2000), diffuse_sun(REQ-041), humidity_source·water_extinction_per_km·reference_humidity_gm3(REQ-042), mixed_extinction_per_km·mixed_scale_height_m(REQ-043)}
     table: {path: .npz} — 배열 lambda_um [L], view_zenith_deg [V], sun_zenith_deg [Z], tau_view [V,L], path_radiance [Z,V,L] W/(m²·sr·μm), tau_sun [Z,L], sky_irradiance [Z,L] W/(m²·μm); 속성 sensor_alt_m, ground_alt_m, source(도구·버전·대기 모델)
 - Outputs:
     AtmosphereState(frame): tau_v(θ_v) [·,L], L_path(θ_v) [·,L], tau_s [L], E_sky [L] — 분광 격자 λ_j에서
@@ -1373,6 +1373,39 @@
     Unit:        tests/ir/unit/test_ir_config_validation.py::test_humidity_source_rules
     Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py::test_extinction_follows_weather_humidity
     E2E:         N/A (시연: evidence_pack/ir/p1_chain/diurnal_demo/)
+- Evidence:
+    reports/ir/p1_chain/sky_sensitivity.md
+    reports/ir/p1_chain/diurnal_demo.md
+
+---
+
+### REQ-043 — 고루 섞인 기체(CO₂)의 따로 둔 고도 척도
+- ID: REQ-043
+- Title: atmosphere.homogeneous.mixed_extinction_per_km를 주면 그 소광계수를 고유 고도 척도 mixed_scale_height_m(기본 8000 m)로 따로 쌓아 시선·태양·하늘 경로의 광학 두께에 더한다
+- Context: 균질 대기는 모든 기체를 수증기의 2 km 척도로 쌓아 CO₂ 기둥이 실제의 약 1/4이었습니다. Idso 천정 방사율과의 차를 나눠 보니, LWIR 센서 대역(8–12 µm)에서 뚜렷이 모자란 것이 이 CO₂ 기둥(천정 방사율 약 0.02)이었습니다(reports/ir/p1_chain/sky_sensitivity.md, "Idso와의 차 나누기"). CO₂는 고루 섞여 있어서 그 기둥이 공기의 기압 척도(288 K에서 약 8.4 km)를 따릅니다.
+- Inputs:
+    atmosphere.homogeneous.mixed_extinction_per_km: float ∈ [0, 100] 또는 {lambda_um[], value[]}, 지면에서 고루 섞인 기체의 소광계수 1/km(선택). extinction_per_km에는 이 몫을 넣지 않습니다
+    atmosphere.homogeneous.mixed_scale_height_m: float > 0 m(선택, 없으면 8000, mixed_extinction_per_km이 있을 때만)
+- Outputs:
+    col_v = β·H_s·(1 − e^{−h/H_s}) + β_m·H_m·(1 − e^{−h/H_m}), col = β·H_s + β_m·H_m. τ_v = exp(−col_v/cos θ_v), L_path = (1 − τ_v)·B(T_air), τ_s = exp(−col/cos θ_s), E_sky = π·(1 − exp(−1.66·col))·B(T_air)(+ REQ-041 산란 햇빛)
+    메타데이터 atmosphere_source에 mixed_extinction_per_m, mixed_scale_height_m
+- Constraints:
+    흡수를 CO₂ 양에 비례로 봅니다(약한 선 한계). 높이에 따라 압력이 낮아져 선이 좁아지는 효과는 넣지 않아서, 강한 띠(12.5–13 µm, 15 µm 띠의 날개)의 기둥은 윗값입니다. 습도 몫(REQ-042)은 β만 바꾸고 β_m은 그대로입니다. 두 경로가 같은 T_air의 등온층이라는 근사는 그대로입니다. mixed_scale_height_m만 주면 ConfigError(conflicting_fields), 범위 밖이면 ConfigError(out_of_range), 표가 센서 격자를 덮지 않으면 ConfigError(table_coverage). 주지 않으면 이전과 같고 config 해시도 같습니다.
+- Acceptance Criteria:
+    Given LW 격자, β 2e-4 /m, β_m 0–1e-4 /m(파장 선형), h 3000 m, T_air 290 K, 태양 천정각 30°,
+    When  mixed_extinction_per_km만 주고(H_m 기본) 대기 상태를 만들면,
+    Then  τ_v, L_path, τ_s, E_sky가 위 식과 1e-12 상대 안에서 같고, source의 mixed_scale_height_m이 8000이며, β_m > 0인 파장에서 E_sky가 mixed 없는 상태보다 크다. H_m = H_s이면 β + β_m 하나로 만든 상태와 1e-12 상대 안에서 같고, 습도 몫이 β를 0으로 만들어도 E_sky = π·(1 − exp(−1.66·β_m·H_m))·B다.
+    Given 균질 대기 설정,
+    When  mixed_scale_height_m만 주거나, mixed_extinction_per_km < 0이거나, mixed_scale_height_m = 0이면,
+    Then  각각 ConfigError(conflicting_fields), ConfigError(out_of_range), ConfigError(out_of_range)이고, 두 키 없이는 정규화된 설정에 mixed 키가 없다.
+    Given LW P1 장면, extinction_per_km 0.3,
+    When  0.2와 mixed 0.1(mixed_scale_height_m = scale_height_m)로 나눠 실행하면,
+    Then  영상이 나누지 않은 실행과 1e-9 상대 안에서 같고, 기본 8 km로 실행하면 영상이 달라지며 메타데이터에 두 mixed 값이 적힌다.
+- Tests:
+    Unit:        tests/ir/unit/test_atmosphere_models.py::test_homogeneous_mixed_gas_scale_height
+    Unit:        tests/ir/unit/test_ir_config_validation.py::test_mixed_gas_rules
+    Integration: tests/ir/integration/test_atmosphere_radiometry_integration.py::test_mixed_gas_scale_height_run
+    E2E:         N/A (시연: evidence_pack/ir/p1_chain/diurnal_demo/, LW0의 CO₂를 8 km로)
 - Evidence:
     reports/ir/p1_chain/sky_sensitivity.md
     reports/ir/p1_chain/diurnal_demo.md

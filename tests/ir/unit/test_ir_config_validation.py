@@ -370,3 +370,28 @@ def test_humidity_source_rules():
         with pytest.raises(ConfigError) as ei:
             run(atm, thermal)
         assert _rule(ei) == expected, expected
+
+
+def test_mixed_gas_rules():
+    """REQ-043: mixed_extinction_per_km is optional (P0), in [0, 100] per km; mixed_scale_height_m > 0 only with it;
+    without either the normalized config carries neither key."""
+    def run(**kw):
+        def mutate(c):
+            c["atmosphere"] = {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.2, "t_air_k": 288.0, **kw}}
+        return _rules(mutate)
+
+    assert run(mixed_extinction_per_km=0.05) == "P0"
+    assert run(mixed_extinction_per_km={"lambda_um": [7.5, 13.0], "value": [0.0, 0.07]},
+               mixed_scale_height_m=8400.0) == "P0"
+    cfg = geom_ir0_config("MW0", n_frames=3, frame_rate_hz=10.0)
+    cfg["atmosphere"] = {"model": "homogeneous", "homogeneous": {"extinction_per_km": 0.2, "t_air_k": 288.0}}
+    n = normalize_ir_config(cfg)
+    assert not any(k.startswith("atmosphere.homogeneous.mixed") for k in n)
+    key = "atmosphere.homogeneous."
+    for kw, expected in (
+            (dict(mixed_scale_height_m=8000.0), (key + "mixed_scale_height_m", "conflicting_fields")),
+            (dict(mixed_extinction_per_km=-0.01), (key + "mixed_extinction_per_km", "out_of_range")),
+            (dict(mixed_extinction_per_km=0.05, mixed_scale_height_m=0.0), (key + "mixed_scale_height_m", "out_of_range"))):
+        with pytest.raises(ConfigError) as ei:
+            run(**kw)
+        assert _rule(ei) == expected, expected

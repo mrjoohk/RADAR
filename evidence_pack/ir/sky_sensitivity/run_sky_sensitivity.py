@@ -4,7 +4,8 @@ Usage: python run_sky_sensitivity.py <work_dir> <out.json>
 
 The homogeneous atmosphere makes the image's sky from the same extinction β as the path:
 E_sky = π·(1 − exp(−1.66·β·H_s))·B(T_air). Its LWIR zenith emissivity (1 − exp(−β·H_s), Planck-weighted over
-the sensor grid) is about 0.37, while Idso (1981)'s 8–14 µm clear-sky formula gives 0.39–0.58 for the same
+the sensor grid) was about 0.37 (0.36–0.42 since REQ-042 and, from REQ-043, with the LW CO₂ column
+β_m·H_m over 8 km added to the columns below), while Idso (1981)'s 8–14 µm clear-sky formula gives 0.39–0.58 for the same
 weather (evidence_pack/ir/atmosphere_sources/extinction_20260612.json, sky_check). The thermal model does not use
 this sky: it takes the weather's broadband long-wave (dlw_wm2). So only the image changes here.
 
@@ -97,6 +98,11 @@ def patched_build(record: dict, targets: list[float]):
         def frame_state(sun, h, frame=0):
             st = orig_state(sun, h, frame)
             col = frame_beta(frame) * float(src["scale_height_m"])
+            if "mixed_extinction_per_m" in src:     # the well-mixed gas over its own scale height (REQ-043)
+                mx = src["mixed_extinction_per_m"]
+                bm = (interp_knots(grid.lam_m, np.asarray(mx["lambda_m"]), np.asarray(mx["value_per_m"]))
+                      if isinstance(mx, dict) else float(mx))
+                col = col + bm * float(src["mixed_scale_height_m"])
             ta = t_air[frame] if isinstance(t_air, list) else t_air
             b_air = planck_radiance(grid.lam_m, np.array([ta]))[0]
             k = solve_k(col, b_air, targets[frame])

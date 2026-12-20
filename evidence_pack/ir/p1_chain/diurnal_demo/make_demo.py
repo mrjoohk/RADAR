@@ -34,6 +34,13 @@ _EXT = json.loads((ATMOSPHERE / "extinction_20260612.json").read_text(encoding="
 EXTINCTION = _EXT["extinction_per_km"]
 WATER = _EXT["water_extinction_per_km_per_gm3"]                 # REQ-042: β follows each frame's humidity
 REF_HUMIDITY = _EXT["absolute_humidity_gm3"]
+MIXED = _EXT["mixed_extinction_per_km"]                           # REQ-043: LW CO2 over its own 8 km scale height
+MIXED_H_M = 1000.0 * _EXT["mixed_scale_height_km"]
+
+
+def mixed(band):
+    """atmosphere.homogeneous keys of the band's well-mixed gas (none for SW0, MW0: their CO2 stays in EXTINCTION)."""
+    return {"mixed_extinction_per_km": MIXED[band], "mixed_scale_height_m": MIXED_H_M} if band in MIXED else {}
 SPINUP_H = 168.0                                                 # dry soil: start value still moves it 0.28 K
 MATERIALS_DB = REPO / "data" / "materials" / "irsim_reference.yaml"
 
@@ -114,7 +121,8 @@ def config(band, work):
                        "homogeneous": {"extinction_per_km": EXTINCTION[band], "t_air_source": "weather",
                                        "diffuse_sun": "weather",                       # REQ-041
                                        "humidity_source": "weather", "water_extinction_per_km": WATER[band],
-                                       "reference_humidity_gm3": REF_HUMIDITY}},       # REQ-042
+                                       "reference_humidity_gm3": REF_HUMIDITY,        # REQ-042
+                                       **mixed(band)}},                               # REQ-043
         "thermal": {"weather_path": str(WEATHER_CSV), "dt_s": 60.0, "spinup_h": SPINUP_H, "ground_cell_m": 0.25,
                     "ground_extent_m": [-20.0, 20.0, -14.0, 14.0], "max_facet_m": 0.3},
     }

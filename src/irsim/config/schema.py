@@ -189,6 +189,8 @@ DEFAULT_SCHEMA = IrConfigSchema(root={
             "humidity_source": K("choice", choices=("none", "weather")),      # REQ-042; absent = none
             "water_extinction_per_km": K("float_or_table", lo=0.0, hi=10.0),  # per (g/m³) of water vapour
             "reference_humidity_gm3": K("float", lo=0.0, lo_open=True, hi=60.0),  # humidity of extinction_per_km
+            "mixed_extinction_per_km": K("float_or_table", lo=0.0, hi=100.0),     # REQ-043: well-mixed gas (CO₂)
+            "mixed_scale_height_m": K("float", lo=0.0, lo_open=True),            # absent = 8000 in the model
         }, conditional=True),
         "table": Section({"path": K("str", REQUIRED)}, conditional=True),
     }),

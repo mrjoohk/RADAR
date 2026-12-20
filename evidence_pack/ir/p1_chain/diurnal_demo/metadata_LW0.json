@@ -1,19 +1,19 @@
 {
  "schema_version": "1.0",
- "code_version": "irsim 0.1.0+g92fbd77",
- "config_hash": "724e4167bed5256c280e8b008fb9bfd09e772df10b71b4492016bd708a53a605",
- "input_hash": "724e4167bed5256c280e8b008fb9bfd09e772df10b71b4492016bd708a53a605",
+ "code_version": "irsim 0.1.0+g3c018fa",
+ "config_hash": "e1543c7dc34c60411d21aad466ac0736168faf632ca8722aa9901af19639d08b",
+ "input_hash": "e1543c7dc34c60411d21aad466ac0736168faf632ca8722aa9901af19639d08b",
  "backend_used": "gpu",
  "seed": 0,
  "phase": "P1",
  "radiometry_mode": "p1",
  "timing_s": {
-  "prepare": 100.33176979998825,
-  "render": 6.320149499864783,
-  "radiometry": 7.938821200048551,
-  "sensor": 0.5473487000563182,
-  "write": 0.01736559998244047,
-  "total": 115.51458219997585
+  "prepare": 31.272852399968542,
+  "render": 4.533558200055268,
+  "radiometry": 4.024900900025386,
+  "sensor": 0.3719795999350026,
+  "write": 0.012946600036229938,
+  "total": 40.475914100010414
  },
  "frames": [
   {
@@ -798,14 +798,14 @@
     0.0006467,
     0.00037640000000000004,
     0.0002243,
-    0.0002218,
-    0.0001752,
-    0.000171,
-    0.0001752,
-    0.0001994,
-    0.0001822,
-    0.00025719999999999996,
-    0.0002732
+    0.0001883,
+    0.0001742,
+    0.00017,
+    0.0001742,
+    0.0001954,
+    0.0001812,
+    0.00019109999999999998,
+    0.00022720000000000002
    ]
   },
   "t_air_k": [
@@ -872,7 +872,38 @@
     1.3811e-05,
     1.6724e-05
    ]
-  }
+  },
+  "mixed_extinction_per_m": {
+   "lambda_m": [
+    7.499999999999999e-06,
+    8e-06,
+    8.5e-06,
+    9e-06,
+    9.499999999999999e-06,
+    9.999999999999999e-06,
+    1.05e-05,
+    1.1e-05,
+    1.15e-05,
+    1.2e-05,
+    1.2499999999999999e-05,
+    1.3e-05
+   ],
+   "value_per_m": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    3.36e-05,
+    1e-06,
+    1e-06,
+    1e-06,
+    4e-06,
+    1e-06,
+    6.610000000000001e-05,
+    4.6e-05
+   ]
+  },
+  "mixed_scale_height_m": 8000.0
  },
  "solar_spectrum_source": "blackbody 5772 K, R_sun/1AU",
  "thermal": {
@@ -923,7 +954,7 @@
    ],
    "dtype": "uint16",
    "unit": "DN",
-   "sha256": "a89c9c43e67eebf88dc4e99d5f92cc4806f3ddc31e626e13b7028095e336e1bf"
+   "sha256": "af83bcd9adbb60cf0931240c76244b131f935736ac76f69349e7513244cfdbb2"
   },
   {
    "name": "signal_ideal",
@@ -935,7 +966,7 @@
    ],
    "dtype": "float32",
    "unit": "DN",
-   "sha256": "0bb5cc75390ee656a739694877f2bce0f33cc022575be389399d068eb6c6979f"
+   "sha256": "e6bf277fdb275b3ce62352e23e2dadd07ea6f5286b59a2694d2893125780f756"
   },
   {
    "name": "saturated",
@@ -959,7 +990,7 @@
    ],
    "dtype": "float32",
    "unit": "W/(m2 sr)",
-   "sha256": "027c7729e9331dc36add82cd684c4dd5b86c43aa85c8e38a7676c235478de465"
+   "sha256": "a21fbbe12697550c3f79a1a043053660ca5224ab1a116b71be37edb826acadf2"
   },
   {
    "name": "brightness_temp_k",
@@ -971,7 +1002,7 @@
    ],
    "dtype": "float32",
    "unit": "K",
-   "sha256": "5f8d38b4330376a6721397700d74a0fcc6ebf51e83ed9975b2820423c8b6f553"
+   "sha256": "588e2b956a6b3f8a72dc3aa53186f4db252bcd5c516643cead0981a05fd996e3"
   },
   {
    "name": "dead",
@@ -1096,28 +1127,28 @@
  "scene_models": [
   {
    "id": "painted",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\co2a\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150
   },
   {
    "id": "engine_on",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\co2a\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150
   },
   {
    "id": "low_emissivity",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\co2a\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150
   },
   {
    "id": "covered",
-   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\hum1\\diurnal\\tank.obj",
+   "mesh_path": "C:\\Users\\user\\AppData\\Local\\Temp\\claude\\s\\644421472886\\scratchpad\\co2a\\diurnal\\tank.obj",
    "format": "obj",
    "sha256": "635aa2357ccd4d28a3a1a932d6a81e17e56d8dcd8da84b3307c24da60a544295",
    "n_faces": 150

@@ -21,7 +21,7 @@ import yaml
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(REPO / "src"), str(REPO / "evidence_pack/ir/p1_chain/diurnal_demo")]
-from make_demo import EXTINCTION, REF_HUMIDITY, SENSOR, TIMES, WATER, WEATHER_CSV  # noqa: E402
+from make_demo import EXTINCTION, mixed, REF_HUMIDITY, SENSOR, TIMES, WATER, WEATHER_CSV  # noqa: E402
 
 from irsim.interop.layout import place_assets, write_config  # noqa: E402
 from irsim.config.validate import parse_utc  # noqa: E402
@@ -46,7 +46,8 @@ def base_config():
                        "homogeneous": {"extinction_per_km": EXTINCTION["LW0"], "t_air_source": "weather",
                                        "diffuse_sun": "weather",                       # REQ-041
                                        "humidity_source": "weather", "water_extinction_per_km": WATER["LW0"],
-                                       "reference_humidity_gm3": REF_HUMIDITY}},       # REQ-042
+                                       "reference_humidity_gm3": REF_HUMIDITY,        # REQ-042
+                                       **mixed("LW0")}},                              # REQ-043
         "thermal": {"weather_path": str(WEATHER_CSV), "dt_s": 60.0, "spinup_h": 168.0, "ground_cell_m": 0.5,
                     "ground_extent_m": [-20.0, 20.0, -20.0, 20.0], "max_facet_m": 0.5},
         "output": {"truth": ["material_id"]},

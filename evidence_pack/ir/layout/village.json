@@ -233,41 +233,41 @@
  "materials": {
   "steel_galvanized": {
    "00h": {
-    "bt_mean_k": 283.61,
+    "bt_mean_k": 283.78,
     "pixels": 659
    },
    "12h": {
-    "bt_mean_k": 320.55,
+    "bt_mean_k": 320.7,
     "pixels": 659
    }
   },
   "concrete_wall": {
    "00h": {
-    "bt_mean_k": 291.02,
+    "bt_mean_k": 291.05,
     "pixels": 12027
    },
    "12h": {
-    "bt_mean_k": 301.24,
+    "bt_mean_k": 301.27,
     "pixels": 12027
    }
   },
   "roof_tile_clay": {
    "00h": {
-    "bt_mean_k": 286.26,
+    "bt_mean_k": 286.32,
     "pixels": 24650
    },
    "12h": {
-    "bt_mean_k": 321.49,
+    "bt_mean_k": 321.53,
     "pixels": 24650
    }
   },
   "wood_pine": {
    "00h": {
-    "bt_mean_k": 286.67,
+    "bt_mean_k": 286.69,
     "pixels": 653
    },
    "12h": {
-    "bt_mean_k": 302.78,
+    "bt_mean_k": 302.8,
     "pixels": 653
    }
   },
@@ -283,21 +283,21 @@
   },
   "asphalt": {
    "00h": {
-    "bt_mean_k": 291.38,
+    "bt_mean_k": 291.43,
     "pixels": 15338
    },
    "12h": {
-    "bt_mean_k": 317.89,
+    "bt_mean_k": 317.92,
     "pixels": 15338
    }
   },
   "soil_dry": {
    "00h": {
-    "bt_mean_k": 287.12,
+    "bt_mean_k": 287.15,
     "pixels": 224202
    },
    "12h": {
-    "bt_mean_k": 323.25,
+    "bt_mean_k": 323.27,
     "pixels": 224202
    }
   }

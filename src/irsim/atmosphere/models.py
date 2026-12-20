@@ -145,18 +145,25 @@ def absolute_humidity_gm3(t_air_k: float, q_gkg: float, p_kpa: float) -> float:
 
 @traced("irsim.atmosphere.homogeneous_state", assumptions=("A6",))
 def homogeneous_state(beta_per_m, t_air_k: float, scale_height_m: float, h_sensor_m: float,
-                      sun: SunState, grid: SpectralGrid, dhi_wm2: float = 0.0) -> AtmosphereState:
+                      sun: SunState, grid: SpectralGrid, dhi_wm2: float = 0.0,
+                      beta_mixed_per_m=None, mixed_scale_height_m: float = 8000.0) -> AtmosphereState:
     """Exponential-extinction isothermal layer (UF-06-03).
 
     τ_v(θ) = exp(−β·H_s·(1 − e^{−h/H_s})/cos θ), L_path = (1 − τ_v)·B(T_air),
     τ_s = exp(−β·H_s/cos θ_s) (0 below the horizon), E_sky = π·(1 − exp(−1.66·β·H_s))·B(T_air)
     + diffuse_sun_spectrum(λ, DHI) (REQ-041; DHI 0 unless atmosphere.homogeneous.diffuse_sun = weather).
+    beta_mixed_per_m (REQ-043): a well-mixed gas with its own scale height H_m; its columns β_m·H_m·(1 − e^{−h/H_m})
+    and β_m·H_m add to the ones above. None leaves the state as without it, bit for bit.
     """
     L = grid.n
     beta = np.broadcast_to(np.asarray(beta_per_m, dtype=np.float64), (L,)).copy()
     b_air = planck_radiance(grid.lam_m, np.array([t_air_k]))[0]
     col_v = beta * scale_height_m * (1.0 - math.exp(-h_sensor_m / scale_height_m))
     col = beta * scale_height_m
+    if beta_mixed_per_m is not None:
+        bm = np.broadcast_to(np.asarray(beta_mixed_per_m, dtype=np.float64), (L,))
+        col_v = col_v + bm * mixed_scale_height_m * (1.0 - math.exp(-h_sensor_m / mixed_scale_height_m))
+        col = col + bm * mixed_scale_height_m
     if sun.below_horizon:
         tau_s = np.zeros(L)
     else:
@@ -264,6 +271,8 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
     horizontal irradiance (W/m²) of each frame, needed when atmosphere.homogeneous.diffuse_sun = weather (REQ-041).
     humidity_frames: weather water vapour density (g/m³) of each frame, needed when atmosphere.homogeneous.
     humidity_source = weather; then β = max(0, β_ref + k_w·(ρ_frame − ρ_ref)) for the path and the sky (REQ-042).
+    atmosphere.homogeneous.mixed_extinction_per_km, when given, is a well-mixed gas (CO₂) stacked over its own
+    mixed_scale_height_m (absent = 8000 m) and added to the optical depths; the humidity term leaves it alone (REQ-043).
     """
     log = log if log is not None else IrRunLog()
 
@@ -319,6 +328,20 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
             betas = [beta if r == rho_ref else np.maximum(0.0, beta + k_w * (r - rho_ref)) for r in rho]
             extra = {**extra, "humidity_source": "weather", "humidity_gm3": rho, "reference_humidity_gm3": rho_ref,
                      "water_extinction_per_m": wx_src}
+        beta_m, hm = None, 8000.0
+        mx = g("atmosphere.homogeneous.mixed_extinction_per_km")                                 # REQ-043
+        if mx is not None:
+            if isinstance(mx, dict):
+                lm = mx["lambda_m"]
+                if grid.lam_m[0] < lm[0] * (1 - 1e-12) or grid.lam_m[-1] > lm[-1] * (1 + 1e-12):
+                    raise ConfigError("atmosphere.homogeneous.mixed_extinction_per_km", "table_coverage",
+                                      "mixed-gas extinction table does not cover the sensor grid")
+                beta_m = interp_knots(grid.lam_m, np.asarray(mx["lambda_m"]), np.asarray(mx["value"]))
+                mx_src: Any = {"lambda_m": list(mx["lambda_m"]), "value_per_m": list(mx["value"])}
+            else:
+                beta_m, mx_src = np.full(grid.n, float(mx)), float(mx)
+            hm = float(g("atmosphere.homogeneous.mixed_scale_height_m", 8000.0))
+            extra = {**extra, "mixed_extinction_per_m": mx_src, "mixed_scale_height_m": hm}
         hs = g("atmosphere.homogeneous.scale_height_m", 2000.0)
         src = {"model": "homogeneous", "extinction_per_m": ext_src, "t_air_k": t_air, "scale_height_m": hs,
                **extra}
@@ -326,7 +349,7 @@ def build_atmosphere_model(values, grid: SpectralGrid, h_sensor_m: float,
                                lambda sun, h, frame=0: homogeneous_state(
                                    beta if betas is None else betas[frame],
                                    t_air[frame] if isinstance(t_air, list) else t_air, hs, h, sun, grid,
-                                   0.0 if dhi is None or sun.below_horizon else dhi[frame]))
+                                   0.0 if dhi is None or sun.below_horizon else dhi[frame], beta_m, hm))
     if kind == "table":
         path = Path(g("atmosphere.table.path"))
         tab = resample_atm_table(load_atm_table(path), grid)

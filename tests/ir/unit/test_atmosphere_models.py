@@ -263,6 +263,52 @@ def test_homogeneous_beta_follows_weather_humidity():
     assert ei.value.key == "thermal.weather_path" and ei.value.violated_rule == "missing_required"
 
 
+def test_homogeneous_mixed_gas_scale_height():
+    """REQ-043: a well-mixed gas (CO₂) gets its own extinction β_m and scale height H_m (default 8 km). Its columns add
+    to the others: col_v = β·H_s·(1 − e^{−h/H_s}) + β_m·H_m·(1 − e^{−h/H_m}), col = β·H_s + β_m·H_m, used by τ_v, L_path,
+    τ_s and E_sky. With H_m = H_s it equals the plain model with β + β_m; the humidity term moves only β."""
+    lw, _ = build_spectral_grid({"band_um": (7.5e-6, 13e-6), "n_lambda": 23}, {"kind": "photon", "qe": 0.8})
+    th, tv, h = (math.radians(40), math.radians(50)), np.radians([45.0]), 3000.0
+    base = {"atmosphere.model": "homogeneous", "atmosphere.homogeneous.extinction_per_km": 2e-4,
+            "atmosphere.homogeneous.t_air_k": 290.0}
+    knots = {"lambda_m": (7.5e-6, 13e-6), "value": (0.0, 1e-4)}
+    mixed = {**base, "atmosphere.homogeneous.mixed_extinction_per_km": knots}
+    suns = [_sun(30)]
+    plain = build_atmosphere_model(_vals(base), lw, h, th, suns)
+    m8 = build_atmosphere_model(_vals(mixed), lw, h, th, suns)
+    assert m8.source["mixed_scale_height_m"] == 8000.0 and m8.source["mixed_extinction_per_m"] == {
+        "lambda_m": [7.5e-6, 13e-6], "value_per_m": [0.0, 1e-4]}
+    assert "mixed_extinction_per_m" not in plain.source and "mixed_scale_height_m" not in plain.source
+    bm = np.interp(lw.lam_m, knots["lambda_m"], knots["value"])
+    col_v = 2e-4 * 2000.0 * (1 - math.exp(-h / 2000.0)) + bm * 8000.0 * (1 - math.exp(-h / 8000.0))
+    col = 2e-4 * 2000.0 + bm * 8000.0
+    b_air = planck_radiance(lw.lam_m, np.array([290.0]))[0]
+    st = m8.frame_state(suns[0], h)
+    np.testing.assert_allclose(st.tau_v(tv)[0], np.exp(-col_v / math.cos(tv[0])), rtol=1e-12)
+    np.testing.assert_allclose(st.l_path(tv)[0], -np.expm1(-col_v / math.cos(tv[0])) * b_air, rtol=1e-12)
+    np.testing.assert_allclose(st.tau_s, np.exp(-col / math.cos(math.radians(30))), rtol=1e-12)
+    np.testing.assert_allclose(st.e_sky, math.pi * -np.expm1(-1.66 * col) * b_air, rtol=1e-12)
+    p0 = plain.frame_state(suns[0], h)
+    assert np.all(st.e_sky[1:] > p0.e_sky[1:]) and st.e_sky[0] == pytest.approx(p0.e_sky[0], rel=1e-12)
+    same = build_atmosphere_model(_vals({**mixed, "atmosphere.homogeneous.mixed_scale_height_m": 2000.0}), lw, h, th,
+                                  suns).frame_state(suns[0], h)
+    ref = homogeneous_state(2e-4 + bm, 290.0, 2000.0, h, suns[0], lw)
+    for a, b in ((same.e_sky, ref.e_sky), (same.tau_s, ref.tau_s), (same.tau_v(tv), ref.tau_v(tv)),
+                 (same.l_path(tv), ref.l_path(tv))):
+        np.testing.assert_allclose(a, b, rtol=1e-12)
+    dry = build_atmosphere_model(                                       # water term drives β to 0; β_m stays
+        _vals({**mixed, "atmosphere.homogeneous.humidity_source": "weather",
+               "atmosphere.homogeneous.water_extinction_per_km": 1e-5,
+               "atmosphere.homogeneous.reference_humidity_gm3": 40.0}), lw, h, th, suns, humidity_frames=(0.0,))
+    np.testing.assert_allclose(dry.frame_state(suns[0], h).e_sky, math.pi * -np.expm1(-1.66 * bm * 8000.0) * b_air,
+                               rtol=1e-12, atol=1e-300)
+    with pytest.raises(ConfigError) as ei:
+        build_atmosphere_model(_vals({**base, "atmosphere.homogeneous.mixed_extinction_per_km": {
+            "lambda_m": (8e-6, 13e-6), "value": (0.0, 1e-4)}}), lw, h, th, suns)
+    assert ei.value.key == "atmosphere.homogeneous.mixed_extinction_per_km"
+    assert ei.value.violated_rule == "table_coverage"
+
+
 def test_homogeneous_diffuse_sun_from_weather_dhi():
     """REQ-041: with diffuse_sun = weather the sky irradiance gains DHI shaped like the 5772 K sun spectrum (over the
     whole solar spectrum it integrates back to DHI); night frames (DHI 0) and the default add nothing."""
