@@ -1,0 +1,29 @@
+........................................................................ [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 30%]
+........................................................................ [ 38%]
+........................................................................ [ 46%]
+........................................................................ [ 53%]
+........................................................................ [ 61%]
+........................................................................ [ 69%]
+........................................................................ [ 77%]
+........................................................................ [ 84%]
+........................................................................ [ 92%]
+......................................................................   [100%]
+============================== warnings summary ===============================
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:38: RuntimeWarning: invalid value encountered in sqrt
+    w = xp.sqrt(e - xp.sin(th) ** 2 + 0j)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:39: RuntimeWarning: invalid value encountered in divide
+    rh = (c - w) / (c + w)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:40: RuntimeWarning: invalid value encountered in divide
+    rv = (e * c - w) / (e * c + w)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+934 passed, 3 warnings in 283.18s (0:04:43)
+unit exit 0

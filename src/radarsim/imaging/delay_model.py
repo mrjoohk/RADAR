@@ -41,6 +41,13 @@ def stop_and_go_budget(platform_state: PlatformState, grid: BPGrid, derived: Der
     t = ps.t_s
     # pixel unit: the finer grid spacing (conservative for rotated flight directions)
     az_dx = rg_dy = min(abs(grid.dx), abs(grid.dy))
+    # P2-2 (F-284, P22-D9): slant-range shifts are projected to the ground (/ sin theta_i at the aperture-centre
+    # pulse) before dividing by the ground grid spacing; up = ellipsoid normal on curved scenes
+    if getattr(derived, "earth_curvature", False):
+        from ..curvature import ellipsoid_normal_e
+        ups = ellipsoid_normal_e(pts, platform_state.frame)
+    else:
+        ups = np.tile([0.0, 0.0, 1.0], (pts.shape[0], 1))
     for j in range(pts.shape[0]):
         sel = w[:, j] > 0
         if np.count_nonzero(sel) < 3:
@@ -55,11 +62,15 @@ def stop_and_go_budget(platform_state: PlatformState, grid: BPGrid, derived: Der
         R = float(np.min(np.linalg.norm(ps.pos_m[sel] - pts[j], axis=1)))
         v = float(np.mean(np.linalg.norm(ps.vel_mps[sel], axis=1)))
         dx_m = abs(coef[1]) / (2.0 * math.pi) * lam * R / (2.0 * v)
-        # mean delay offset -> range shift
-        dr_m = abs(float(np.mean(tau_e[sel, j] - tau_s[sel, j]))) * C0 / 2.0
+        # mean delay offset -> slant shift -> ground shift (F-284)
+        kc = np.nonzero(sel)[0][np.argmin(np.linalg.norm(ps.pos_m[sel] - pts[j], axis=1))]
+        dvec = ps.pos_m[kc] - pts[j]
+        cos_i = float(dvec @ ups[j]) / float(np.linalg.norm(dvec))
+        sin_i = math.sqrt(max(1.0 - cos_i * cos_i, 1e-12))
+        dr_m = abs(float(np.mean(tau_e[sel, j] - tau_s[sel, j]))) * C0 / 2.0 / sin_i
         shift_max = max(shift_max, dx_m / az_dx, dr_m / rg_dy)
         if chirp_rate:
-            cs = np.max(np.abs(f_c_hz * rate[sel, j] / chirp_rate)) * C0 / 2.0
+            cs = np.max(np.abs(f_c_hz * rate[sel, j] / chirp_rate)) * C0 / 2.0 / sin_i
             coup_max = max(coup_max, cs / rg_dy)
     return DelayBudget(res_max, shift_max, coup_max, detail)
 

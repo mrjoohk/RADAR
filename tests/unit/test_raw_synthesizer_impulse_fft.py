@@ -296,3 +296,29 @@ def test_gpu_uses_pulse_antenna_axes():
         out.append(np.asarray(e.data).astype(np.complex128))
     assert np.linalg.norm(out[1] - out[0]) / np.linalg.norm(out[0]) <= 1e-4
     assert out[1].tobytes() == out[2].tobytes()
+
+
+def test_gpu_atmosphere_delay_and_attenuation_match_cpu():
+    """P2-2 (UF-04-15 GPU): Given ATM1 HV (gases + rain) and ATM0 (refractivity + gases), When raw is synthesised
+    on the GPU and the CPU, Then ||raw_gpu - raw_cpu|| / ||raw_cpu|| <= 1e-4 and two GPU runs are bit identical."""
+    import sys
+    from pathlib import Path
+    from radarsim.runner import make_rng_streams, probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU synthesis not exercised (not counted as a pass)")
+    import cupy
+    from radarsim.signal import synthesize_echo
+    from radarsim.testing import CPU, run_chain
+    from radarsim.types import BackendHandle
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import p22_support as s
+    gpu = BackendHandle("gpu", cupy)
+    for cfg in (s.atm1_config("HV"), s.atm0_config(False)):
+        ch = run_chain(cfg, "scene")
+        out = []
+        for be in (CPU, gpu, gpu):
+            e = synthesize_echo(ch["vc"], ch["ps"], ch["sc"], make_rng_streams(1, None, ch["vc"].get(
+                "radar.polarization"))[1], be)
+            out.append(np.asarray(e.data).astype(np.complex128))
+        assert np.linalg.norm(out[1] - out[0]) / np.linalg.norm(out[0]) <= 1e-4
+        assert out[1].tobytes() == out[2].tobytes()

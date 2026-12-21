@@ -89,11 +89,15 @@ def subaperture_weights(pos_m: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.nd
 def backproject_block(rc_up: np.ndarray, up_axis: tuple, pos_m: np.ndarray, vel_mps: np.ndarray,
                       pix_xyz_m: np.ndarray, processing_delay_model: str, f_c_hz: float,
                       chirp_rate: float | None, w: np.ndarray, acc: np.ndarray, h_taps: int,
-                      sub_w: list | None = None, sub_acc: np.ndarray | None = None) -> np.ndarray:
+                      sub_w: list | None = None, sub_acc: np.ndarray | None = None,
+                      atm: tuple | None = None) -> np.ndarray:
     """acc += Σ_k w·interp(rc_k, τ_q)·exp(+j2π f_c τ0), pulses ascending; τ_q = τ0 (+ f_c τ̇/κ if exact).
 
     UF-05-11 (P1-3): sub_acc[l] += the same sum with weights sub_w[l]; the interpolated values are shared and
-    the full-aperture expression and order are unchanged, so acc does not depend on the sub-apertures."""
+    the full-aperture expression and order are unchanged, so acc does not depend on the sub-apertures.
+
+    atm (P2-2 compensation): (AtmosphereModel, pixel heights [n_pix], pixel up [n_pix, 3], pulse heights [K],
+    pulse up [K, 3]); tau0 then includes the excess delay of the same delay model's legs (UF-04-05)."""
     if acc.dtype != np.complex128:
         raise ImagingError("accumulator must be complex128")
     K = rc_up.shape[0]
@@ -111,7 +115,11 @@ def backproject_block(rc_up: np.ndarray, up_axis: tuple, pos_m: np.ndarray, vel_
         live = [l for l in range(L) if np.any(sub_w[l][s0:s1])]
         if not full and not live:
             continue
-        tau0, rate = two_way_delay(pos_m[s0:s1], vel_mps[s0:s1], pix_xyz_m, processing_delay_model)
+        if atm is None:
+            tau0, rate = two_way_delay(pos_m[s0:s1], vel_mps[s0:s1], pix_xyz_m, processing_delay_model)
+        else:
+            tau0, rate = two_way_delay(pos_m[s0:s1], vel_mps[s0:s1], pix_xyz_m, processing_delay_model, atm[0],
+                                       h_x=atm[1], up_x=atm[2], h_k=atm[3][s0:s1], up_k=atm[4][s0:s1])
         tq = tau0
         if processing_delay_model == "exact" and chirp_rate:
             tq = tau0 + f_c_hz * rate / chirp_rate

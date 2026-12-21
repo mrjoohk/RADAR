@@ -561,3 +561,54 @@ def test_schema_accepts_platform_block(p21_run):
     with pytest.raises(ProductError) as e:
         validate_metadata(bad)
     assert "pulse_rule" in str(e.value)
+
+
+# ------------------------------------------------------------------ P2-2 (2026-12-21, UF-07-01 .. UF-07-03)
+def _atm1_run(tmp, comp=False):
+    sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[1]))
+    import p22_support as s
+    r = run_scenario(s.atm1_config("HV", comp), None, tmp / "run", {"backend": "cpu"})
+    return json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))
+
+
+def test_atmosphere_metadata_block(tmp_path):
+    md = _atm1_run(tmp_path)
+    a = md["atmosphere"]
+    assert a["compensation"] is False and a["f_c_hz"] == 9.65e9 and set(a["params"]) == {"gases", "rain"}
+    ref = a["reference"]
+    att = ref["attenuation_db"]
+    assert att["channel"]["tx"] == pytest.approx(att["V"]["tx"]) and att["channel"]["rx"] == pytest.approx(att["H"]["rx"])
+    assert att["channel"]["round_trip"] == pytest.approx(1.533 + 0.0996, abs=0.01)
+    assert ref["excess_path_m"] == {"tx": 0.0, "rx": 0.0} and abs(ref["elevation_deg"]["tx"] - 45.0) < 0.1
+    assert validate_metadata(md)
+
+
+def test_metadata_without_atmosphere_has_no_key(tmp_path):
+    r = run_scenario(geom0_config("X", grid_cells=(8, 8)), None, tmp_path / "run", {"backend": "cpu"})
+    md = json.loads(r.bundle.metadata_path.read_text(encoding="utf-8"))
+    assert "atmosphere" not in md and not any(k.startswith("p22_") for k in md["model_assumptions"])
+    assert md["model_assumptions"]["atmosphere"].endswith("(A4)")
+
+
+def test_p22_assumption_sentences_from_flags():
+    from radarsim.products.atmosphere_meta import p22_assumptions
+    assert p22_assumptions(None) == {}
+    full = p22_assumptions({"refractivity": True, "gases": True, "rain": True, "compensation": True})
+    assert {"p22_stratified", "p22_straight_path", "p22_non_dispersive", "p22_rain", "p22_rain_polarization",
+            "p22_compensation", "p22_no_ionosphere", "p22_round_trip"} <= set(full)
+    for k, a in (("p22_stratified", "P2-A11"), ("p22_straight_path", "P2-A12"), ("p22_non_dispersive", "P2-A13"),
+                 ("p22_rain", "P2-A14"), ("p22_no_ionosphere", "P2-A15"), ("p22_round_trip", "P2-A16"),
+                 ("p22_compensation", "P2-A17"), ("p22_rain_polarization", "P2-A20")):
+        assert a in full[k]
+    gas = p22_assumptions({"refractivity": False, "gases": True, "rain": False, "compensation": False})
+    assert "p22_rain" not in gas and "p22_compensation" not in gas and "p22_straight_path" not in gas
+    assert "replaces A4" in gas["atmosphere"]
+
+
+def test_schema_accepts_atmosphere_block(tmp_path):
+    md = _atm1_run(tmp_path)
+    assert validate_metadata(md)
+    bad = copy.deepcopy(md)
+    del bad["atmosphere"]["compensation"]
+    with pytest.raises(ProductError):
+        validate_metadata(bad)

@@ -202,6 +202,16 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
     ill = sc.illumination
     vis_bits = None if ill is None else cp.asarray(ill.visibility.bits)
     eq_rows, eq_dev = None, None
+    # P2-2 (UF-04-15 GPU, P22-D11): the same UF-04-22..25 on device arrays; heights once on the host
+    src_c = getattr(request, "contributions", None)
+    atm = getattr(src_c, "atmosphere", None)
+    atm_dev = None
+    if atm is not None:
+        from ..atmosphere import pair_atmosphere, point_heights
+        hx_h, ux_h = point_heights(np.asarray(sc.pos_m, dtype=np.float64), atm)
+        hk_h, uk_h = point_heights(np.asarray(ps.pos_m, dtype=np.float64), atm)
+        atm_dev = tuple(cp.asarray(a) for a in (hx_h, ux_h, hk_h, uk_h))
+        atm_channel = getattr(src_c, "channel", None)
     n_out_total = 0
     n_gated_total = 0
     peak = np.zeros(K, np.float32)
@@ -278,6 +288,13 @@ def synthesize_gpu(request, out, *, taps: int, os_: int, beta: float, t_order: i
                     bb_d = cp.asarray(blk)[:, None]
                     sig = sig * ((bb_d >= rb[None, :, 0]) & (bb_d < rb[None, :, 1])).astype(cp.float64)
             amp = G * (lam / (4.0 * math.pi * R)) * cp.sqrt(rp.Pt_w * sig / (4.0 * math.pi * Lnum)) / R
+            if atm_dev is not None:                  # P2-2: delay and attenuation of both legs (exact)
+                xs = cp.stack([pos_x[lo_n:hi_n], pos_y[lo_n:hi_n], pos_z[lo_n:hi_n]], axis=1)
+                legs = pair_atmosphere(p, v, xs, tau, atm, atm_channel, "exact", R_tx_m=R,
+                                       h_x=atm_dev[0][row_a:row_b], up_x=atm_dev[1][row_a:row_b],
+                                       h_k=atm_dev[2][k0:k1], up_k=atm_dev[3][k0:k1], xp=cp)
+                tau = tau + legs.delta_tau_s
+                amp = amp * legs.amp_factor
             if not bool(cp.all(cp.isfinite(amp))):
                 raise SignalError("non-finite amplitude")
             inside = (tau + half >= ta.t_win_s) & (tau - half <= t_end)

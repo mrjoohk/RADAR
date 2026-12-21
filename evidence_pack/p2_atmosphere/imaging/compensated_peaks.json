@@ -1,0 +1,66 @@
+{
+ "ATM0": [
+  {
+   "id": "near",
+   "measured_shift_px": {
+    "azimuth": -0.0019808460728089126,
+    "range": 0.00019066954493980156
+   },
+   "peak_offset_px": {
+    "azimuth": -0.0019808460728089126,
+    "range": 0.00019066954493980156
+   },
+   "predicted_shift_px": {
+    "azimuth": 0.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "centre",
+   "measured_shift_px": {
+    "azimuth": -0.002002392225793653,
+    "range": 0.00019289896857748083
+   },
+   "peak_offset_px": {
+    "azimuth": -0.002002392225793653,
+    "range": 0.00019289896857748083
+   },
+   "predicted_shift_px": {
+    "azimuth": 0.0,
+    "range": 0.0
+   }
+  },
+  {
+   "id": "far",
+   "measured_shift_px": {
+    "azimuth": -0.00212555973947131,
+    "range": -0.0002908909082493167
+   },
+   "peak_offset_px": {
+    "azimuth": -0.00212555973947131,
+    "range": -0.0002908909082493167
+   },
+   "predicted_shift_px": {
+    "azimuth": 0.0,
+    "range": 0.0
+   }
+  }
+ ],
+ "ATM0F": [
+  {
+   "id": "p0",
+   "measured_shift_px": {
+    "azimuth": -3.375824746854045e-08,
+    "range": -4.8930325629575815e-05
+   },
+   "peak_offset_px": {
+    "azimuth": -3.375824746854045e-08,
+    "range": -4.8930325629575815e-05
+   },
+   "predicted_shift_px": {
+    "azimuth": 0.0,
+    "range": 0.0
+   }
+  }
+ ]
+}

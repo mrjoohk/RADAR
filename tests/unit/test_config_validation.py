@@ -1081,3 +1081,96 @@ def test_receive_window_uses_generated_pulse_positions():
     assert d.r_max_m == pytest.approx(hi + 16 * cell, rel=1e-9)
     straight = np.asarray(d.flight_states.states.pos_m)[[0, -1]]
     assert abs(range_extent(straight, pts, regions)[1] - hi) > 1.0
+
+
+# ------------------------------------------------------------------ P2-2 (2026-12-21, UF-01-02, UF-01-03, UF-01-04)
+def _atm_cfg(atm=None, comp=None, **kw):
+    cfg = geom0_config("X", **kw)
+    cfg["frame"] = {"lat0_deg": 37.5, "lon0_deg": 127.0, "h0_m": 0.0}
+    if atm is not None:
+        cfg["scene"]["atmosphere"] = copy.deepcopy(atm)
+    if comp is not None:
+        cfg["processing"]["atmosphere_compensation"] = comp
+    return cfg
+
+
+def test_p22_keys_normalised_with_units_and_defaults():
+    """Given sub-blocks with omitted keys, When normalised, Then the defaults 315 / 7350 / 7.5 are written into the
+    block, rain keeps its two keys, and the compensation key defaults to true only with an atmosphere."""
+    from radarsim.config import normalize_config
+    n = normalize_config(_atm_cfg({"refractivity": {}, "gases": {}, "rain": {"rate_mm_h": 5, "height_m": 2500}}))
+    assert n["scene.atmosphere"].value == {"refractivity": {"surface_n": 315.0, "scale_height_m": 7350.0},
+                                           "gases": {"rho0_gm3": 7.5},
+                                           "rain": {"rate_mm_h": 5.0, "height_m": 2500.0}}
+    assert n["processing.atmosphere_compensation"].value is True and n["processing.atmosphere_compensation"].defaulted
+    n2 = normalize_config(_atm_cfg({"gases": {"rho0_gm3": 12}}, comp=False))
+    assert n2["scene.atmosphere"].value == {"gases": {"rho0_gm3": 12.0}}
+    assert n2["processing.atmosphere_compensation"].value is False
+
+
+def test_p22_key_ranges_and_missing_rain_keys():
+    """REQ-057 / REQ-058 config errors: N_s -1, H_m 0, rain rate 0 and -1, rain height 9000 m are out_of_range, a
+    rain block without height_m is missing_required."""
+    cases = [({"refractivity": {"surface_n": -1}}, "scene.atmosphere.refractivity.surface_n", "out_of_range"),
+             ({"refractivity": {"scale_height_m": 0}}, "scene.atmosphere.refractivity.scale_height_m", "out_of_range"),
+             ({"rain": {"rate_mm_h": 0, "height_m": 3000}}, "scene.atmosphere.rain.rate_mm_h", "out_of_range"),
+             ({"rain": {"rate_mm_h": -1, "height_m": 3000}}, "scene.atmosphere.rain.rate_mm_h", "out_of_range"),
+             ({"rain": {"rate_mm_h": 10, "height_m": 9000}}, "scene.atmosphere.rain.height_m", "out_of_range"),
+             ({"rain": {"rate_mm_h": 10}}, "scene.atmosphere.rain.height_m", "missing_required"),
+             ({"gases": {"rho0_gm3": 31}}, "scene.atmosphere.gases.rho0_gm3", "out_of_range")]
+    for atm, key, rule in cases:
+        cfg = _atm_cfg(atm)
+        cfg["radar"]["polarization"] = "HH"
+        with pytest.raises(ConfigError) as e:
+            validate_config(cfg)
+        assert (e.value.key, e.value.violated_rule) == (key, rule), atm
+    for atm in ({"refractivity": {"surface_n": 0, "scale_height_m": 1000}}, {"refractivity": {"surface_n": 500,
+                                                                                             "scale_height_m": 20000}},
+                {"gases": {"rho0_gm3": 0}}):
+        validate_config(_atm_cfg(atm))                       # boundary values pass
+
+
+def test_config_hash_unchanged_without_p22_keys():
+    """A config without P2-2 keys keeps its normalized keys and hash (absent keys are not written)."""
+    base = geom0_config("X")
+    vc = validate_config(base)
+    assert "scene.atmosphere" not in vc.values and "processing.atmosphere_compensation" not in vc.values
+    assert vc.config_hash == validate_config(copy.deepcopy(base)).config_hash
+    assert vc.config_hash != validate_config(_atm_cfg({"gases": {}})).config_hash
+
+
+def test_receive_window_far_end_extended_by_excess_path():
+    """P22-D4: with refractivity the far end grows by 1.01 dL_max (closed form over the window points), the near end
+    stays; gases or rain alone do not change the window."""
+    from radarsim.atmosphere import leg_excess_path
+    vac = validate_config(_atm_cfg()).derived
+    atm = validate_config(_atm_cfg({"refractivity": {}})).derived
+    gas = validate_config(_atm_cfg({"gases": {}})).derived
+    assert atm.r_min_m == vac.r_min_m and gas.r_max_m == vac.r_max_m and gas.atmosphere_window_m == 0.0
+    dl_far = float(leg_excess_path(5000.0, 0.0, vac.r_max_m, {"surface_n": 315.0, "scale_height_m": 7350.0}))
+    assert atm.atmosphere_window_m == pytest.approx(1.01 * dl_far, rel=2e-3)
+    assert atm.r_max_m == pytest.approx(vac.r_max_m + atm.atmosphere_window_m, abs=1e-9)
+    assert atm.n_fast > vac.n_fast
+
+
+def test_atmosphere_model_in_derived_only_with_atmosphere_block():
+    vc = validate_config(_atm_cfg({"refractivity": {}, "gases": {}}))
+    m = vc.derived.atmosphere
+    assert m.refractivity is not None and m.gases is not None and m.rain is None and m.f_c_hz == vc["radar.f_c_hz"]
+    assert validate_config(_atm_cfg()).derived.atmosphere is None
+
+
+def test_single_pri_rule_uses_atmosphere_extended_window():
+    """The echo_exceeds_pri rule sees the extended window: a PRF that just fits the vacuum window fails with
+    refractivity."""
+    vac = validate_config(_atm_cfg()).derived
+    tp = 2e-6
+    prf_fit = 1.0 / (2.0 * vac.r_max_m / C0 + tp) * (1 - 1e-9)
+    cfg = _atm_cfg(prf_hz=prf_fit)
+    try:
+        validate_config(cfg)
+    except ConfigError as e:          # other PRF rules (ambiguities) may reject this PRF already: then skip
+        pytest.skip(f"PRF {prf_fit:.1f} Hz rejected by {e.violated_rule} without the atmosphere")
+    with pytest.raises(ConfigError) as e:
+        validate_config(_atm_cfg({"refractivity": {}}, prf_hz=prf_fit))
+    assert e.value.violated_rule == "echo_exceeds_pri"

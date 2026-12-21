@@ -125,7 +125,11 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
     # coverage check: all pixel delays inside the rc axis
     corners = grid.tile_xyz((slice(0, grid.y_m.size, max(1, grid.y_m.size - 1)),
                              slice(0, grid.x_m.size, max(1, grid.x_m.size - 1))))
-    tau_c, _ = two_way_delay(ps.pos_m[[0, K // 2, K - 1]], ps.vel_mps[[0, K // 2, K - 1]], corners, "stop_and_go")
+    atm = getattr(d, "atmosphere", None)                     # P2-2 (UF-05-08): compensation with the same model
+    compensated = None if atm is None else bool(vc.get("processing.atmosphere_compensation"))
+    atm_bp = atm if (compensated and atm.refractivity is not None) else None
+    tau_c, _ = two_way_delay(ps.pos_m[[0, K // 2, K - 1]], ps.vel_mps[[0, K // 2, K - 1]], corners, "stop_and_go",
+                             atm_bp)
     lo, hi = rc_ax[0], rc_ax[0] + (rc_ax[2] - 1) / rc_ax[1]
     if tau_c.min() < lo or tau_c.max() > hi:
         raise ImagingError(f"grid outside receive-window coverage: slant range "
@@ -135,6 +139,11 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
     ny, nx = grid.shape
     acc = np.zeros((ny, nx), np.complex128)
     pix_tiles = [grid.tile_xyz(t) for t in tiles]
+    atm_tiles = [None] * len(pix_tiles)
+    if atm_bp is not None:
+        from ..atmosphere import earth_radius_m, point_heights
+        hk_all, uk_all = point_heights(ps.pos_m, atm_bp)
+        atm_tiles = [(atm_bp, *point_heights(px, atm_bp), hk_all, uk_all) for px in pix_tiles]
     pb = pulse_block or vc["processing.pulse_block"]
     psi = d.processed_aperture_rad
     pc_tiles = [None] * len(pix_tiles)
@@ -156,7 +165,10 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
                                    n_fft if echo.kind == "raw" else 0, n_rep if echo.kind == "raw" else 1, rc_ax, up,
                                    ps.pos_m, ps.vel_mps, u_along_all, np.concatenate(pix_tiles), model, f_c, kappa,
                                    aw, psi, h, pb, rc_store, subapertures=subs,
-                                   psi_c=None if apref is None else np.concatenate(pc_tiles))
+                                   psi_c=None if apref is None else np.concatenate(pc_tiles),
+                                   atmosphere=None if atm_bp is None else
+                                   (atm_bp.refractivity, np.concatenate([a[1] for a in atm_tiles]), hk_all, uk_all,
+                                    earth_radius_m(atm_bp.frame) if atm_bp.earth_curvature else 0.0))
         acc[...] = a.reshape(ny, nx)
         if L:
             acc_sub[...] = a_sub.reshape(L, ny, nx)
@@ -168,13 +180,15 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
         workers = max(1, min(int(workers), len(tiles)))
 
         def bp_tile(item, k0, k1, rc_up, up_ax):
-            tile, pix, pc = item
+            tile, pix, pc, at = item
+            at = None if at is None else (at[0], at[1], at[2], at[3][k0:k1], at[4][k0:k1])
             if not L:
                 w = azimuth_weights(ps.pos_m[k0:k1], u_along_all[k0:k1], pix, aw, psi, psi_c=pc)
                 if not np.any(w):
                     return
                 a = np.zeros(pix.shape[0], np.complex128)
-                backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h)
+                backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h,
+                                  atm=at)
                 acc[tile] += a.reshape(tile[0].stop - tile[0].start, nx)
                 return
             # UF-05-11: one squint evaluation, full and sub-aperture weights, shared interpolation
@@ -187,7 +201,7 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
             a = np.zeros(pix.shape[0], np.complex128)
             a_sub = np.zeros((L, pix.shape[0]), np.complex128)
             backproject_block(rc_up, up_ax, ps.pos_m[k0:k1], ps.vel_mps[k0:k1], pix, model, f_c, kappa, w, a, h,
-                              sub_w=sw, sub_acc=a_sub)
+                              sub_w=sw, sub_acc=a_sub, atm=at)
             rows = tile[0].stop - tile[0].start
             if full:
                 acc[tile] += a.reshape(rows, nx)
@@ -205,7 +219,7 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
                 else:
                     rc = blk.astype(np.complex128)
                 rc_up, up_ax = upsample_rc(rc, rc_ax, up)
-                items = list(zip(tiles, pix_tiles, pc_tiles))
+                items = list(zip(tiles, pix_tiles, pc_tiles, atm_tiles))
                 if pool is None:
                     for it in items:
                         bp_tile(it, k0, k1, rc_up, up_ax)
@@ -236,4 +250,4 @@ def form_slc(echo: EchoData, platform_state: PlatformState, validated_config: Va
         else:
             slc_sub = acc_sub.astype(np.complex64)
     return SLCImage(slc, grid, gain, aw, int(up), model, budget, float(vc["processing.interp_half_width_cells"]),
-                    "gpu" if backend.kind == "gpu" else "cpu", slc_sub, subs)
+                    "gpu" if backend.kind == "gpu" else "cpu", slc_sub, subs, atmosphere_compensated=compensated)

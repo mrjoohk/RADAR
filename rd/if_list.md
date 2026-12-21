@@ -1032,8 +1032,8 @@ FINUFFT/cuFINUFFT는 선택 엔진으로만 정의했습니다. 2026-12-05 사�
 
 | 장면 | platform | scene·대기 | grid | processing·실행 |
 |---|---|---|---|---|
-| ATM0 | GEOM0 직선(고도 5 km, 100 m/s) | scene.atmosphere {refractivity {}, gases {}}; 점 표적 σ 1 m² 셋(지거리 −400, 0, +400 m, 방위 0, z 0); earth_curvature 없음 | 세 표적과 미보상 예측 위치(지거리 약 +2.3 m)를 ±16 해상도 셀 여유로 덮음: 지거리 −410 ~ +410 m × 방위 ±20 m | 보상 true·false 두 실행. 위상 이력 대조(REQ-057)는 raw의 원점 표적 응답 대 짝 실행 raw |
-| ATM0F | 직선, 고도 12 km, 100 m/s, look 75° | scene.earth_curvature true; 대기 ATM0와 같음; 점 표적 하나(빔 중심 지면점, 측지 높이 0, 수평 약 44.8 km) | 참 위치와 미보상 예측 위치(지거리 약 +7.4 m)를 ±16 해상도 셀 여유로 덮음(지거리 약 −6 ~ +14 m × 방위 ±10 m), z = 타원체 높이 h0 | 보상 true·false. 미보상 측정의 칩 중심은 IF-08 예측 위치 |
+| ATM0 | GEOM0 직선(고도 5 km, 100 m/s) | scene.atmosphere {refractivity {}, gases {}}; 점 표적 σ 1 m² 셋(지거리 −400, 0, +400 m, 방위 0, z 0); earth_curvature 없음 | 세 표적과 미보상 예측 위치(지거리 약 +2.3 m)를 ±16 해상도 셀 여유로 덮음: 지거리 −410 ~ +410 m × 방위 ±45 m(구현 반영 2026-12-21: 방위 ±16 셀 칩이 ±36 m라 ±20 m에서 넓힘) | 보상 true·false 두 실행. 위상 이력 대조(REQ-057)는 raw의 원점 표적 응답 대 짝 실행 raw |
+| ATM0F | 직선, 고도 12 km, 100 m/s, look 75° | scene.earth_curvature true; 대기 ATM0와 같음; 점 표적 하나(빔 중심 지면점, 측지 높이 0, 수평 약 44.8 km) | 참 위치와 미보상 예측 위치(지거리 약 +7.4 m)를 ±16 해상도 셀 여유로 덮음(지거리 약 −6 ~ +14 m × 방위 ±45 m, 구현 반영 2026-12-21: 방위 칩 여유), z = 타원체 높이 h0 | 보상 true·false. 미보상 측정의 칩 중심은 IF-08 예측 위치 |
 | ATM1 | GEOM0 | scene.atmosphere {gases {}, rain {rate_mm_h 10, height_m 3000}}; 원점 점 표적 scattering_matrix [[[1, 0], [0.5, 0]], [[0.5, 0], [1, 0]]] | GEOM0 격자(원점 칩) | radar.polarization HH, HV, VH, VV 네 실행, 보상 false. 짝: 대기 없는 네 실행 |
 | ATM1S | GEOM0 | ATM1 대기; 원점 중심 400 m × 400 m 균일 거친 면(sigma0_db −10 dB, density 10) | 면을 덮음(면 마스크는 IF-08: 경계에서 3 해상도 단위 안쪽) | HH, VV; 보상 true·false. 짝: 대기 없는 같은 장면 |
 | TURN0 | flight_plan: LEVEL0의 start·course·airspeed, segments [{level, 10}, {turn, 10, bank_deg 30, roll_rate_deg_s 10}, {level, 10}] | attitude.antenna stabilized; 점 표적 없음(예산만) | 판정 점 다섯: t = 15 s 빔 중심 지면점을 중심으로 한 200 m × 200 m 격자의 네 모서리·중심 | platform.t0_s를 15 s 개구 중심이 되게 둠. 결상 없이 UF-08-53 예산만(REQ-060). TURB0A는 P2-1 표 그대로 |

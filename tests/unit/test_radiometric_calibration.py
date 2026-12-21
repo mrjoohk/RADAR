@@ -176,3 +176,37 @@ def test_cal_map_uses_axes_and_beam_centre_window():
                                        vc.derived.processed_aperture_rad, 1.0)[0]
     assert abs(10 * np.log10(out["crab"] / out["level"])) <= 0.5
     assert 10 * np.log10(out["crab"] / out["zero"]) > 10.0
+
+
+# ------------------------------------------------------------------ P2-2 (2026-12-21, UF-06-02)
+def _atm1s_small(comp, atm=True):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import p22_support as s
+    return s.atm1s_config("VV", comp, atmosphere=atm, side_m=40.0)
+
+
+def test_kg_includes_round_trip_attenuation_when_compensated():
+    """Guard rail: with compensation K_g is the vacuum K_g times about 10^(-(A_tx + A_rx)/10) (ATM1 VV round trip
+    about 1.57 dB); without compensation the map is the vacuum map bit for bit; cal_derivation records it."""
+    vac = run_chain(_atm1s_small(None, atm=False))["cal"]
+    on = run_chain(_atm1s_small(True))["cal"]
+    off = run_chain(_atm1s_small(False))["cal"]
+    ratio_db = 10 * np.log10(on.cal_map / vac.cal_map)
+    assert np.all(np.abs(ratio_db + 1.566) < 0.03), (ratio_db.min(), ratio_db.max())
+    assert off.cal_map.tobytes() == vac.cal_map.tobytes()
+    a = on.cal_derivation["atmosphere"]
+    assert a["compensated"] and 1.5 < a["round_trip_db_min"] <= a["round_trip_db_max"] < 1.65
+    assert off.cal_derivation["atmosphere"] == {"compensated": False}
+
+
+def test_gpu_kg_atmosphere_matches_cpu():
+    """Guard rail: the compensated K_g runs on the host for both backends (P2-1 precedent), so the GPU run gives
+    the CPU map."""
+    from radarsim.runner import probe_gpu
+    if not probe_gpu():
+        pytest.skip("no CuPy GPU device: GPU calibration not exercised (not counted as a pass)")
+    a = run_chain(_atm1s_small(True))["cal"].cal_map
+    b = run_chain(_atm1s_small(True), backend="gpu")["cal"].cal_map
+    assert np.max(np.abs(b / a - 1)) <= 1e-9

@@ -91,3 +91,18 @@ def test_cleanup_removes_truth_and_subaperture_arrays(tmp_path):
         _cleanup_outputs(out, None, pre)
         left = sorted(p.name for p in out.iterdir()) if out.exists() else []
         assert left == [] and out.exists() == pre, (pre, left)
+
+
+def test_atmosphere_stage_recorded_only_with_atmosphere(tmp_path):
+    """P2-2 (UF-09-04): profile runs record an atmosphere stage (summed UF-04-21/25 time) only with scene.atmosphere."""
+    import sys
+    from pathlib import Path
+    from radarsim.runner import run_scenario
+    from radarsim.scenarios import geom0_config
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import p22_support as s
+    r = run_scenario(s.atm1_config("HH"), None, tmp_path / "a", {"backend": "cpu", "profile": True})
+    st = {x.stage: x.wall_s for x in r.stage_records}
+    assert "atmosphere" in st and st["atmosphere"] > 0.0
+    r0 = run_scenario(geom0_config("X", grid_cells=(8, 8)), None, tmp_path / "b", {"backend": "cpu", "profile": True})
+    assert "atmosphere" not in {x.stage for x in r0.stage_records}

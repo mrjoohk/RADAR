@@ -111,8 +111,87 @@ _SRC_PC = _SRC.replace("void bp_block(", "void bp_block_pc(").replace(
     "    if (p >= n_pix) return;\n", "    if (p >= n_pix) return;\n    const double psi_c = psi_c0 + psi_cp[p];\n")
 assert _SRC_PC.count("psi_cp[p]") == 1
 
+# P2-2 (2026-12-21, UF-05-07): atmosphere compensation variants. The excess path of both legs (UF-04-23 closed
+# form, receive leg from the exact delay's receive position) is added to tau and tq before interpolation and phase.
+# Generated from the same sources, so bp_block and bp_block_pc are unchanged.
+_ATM_DEV = r"""
+__device__ double poly_exp_int(const double b, const double s1, const double s2)
+{   /* integral of s (1 - s) exp(-b s) over [s1, s2]: series for |b| < 0.5 (UF-04-23 sag term, Q-67) */
+    if (fabs(b) < 0.5) {
+        double sum = 0.0, term = 1.0, p1 = s1 * s1, p2 = s2 * s2;
+        for (int n = 0; n < 14; ++n) {
+            sum += term * ((p2 - p1) / (n + 2) - (p2 * s2 - p1 * s1) / (n + 3));
+            term *= -b / (n + 1);
+            p1 *= s1;
+            p2 *= s2;
+        }
+        return sum;
+    }
+    const double g2 = s2 * (1 - s2) / b + (1 - 2 * s2) / (b * b) - 2.0 / (b * b * b);
+    const double g1 = s1 * (1 - s1) / b + (1 - 2 * s1) / (b * b) - 2.0 / (b * b * b);
+    return -exp(-b * s2) * g2 + exp(-b * s1) * g1;
+}
+__device__ double atm_sag(const double ha, const double hx, const double R, const double ns, const double H,
+                          const double Re)
+{
+    if (Re <= 0.0) return 0.0;
+    const double dh = ha - hx;
+    const double q = fmax(R * R - dh * dh, 0.0) / (2.0 * Re);
+    const double s0 = dh != 0.0 ? -hx / dh : 0.0;
+    const double s1 = hx >= 0.0 ? 0.0 : fmin(fmax(s0, 0.0), 1.0);
+    const double s2 = fmax(ha >= 0.0 ? 1.0 : fmin(fmax(s0, 0.0), 1.0), s1);
+    return 1e-6 * ns * R * (q / H) * exp(-hx / H) * poly_exp_int(dh / H, s1, s2);
+}
+__device__ double atm_dl(const double ha, const double hx, const double R, const double ns, const double H,
+                         const double Re)
+{
+    const double lo = fmin(ha, hx), hi = fmax(ha, hx);
+    const double neg = ns * (fmin(hi, 0.0) - fmin(lo, 0.0));
+    const double lop = fmax(lo, 0.0);
+    const double pos = ns * H * exp(-lop / H) * (-expm1(-(fmax(hi, 0.0) - lop) / H));
+    const double adh = fabs(ha - hx);
+    const double mean_n = adh < 1e-3 ? ns * exp(-fmax(0.5 * (ha + hx), 0.0) / H) : (neg + pos) / adh;
+    return 1e-6 * mean_n * R + atm_sag(ha, hx, R, ns, H, Re);
+}
+"""
+_ATM_ARGS = ("double* __restrict__ acc)",
+             "const double* __restrict__ hpix, const double* __restrict__ hk, const double* __restrict__ upk,\n"
+             "              const double atm_ns, const double atm_H, const double atm_Re, double* __restrict__ acc)")
+_ATM_CODE = ("        /* UF-05-06 tabulated",
+             "        {   /* P2-2 compensation: excess path of the transmit and receive legs (UF-04-25, delay only) */\n"
+             "            const double ha = hk[k], hx = hpix[p];\n"
+             "            double ha_rx = ha, R_rx = R;\n"
+             "            if (exact) {\n"
+             "                ha_rx = ha + (vel[3 * k] * upk[3 * k] + vel[3 * k + 1] * upk[3 * k + 1]\n"
+             "                              + vel[3 * k + 2] * upk[3 * k + 2]) * tau;\n"
+             "                R_rx = c0 * tau - R;\n"
+             "            }\n"
+             "            const double dtau = (atm_dl(ha, hx, R, atm_ns, atm_H, atm_Re)\n"
+             "                                 + atm_dl(ha_rx, hx, R_rx, atm_ns, atm_H, atm_Re)) / c0;\n"
+             "            tau += dtau;\n"
+             "            tq += dtau;\n"
+             "        }\n"
+             "        /* UF-05-06 tabulated")
+
+
+def _with_atm(src: str, name: str) -> str:
+    out = _ATM_DEV + src.replace(f"void {name}(", f"void {name}_atm(").replace(*_ATM_ARGS).replace(*_ATM_CODE)
+    assert out.count("atm_dl(ha, hx") == 1 and out.count("atm_ns") == 3 and out.count("atm_Re") == 3
+    return out
+
+
+_SRC_ATM = _with_atm(_SRC, "bp_block")
+_SRC_PC_ATM = _with_atm(_SRC_PC, "bp_block_pc")
+
 _KERNEL = None
 _KERNEL_PC = None
+_KERNEL_ATM: dict = {}
+
+
+def _kernel_atm(cp, pc: bool):
+    if pc not in _KERNEL_ATM:
+        _KERNEL_ATM[pc] = cp.RawKernel(_SRC_PC_ATM if pc else _SRC_ATM, "bp_block_pc_atm" if pc else "bp_block_atm")
+    return _KERNEL_ATM[pc]
 
 
 def _kernel(cp):
@@ -133,7 +212,7 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
                     pos_m: np.ndarray, vel_mps: np.ndarray, u_along: np.ndarray, pix_xyz_m: np.ndarray,
                     model: str, f_c_hz: float, chirp_rate: float | None, az_window, processed_aperture_rad: float,
                     h_taps: int, pulse_block: int, rc_store=None, subapertures: tuple = (),
-                    psi_c: np.ndarray | None = None) -> tuple:
+                    psi_c: np.ndarray | None = None, atmosphere: tuple | None = None) -> tuple:
     """(acc complex128 [n_pix], acc_sub complex128 [L, n_pix] | None): Σ_k (ascending)
     w·interp(rc_up_k, τ_q)·exp(+j2π f_c τ0) on the GPU.
 
@@ -141,6 +220,8 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
     rc_store (optional, kind 'raw'): receives the truth rc product as complex64 per pulse block.
     subapertures (UF-05-11): one extra launch per sub-aperture and pulse block on the same rc_up, with the
     window centre and width as arguments; each launch owns its accumulator, so determinism is unchanged.
+    atmosphere (P2-2, compensation): (refractivity dict, pixel heights [n_pix], pulse heights [K], pulse up [K, 3],
+    earth radius m or 0 for flat scenes (Q-67 sag term)).
     """
     if model not in ("stop_and_go", "exact"):
         raise ImagingError(f"invalid delay model {model!r}")
@@ -174,6 +255,16 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
             raise ImagingError("psi_c length differs from the pixel count")
         pc_d = cp.asarray(pc)
         kern = _kernel_pc(cp)
+    atm_args = None
+    if atmosphere is not None:                             # P2-2: compensation kernels (UF-05-07)
+        ref, hpix, hk, upk, re_m = atmosphere
+        hpix = np.ascontiguousarray(hpix, dtype=np.float64).reshape(-1)
+        if hpix.shape[0] != n_pix:
+            raise ImagingError("pixel heights length differs from the pixel count")
+        hk_d = cp.asarray(np.ascontiguousarray(hk, dtype=np.float64).reshape(-1))
+        upk_d = cp.asarray(np.ascontiguousarray(upk, dtype=np.float64).reshape(-1, 3))
+        atm_args = (cp.asarray(hpix), hk_d, upk_d, float(ref["surface_n"]), float(ref["scale_height_m"]), float(re_m))
+        kern = _kernel_atm(cp, pc_d is not None)
     grid = ((n_pix + THREADS - 1) // THREADS,)
     for k0 in range(0, K, pulse_block):
         k1 = min(K, k0 + pulse_block)
@@ -195,7 +286,10 @@ def backproject_gpu(cp, data, kind: str, H: np.ndarray | None, n_fft: int, n_rep
                   np.int32(model == "exact"), np.int32(couple), np.float64(f_c_hz),
                   np.float64(chirp_rate if couple else 1.0), np.float64(2.0 * math.pi * f_c_hz),
                   np.float64(width), np.float64(center), *(() if pc_d is None else (pc_d,)), wa_d,
-                  np.int32(wa_d.size), T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC), out))
+                  np.int32(wa_d.size), T_d, np.int32(taps), np.int32(lo), np.int32(N_FRAC),
+                  *(() if atm_args is None else (atm_args[0], atm_args[1][k0:k1], atm_args[2][k0:k1],
+                                                 np.float64(atm_args[3]), np.float64(atm_args[4]),
+                                                 np.float64(atm_args[5]))), out))
         if not bool(cp.isfinite(acc_d).all()) or not all(bool(cp.isfinite(d).all()) for d in sub_d):
             raise ImagingError(f"non-finite accumulation (pulse block from {k0})")
     return cp.asnumpy(acc_d), (cp.stack(sub_d).get() if L else None)

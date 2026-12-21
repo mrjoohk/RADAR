@@ -255,3 +255,50 @@ def test_contributions_pass_pulse_axes_to_antenna_frame():
     assert all(np.array_equal(x.scat_index, y.scat_index) and np.array_equal(x.tau0_s, y.tau0_s)
                for x, y in zip(base, sq))
     assert not all(np.array_equal(x.amp_sqrt_w, y.amp_sqrt_w) for x, y in zip(base, sq))
+
+
+# ------------------------------------------------------------------ P2-2 (2026-12-21, UF-04-14)
+def _atm_chain(atm):
+    cfg = geom0_config("X", grid_cells=(8, 8))
+    cfg["frame"] = {"lat0_deg": 37.5, "lon0_deg": 127.0, "h0_m": 0.0}
+    if atm is not None:
+        cfg["scene"]["atmosphere"] = atm
+        cfg["radar"]["polarization"] = "HH"          # a plain point has no HV return (P1-A16); legs take any channel
+    return run_chain(cfg, "scene")
+
+
+def _pairs_of(ch, atmosphere=None, channel=None):
+    vc = ch["vc"]
+    d = vc.derived
+    src = make_pulse_contributions(ch["ps"], ch["sc"], radar_params(vc), TimeAxis(d.t_win_s, vc["radar.f_s_hz"],
+                                                                                    d.n_fast),
+                                   vc["radar.pulse_width_s"], None, atmosphere=atmosphere, channel=channel)
+    blocks = list(src.iter_blocks())
+    return (np.concatenate([b.tau0_s for b in blocks]), np.concatenate([b.amp_sqrt_w for b in blocks]),
+            np.concatenate([b.tau_rate for b in blocks]))
+
+
+def test_contributions_apply_atmosphere_delay_and_amplitude():
+    """Given the atmosphere model, When the contribution pairs are built, Then tau0 = tau0_vac + delta tau and
+    amp = amp_vac x 10^(-(A_tx + A_rx)/20) (UF-04-25, exact legs, run channel), tau_rate unchanged."""
+    from radarsim.atmosphere import pair_atmosphere
+    atm = {"refractivity": {}, "gases": {}, "rain": {"rate_mm_h": 10.0, "height_m": 3000.0}}
+    ch = _atm_chain(atm)
+    m = ch["vc"].derived.atmosphere
+    t0, a0, r0 = _pairs_of(ch)
+    t1, a1, r1 = _pairs_of(ch, m, "HV")
+    ps, x = ch["ps"], ch["sc"].pos_m[0]
+    from radarsim.signal.geometry import two_way_delay
+    tv, _ = two_way_delay(ps.pos_m, ps.vel_mps, x[None, :], "exact")
+    legs = pair_atmosphere(ps.pos_m, ps.vel_mps, x[None, :], tv, m, "HV", "exact")
+    assert np.array_equal(r1, r0)
+    assert np.allclose(t1 - t0, legs.delta_tau_s[:, 0], rtol=1e-12, atol=1e-20)
+    assert np.allclose(a1 / a0, legs.amp_factor[:, 0], rtol=1e-12)
+    assert np.all(a1 < a0)
+
+
+def test_contributions_bitwise_identical_without_atmosphere():
+    ch = _atm_chain(None)
+    a = _pairs_of(ch)
+    b = _pairs_of(ch, None, None)
+    assert all(np.array_equal(u, v) for u, v in zip(a, b))

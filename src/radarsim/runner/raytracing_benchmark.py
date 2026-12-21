@@ -162,16 +162,23 @@ def _platform_child(job_path: str) -> None:
     wall = {r.stage: r.wall_s for r in res.stage_records}
     dev = [r.peak_device_mem_b for r in res.stage_records if r.peak_device_mem_b is not None]
     md = json.loads(res.bundle.metadata_path.read_text(encoding="utf-8"))
+    stages = tuple(job.get("stages", PLATFORM_STAGES))
+    total = sum(v for k, v in wall.items() if k != "atmosphere")     # atmosphere time lies inside raw/bp/calibration
     rec = {"backend_used": res.backend_used, "hardware": hardware_spec(), "code_version": code_version(),
            "n_pulses": md["platform"]["n_pulses"],
-           "stage_s": {**{k: wall.get(k) for k in PLATFORM_STAGES}, "total": sum(wall.values())},
+           "stage_s": {**{k: wall.get(k) for k in stages}, "total": total},
            "peak_host_mem_b": _peak_rss(), "peak_device_mem_b": max(dev) if dev else None,
            "warnings": [list(w) for w in res.warnings], "slc_sha256": md["products"]["slc"]["sha256"]}
     Path(job["result"]).write_text(json.dumps(rec, indent=1), encoding="utf-8")
 
 
+ATMOSPHERE_RESULT_NAME = "p2_atmosphere.json"                     # P2-2 (2026-12-21, REQ-061)
+ATMOSPHERE_STAGES = ("config", "atmosphere", "raw", "bp", "calibration")
+
+
 def run_platform_benchmark(configs: dict, output_dir: Path | str, backends: tuple = ("cpu", "gpu"),
-                           work_dir: Path | str | None = None, record_name: str = PLATFORM_RESULT_NAME) -> Path:
+                           work_dir: Path | str | None = None, record_name: str = PLATFORM_RESULT_NAME,
+                           stages: tuple = PLATFORM_STAGES) -> Path:
     """UF-09-08 (P2-1): one record entry per scene and backend in reports/performance/p2_platform.json, each backend
     in its own process; a missing GPU is recorded as skipped with the reason (the CPU entry stays).
 
@@ -196,8 +203,8 @@ def run_platform_benchmark(configs: dict, output_dir: Path | str, backends: tupl
                 entry[b] = {"skipped": "no CUDA device"}
                 continue
             run_dir, result, job = work / f"{name}_{b}", work / f"{name}_{b}.json", work / f"{name}_{b}_job.json"
-            job.write_text(json.dumps({"config": cfg, "backend": b, "run_dir": str(run_dir), "result": str(result)}),
-                           encoding="utf-8")
+            job.write_text(json.dumps({"config": cfg, "backend": b, "run_dir": str(run_dir), "result": str(result),
+                                       "stages": list(stages)}), encoding="utf-8")
             code = "import sys; from radarsim.runner.raytracing_benchmark import _platform_child; " \
                    "_platform_child(sys.argv[1])"
             p = subprocess.run([sys.executable, "-c", code, str(job)], env=env, capture_output=True,

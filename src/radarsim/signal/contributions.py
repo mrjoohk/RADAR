@@ -55,6 +55,9 @@ class PulseContributionSource:
     n_outside_window: int = 0
     n_gated_pairs: int = 0
     workers: int = 1
+    # P2-2 (2026-12-21, UF-04-25): troposphere delay and attenuation per pair; None keeps the P2-1 path
+    atmosphere: object | None = None
+    channel: str | None = None
     _complete: bool = field(default=False, repr=False)
 
     def __post_init__(self) -> None:
@@ -65,6 +68,12 @@ class PulseContributionSource:
         if self.workers < 1:
             raise SignalError("workers must be >= 1")
         self._channel = has_channel_pattern(self.scatterers.patterns)
+        self._atm = None
+        if self.atmosphere is not None:                      # heights once per run (UF-04-22)
+            from ..atmosphere import point_heights
+            hx, ux = point_heights(self.scatterers.pos_m, self.atmosphere)
+            hk, uk = point_heights(self.platform_state.pos_m, self.atmosphere)
+            self._atm = (hx, ux, hk, uk)
 
     @property
     def n_pulses(self) -> int:
@@ -99,6 +108,13 @@ class PulseContributionSource:
         if sc.illumination is not None:                      # P1-1: visibility bits and block gating (IF-10)
             sig = sig * illumination_factor(sc, ks, lo, hi)
         amp = radar_equation_amplitude(rp.Pt_w, rp.loss_db, lam, G, sig, R)
+        if self._atm is not None:                            # P2-2 (UF-04-14 via UF-04-25): exact legs
+            from ..atmosphere import pair_atmosphere
+            hx, ux, hk, uk = self._atm
+            legs = pair_atmosphere(pos, vel, x, tau0, self.atmosphere, self.channel, "exact", R_tx_m=R,
+                                   h_x=hx[lo:hi], up_x=ux[lo:hi], h_k=hk[ks], up_k=uk[ks])
+            tau0 = tau0 + legs.delta_tau_s
+            amp = amp * legs.amp_factor
         ta = self.t_axis
         t_end = ta.t_win_s + ta.n_fast / ta.f_s_hz
         half = self.pulse_width_s / 2.0
@@ -234,9 +250,10 @@ def _canopy_factor(sc, lo: int, hi: int, los: np.ndarray) -> np.ndarray:
 
 def make_pulse_contributions(platform_state: PlatformState, scatterers: Scatterers, radar: RadarParams,
                              t_axis: TimeAxis, pulse_width_s: float, gate_db: float | None,
-                             pulse_block: int = 64, chunk: int = 4096, workers: int = 1) -> PulseContributionSource:
+                             pulse_block: int = 64, chunk: int = 4096, workers: int = 1, atmosphere=None,
+                             channel: str | None = None) -> PulseContributionSource:
     return PulseContributionSource(platform_state, scatterers, radar, t_axis, pulse_width_s, gate_db,
-                                   pulse_block, chunk, workers=workers)
+                                   pulse_block, chunk, workers=workers, atmosphere=atmosphere, channel=channel)
 
 
 def active_rows(scatterers: Scatterers) -> int:

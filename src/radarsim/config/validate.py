@@ -419,6 +419,9 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
         elif key == "platform.flight_plan" and v is not None:          # P2-1 (REQ-051, REQ-052)
             from . import platform as p21
             v = p21.normalize_flight_plan(v)
+        elif key == "scene.atmosphere" and v is not None:              # P2-2 (REQ-057, REQ-058)
+            from .atmosphere import normalize_atmosphere
+            v = normalize_atmosphere(v)
         elif key == "output.products":
             for p in v:
                 if p not in PRODUCT_NAMES:
@@ -430,6 +433,8 @@ def normalize_config(raw_config: dict, schema: ConfigSchema = DEFAULT_SCHEMA) ->
             out[key] = ConfigValue(v, spec.unit, defaulted)
     from .platform import check_platform_required
     check_platform_required(out)                             # P2-1: position_m, speed_mps unless flight_plan
+    from .atmosphere import fill_compensation_default
+    fill_compensation_default(out)                           # P2-2: compensation defaults to true with an atmosphere
     if any(k.startswith("raytracing.") for k in out):        # P1-1 defaults (P11-D7)
         for key, v in (("raytracing.shadow", True), ("raytracing.update", "block"),
                        ("raytracing.ray_spacing_lambda", mesh.DEFAULT_RAY_SPACING_LAMBDA)):
@@ -615,7 +620,8 @@ def az_window_spec(values) -> WindowSpec:
 
 
 def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: dict | None = None,
-                               flight=None, judge_points: np.ndarray | None = None) -> DerivedQuantities:
+                               flight=None, judge_points: np.ndarray | None = None,
+                               earth_curvature: bool = False) -> DerivedQuantities:
     """UF-01-03: analytic radar/geometry/receive-window quantities.
 
     P2-1 (2026-12-18): with flight (FlightStates of a flight plan) the pulse times follow the beam-centre rule over
@@ -679,6 +685,23 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: di
     cell = C0 / (2.0 * B)
     r_min = R_min - PSF_MARGIN_CELLS * cell
     r_max = R_max + PSF_MARGIN_CELLS * cell
+    atm_model, atm_ext = None, 0.0
+    if V.get("scene.atmosphere") is not None and V["scene.atmosphere"].value is not None:     # P2-2 (UF-01-03)
+        from ..atmosphere import build_atmosphere_model, earth_radius_m, leg_excess_path, point_heights
+        from .atmosphere import check_heights
+        from .platform import frame_of
+        atm_model = build_atmosphere_model(V["scene.atmosphere"].value, f_c, frame_of(V), earth_curvature)
+        bounds = np.asarray(all_pts, dtype=np.float64).reshape(-1, 3)
+        check_heights(atm_model, positions, bounds)                                          # UF-01-14 (4)
+        if atm_model.refractivity is not None and bounds.shape[0]:                           # P22-D4
+            ant = np.asarray(positions, dtype=np.float64)[[0, len(positions) // 2, len(positions) - 1]]
+            h_a, _ = point_heights(ant, atm_model)
+            h_x, _ = point_heights(bounds, atm_model)
+            R_leg = np.linalg.norm(ant[:, None, :] - bounds[None, :, :], axis=-1)
+            dl = leg_excess_path(h_a[:, None], h_x[None, :], R_leg, atm_model.refractivity,
+                                 earth_radius=earth_radius_m(atm_model.frame) if earth_curvature else None)
+            atm_ext = 1.01 * float(np.max(dl))
+            r_max += atm_ext
     if r_min <= 0:
         raise ConfigError("scene", "degenerate_parameter", "receive window starts at non-positive range")
     t_win = 2.0 * r_min / C0 - tp / 2.0
@@ -722,7 +745,8 @@ def compute_derived_quantities(normalized: Mapping[str, ConfigValue], meshes: di
         meshes=meshes, raytracing_block_deg=block_deg,
         mesh_face_incidence_rad=mesh.mesh_face_incidence(V["scene.targets"].value, meshes, positions) if has_mesh
         else {},
-        flight_states=flight, pulse_rule="legacy" if flight is None else "beam_centre")
+        flight_states=flight, pulse_rule="legacy" if flight is None else "beam_centre",
+        atmosphere=atm_model, atmosphere_window_m=atm_ext)
 
 
 def _face_incidence(V, positions: np.ndarray) -> dict:
@@ -1143,6 +1167,8 @@ def validate_config(config: dict | Path | str, schema: ConfigSchema = DEFAULT_SC
     base_dir = Path(config).parent if isinstance(config, (str, Path)) else None
     from . import platform as p21
     p21.check_p21_rules(normalized)                    # UF-01-13 (P2-1): combinations, attitude sources, 50 km
+    from .atmosphere import check_atmosphere_rules
+    check_atmosphere_rules(normalized)                 # UF-01-14 (P2-2): compensation key, rain polarization
     curv = bool(normalized.get("scene.earth_curvature") and normalized["scene.earth_curvature"].value)
     frame = p21.frame_of(normalized)
     mesh_refs = p21.file_mesh_refs(normalized, base_dir) if curv else None        # file meshes (3-Gate A3)
@@ -1162,7 +1188,7 @@ def validate_config(config: dict | Path | str, schema: ConfigSchema = DEFAULT_SC
     seed = normalized["run.seed"].value
     try:
         derived = compute_derived_quantities(W, meshes, fs, p21.judgement_points(normalized, frame if curv else None)
-                                             if fs is not None else None)
+                                             if fs is not None else None, earth_curvature=curv)
     except TrajectoryError as exc:          # UF-02-11/12 in the beam-centre rule (3-Gate 2026-12-19, A2)
         if fs is None:
             raise

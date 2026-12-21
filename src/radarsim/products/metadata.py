@@ -73,6 +73,8 @@ def build_model_assumptions(execution_trace: ExecutionTrace) -> dict:
             if key in out and out[key] != text:
                 raise ProductError(f"conflicting assumption {key!r}: {out[key]!r} vs {text!r} ({mid})")
             out[key] = text
+    from .atmosphere_meta import p22_assumptions               # P2-2 (UF-07-01): replaces the A4 sentence
+    out.update(p22_assumptions(fl.get("atmosphere_p22")))
     return dict(sorted(out.items()))
 
 
@@ -294,6 +296,8 @@ def collect_metadata(validated_config, platform_state, echo, slc_image, calibrat
             md[key] = run_info[key]
     if run_info.get("platform_p21") is not None:              # P2-1 (UF-07-02): keys added to metadata.platform
         md["platform"].update(run_info["platform_p21"])
+    if run_info.get("atmosphere") is not None:                # P2-2 (UF-07-02): omitted without scene.atmosphere
+        md["atmosphere"] = run_info["atmosphere"]
     if run_info.get("raytracing") is not None:                # P1-1: RaytracingSummary of a scene with mesh targets
         md["raytracing"] = run_info["raytracing"]
     if echo.synthesis is not None:

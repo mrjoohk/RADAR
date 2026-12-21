@@ -115,6 +115,8 @@ def kg_at_points(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedCo
     ps = platform_state
     if ps.antenna_axes is not None or ps.aperture_ref is not None:
         backend = None                           # P2-1: attitude axes and beam-centre windows on the host (UF-06-02)
+    if _compensated_attenuation(vc) is not None:
+        backend = None                           # P2-2: the round-trip attenuation per pulse on the host (UF-06-02)
     if backend is not None and backend.kind == "gpu":
         from .calib_gpu import kg_at_points_gpu
         frame = antenna_frame(ps.vel_mps, vc["radar.look_side"], vc["radar.look_angle_rad"])
@@ -144,6 +146,13 @@ def _kg_chunk(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedConfi
     R, los, dc, fwd = pulse_scatterer_geometry(ps.pos_m, frame, pts)
     G, _ = antenna_gain(dc, fwd, vc["radar.antenna_length_m"], vc["radar.antenna_height_m"], lam)
     A = radar_equation_amplitude(vc["radar.pt_w"], vc["radar.loss_db"], lam, G, np.ones_like(G), R)
+    atm = _compensated_attenuation(vc)
+    if atm is not None:                          # P2-2 (P22-D5): P_k x 10^(-(A_tx + A_rx)/10), exact legs
+        from ..atmosphere import pair_atmosphere
+        from ..signal.geometry import two_way_delay
+        tau, _ = two_way_delay(ps.pos_m, ps.vel_mps, pts, "exact")
+        A = A * pair_atmosphere(ps.pos_m, ps.vel_mps, pts, tau, atm, vc.derived.polarization, "exact", R_tx_m=R,
+                                terms="attenuation").amp_factor
     if ps.aperture_ref is None:
         w = azimuth_weights(ps.pos_m, frame[0], pts, az_window, processed_aperture_rad)
     else:                                        # P2-1: the window of the image (UF-05-05 with u_ref and psi_c)
@@ -159,6 +168,15 @@ def _kg_chunk(pts: np.ndarray, platform_state: PlatformState, vc: ValidatedConfi
     with np.errstate(divide="ignore", invalid="ignore"):
         term = np.where(w > 0, (w * A) ** 2 * C0 ** 2 / (4.0 * sin_t ** 2 * dpsi), 0.0)
     return term.sum(axis=0) * I_r
+
+
+def _compensated_attenuation(vc: ValidatedConfig):
+    """The AtmosphereModel when the calibration must undo attenuation (compensation true, gases or rain)."""
+    d = getattr(vc, "derived", None)
+    atm = getattr(d, "atmosphere", None) if d is not None else None
+    if atm is None or (atm.gases is None and atm.rain is None):
+        return None
+    return atm if bool(vc.get("processing.atmosphere_compensation")) else None
 
 
 def _tie_axis(n: int, s: int) -> np.ndarray:
@@ -233,6 +251,23 @@ def derive_calibration_map(validated_config: ValidatedConfig, platform_state: Pl
         "calibration_backend": "gpu" if backend is not None and backend.kind == "gpu" else "cpu",
         "kg_min": float(np.min(kg)), "kg_max": float(np.max(kg)),
     }
+    atm = getattr(vc.derived, "atmosphere", None)
+    if atm is not None:                          # P2-2: record what the map undoes (UF-06-02)
+        rec = {"compensated": bool(vc.get("processing.atmosphere_compensation"))}
+        if _compensated_attenuation(vc) is not None:
+            from ..atmosphere import pair_atmosphere
+            from ..signal.geometry import two_way_delay
+            ps = platform_state
+            kc = [ps.n_pulses // 2]
+            c4 = np.array([[grid.x_m[c], grid.y_m[r], float(grid.z_at(slice(r, r + 1), slice(c, c + 1))[0, 0])]
+                           for r in (0, ny - 1) for c in (0, nx - 1)])
+            tau, _ = two_way_delay(ps.pos_m[kc], ps.vel_mps[kc], c4, "exact")
+            amp = pair_atmosphere(ps.pos_m[kc], ps.vel_mps[kc], c4, tau, atm, vc.derived.polarization, "exact",
+                                  terms="attenuation").amp_factor
+            rt = -20.0 * np.log10(amp)
+            rec.update(round_trip_db_min=float(rt.min()), round_trip_db_max=float(rt.max()),
+                       note="grid corners at the middle pulse")
+        deriv["atmosphere"] = rec
     return cal, deriv, kg
 
 

@@ -76,3 +76,32 @@ def test_gpu_window_centre_array_matches_cpu():
     g1 = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu).slc
     g2 = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu).slc
     assert _rel(g1, c) <= 1e-4 and g1.tobytes() == g2.tobytes()
+
+
+def test_gpu_atmosphere_compensation_matches_cpu():
+    """P2-2 (UF-05-07 GPU): compensated BP on the GPU equals the CPU within 1e-9 (stop_and_go and exact)."""
+    gpu = _gpu()
+    for dm in ("stop_and_go", "exact"):
+        cfg = geom0_config("X", grid_cells=(16, 16))
+        cfg["frame"] = {"lat0_deg": 37.5, "lon0_deg": 127.0, "h0_m": 0.0}
+        cfg["scene"]["atmosphere"] = {"refractivity": {}, "gases": {}}
+        cfg["processing"]["atmosphere_compensation"] = True
+        cfg["processing"]["delay_model"] = dm
+        ch = run_chain(cfg, "raw")
+        a = form_slc(ch["echo"], ch["ps"], ch["vc"], CPU).slc
+        b = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu).slc
+        assert _rel(b, a) <= 1e-9, dm
+
+
+def test_gpu_atmosphere_compensation_with_sag_matches_cpu():
+    """P2-2 (UF-05-07 GPU, Q-67): on the curved ATM0F scene (exact delay model) the compensating kernel adds the same
+    first-order sag term as the CPU: SLC within 1e-9."""
+    import sys
+    from pathlib import Path
+    gpu = _gpu()
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import p22_support as s
+    ch = run_chain(s.atm0f_config(True), "raw")
+    a = form_slc(ch["echo"], ch["ps"], ch["vc"], CPU).slc
+    b = form_slc(ch["echo"], ch["ps"], ch["vc"], gpu).slc
+    assert _rel(b, a) <= 1e-9

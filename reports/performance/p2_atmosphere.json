@@ -1,0 +1,324 @@
+{
+ "scenes": {
+  "ATM0_comp": {
+   "cpu": {
+    "backend_used": "cpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 424,
+    "stage_s": {
+     "config": 0.10413309989962727,
+     "atmosphere": 25.85010200040415,
+     "raw": 0.5536029000068083,
+     "bp": 36.93127209995873,
+     "calibration": null,
+     "total": 37.656931299716234
+    },
+    "peak_host_mem_b": 1356296192,
+    "peak_device_mem_b": null,
+    "warnings": [],
+    "slc_sha256": "d200a1ab49280bec875a68fe92b67a531c11190a1374354a645f7a708ef6e4bc"
+   },
+   "gpu": {
+    "backend_used": "gpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 424,
+    "stage_s": {
+     "config": 0.10539829998742789,
+     "atmosphere": 0.39436080015730113,
+     "raw": 1.5082706999965012,
+     "bp": 0.3669142998987809,
+     "calibration": null,
+     "total": 2.056524399900809
+    },
+    "peak_host_mem_b": 740503552,
+    "peak_device_mem_b": 821529088,
+    "warnings": [],
+    "slc_sha256": "65a775496a5b5d2f96b138bf10e9a4580cb8011dbd2dc4e15225396e4bd114c8"
+   }
+  },
+  "ATM0_nocomp": {
+   "cpu": {
+    "backend_used": "cpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 424,
+    "stage_s": {
+     "config": 0.10405600001104176,
+     "atmosphere": 0.19611999951303005,
+     "raw": 0.548140799975954,
+     "bp": 33.719102300005034,
+     "calibration": null,
+     "total": 34.43830420006998
+    },
+    "peak_host_mem_b": 1281298432,
+    "peak_device_mem_b": null,
+    "warnings": [],
+    "slc_sha256": "c6880dc805e98256101f71ef3212229890d8cb2d304886db3c72847e3409a4c6"
+   },
+   "gpu": {
+    "backend_used": "gpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 424,
+    "stage_s": {
+     "config": 0.10401429992634803,
+     "atmosphere": 0.39710599975660443,
+     "raw": 1.515142299933359,
+     "bp": 0.2857912000035867,
+     "calibration": null,
+     "total": 1.9768310999497771
+    },
+    "peak_host_mem_b": 724652032,
+    "peak_device_mem_b": 821529088,
+    "warnings": [],
+    "slc_sha256": "e443439d3be346f5abe671971b7774c9e1c170ea01f483dd09d5f60a509e44dd"
+   }
+  },
+  "ATM1_HH": {
+   "cpu": {
+    "backend_used": "cpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 415,
+    "stage_s": {
+     "config": 0.10438140004407614,
+     "atmosphere": 0.15987860050518066,
+     "raw": 0.42818339995574206,
+     "bp": 1.1064710000064224,
+     "calibration": null,
+     "total": 1.6982379000401124
+    },
+    "peak_host_mem_b": 388169728,
+    "peak_device_mem_b": null,
+    "warnings": [],
+    "slc_sha256": "50bfebf3186c7eae7e5aa6cf6e8d582bcbcb85e5ce2794d40207cc559fce43f5"
+   },
+   "gpu": {
+    "backend_used": "gpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 415,
+    "stage_s": {
+     "config": 0.10281950002536178,
+     "atmosphere": 0.3614738000323996,
+     "raw": 1.3202281999401748,
+     "bp": 0.11303920007776469,
+     "calibration": null,
+     "total": 1.596962400013581
+    },
+    "peak_host_mem_b": 667586560,
+    "peak_device_mem_b": 323920896,
+    "warnings": [],
+    "slc_sha256": "50bfebf3186c7eae7e5aa6cf6e8d582bcbcb85e5ce2794d40207cc559fce43f5"
+   }
+  },
+  "ATM1_HV": {
+   "cpu": {
+    "backend_used": "cpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 415,
+    "stage_s": {
+     "config": 0.10393280000425875,
+     "atmosphere": 0.1795600998448208,
+     "raw": 0.4253275999799371,
+     "bp": 1.1062257000012323,
+     "calibration": null,
+     "total": 1.6909509998513386
+    },
+    "peak_host_mem_b": 384925696,
+    "peak_device_mem_b": null,
+    "warnings": [],
+    "slc_sha256": "da126de6cf7b827fa72b49906412b162369057f2c979cc605da6806a7d8071f1"
+   },
+   "gpu": {
+    "backend_used": "gpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 415,
+    "stage_s": {
+     "config": 0.1035977000137791,
+     "atmosphere": 0.3569974001729861,
+     "raw": 1.3213261000346392,
+     "bp": 0.1011140999617055,
+     "calibration": null,
+     "total": 1.5870260000228882
+    },
+    "peak_host_mem_b": 667570176,
+    "peak_device_mem_b": 323920896,
+    "warnings": [],
+    "slc_sha256": "da126de6cf7b827fa72b49906412b162369057f2c979cc605da6806a7d8071f1"
+   }
+  },
+  "ATM1S_VV_comp": {
+   "cpu": {
+    "backend_used": "cpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 1350,
+    "stage_s": {
+     "config": 0.10223790002055466,
+     "atmosphere": 1465.090590998996,
+     "raw": 558.3831768999808,
+     "bp": 227.0184768999461,
+     "calibration": 181.41435650002677,
+     "total": 967.2272029998712
+    },
+    "peak_host_mem_b": 5870465024,
+    "peak_device_mem_b": null,
+    "warnings": [
+     [
+      "WORKERS_CAPPED",
+      "workers 8 -> 4: memory_budget_gb 8.0 with 2006178 scatterers"
+     ]
+    ],
+    "slc_sha256": "b9db68898db16f9791a63bfa317a54c19513fa6d3e38ffa09f7440b68c3c6dfc"
+   },
+   "gpu": {
+    "backend_used": "gpu",
+    "hardware": {
+     "cpu_model": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+     "cpu_cores": 16,
+     "ram_bytes": 66095271936,
+     "gpu_model": "NVIDIA GeForce RTX 5080",
+     "gpu_vram_mib": 16303,
+     "gpu_driver": "621.47",
+     "python": "3.14.3",
+     "numpy": "2.4.3",
+     "platform": "Windows-11-10.0.26200-SP0",
+     "scipy": "1.17.1",
+     "evidence_complete": true
+    },
+    "code_version": "0.1.0+g5bd1c58",
+    "n_pulses": 1350,
+    "stage_s": {
+     "config": 0.11379610002040863,
+     "atmosphere": 684.3403963953024,
+     "raw": 51.94963499996811,
+     "bp": 0.5323869000421837,
+     "calibration": 174.84638420003466,
+     "total": 227.7552814000519
+    },
+    "peak_host_mem_b": 1702133760,
+    "peak_device_mem_b": 2227002880,
+    "warnings": [
+     [
+      "WORKERS_CAPPED",
+      "workers 8 -> 4: memory_budget_gb 8.0 with 2006178 scatterers"
+     ]
+    ],
+    "slc_sha256": "a156540ec5a1515cbaaa25cda30ad9a762b6210ad84272f3c073d399cb89e7d7"
+   }
+  }
+ }
+}

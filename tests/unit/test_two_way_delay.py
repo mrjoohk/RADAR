@@ -71,3 +71,36 @@ def test_exact_delay_satisfies_receive_condition_and_rejects_superluminal():
     assert np.all(tau > 2 * r_tx / C0 * (1 - 1e-5))
     with pytest.raises(SignalError):
         two_way_delay(p[:1], np.array([[C0, 0.0, 0.0]]), x, "exact")
+
+
+# ------------------------------------------------------------------ P2-2 (2026-12-21, UF-04-05)
+def _atm_model(**terms):
+    from radarsim.atmosphere import build_atmosphere_model
+    from radarsim.types import EnuFrame
+    return build_atmosphere_model(terms or {"refractivity": {}}, 9.65e9, EnuFrame(37.5, 127.0, 0.0), False)
+
+
+def test_atmosphere_adds_excess_delay_and_keeps_rate():
+    """With refractivity tau0 grows by (dL_tx + dL_rx)/c of the delay model's legs; tau_rate is the vacuum value."""
+    from radarsim.atmosphere import pair_atmosphere
+    pos = np.array([[0.0, 5000.0, 5000.0], [50.0, 5000.0, 5000.0]])
+    vel = np.tile([100.0, 0.0, 0.0], (2, 1))
+    x = np.array([[0.0, 0.0, 0.0], [5.0, -300.0, 20.0]])
+    m = _atm_model()
+    for model in ("exact", "stop_and_go"):
+        t0, r0 = two_way_delay(pos, vel, x, model)
+        t1, r1 = two_way_delay(pos, vel, x, model, m)
+        legs = pair_atmosphere(pos, vel, x, t0, m, None, model)
+        assert np.array_equal(r1, r0) and np.array_equal(t1, t0 + legs.delta_tau_s)
+        assert np.all((t1 - t0) * C0 / 2 > 1.5) and np.all((t1 - t0) * C0 / 2 < 1.8)      # ~1.6 m one way
+
+
+def test_atmosphere_none_bitwise_identical():
+    pos = np.array([[0.0, 5000.0, 5000.0]])
+    vel = np.array([[100.0, 0.0, 0.0]])
+    x = np.array([[0.0, 0.0, 0.0]])
+    for model in ("exact", "stop_and_go"):
+        a = two_way_delay(pos, vel, x, model)
+        b = two_way_delay(pos, vel, x, model, None)
+        c = two_way_delay(pos, vel, x, model, _atm_model(gases={}))       # no refractivity -> vacuum delay
+        assert all(np.array_equal(u, v) for u, v in zip(a, b)) and all(np.array_equal(u, v) for u, v in zip(a, c))

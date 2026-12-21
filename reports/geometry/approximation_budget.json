@@ -1,0 +1,529 @@
+{
+ "p22": [
+  {
+   "scene": "TURB0A",
+   "point": 0,
+   "n_pulses": 293,
+   "max_phase_diff_rad": 2.1077293220174352e-07,
+   "residual_rad": 1.264553865844811e-07,
+   "shift_px": 2.2570540883754953e-07,
+   "analytic_rad": 2.105670469525829e-07
+  },
+  {
+   "scene": "TURB0A",
+   "point": 1,
+   "n_pulses": 291,
+   "max_phase_diff_rad": 2.062534346301662e-07,
+   "residual_rad": 1.2486843196787284e-07,
+   "shift_px": 2.2887167756302217e-07,
+   "analytic_rad": 2.0608543602353693e-07
+  },
+  {
+   "scene": "TURB0A",
+   "point": 2,
+   "n_pulses": 186,
+   "max_phase_diff_rad": 2.263857419944653e-07,
+   "residual_rad": 1.1309186524648204e-07,
+   "shift_px": 2.9791090678741713e-07,
+   "analytic_rad": 2.2632016932512278e-07
+  },
+  {
+   "scene": "TURB0A",
+   "point": 3,
+   "n_pulses": 189,
+   "max_phase_diff_rad": 2.2227710783848587e-07,
+   "residual_rad": 1.1031879575228572e-07,
+   "shift_px": 2.799958316454425e-07,
+   "analytic_rad": 2.2252880910170932e-07
+  },
+  {
+   "scene": "TURB0A",
+   "point": 4,
+   "n_pulses": 293,
+   "max_phase_diff_rad": 1.5448464426482567e-07,
+   "residual_rad": 1.3278221652119316e-07,
+   "shift_px": 3.281638004982824e-08,
+   "analytic_rad": 1.543947029071829e-07
+  },
+  {
+   "scene": "TURN0",
+   "point": 0,
+   "n_pulses": 147,
+   "max_phase_diff_rad": 9.314273631605314e-07,
+   "residual_rad": 9.731627827601106e-10,
+   "shift_px": 1.8395798814913478e-08,
+   "analytic_rad": 9.30999229853766e-07
+  },
+  {
+   "scene": "TURN0",
+   "point": 1,
+   "n_pulses": 145,
+   "max_phase_diff_rad": 8.771933923016032e-07,
+   "residual_rad": 7.179192877771584e-10,
+   "shift_px": 1.7658609904309207e-08,
+   "analytic_rad": 8.764996418650242e-07
+  },
+  {
+   "scene": "TURN0",
+   "point": 2,
+   "n_pulses": 147,
+   "max_phase_diff_rad": 9.19923187523789e-07,
+   "residual_rad": 7.865328360367808e-10,
+   "shift_px": 1.822601296481531e-08,
+   "analytic_rad": 9.19024126396637e-07
+  },
+  {
+   "scene": "TURN0",
+   "point": 3,
+   "n_pulses": 145,
+   "max_phase_diff_rad": 8.681543971584485e-07,
+   "residual_rad": 7.231739533302268e-10,
+   "shift_px": 1.7551857493485638e-08,
+   "analytic_rad": 8.675813396337602e-07
+  },
+  {
+   "scene": "TURN0",
+   "point": 4,
+   "n_pulses": 145,
+   "max_phase_diff_rad": 9.006126069906858e-07,
+   "residual_rad": 1.020878493951287e-09,
+   "shift_px": 1.7991428510949957e-08,
+   "analytic_rad": 8.997899088571408e-07
+  },
+  {
+   "scene": "ATM0",
+   "antenna_m": [
+    0.0,
+    5000.0,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    400.0,
+    0.0
+   ],
+   "elevation_deg": 47.3895404351586,
+   "closed_form_vs_ellipsoid_m": 1.0256475024839062e-07,
+   "linear_closed_form_vs_ellipsoid_m": 5.8047856283716115e-05,
+   "bending_m": 5.7492161431582645e-06,
+   "bending_slant_px": 4.60255699413887e-05
+  },
+  {
+   "scene": "ATM0",
+   "antenna_m": [
+    0.0,
+    5000.0,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 45.00000000000001,
+   "closed_form_vs_ellipsoid_m": 1.2644947644524507e-07,
+   "linear_closed_form_vs_ellipsoid_m": 7.138785707883066e-05,
+   "bending_m": 7.287275366252288e-06,
+   "bending_slant_px": 5.833856193608944e-05
+  },
+  {
+   "scene": "ATM0",
+   "antenna_m": [
+    0.0,
+    5000.0,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    -400.0,
+    0.0
+   ],
+   "elevation_deg": 42.793805433464414,
+   "closed_form_vs_ellipsoid_m": 1.539331455635562e-07,
+   "linear_closed_form_vs_ellipsoid_m": 8.667192567557436e-05,
+   "bending_m": 8.47458159114467e-06,
+   "bending_slant_px": 6.78435873751941e-05
+  },
+  {
+   "scene": "ATM0F",
+   "antenna_m": [
+    0.0,
+    44800.0,
+    12000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 14.99507912917599,
+   "closed_form_vs_ellipsoid_m": 8.269061980126224e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.024451017963327715,
+   "bending_m": 0.001639901049202308,
+   "bending_slant_px": 0.013128290632600036
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    4974.9371855331,
+    500.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 5.739170477266787,
+   "closed_form_vs_ellipsoid_m": 1.4090657929344275e-07,
+   "linear_closed_form_vs_ellipsoid_m": 6.716950392737786e-05,
+   "bending_m": 8.476506991428323e-06,
+   "bending_slant_px": 6.785900124087837e-05
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    9987.49217771909,
+    500.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 2.8659839825988622,
+   "closed_form_vs_ellipsoid_m": 1.176490382892581e-06,
+   "linear_closed_form_vs_ellipsoid_m": 0.0005412521643020085,
+   "bending_m": 7.185438153101131e-05,
+   "bending_slant_px": 0.0005752330022739503
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    19993.749023132204,
+    500.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 1.4325437375665075,
+   "closed_form_vs_ellipsoid_m": 1.0765341790452965e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.004332593330584444,
+   "bending_m": 0.0005701167865481693,
+   "bending_slant_px": 0.004564091761493234
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    34996.42838919423,
+    500.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 0.8185389789730952,
+   "closed_form_vs_ellipsoid_m": 7.753370329055542e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.023148232820995318,
+   "bending_m": 0.0030388510422199033,
+   "bending_slant_px": 0.024327638360161042
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    49997.499937496876,
+    500.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 0.5729673448571527,
+   "closed_form_vs_ellipsoid_m": 0.00031491510801551215,
+   "linear_closed_form_vs_ellipsoid_m": 0.06712977880460791,
+   "bending_m": 0.008783835983194876,
+   "bending_slant_px": 0.07031933525048087
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    4582.57569495584,
+    2000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 23.578178478201835,
+   "closed_form_vs_ellipsoid_m": 1.0206265099732548e-07,
+   "linear_closed_form_vs_ellipsoid_m": 5.15359278032701e-05,
+   "bending_m": 5.602525561698712e-06,
+   "bending_slant_px": 4.485123287550119e-05
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    9797.958971132712,
+    2000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 11.536959032815489,
+   "closed_form_vs_ellipsoid_m": 9.68509384691174e-07,
+   "linear_closed_form_vs_ellipsoid_m": 0.00047103736323128587,
+   "bending_m": 5.5591624914086424e-05,
+   "bending_slant_px": 0.00044504088156149487
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    19899.7487421324,
+    2000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 5.739170477266787,
+   "closed_form_vs_ellipsoid_m": 9.186909679215205e-06,
+   "linear_closed_form_vs_ellipsoid_m": 0.0038812024456191807,
+   "bending_m": 0.00046229663348640315,
+   "bending_slant_px": 0.003700933398289051
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    34942.8104193123,
+    2000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 3.275828959798398,
+   "closed_form_vs_ellipsoid_m": 6.743963487032545e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.020870698866486848,
+   "bending_m": 0.0024822423874866217,
+   "bending_slant_px": 0.019871686465067418
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    49959.98398718719,
+    2000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 2.2924427759558865,
+   "closed_form_vs_ellipsoid_m": 0.00027720689610255533,
+   "linear_closed_form_vs_ellipsoid_m": 0.06062821826078135,
+   "bending_m": 0.007189562020357698,
+   "bending_slant_px": 0.05755631400459873
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    8660.254037844386,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 30.000000000000004,
+   "closed_form_vs_ellipsoid_m": 5.515802934397129e-07,
+   "linear_closed_form_vs_ellipsoid_m": 0.0003028127333339903,
+   "bending_m": 3.0177781809470616e-05,
+   "bending_slant_px": 0.00024158938762471963
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    19364.916731037083,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 14.477512185929925,
+   "closed_form_vs_ellipsoid_m": 6.445881721717228e-06,
+   "linear_closed_form_vs_ellipsoid_m": 0.0030245386213145764,
+   "bending_m": 0.0002990762768604327,
+   "bending_slant_px": 0.0023942665844683742
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    34641.016151377546,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 8.213210701738188,
+   "closed_form_vs_ellipsoid_m": 5.052844919628541e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.01688249856134494,
+   "bending_m": 0.0016654987339279614,
+   "bending_slant_px": 0.013333213877672358
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    49749.371855330995,
+    5000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 5.739170477266787,
+   "closed_form_vs_ellipsoid_m": 0.0002143085286423485,
+   "linear_closed_form_vs_ellipsoid_m": 0.04949474786985242,
+   "bending_m": 0.004870712633419316,
+   "bending_slant_px": 0.038992676460881344
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    17320.508075688773,
+    10000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 30.000000000000004,
+   "closed_form_vs_ellipsoid_m": 3.0937578952006106e-06,
+   "linear_closed_form_vs_ellipsoid_m": 0.0017810540688123488,
+   "bending_m": 0.00013241635679150932,
+   "bending_slant_px": 0.0010600642138222916
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    33541.019662496845,
+    10000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 16.601549599020235,
+   "closed_form_vs_ellipsoid_m": 3.017980815123167e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.011653605607605755,
+   "bending_m": 0.0008671372052049264,
+   "bending_slant_px": 0.006941900094404054
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    48989.79485566356,
+    10000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 11.536959032815489,
+   "closed_form_vs_ellipsoid_m": 0.0001383457276435962,
+   "linear_closed_form_vs_ellipsoid_m": 0.03535409216904739,
+   "bending_m": 0.0026262377214152366,
+   "bending_slant_px": 0.02102444662365912
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    13228.756555322952,
+    15000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 48.590377890729144,
+   "closed_form_vs_ellipsoid_m": 1.0495959368306274e-06,
+   "linear_closed_form_vs_ellipsoid_m": 0.000782060433990317,
+   "bending_m": 4.525189797277562e-05,
+   "bending_slant_px": 0.0003622658016789118
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    31622.776601683792,
+    15000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 25.376933525152303,
+   "closed_form_vs_ellipsoid_m": 1.700158170780952e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.0077995738820790805,
+   "bending_m": 0.0004532603925326839,
+   "bending_slant_px": 0.0036285934253837745
+  },
+  {
+   "scene": "grid",
+   "antenna_m": [
+    0.0,
+    47696.96007084728,
+    15000.0
+   ],
+   "scatterer_m": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "elevation_deg": 17.457603123722098,
+   "closed_form_vs_ellipsoid_m": 8.78896318639022e-05,
+   "linear_closed_form_vs_ellipsoid_m": 0.0252437424559675,
+   "bending_m": 0.0014657212450401857,
+   "bending_slant_px": 0.011733887541948923
+  }
+ ],
+ "notes": {
+  "p22": "REQ-060: constant-velocity round trip vs generated trajectory (UF-08-53), straight vs bent ray and closed form vs ellipsoid line (UF-08-54)"
+ }
+}

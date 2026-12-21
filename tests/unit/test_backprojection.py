@@ -203,3 +203,40 @@ def test_aperture_truncated_warning_detail():
     assert len(msgs) == 1
     u, m = (float(x) for x in re.findall(r"[-+]?\d*\.\d+", msgs[0])[:2])
     assert 0.0 < u <= 1.0 and 0.0 <= m < 1.0
+
+
+# ------------------------------------------------------------------ P2-2 (2026-12-21, UF-05-07, UF-05-08)
+def _atm_cfg(comp):
+    cfg = geom0_config("X", grid_cells=(16, 16))
+    cfg["frame"] = {"lat0_deg": 37.5, "lon0_deg": 127.0, "h0_m": 0.0}
+    cfg["scene"]["atmosphere"] = {"refractivity": {}}
+    cfg["processing"]["atmosphere_compensation"] = comp
+    return cfg
+
+
+def _peak(slc):
+    a = np.abs(slc)
+    return np.unravel_index(np.argmax(a), a.shape), float(a.max())
+
+
+def test_compensated_bp_refocuses_atmospheric_delay():
+    """Given raw with a 1.6 m one-way excess path, When imaged with compensation, Then the peak is at the vacuum
+    pixel with the vacuum peak value (1e-3); without compensation it is about 13 range pixels away."""
+    vac = geom0_config("X", grid_cells=(16, 16))
+    vac["frame"] = {"lat0_deg": 37.5, "lon0_deg": 127.0, "h0_m": 0.0}
+    vac["grid"]["origin_m"][1] -= 3.0                       # room for the uncompensated image (about 2.3 m)
+    vac["grid"]["size"][1] += int(round(6.0 / vac["grid"]["spacing_m"][1]))
+    c_on, c_off = _atm_cfg(True), _atm_cfg(False)
+    for c in (c_on, c_off):
+        c["grid"] = dict(vac["grid"])
+    p0, v0 = _peak(run_chain(vac, "slc")["slc"].slc)
+    p1, v1 = _peak(run_chain(c_on, "slc")["slc"].slc)
+    p2, _v2 = _peak(run_chain(c_off, "slc")["slc"].slc)
+    assert p1 == p0 and v1 == pytest.approx(v0, rel=1e-3)
+    assert 11 <= p0[0] - p2[0] <= 15 and p2[1] == p0[1]
+
+
+def test_form_slc_records_atmosphere_compensation_flag():
+    assert run_chain(_atm_cfg(True), "slc")["slc"].atmosphere_compensated is True
+    assert run_chain(_atm_cfg(False), "slc")["slc"].atmosphere_compensated is False
+    assert run_chain(geom0_config("X", grid_cells=(8, 8)), "slc")["slc"].atmosphere_compensated is None

@@ -46,7 +46,7 @@
 - Algorithm Summary:
     raw_config를 재귀로 펼쳐 "radar.f_c_hz" 같은 점 표기 키로 만들고, 스키마에 없는 키는 즉시 거부합니다.
     빠진 키는 스키마 기본값으로 채우고 defaulted=true를 표시합니다. 타입 강제는 int→float만 허용합니다.
-    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다. P1-5 개정(2026-12-17): kind volume 표적(vertices m, base_z_m m, canopy_height_m m, extinction_db_per_m dB/m → extinction_np_per_m, gamma0_db dB → gamma0_v 선형, density 기본 10, ground surface), scattering model bragg_wind(u10_m_s m/s, wind_dir_deg deg → rad), geo.land_cover(file, canopy_height {file, codes, min_height_m m}, classes {코드: kind별 필드})를 단위와 함께 정규화합니다. 모두 표적 하위 선택 필드라 주지 않으면 정규화본에 없어 config_hash가 그대로입니다. 구현 반영(2026-12-17): 정규화본은 config 단위(extinction_db_per_m dB/m, gamma0_db dB, wind_dir_deg deg)를 그대로 두고, 쓰는 곳에서 바꿉니다(scene_volume.kappa_np·gamma0_lin, mesh.scattering_spec의 ScatteringSpec.wind_dir_rad). 다른 표적 하위 사전과 같은 방식이고 config_hash가 사용자가 쓴 값을 그대로 담습니다. 3-Gate(2026-12-18): land_cover.classes의 코드 키는 int 또는 십진 숫자 문자열만 받습니다(10.7 같은 값은 type_mismatch, 자르지 않음). P2-1 개정(2026-12-18): platform.mode에 flight_plan을 더하고 platform.flight_plan(start, course_deg → rad, airspeed_mps, wind {speed_mps, from_deg → rad}, segments [{kind, duration_s, bank_deg·roll_rate_deg_s·path_angle_deg·pitch_rate_deg_s → rad}], sample_rate_hz, turbulence {model, sigma_mps, length_m, response_tau_s, autopilot_tau_s, attitude_sigma_deg → rad, attitude_tau_s}), platform.attitude.antenna, radar.mount_squint_deg(→ rad), scene.earth_curvature(bool), output.products의 platform_attitude·platform_flight를 단위와 함께 등록합니다. flight_plan이면 platform.position_m·speed_mps·heading_deg를 필수에서 뺍니다. 새 키는 모두 `omit_when_absent`이고 기본값(roll_rate 10°/s, pitch_rate 1°/s, sample_rate 100 Hz, 난류 기본값)은 정규화본에 쓰지 않고 쓰는 곳에서 채웁니다(그래서 주지 않은 키가 config_hash에 들어가지 않음). P2-2 개정(2026-12-21): scene.atmosphere(refractivity.surface_n N-unit [0, 500] 기본 315, refractivity.scale_height_m m [1000, 20000] 기본 7350, gases.rho0_gm3 g/m³ [0, 30] 기본 7.5, rain.rate_mm_h mm/h (0, 150], rain.height_m m (0, 8000], rain의 두 키는 필수)와 processing.atmosphere_compensation(bool, 기본 true, scene.atmosphere가 있을 때만 정규화본에 넣음)을 단위와 함께 등록합니다(P22-D7). 범위 밖은 out_of_range, rain 키 누락은 missing_required(key="scene.atmosphere.rain.<키>")입니다. 사용자가 주지 않은 대기 키는 정규화본에 넣지 않아 config_hash가 그대로입니다.
+    *_deg 키를 rad로 바꿔 넣고, 범위 검사는 변환 전 단위로 합니다. 키 목록과 기본값·단위·범위의 정본은 `src/radarsim/config/schema.py`의 DEFAULT_SCHEMA입니다(구현 반영 2026-12-01). P1-3 개정(2026-12-05): scene.seed(int ≥ 0), scene.epoch{sigma_m [3] m, seed int, targets list[str]}, 분포면 polygon_m [M,3] m·texture{model, nu, patch_m m}·microstructure{m, size_m [3] m}, 점표적 microstructure, processing.subaperture[{center_deg, width_deg}](deg → rad)를 단위와 함께 등록합니다. 새 최상위 키(scene.seed, scene.epoch, processing.subaperture)는 `omit_when_absent`로 표시해, 주지 않으면 정규화본에 넣지 않습니다. P1-2 개정(2026-12-07): radar.polarization(열거 {HH, HV, VH, VV}), 분포면 scattering{model, rms_height_m, corr_length_m, correlation, rho_hhvv}·material{name, soil{mv, sand_pct, clay_pct}, water{salinity_ppt, temp_c}, eps}, 정준 표적 orientation_deg(deg → rad), 점표적 scattering_matrix를 단위와 함께 등록합니다. 복소수 형은 [re, im] 두 실수 목록이고 complex128로 바꿔 넣습니다. 최상위 키 radar.polarization만 `omit_when_absent`이고, 나머지는 TARGET_FIELDS의 선택 하위 필드(required = False)라 주지 않으면 표적 정규화가 키를 만들지 않습니다. scattering 면에서는 sigma0_db를 필수에서 뺍니다(키 조합 판정은 UF-01-04). P1-1 개정(2026-12-10): building·mesh 표적, surface(rough·smooth), raytracing 하위 키를 단위와 함께 등록합니다. *_deg는 rad로 바꾸고 block_deg만 deg 그대로 둡니다(후보 값과 비교·기록용). inline·파일 메시 표적은 UF-01-09로 읽습니다. shadow·update·ray_spacing_lambda 기본값(true, block, 0.5)은 raytracing이 있을 때만 채웁니다. P1-4 개정(2026-12-14): geo 표적(dem {file}, buildings {file, table?}, region, ground·walls·roof surface, height_rule {floor_m 기본 2.8, default_levels 기본 house 2·apartments 15·other 3})을 단위와 함께 정규화하고, surface의 density 기본값 10을 채웁니다. height_rule의 기본값은 정규화본에 쓰지 않고 IF-11(UF-11-07)이 합칩니다(그래서 config_hash에 기본값이 들어가지 않음) (3-Gate 2026-12-16). PRODUCT_NAMES에 truth_maps를 더합니다. P1-5 개정(2026-12-17): kind volume 표적(vertices m, base_z_m m, canopy_height_m m, extinction_db_per_m dB/m → extinction_np_per_m, gamma0_db dB → gamma0_v 선형, density 기본 10, ground surface), scattering model bragg_wind(u10_m_s m/s, wind_dir_deg deg → rad), geo.land_cover(file, canopy_height {file, codes, min_height_m m}, classes {코드: kind별 필드})를 단위와 함께 정규화합니다. 모두 표적 하위 선택 필드라 주지 않으면 정규화본에 없어 config_hash가 그대로입니다. 구현 반영(2026-12-17): 정규화본은 config 단위(extinction_db_per_m dB/m, gamma0_db dB, wind_dir_deg deg)를 그대로 두고, 쓰는 곳에서 바꿉니다(scene_volume.kappa_np·gamma0_lin, mesh.scattering_spec의 ScatteringSpec.wind_dir_rad). 다른 표적 하위 사전과 같은 방식이고 config_hash가 사용자가 쓴 값을 그대로 담습니다. 3-Gate(2026-12-18): land_cover.classes의 코드 키는 int 또는 십진 숫자 문자열만 받습니다(10.7 같은 값은 type_mismatch, 자르지 않음). P2-1 개정(2026-12-18): platform.mode에 flight_plan을 더하고 platform.flight_plan(start, course_deg → rad, airspeed_mps, wind {speed_mps, from_deg → rad}, segments [{kind, duration_s, bank_deg·roll_rate_deg_s·path_angle_deg·pitch_rate_deg_s → rad}], sample_rate_hz, turbulence {model, sigma_mps, length_m, response_tau_s, autopilot_tau_s, attitude_sigma_deg → rad, attitude_tau_s}), platform.attitude.antenna, radar.mount_squint_deg(→ rad), scene.earth_curvature(bool), output.products의 platform_attitude·platform_flight를 단위와 함께 등록합니다. flight_plan이면 platform.position_m·speed_mps·heading_deg를 필수에서 뺍니다. 새 키는 모두 `omit_when_absent`이고 기본값(roll_rate 10°/s, pitch_rate 1°/s, sample_rate 100 Hz, 난류 기본값)은 정규화본에 쓰지 않고 쓰는 곳에서 채웁니다(그래서 주지 않은 키가 config_hash에 들어가지 않음). P2-2 개정(2026-12-21): scene.atmosphere(refractivity.surface_n N-unit [0, 500] 기본 315, refractivity.scale_height_m m [1000, 20000] 기본 7350, gases.rho0_gm3 g/m³ [0, 30] 기본 7.5, rain.rate_mm_h mm/h (0, 150], rain.height_m m (0, 8000], rain의 두 키는 필수)와 processing.atmosphere_compensation(bool, 기본 true, scene.atmosphere가 있을 때만 정규화본에 넣음)을 단위와 함께 등록합니다(P22-D7). 범위 밖은 out_of_range, rain 키 누락은 missing_required(key="scene.atmosphere.rain.<키>")입니다. 사용자가 주지 않은 대기 키는 정규화본에 넣지 않아 config_hash가 그대로입니다. 구현 반영(2026-12-21): 하위 블록의 기본값은 정규화한 블록 사전 안에 씁니다(사전 키 하나라 키별 defaulted 표시는 없음, 보상 키는 defaulted=true). 하위 블록이 하나도 없는 블록은 여기서 missing_required입니다(`config/atmosphere.normalize_atmosphere`).
 - Edge Cases:
     - 미등록 키: ConfigError(key=해당 점 표기 키, violated_rule="unknown_key")
     - 필수 키(기본값 없음) 누락: ConfigError(violated_rule="missing_required")
@@ -63,7 +63,7 @@
     - (P1-4) geo 키를 주지 않은 config: 정규화본의 키 집합과 값이 P1-1과 같음
     - (P1-4) geo 표적의 미등록 하위 키(dem·buildings·region·height_rule 안 포함): ConfigError(key=그 하위 키, unknown_key), 필수 하위 키(dem.file, buildings.file, region의 세 키) 없음: missing_required, 하위 값이 매핑이 아님: type_mismatch (3-Gate 2026-12-16)
     - scene.earth_curvature = "yes": ConfigError(key="scene.earth_curvature", violated_rule="type_mismatch"). P2-1 키가 없는 config: 정규화본·config_hash가 P1-5와 바이트 같음
-    - (P2-2) refractivity {}: 기본값 315·7350이 defaulted=true로 들어감
+    - (P2-2) refractivity {}: 블록에 기본값 315·7350이 들어감(구현 반영: 블록 안 키별 defaulted 표시는 없음)
     - (P2-2) surface_n −1, scale_height_m 0, rate_mm_h 0, rate_mm_h −1, height_m 9000: 각각 out_of_range(REQ-057·REQ-058 수락)
     - (P2-2) rain {rate_mm_h 10}: ConfigError(key="scene.atmosphere.rain.height_m", violated_rule="missing_required")
 - Verification Plan:
@@ -85,9 +85,9 @@
       - tests/unit/test_config_validation.py::test_p15_keys_normalised_with_units
       - tests/unit/test_config_validation.py::test_p21_keys_normalised_with_units
       - tests/unit/test_config_validation.py::test_config_hash_unchanged_without_p21_keys
-      - tests/unit/test_config_validation.py::test_p22_keys_normalised_with_units_and_defaults (PLANNED P2-2)
-      - tests/unit/test_config_validation.py::test_p22_key_ranges_and_missing_rain_keys (PLANNED P2-2)
-      - tests/unit/test_config_validation.py::test_config_hash_unchanged_without_p22_keys (PLANNED P2-2)
+      - tests/unit/test_config_validation.py::test_p22_keys_normalised_with_units_and_defaults
+      - tests/unit/test_config_validation.py::test_p22_key_ranges_and_missing_rain_keys
+      - tests/unit/test_config_validation.py::test_config_hash_unchanged_without_p22_keys
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -148,8 +148,8 @@
       - tests/unit/test_p21_config_rules.py::test_flight_geometry_errors_carry_run_seed_and_shortfall
       - tests/unit/test_p21_config_rules.py::test_side_check_on_every_pulse
       - tests/unit/test_earth_curvature.py::test_receive_window_regions_bracket_the_curved_grid
-      - tests/unit/test_config_validation.py::test_receive_window_far_end_extended_by_excess_path (PLANNED P2-2)
-      - tests/unit/test_config_validation.py::test_atmosphere_model_in_derived_only_with_atmosphere_block (PLANNED P2-2)
+      - tests/unit/test_config_validation.py::test_receive_window_far_end_extended_by_excess_path
+      - tests/unit/test_config_validation.py::test_atmosphere_model_in_derived_only_with_atmosphere_block
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -198,7 +198,7 @@
       - tests/unit/test_config_validation.py::test_p12_validity_boundaries_and_warnings
       - tests/unit/test_config_validation.py::test_flat_face_upper_incidence_limit_unchanged
       - tests/unit/test_config_validation.py::test_prf_rules_use_generated_flight
-      - tests/unit/test_config_validation.py::test_single_pri_rule_uses_atmosphere_extended_window (PLANNED P2-2)
+      - tests/unit/test_config_validation.py::test_single_pri_rule_uses_atmosphere_extended_window
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -529,7 +529,7 @@
       - None; 위반이 있으면 ConfigError(key, value, violated_rule)
 - Algorithm Summary:
     정해진 순서로 판정하고 첫 위반에서 멈춥니다. (1) processing.atmosphere_compensation이 사용자 값으로 있는데 scene.atmosphere가 없으면 conflicting_fields(key="processing.atmosphere_compensation"). (2) scene.atmosphere에 refractivity·gases·rain 중 하나도 없으면 missing_required(key="scene.atmosphere").
-    (3) rain이 있는데 radar.polarization이 없으면 missing_required(key="radar.polarization")(P22-D6). (4) 경계 점과 안테나 위치의 높이(UF-04-22, 공통 규약 "좌표계")가 100 000 m를 넘으면 out_of_range(key="scene.atmosphere", detail에 높이와 점 종류). scene.atmosphere가 없으면 (1)만 봅니다.
+    (3) rain이 있는데 radar.polarization이 없으면 missing_required(key="radar.polarization")(P22-D6). (4) 경계 점과 안테나 위치의 높이(UF-04-22, 공통 규약 "좌표계")가 100 000 m를 넘으면 out_of_range(key="scene.atmosphere", detail에 높이와 점 종류). scene.atmosphere가 없으면 (1)만 봅니다. 구현 반영(2026-12-21): 판정 위치를 셋으로 나눴습니다. (1)·(3)은 정규화 직후(`config/atmosphere.check_atmosphere_rules`), (2)는 정규화(UF-01-02), (4)는 파생량 계산 안에서 궤적 펄스 위치와 수신창 경계 점이 정해진 뒤(`check_heights`)입니다. 규칙 이름과 키는 그대로입니다.
 - Edge Cases:
     - scene.atmosphere 없이 processing.atmosphere_compensation false를 줌: 값과 무관하게 conflicting_fields
     - scene.atmosphere {}(하위 블록 없음): missing_required(key="scene.atmosphere")
@@ -539,11 +539,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_p22_config_rules.py::test_compensation_without_atmosphere_conflicts (PLANNED P2-2)
-      - tests/unit/test_p22_config_rules.py::test_empty_atmosphere_block_missing_required (PLANNED P2-2)
-      - tests/unit/test_p22_config_rules.py::test_rain_requires_polarization_gases_do_not (PLANNED P2-2)
-      - tests/unit/test_p22_config_rules.py::test_height_limit_100km_boundary (PLANNED P2-2)
-      - tests/unit/test_p22_config_rules.py::test_config_without_p22_keys_skips_rules (PLANNED P2-2)
+      - tests/unit/test_p22_config_rules.py::test_compensation_without_atmosphere_conflicts
+      - tests/unit/test_p22_config_rules.py::test_empty_atmosphere_block_missing_required
+      - tests/unit/test_p22_config_rules.py::test_rain_requires_polarization_gases_do_not
+      - tests/unit/test_p22_config_rules.py::test_height_limit_100km_boundary
+      - tests/unit/test_p22_config_rules.py::test_config_without_p22_keys_skips_rules
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2077,8 +2077,8 @@
       - tests/unit/test_two_way_delay.py::test_stop_and_go_equals_exact_when_stationary
       - tests/unit/test_two_way_delay.py::test_tau_rate_sign_and_magnitude
       - tests/unit/test_two_way_delay.py::test_exact_delay_satisfies_receive_condition_and_rejects_superluminal
-      - tests/unit/test_two_way_delay.py::test_atmosphere_adds_excess_delay_and_keeps_rate (PLANNED P2-2)
-      - tests/unit/test_two_way_delay.py::test_atmosphere_none_bitwise_identical (PLANNED P2-2)
+      - tests/unit/test_two_way_delay.py::test_atmosphere_adds_excess_delay_and_keeps_rate
+      - tests/unit/test_two_way_delay.py::test_atmosphere_none_bitwise_identical
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2365,14 +2365,14 @@
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_carry_pair_phase_from_channel_pattern
       - tests/unit/test_shadow_visibility.py::test_inactive_equivalent_rows_are_skipped
       - tests/unit/test_raw_echo_radar_equation.py::test_contributions_pass_pulse_axes_to_antenna_frame
-      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_apply_atmosphere_delay_and_amplitude (PLANNED P2-2)
-      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_bitwise_identical_without_atmosphere (PLANNED P2-2)
+      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_apply_atmosphere_delay_and_amplitude
+      - tests/unit/test_raw_echo_radar_equation.py::test_contributions_bitwise_identical_without_atmosphere
     Chain Verification:
       - tests/integration/test_aspect_coupling_integration.py::test_per_pulse_aspect_through_contributions
       - tests/e2e/test_rotation_invariance_e2e.py::test_scene_and_heading_rotation_invariance
       - tests/integration/test_polarimetric_coherence_integration.py::test_spm_hh_vv_coherence_and_copol_phase
       - tests/integration/test_attitude_pointing_integration.py::test_att0_pulse_peak_profile_matches_prediction
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_phase_history_and_reference_excess_path (PLANNED P2-2)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_phase_history_and_reference_excess_path
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-04-15
@@ -2411,7 +2411,7 @@
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_illumination_matches_cpu
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_volume_and_bragg_rows_match_cpu
       - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_uses_pulse_antenna_axes
-      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_atmosphere_delay_and_attenuation_match_cpu (GPU 없으면 skip, 통과로 세지 않음) (PLANNED P2-2)
+      - tests/unit/test_raw_synthesizer_impulse_fft.py::test_gpu_atmosphere_delay_and_attenuation_match_cpu (GPU 없으면 skip, 통과로 세지 않음)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2496,7 +2496,7 @@
       - e_hPa: ndarray float64, hPa, [n], ≥ 0, = ρT/216.7
 - Algorithm Summary:
     0 ≤ h ≤ 86 km는 지오퍼텐셜 높이 h′ = 6356.766·h/(6356.766 + h)(km, 식 (1a))로 구간별 식 (2a ~ g)·(3a ~ g)를 쓰고, 86 ~ 100 km는 기하 높이 식 (4)·(5)를 씁니다.
-    수증기는 ρ = rho0·exp(−h/2 km)이고, e/P < 2·10⁻⁶이면 ρ = 2·10⁻⁶·P·216.7/T로 둡니다(식 (6) ~ (8)). rho0 = 0이면 ρ = e = 0으로 둡니다(혼합비 하한을 적용하지 않음, 건조 대기 설정).
+    수증기는 ρ = rho0·exp(−h/2 km)이고, e/P < 2·10⁻⁶이면 ρ = 2·10⁻⁶·P·216.7/T로 둡니다(식 (6) ~ (8)). rho0 = 0이면 ρ = e = 0으로 둡니다(혼합비 하한을 적용하지 않음, 건조 대기 설정). 구현 반영(2026-12-21): 구간 식은 원문에 인쇄된 기저 기압(226.3226, 54.74980, 8.680422, 1.109106, 0.6694167, 0.03956649 hPa)을 그대로 씁니다. IF-08(UF-08-50)은 기저 기압을 1013.25 hPa에서 적분해 따로 구하므로 두 구현의 기압 차는 상대 6·10⁻⁵ 이하입니다.
 - Edge Cases:
     - h = 0: T 288.15 K, P 1013.25 hPa(원문 값과 비트 단위로 같음)
     - h > 100 000 m 또는 비유한: SignalError(detail="height outside ITU-R reference atmosphere")(IF-01이 막으므로 내부 불변식 위반)
@@ -2505,9 +2505,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_attenuation.py::test_reference_profile_matches_p835_segment_values (PLANNED P2-2)
-      - tests/unit/test_atmosphere_attenuation.py::test_reference_profile_water_vapour_floor_and_dry_setting (PLANNED P2-2)
-      - tests/unit/test_atmosphere_attenuation.py::test_reference_profile_rejects_heights_above_100km (PLANNED P2-2)
+      - tests/unit/test_atmosphere_attenuation.py::test_reference_profile_matches_p835_segment_values
+      - tests/unit/test_atmosphere_attenuation.py::test_reference_profile_water_vapour_floor_and_dry_setting
+      - tests/unit/test_atmosphere_attenuation.py::test_reference_profile_rejects_heights_above_100km
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2534,10 +2534,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_attenuation.py::test_gas_attenuation_matches_validation_examples (PLANNED P2-2; source_check.json의 P.676 29개 주파수 대비 상대 10⁻⁶)
-      - tests/unit/test_atmosphere_attenuation.py::test_gas_attenuation_matches_reference_within_1_percent (PLANNED P2-2; REQ-058 수락 1: 높이 0, 2, 5, 10 km × f_c 1.25, 5.4, 9.65 GHz, UF-04-18 + 19 대 UF-08-50)
-      - tests/unit/test_atmosphere_attenuation.py::test_gas_attenuation_dry_and_zero_pressure_limits (PLANNED P2-2)
-      - tests/unit/test_atmosphere_attenuation.py::test_line_tables_identical_to_reference_transcription (PLANNED P2-2; 두 옮김의 완전 일치, P22-D8)
+      - tests/unit/test_atmosphere_attenuation.py::test_gas_attenuation_matches_validation_examples (source_check.json의 P.676 29개 주파수 대비 상대 10⁻⁶)
+      - tests/unit/test_atmosphere_attenuation.py::test_gas_attenuation_matches_reference_within_1_percent (REQ-058 수락 1: 높이 0, 2, 5, 10 km × f_c 1.25, 5.4, 9.65 GHz, UF-04-18 + 19 대 UF-08-50)
+      - tests/unit/test_atmosphere_attenuation.py::test_gas_attenuation_dry_and_zero_pressure_limits
+      - tests/unit/test_atmosphere_attenuation.py::test_line_tables_identical_to_reference_transcription (두 옮김의 완전 일치, P22-D8)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2564,9 +2564,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_attenuation.py::test_rain_coefficients_match_table5_and_validation_examples (PLANNED P2-2; Table 5와 source_check.json의 P.838 16행 상대 10⁻⁶)
-      - tests/unit/test_atmosphere_attenuation.py::test_rain_specific_attenuation_matches_reference (PLANNED P2-2; REQ-058 수락 2: 9.65 GHz, 1·10·50 mm/h, 앙각 0°·45°·90°, H·V, UF-08-50 대비 10⁻⁶ dB/km)
-      - tests/unit/test_atmosphere_attenuation.py::test_combined_coefficients_vertical_path_polarization_independent (PLANNED P2-2)
+      - tests/unit/test_atmosphere_attenuation.py::test_rain_coefficients_match_table5_and_validation_examples (Table 5와 source_check.json의 P.838 16행 상대 10⁻⁶)
+      - tests/unit/test_atmosphere_attenuation.py::test_rain_specific_attenuation_matches_reference (REQ-058 수락 2: 9.65 GHz, 1·10·50 mm/h, 앙각 0°·45°·90°, H·V, UF-08-50 대비 10⁻⁶ dB/km)
+      - tests/unit/test_atmosphere_attenuation.py::test_combined_coefficients_vertical_path_polarization_independent
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2592,9 +2592,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_attenuation.py::test_gas_table_matches_direct_quadrature (PLANNED P2-2; 5 km·15 km·100 km 누적이 적응 적분 대비 10⁻⁶ dB)
-      - tests/unit/test_atmosphere_attenuation.py::test_model_terms_follow_sub_blocks (PLANNED P2-2)
-      - tests/unit/test_atmosphere_attenuation.py::test_model_build_is_deterministic (PLANNED P2-2)
+      - tests/unit/test_atmosphere_attenuation.py::test_gas_table_matches_direct_quadrature (5 km·15 km·100 km 누적이 적응 적분 대비 10⁻⁶ dB)
+      - tests/unit/test_atmosphere_attenuation.py::test_model_terms_follow_sub_blocks
+      - tests/unit/test_atmosphere_attenuation.py::test_model_build_is_deterministic
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2621,8 +2621,8 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_path.py::test_point_heights_flat_and_geodetic (PLANNED P2-2; 곡률은 UF-08-47 대비 1e-6 m, 법선 1e-12 rad)
-      - tests/unit/test_atmosphere_path.py::test_point_heights_rejects_bad_shapes_and_values (PLANNED P2-2)
+      - tests/unit/test_atmosphere_path.py::test_point_heights_flat_and_geodetic (곡률은 UF-08-47 대비 1e-6 m, 법선 1e-12 rad)
+      - tests/unit/test_atmosphere_path.py::test_point_heights_rejects_bad_shapes_and_values
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2641,7 +2641,7 @@
       - dL_m: ndarray float64, m, [k, n_c], ≥ 0
 - Algorithm Summary:
     ΔL = 10⁻⁶·R·ΔF/(h_a − h_x), ΔF = N_s·(min(h_a, 0) − min(h_x, 0)) + N_s H·(e^{−max(h_x,0)/H} − e^{−max(h_a,0)/H})이고, 둘째 항은 e^{−h_lo/H}·(−expm1(−Δh/H)) 꼴로 상쇄를 피합니다(P22-D3).
-    |h_a − h_x| < 1 mm인 쌍은 10⁻⁶·N(max(h̄, 0))·R입니다(N(h) = N_s e^{−h/H}). 평탄 세계에서는 같은 높이 정의의 직선 적분과 정확히 같습니다.
+    |h_a − h_x| < 1 mm인 쌍은 10⁻⁶·N(max(h̄, 0))·R입니다(N(h) = N_s e^{−h/H}). 평탄 세계에서는 같은 높이 정의의 직선 적분과 정확히 같습니다. Q-67 개정(2026-12-21): earth_radius(곡률 장면, frame 위도의 가우스 평균 반경)를 받으면 처짐의 1차 보정 10⁻⁶ N_s R (q/H) e^{−h_x/H} ∫ s(1 − s) e^{−(Δh/H) s} ds(h_선형 ≥ 0인 구간, q = (R² − Δh²)/(2R_e))를 더합니다. 적분은 닫힌 식이고 |Δh/H| < 0.5이면 급수(14항)입니다. 보정 뒤 타원체 위 직선 적분과의 차는 시험 표본에서 상대 3·10⁻⁵ 이하입니다.
 - Edge Cases:
     - surface_n = 0: ΔL = 0
     - h_a = h_x(수평 다리): 극한식, 1 mm 문턱 양쪽에서 상대 연속 ≤ 1e-9
@@ -2650,10 +2650,11 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_path.py::test_excess_path_matches_numerical_integration_flat (PLANNED P2-2; REQ-057 수락 1: 쌍 10⁴, (N_s, H) 두 조합, UF-08-51 flat 대비 max(0.1 mm, 10⁻⁵ΔL))
-      - tests/unit/test_atmosphere_path.py::test_excess_path_curvature_within_tolerance (PLANNED P2-2; REQ-057 수락 2: 측지 높이 끝점, UF-08-51 geodetic 대비 max(1 mm, 5·10⁻³ΔL))
-      - tests/unit/test_atmosphere_path.py::test_excess_path_equal_heights_and_negative_heights (PLANNED P2-2)
-      - tests/unit/test_atmosphere_path.py::test_excess_path_zero_refractivity (PLANNED P2-2)
+      - tests/unit/test_atmosphere_path.py::test_excess_path_matches_numerical_integration_flat (REQ-057 수락 1: 쌍 10⁴, (N_s, H) 두 조합, UF-08-51 flat 대비 max(0.1 mm, 10⁻⁵ΔL))
+      - tests/unit/test_atmosphere_path.py::test_excess_path_curvature_within_tolerance (REQ-057 수락 2: 측지 높이 끝점, UF-08-51 geodetic 대비 max(1 mm, 5·10⁻³ΔL))
+      - tests/unit/test_atmosphere_path.py::test_excess_path_equal_heights_and_negative_heights
+      - tests/unit/test_atmosphere_path.py::test_excess_path_zero_refractivity
+      - tests/unit/test_atmosphere_path.py::test_sag_correction_series_closed_form_and_flat_limit
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2672,7 +2673,7 @@
       - A_db: ndarray float64, dB, [k, n_c], ≥ 0
 - Algorithm Summary:
     기체: Γ(h)는 누적표 선형 보간(h < 0은 γ(0)·h로 연장)이고 A = R·(Γ(h_a) − Γ(h_x))/(h_a − h_x), |Δh| < 1 mm면 그 높이 구간의 표 기울기 × R입니다.
-    강우: (k, α) = UF-04-20 결합(θ = asin sin_elev, τ = 0(H)·π/2(V)), γ_R = k·R_r^α/1000 dB/m, A = γ_R·R·(min(h_a, h_R) − min(h_x, h_R))/(h_a − h_x), |Δh| < 1 mm면 h̄ < h_R일 때 γ_R·R. 두 항을 더합니다.
+    강우: (k, α) = UF-04-20 결합(θ = asin sin_elev, τ = 0(H)·π/2(V)), γ_R = k·R_r^α/1000 dB/m, A = γ_R·R·(min(h_a, h_R) − min(h_x, h_R))/(h_a − h_x), |Δh| < 1 mm면 h̄ < h_R일 때 γ_R·R. 두 항을 더합니다. 곡률 장면에서도 h_a, h_x 사이 선형 높이이고 처짐은 넣지 않습니다(Q-68). 그 차(지면 강우 ≤ 0.094 dB, 강우 높이 근처 낮은 앙각 약 4.7 dB)는 `evidence_pack/p2_atmosphere/attenuation/attenuation_sag_check.py`가 잽니다. 곡률 장면 감쇠 오차의 첫 확인 대상입니다.
 - Edge Cases:
     - gases·rain 모두 None: A = 0
     - rain이 있는데 pol = None: SignalError(detail="rain attenuation needs a polarization")
@@ -2681,9 +2682,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_attenuation.py::test_leg_attenuation_matches_numerical_integration (PLANNED P2-2; REQ-058 수락 3: 쌍 10⁴, ATM1 대기, 두 높이 정의, UF-08-51 대비 0.001 dB)
-      - tests/unit/test_atmosphere_attenuation.py::test_rain_fraction_above_below_and_equal_heights (PLANNED P2-2)
-      - tests/unit/test_atmosphere_attenuation.py::test_leg_attenuation_negative_heights_and_no_terms (PLANNED P2-2)
+      - tests/unit/test_atmosphere_attenuation.py::test_leg_attenuation_matches_numerical_integration (REQ-058 수락 3: 쌍 10⁴, ATM1 대기, 두 높이 정의, UF-08-51 대비 0.001 dB)
+      - tests/unit/test_atmosphere_attenuation.py::test_rain_fraction_above_below_and_equal_heights
+      - tests/unit/test_atmosphere_attenuation.py::test_leg_attenuation_negative_heights_and_no_terms
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2703,7 +2704,7 @@
       - legs: LegAtmosphere(delta_tau_s, amp_factor float64 [k, n_c]; 선택 진단 excess_path_m, attenuation_db [2, k, n_c])
 - Algorithm Summary:
     송신 다리는 p_k ↔ x(길이 R_tx, 안테나 높이 h_k)입니다. exact면 수신 다리는 R_rx = cτ_vac − R_tx, 안테나 높이 h_k + (v_k·up_k)τ_vac, 앙각 분자 (p_k − x)·up_x + τ_vac(v_k·up_x)이고, stop_and_go면 송신 다리와 같습니다(P22-D2).
-    다리마다 sin θ = 분자/R, UF-04-23으로 ΔL, UF-04-24로 A(채널 S_pq의 q는 송신, p는 수신, P22-D6)를 구해 delta_tau = (ΔL_tx + ΔL_rx)/c, amp_factor = 10^{−(A_tx + A_rx)/20}을 냅니다. 없는 항은 0입니다.
+    다리마다 sin θ = 분자/R, UF-04-23으로 ΔL, UF-04-24로 A(채널 S_pq의 q는 송신, p는 수신, P22-D6)를 구해 delta_tau = (ΔL_tx + ΔL_rx)/c, amp_factor = 10^{−(A_tx + A_rx)/20}을 냅니다. 없는 항은 0입니다. 구현 반영(2026-12-21): 선택 인자 terms ∈ {both, delay, attenuation}을 더했습니다(BP는 delay, 보정은 attenuation만 계산). 호출 시간은 UF-09-04 atmosphere 단계로 누적합니다.
 - Edge Cases:
     - k = 0 또는 n_c = 0: 빈 LegAtmosphere
     - rain이 있는데 channel = None: SignalError(IF-01이 막으므로 내부 불변식)
@@ -2713,12 +2714,12 @@
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_atmosphere_path.py::test_pair_atmosphere_shapes_and_identity_terms (PLANNED P2-2; guard-rail: shape·빈 입력·없는 항)
-      - tests/unit/test_atmosphere_path.py::test_pair_atmosphere_cross_channel_uses_h_and_v_legs (PLANNED P2-2; guard-rail)
-      - tests/unit/test_atmosphere_path.py::test_pair_atmosphere_stop_and_go_legs_equal (PLANNED P2-2; guard-rail)
+      - tests/unit/test_atmosphere_path.py::test_pair_atmosphere_shapes_and_identity_terms (guard-rail: shape·빈 입력·없는 항)
+      - tests/unit/test_atmosphere_path.py::test_pair_atmosphere_cross_channel_uses_h_and_v_legs (guard-rail)
+      - tests/unit/test_atmosphere_path.py::test_pair_atmosphere_stop_and_go_legs_equal (guard-rail)
     Chain Verification:
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_phase_history_and_reference_excess_path (PLANNED P2-2; REQ-057 수락 3)
-      - tests/e2e/test_atmosphere_polarimetric_e2e.py::test_atm1_channel_peak_ratio_matches_leg_attenuation (PLANNED P2-2; REQ-058 수락 4)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_phase_history_and_reference_excess_path (REQ-057 수락 3)
+      - tests/e2e/test_atmosphere_polarimetric_e2e.py::test_atm1_channel_peak_ratio_matches_leg_attenuation (REQ-058 수락 4)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-05 — SAR 결상 (거리 압축 → 백프로젝션)
@@ -2927,8 +2928,9 @@
       - tests/unit/test_backprojection_gpu.py::test_gpu_form_slc_bit_identical_across_runs_and_pulse_blocks
       - tests/unit/test_backprojection.py::test_tile_uses_per_pixel_beam_centre
       - tests/unit/test_backprojection_gpu.py::test_gpu_window_centre_array_matches_cpu
-      - tests/unit/test_backprojection.py::test_compensated_bp_refocuses_atmospheric_delay (PLANNED P2-2)
-      - tests/unit/test_backprojection_gpu.py::test_gpu_atmosphere_compensation_matches_cpu (GPU 없으면 skip, 통과로 세지 않음) (PLANNED P2-2)
+      - tests/unit/test_backprojection.py::test_compensated_bp_refocuses_atmospheric_delay
+      - tests/unit/test_backprojection_gpu.py::test_gpu_atmosphere_compensation_matches_cpu (GPU 없으면 skip, 통과로 세지 않음)
+      - tests/unit/test_backprojection_gpu.py::test_gpu_atmosphere_compensation_with_sag_matches_cpu (GPU 없으면 skip, 통과로 세지 않음)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -2964,14 +2966,14 @@
       - tests/unit/test_backprojection.py::test_form_slc_uses_worker_threads
       - tests/unit/test_backprojection.py::test_form_slc_full_aperture_bytes_unchanged_with_subapertures
       - tests/unit/test_backprojection.py::test_aperture_truncated_warning_detail
-      - tests/unit/test_backprojection.py::test_form_slc_records_atmosphere_compensation_flag (PLANNED P2-2)
+      - tests/unit/test_backprojection.py::test_form_slc_records_atmosphere_compensation_flag
     Chain Verification:
       - tests/integration/test_rc_to_bp_integration.py::test_bp_vs_direct_reference_minus40db
       - tests/integration/test_waveform_matched_filter_integration.py::test_matched_filter_psf_per_window
       - tests/e2e/test_point_target_chain_e2e.py::test_point_target_timing_phase_power_and_geolocation
       - tests/integration/test_subaperture_decorrelation_integration.py::test_subaperture_coherence_follows_spectral_overlap
       - tests/integration/test_attitude_pointing_integration.py::test_aperture_truncated_warning_only_when_shifted
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_compensated_peaks_at_true_positions (PLANNED P2-2)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_compensated_peaks_at_true_positions
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-05-09
@@ -2999,7 +3001,7 @@
       - N/A — ownership: IF-acceptance
     Chain Verification:
       - tests/integration/test_geolocation_integration.py::test_delay_model_selection_matches_reference_budget
-      - tests/integration/test_p22_regression_integration.py::test_delay_model_selection_compared_with_recorded_choice (PLANNED P2-2)
+      - tests/integration/test_p22_regression_integration.py::test_delay_model_selection_compared_with_recorded_choice
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -3117,7 +3119,7 @@
       - cal_derivation: dict, 식 문자열, 항별 수치(Pt, G0, λ, 압축 이득, 윈도우 손실, 결합점 간격, 보간 오차 추정)
 - Algorithm Summary:
     지상 공간주파수 영역 Parseval로 K_g(x) = Σ_k w_k²·P_k·c²/(4·sin²θ_k·Δψ_k)·∫G(f)²·|H_i(f)|²/(f_c + f) df를 구합니다(구현 반영 2026-12-01). 유도는 docs/calibration_derivation.md에 있습니다. P_k는 단위 σ 수신전력(UF-04-06·08 식), G(f)는 RangeGain.spectrum_density(압축·윈도우를 반영한 거리 스펙트럼 밀도, RangeGain의 선택 필드), H_i는 BP 거리 보간기의 주파수 응답(분수 위치 평균), sinθ_k = |û_h,k|, Δψ_k는 펄스 간 aspect 각 간격, w_k는 UF-05-05 가중입니다.
-    결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간(축별 차수 min(3, 결합점 수 − 1))하고, 보간 오차 ≤ 0.01 dB를 확인합니다. K_g는 CPU에서 펄스 × 점 ≤ 2²¹/스레드 수 쌍씩 점 묶음으로(스레드 가능), GPU에서 점당 CUDA 스레드가 펄스 오름차순으로 계산합니다(점별 합은 묶음·스레드와 무관, 2026-12-03). cal_map = K_g·sinθ_i입니다. P2-1 개정(2026-12-18): 보정 지도 K_cal의 안테나 이득은 PlatformState.antenna_axes가 있으면 UF-04-03에 그 축을 넘겨 구하고, 방위 창은 결상과 같은 UF-05-05(u_ref, 화소별 ψ_c = UF-02-12)로 구합니다. 그래서 자세·크랩 장면의 σ⁰가 결상과 같은 지향·개구로 보정됩니다. 두 필드가 없으면 지금 경로와 비트 동일합니다. 3-Gate(2026-12-19): PlatformState에 antenna_axes나 aperture_ref가 있으면 K_g는 GPU 백엔드에서도 CPU 경로로 계산합니다(calib_gpu에 펄스별 축·화소별 ψ_c가 없음). 값은 같고 속도만 다르며, 이 전환은 기록하지 않습니다(B11, 후속 과제). P2-2 개정(2026-12-21): 보상 true면 K_g의 펄스 항 P_k에 결합점·펄스의 왕복 감쇠 amp_factor²(UF-04-25, exact 다리 기하, 실행 채널)를 곱합니다(P22-D5). GPU K_g 커널은 기체 누적표·강우 계수·화소 높이를 받아 UF-04-24의 식을 장치에서 평가합니다. cal_derivation에 atmosphere {compensated, round_trip_db_min, round_trip_db_max}를 더합니다. 보상 false나 대기 블록 없음이면 지금과 비트 동일합니다.
+    결합점 격자(기본 32 화소)에서 계산해 이중 3차 보간(축별 차수 min(3, 결합점 수 − 1))하고, 보간 오차 ≤ 0.01 dB를 확인합니다. K_g는 CPU에서 펄스 × 점 ≤ 2²¹/스레드 수 쌍씩 점 묶음으로(스레드 가능), GPU에서 점당 CUDA 스레드가 펄스 오름차순으로 계산합니다(점별 합은 묶음·스레드와 무관, 2026-12-03). cal_map = K_g·sinθ_i입니다. P2-1 개정(2026-12-18): 보정 지도 K_cal의 안테나 이득은 PlatformState.antenna_axes가 있으면 UF-04-03에 그 축을 넘겨 구하고, 방위 창은 결상과 같은 UF-05-05(u_ref, 화소별 ψ_c = UF-02-12)로 구합니다. 그래서 자세·크랩 장면의 σ⁰가 결상과 같은 지향·개구로 보정됩니다. 두 필드가 없으면 지금 경로와 비트 동일합니다. 3-Gate(2026-12-19): PlatformState에 antenna_axes나 aperture_ref가 있으면 K_g는 GPU 백엔드에서도 CPU 경로로 계산합니다(calib_gpu에 펄스별 축·화소별 ψ_c가 없음). 값은 같고 속도만 다르며, 이 전환은 기록하지 않습니다(B11, 후속 과제). P2-2 개정(2026-12-21): 보상 true면 K_g의 펄스 항 P_k에 결합점·펄스의 왕복 감쇠 amp_factor²(UF-04-25, exact 다리 기하, 실행 채널)를 곱합니다(P22-D5). GPU K_g 커널은 기체 누적표·강우 계수·화소 높이를 받아 UF-04-24의 식을 장치에서 평가합니다. cal_derivation에 atmosphere {compensated, round_trip_db_min, round_trip_db_max}를 더합니다. 보상 false나 대기 블록 없음이면 지금과 비트 동일합니다. 구현 반영(2026-12-21): 보상 감쇠가 있으면 K_g를 백엔드와 무관하게 호스트에서 계산합니다(P2-1의 지향·빔 중심 창과 같은 처리). K_g는 결합점에서만 계산하므로 비용이 작고, CPU·GPU 보정 지도가 같아집니다. GPU K_g 커널은 바꾸지 않았습니다.
 - Edge Cases:
     - 어떤 화소에서 Σ_k w_k² = 0(처리 개구 밖 화소): CalibrationError(detail="pixel outside processed aperture", 화소 범위)
     - 결합점 보간 오차 > 0.01 dB: 결합점 간격을 절반으로 줄여 재계산, 4 화소에서도 초과면 화소별 직접 계산(균일 윈도우는 개구에 드나드는 펄스 때문에 K_g에 약 0.03 dB 잔물결이 있어 대개 화소별 계산으로 감). 화소별 계산도 점 묶음으로 하므로 메모리는 화소 수와 무관합니다
@@ -3130,12 +3132,12 @@
       - tests/unit/test_radiometric_calibration.py::test_calibration_map_on_grid_with_few_tie_columns (guard-rail: 좁은 격자)
       - tests/unit/test_radiometric_calibration.py::test_kg_at_points_chunking_is_bit_identical (guard-rail: 묶음 크기 불변)
       - tests/unit/test_radiometric_calibration.py::test_cal_map_uses_axes_and_beam_centre_window
-      - tests/unit/test_radiometric_calibration.py::test_kg_includes_round_trip_attenuation_when_compensated (guard-rail) (PLANNED P2-2)
-      - tests/unit/test_radiometric_calibration.py::test_gpu_kg_atmosphere_matches_cpu (guard-rail, GPU 없으면 skip, 통과로 세지 않음) (PLANNED P2-2)
+      - tests/unit/test_radiometric_calibration.py::test_kg_includes_round_trip_attenuation_when_compensated (guard-rail)
+      - tests/unit/test_radiometric_calibration.py::test_gpu_kg_atmosphere_matches_cpu (guard-rail, GPU 없으면 skip, 통과로 세지 않음)
     Chain Verification:
       - tests/e2e/test_radiometry_bandset_e2e.py::test_point_rcs_and_sigma0_within_0p5db_all_bands
       - tests/integration/test_attitude_pointing_integration.py::test_crab_uniform_surface_sigma0_matches_no_wind
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm1s_sigma0_compensated_and_uncompensated (PLANNED P2-2)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm1s_sigma0_compensated_and_uncompensated
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-06-03
@@ -3254,7 +3256,7 @@
       - tests/unit/test_product_metadata.py::test_p14_assumptions_from_flags
       - tests/unit/test_product_metadata.py::test_p15_model_assumptions_from_flags
       - tests/unit/test_product_metadata.py::test_p21_assumption_sentences_from_flags
-      - tests/unit/test_product_metadata.py::test_p22_assumption_sentences_from_flags (PLANNED P2-2)
+      - tests/unit/test_product_metadata.py::test_p22_assumption_sentences_from_flags
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3296,13 +3298,13 @@
       - tests/unit/test_product_metadata.py::test_scene_geo_and_truth_maps_metadata
       - tests/unit/test_product_metadata.py::test_scene_geo_land_cover_metadata
       - tests/unit/test_product_metadata.py::test_platform_metadata_block
-      - tests/unit/test_product_metadata.py::test_atmosphere_metadata_block (PLANNED P2-2)
-      - tests/unit/test_product_metadata.py::test_metadata_without_atmosphere_has_no_key (PLANNED P2-2)
+      - tests/unit/test_product_metadata.py::test_atmosphere_metadata_block
+      - tests/unit/test_product_metadata.py::test_metadata_without_atmosphere_has_no_key
     Chain Verification:
       - tests/integration/test_model_assumptions_integration.py::test_assumptions_match_settings_matrix
       - tests/integration/test_polarimetric_coherence_integration.py::test_polarimetric_metadata_schema_and_assumptions
       - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_metadata_atmosphere_and_assumptions (PLANNED P2-2)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_metadata_atmosphere_and_assumptions
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-07-03
@@ -3337,7 +3339,7 @@
       - tests/unit/test_product_metadata.py::test_schema_accepts_scene_geo_and_truth_maps
       - tests/unit/test_product_metadata.py::test_metadata_schema_accepts_p15_keys
       - tests/unit/test_product_metadata.py::test_schema_accepts_platform_block
-      - tests/unit/test_product_metadata.py::test_schema_accepts_atmosphere_block (PLANNED P2-2)
+      - tests/unit/test_product_metadata.py::test_schema_accepts_atmosphere_block
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3521,7 +3523,7 @@
       - tests/unit/test_stop_and_go_budget.py::test_budget_zero_for_stationary_platform
       - tests/unit/test_stop_and_go_budget.py::test_budget_matches_analytic_small_angle
       - tests/unit/test_stop_and_go_budget.py::test_budget_flags_extreme_condition
-      - tests/unit/test_stop_and_go_budget.py::test_extreme_budget_range_shift_uses_ground_projection (PLANNED P2-2)
+      - tests/unit/test_stop_and_go_budget.py::test_extreme_budget_range_shift_uses_ground_projection
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -3768,7 +3770,8 @@
       - tests/integration/test_mesh_canonical_rcs_integration.py::test_mesh_canonical_targets_match_predictions
       - tests/unit/test_truth_consistency.py::test_evaluate_run_records_or_skips_truth_consistency
       - tests/integration/test_attitude_pointing_integration.py::test_crab_peak_irw_intensity_and_doppler
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_uncompensated_shift_matches_prediction (PLANNED P2-2)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_uncompensated_shift_matches_prediction
+      - tests/integration/test_atmosphere_imaging_integration.py::test_evaluate_run_writes_atmosphere_block
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ### P1-3 추가 (2026-12-05)
@@ -4959,10 +4962,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_reference.py::test_reference_matches_validation_examples_p676 (PLANNED P2-2; 29개 주파수, 산소·수증기 상대 10⁻⁶)
-      - tests/unit/test_atmosphere_reference.py::test_reference_matches_validation_examples_p838 (PLANNED P2-2; 16행 k, α, γ_R 상대 10⁻⁶)
-      - tests/unit/test_atmosphere_reference.py::test_reference_profile_matches_p835_values (PLANNED P2-2; 11 km 216.65 K, 20 km, 47 km 구간 경계)
-      - tests/unit/test_atmosphere_reference.py::test_reference_does_not_import_chain_atmosphere (PLANNED P2-2; import 그래프)
+      - tests/unit/test_atmosphere_reference.py::test_reference_matches_validation_examples_p676 (29개 주파수, 산소·수증기 상대 10⁻⁶)
+      - tests/unit/test_atmosphere_reference.py::test_reference_matches_validation_examples_p838 (16행 k, α, γ_R 상대 10⁻⁶)
+      - tests/unit/test_atmosphere_reference.py::test_reference_profile_matches_p835_values (11 km 216.65 K, 20 km, 47 km 구간 경계)
+      - tests/unit/test_atmosphere_reference.py::test_reference_does_not_import_chain_atmosphere (import 그래프)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -4980,7 +4983,7 @@
       - dL_m: float64 [n]; A_gas_db: float64 [n]; A_rain_db: float64 [n](pol이 없거나 rain이 없으면 0)
 - Algorithm Summary:
     s ∈ [0, 1]로 점 x + s(p − x)를 두고 scipy.integrate.quad(Gauss–Kronrod, epsrel 10⁻¹⁰)로 10⁻⁶∫N(h(s)) R ds와 ∫γ(h(s)) R ds를 적분합니다. flat은 h = h0 + z, geodetic은 적분점마다 UF-08-47의 타원체 높이입니다.
-    h = 0과 h = h_R을 지나는 s에서 구간을 나눕니다(뉴턴으로 교차점을 찾음). 기체 γ는 적분점마다 UF-08-50을 직접 부르고(누적표 없음), 강우 앙각은 산란체의 국부 수평면 기준입니다.
+    h = 0과 h = h_R을 지나는 s에서 구간을 나눕니다(뉴턴으로 교차점을 찾음). 기체 γ는 적분점마다 UF-08-50을 직접 부르고(누적표 없음), 강우 앙각은 산란체의 국부 수평면 기준입니다. 구현 반영(2026-12-21): 적응 Gauss–Kronrod(scipy.quad) 대신 쌍을 벡터화한 복합 Gauss–Legendre(24점·48점, 두 결과의 상대 차 ≤ 10⁻⁹을 수렴 판정으로 씀)를 씁니다. 구간은 h = 0, 11 km′ 층 경계, h_R에서 나눕니다. 10⁴ 쌍 시험이 수십 초 안에 끝나게 하려는 것입니다. 높이 정의에 geodetic_linear(양 끝 타원체 높이 사이 선형, Q-62의 모델 정의)를 더했습니다.
 - Edge Cases:
     - 같은 높이의 두 점(평탄 세계, 수평 다리): 피적분 함수가 상수, 결과 = N·R
     - 수렴 경고(quad 오차 추정 > 허용): EvaluationError(metric="atmosphere", detail에 쌍 번호)
@@ -4989,9 +4992,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_reference.py::test_leg_integral_flat_matches_exponential_closed_form (PLANNED P2-2; 해석 적분 대비 10⁻⁹ 상대)
-      - tests/unit/test_atmosphere_reference.py::test_leg_integral_geodetic_sag_matches_estimate (PLANNED P2-2; ATM0F 다리에서 닫힌 식보다 약 0.34 % 긺)
-      - tests/unit/test_atmosphere_reference.py::test_leg_integral_splits_at_rain_height (PLANNED P2-2)
+      - tests/unit/test_atmosphere_reference.py::test_leg_integral_flat_matches_exponential_closed_form (해석 적분 대비 10⁻⁹ 상대)
+      - tests/unit/test_atmosphere_reference.py::test_leg_integral_geodetic_sag_matches_estimate (ATM0F 다리에서 닫힌 식보다 약 0.34 % 긺)
+      - tests/unit/test_atmosphere_reference.py::test_leg_integral_splits_at_rain_height
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -5012,7 +5015,7 @@
       - sigma0_bias_db: float64 | None(마스크가 있을 때)
 - Algorithm Summary:
     표적마다 처리 개구 중심 펄스 k_c(영 도플러, 비행 방향 성분 (p_k − x)·v̂_k가 0인 펄스를 선형 보간)에서 격자 면(z = 격자 높이) 위 점 y를 찾습니다. 조건은 |p_c − y| = |p_c − x| + (ΔL_tx + ΔL_rx)/2와 그 시간 변화율 식이고, 뉴턴 반복(야코비는 중앙 차분, 수렴 1e-6 m)으로 풉니다. y − x를 격자 간격으로 나눠 화소로 바꿉니다.
-    지연·감쇠는 UF-08-51입니다. σ⁰ 편향은 마스크 안 독립 셀(해상도 단위 간격)마다 그 셀의 k_c 펄스 −(A_tx + A_rx)를 구해 평균합니다.
+    지연·감쇠는 UF-08-51입니다. σ⁰ 편향은 마스크 안 독립 셀(해상도 단위 간격)마다 그 셀의 k_c 펄스 −(A_tx + A_rx)를 구해 평균합니다. 구현 반영(2026-12-21): 곡률 장면의 예측은 타원체 위 실제 직선으로 적분합니다. Q-67의 처짐 보정 전에는 사슬(선형 높이)과 이 예측이 ATM0F에서 0.2 화소 어긋났으나(처짐 약 24 mm), 보정 뒤에는 0.0005 화소입니다.
 - Edge Cases:
     - 대기 매개변수 없음(metadata.atmosphere 없음): EvaluationError(metric="atmosphere", detail="no atmosphere metadata")
     - 뉴턴이 20회 안에 수렴하지 않음: EvaluationError(detail에 표적 번호)
@@ -5021,10 +5024,10 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_atmosphere_image_prediction.py::test_shift_prediction_matches_flat_broadside_analytic (PLANNED P2-2; 평탄 broadside에서 지거리 이동 ≈ ΔL/sin θ_i, 방위 ≈ 0)
-      - tests/unit/test_atmosphere_image_prediction.py::test_peak_ratio_equals_round_trip_attenuation (PLANNED P2-2)
-      - tests/unit/test_atmosphere_image_prediction.py::test_sigma0_bias_is_mask_mean_of_cell_attenuation (PLANNED P2-2)
-      - tests/unit/test_atmosphere_image_prediction.py::test_prediction_errors_without_atmosphere_metadata (PLANNED P2-2)
+      - tests/unit/test_atmosphere_image_prediction.py::test_shift_prediction_matches_flat_broadside_analytic (평탄 broadside에서 지거리 이동 ≈ ΔL/sin θ_i, 방위 ≈ 0)
+      - tests/unit/test_atmosphere_image_prediction.py::test_peak_ratio_equals_round_trip_attenuation
+      - tests/unit/test_atmosphere_image_prediction.py::test_sigma0_bias_is_mask_mean_of_cell_attenuation
+      - tests/unit/test_atmosphere_image_prediction.py::test_prediction_errors_without_atmosphere_metadata
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -5051,9 +5054,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_stop_and_go_budget.py::test_trajectory_budget_zero_for_constant_velocity_samples (PLANNED P2-2)
-      - tests/unit/test_stop_and_go_budget.py::test_trajectory_budget_matches_analytic_for_turn (PLANNED P2-2; REQ-060 수락 2: ±20 %)
-      - tests/unit/test_stop_and_go_budget.py::test_trajectory_budget_range_shift_uses_ground_projection (PLANNED P2-2)
+      - tests/unit/test_stop_and_go_budget.py::test_trajectory_budget_zero_for_constant_velocity_samples
+      - tests/unit/test_stop_and_go_budget.py::test_trajectory_budget_matches_analytic_for_turn (REQ-060 수락 2: ±20 %)
+      - tests/unit/test_stop_and_go_budget.py::test_trajectory_budget_range_shift_uses_ground_projection
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -5070,7 +5073,7 @@
       - rows: list[dict], 쌍마다 {bending_m, bending_slant_px, closed_form_vs_ellipsoid_m, skipped?}
 - Algorithm Summary:
     곡률 반경 R_c(frame 위도의 가우스 평균 반경)의 구면 성층 매질 n(r) = 1 + 10⁻⁶N(r − R_c)에서 Snell 불변량 b = n r sin z가 일정한 광선을 Brent 사격법(중심각 일치)으로 찾고, 광경로 ∫ n² r dr / √(n²r² − b²)를 적분합니다. 같은 매질에서 직선 현의 광경로 ∫ n ds와의 차가 bending_m입니다(Fermat, ≥ 0).
-    경사거리 화소는 ground_spacing × sin θ_i입니다. 닫힌 식(UF-04-23과 같은 식을 이 모듈에서 따로 씀, 측지 끝 높이)과 UF-08-51 geodetic의 차도 냅니다.
+    경사거리 화소는 ground_spacing × sin θ_i입니다. 닫힌 식(UF-04-23과 같은 식을 이 모듈에서 따로 씀, 측지 끝 높이)과 UF-08-51 geodetic의 차도 냅니다. Q-67 개정(2026-12-21): 닫힌 식 대 타원체 직선의 차를 둘 기록합니다. closed_form_vs_ellipsoid_m은 사슬 모델(닫힌 식 + 처짐 1차 보정, 이 IF에서 64점 Gauss–Legendre로 따로 계산)이고, linear_closed_form_vs_ellipsoid_m은 보정 없는 선형 높이 식입니다.
 - Edge Cases:
     - 기하 앙각 ≤ 0(산란체에서 안테나가 지평선 아래): skipped("below horizon")
     - surface_n = 0: bending 0
@@ -5078,9 +5081,9 @@
 - Verification Plan:
     Ownership: UF-local
     Unit Verification:
-      - tests/unit/test_stop_and_go_budget.py::test_ray_bending_matches_audit_estimate (PLANNED P2-2; 고도 500 m·경사거리 50 km에서 약 9 mm)
-      - tests/unit/test_stop_and_go_budget.py::test_ray_bending_zero_without_refractivity (PLANNED P2-2)
-      - tests/unit/test_stop_and_go_budget.py::test_closed_form_vs_ellipsoid_line_matches_sag_estimate (PLANNED P2-2; ATM0F 약 24 mm)
+      - tests/unit/test_stop_and_go_budget.py::test_ray_bending_matches_audit_estimate (고도 500 m·경사거리 50 km에서 약 9 mm)
+      - tests/unit/test_stop_and_go_budget.py::test_ray_bending_zero_without_refractivity
+      - tests/unit/test_stop_and_go_budget.py::test_closed_form_vs_ellipsoid_line_matches_sag_estimate (ATM0F 약 24 mm)
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -5106,13 +5109,13 @@
 - Verification Plan:
     Ownership: guard-rail+chain
     Unit Verification:
-      - tests/unit/test_atmosphere_image_prediction.py::test_p22_metrics_skipped_without_atmosphere_metadata_or_pair (PLANNED P2-2; guard-rail)
+      - tests/unit/test_atmosphere_image_prediction.py::test_p22_metrics_skipped_without_atmosphere_metadata_or_pair (guard-rail)
     Chain Verification:
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_compensated_peaks_at_true_positions (PLANNED P2-2; REQ-059 수락 1)
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_uncompensated_shift_matches_prediction (PLANNED P2-2; REQ-059 수락 2, 중앙 표적 ≥ 5 화소 대조)
-      - tests/integration/test_atmosphere_imaging_integration.py::test_atm1s_sigma0_compensated_and_uncompensated (PLANNED P2-2; REQ-059 수락 3·4)
-      - tests/integration/test_atmosphere_imaging_integration.py::test_budget_rows_recorded_and_within_limits (PLANNED P2-2; REQ-060 수락 1·3)
-      - tests/e2e/test_atmosphere_polarimetric_e2e.py::test_atm1_channel_peak_ratio_matches_leg_attenuation (PLANNED P2-2; REQ-058 수락 4)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_compensated_peaks_at_true_positions (REQ-059 수락 1)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm0_atm0f_uncompensated_shift_matches_prediction (REQ-059 수락 2, 중앙 표적 ≥ 5 화소 대조)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_atm1s_sigma0_compensated_and_uncompensated (REQ-059 수락 3·4)
+      - tests/integration/test_atmosphere_imaging_integration.py::test_budget_rows_recorded_and_within_limits (REQ-060 수락 1·3)
+      - tests/e2e/test_atmosphere_polarimetric_e2e.py::test_atm1_channel_peak_ratio_matches_leg_attenuation (REQ-058 수락 4)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-09 — 실행 조정 (공개 API)
@@ -5238,7 +5241,7 @@
       - tests/unit/test_profiling.py::test_stage_record_fields_filled
       - tests/unit/test_profiling.py::test_stage_record_on_exception
       - tests/unit/test_profiling.py::test_raytracing_stage_recorded_only_with_mesh
-      - tests/unit/test_profiling.py::test_atmosphere_stage_recorded_only_with_atmosphere (PLANNED P2-2)
+      - tests/unit/test_profiling.py::test_atmosphere_stage_recorded_only_with_atmosphere
       - Coverage target: >= 90%
     Chain Verification:
       - N/A — ownership: UF-local
@@ -5296,8 +5299,8 @@
       - tests/integration/test_p21_regression_integration.py::test_regression_hashes_unchanged
       - tests/integration/test_p21_regression_integration.py::test_gpu_cpu_equivalence_p21_scenes
       - tests/e2e/test_turbulent_flight_e2e.py::test_turb0a_focus_and_attitude_intensity_ratio
-      - tests/integration/test_p22_regression_integration.py::test_regression_hashes_unchanged_without_p22_keys (PLANNED P2-2)
-      - tests/integration/test_p22_regression_integration.py::test_atmosphere_cpu_gpu_equivalence (GPU 없으면 skip, 통과로 세지 않음) (PLANNED P2-2)
+      - tests/integration/test_p22_regression_integration.py::test_regression_hashes_unchanged_without_p22_keys
+      - tests/integration/test_p22_regression_integration.py::test_atmosphere_cpu_gpu_equivalence (GPU 없으면 skip, 통과로 세지 않음)
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 - UF-ID: UF-09-06
@@ -5369,7 +5372,7 @@
       - p1_raytracing_urban0.json: {backends: {cpu | gpu: {hardware, bvh_build_s, rays_by_order, n_equivalents, stage_s{scene, visibility, paths, raw, bp, total}, peak_host_mem_b, peak_device_mem_b | null, warnings, slc_sha256}}, block_vs_reference: {block_deg, reference_block_deg, diff_energy_db} | null}
 - Algorithm Summary:
     백엔드마다 run_scenario(gpu_fallback = forbid)를 warmup 없이 한 번 실행하고, 단계 시간은 StageRecord와 RaytracingSummary.stage_s에서, 최대 호스트 메모리는 프로세스 최대 작업 집합에서 읽습니다. 백엔드마다 새 프로세스로 돌려 최대 메모리가 섞이지 않게 합니다.
-    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다. P1-4 개정(2026-12-14): 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 reports/performance/p1_geo_georeg0.json을 같은 방식(백엔드별 별도 프로세스)으로 남깁니다. URBAN0 기록 형식은 그대로입니다. P1-5 개정(2026-12-17): 기록 파일 p1_volume_georeg0.json과 추가 필드(land_cover 단계 시간, 체적·수면 부산란체 수)를 더합니다(REQ-049). P2-1 개정(2026-12-18): 같은 백엔드별 별도 프로세스 방식으로 reports/performance/p2_platform.json({장면, backend, 측정 환경, 단계별 시간 s(궤적 생성·자세 보간·장면·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B})을 ATT0·CRAB0·TURB0A·CURV0에 대해 남깁니다. 구현 반영(2026-12-19): `runner/raytracing_benchmark.run_platform_benchmark`가 장면·백엔드마다 별도 프로세스로 실행해 p2_platform.json의 scenes.<장면>.<backend>에 단계 시간(flight_generation, trajectory, attitude, scene, raw, bp, total)·최대 호스트·GPU 메모리·측정 환경을 씁니다. P2-2 개정(2026-12-21): 같은 별도 프로세스 방식으로 reports/performance/p2_atmosphere.json(장면 ATM0 보상 true·false, ATM1 HH·HV, ATM1S VV 보상 true; backend; 측정 환경; 단계별 시간 s(atmosphere·raw·bp·calibration); 최대 호스트·GPU 메모리 B)을 남깁니다(REQ-061).
+    reference_block_deg를 주면 GPU로 더 잘게 나눈 블록 실행을 더해 차 에너지를 적습니다(판정 없음). GPU가 없으면 null입니다. 구현에서 펄스 기준을 이 기준으로 바꿨습니다: URBAN0의 pulse 실행은 등가 산란체가 약 7×10⁷행(추정)이라 호스트 메모리 8 GB를 넘습니다. P1-4 개정(2026-12-14): 기록 파일 이름과 추가 필드(geo 단계 시간, 부산란체 수, 삼각형 수, 정답 지도 시간)를 인자로 받아 GEOREG0 기록 reports/performance/p1_geo_georeg0.json을 같은 방식(백엔드별 별도 프로세스)으로 남깁니다. URBAN0 기록 형식은 그대로입니다. P1-5 개정(2026-12-17): 기록 파일 p1_volume_georeg0.json과 추가 필드(land_cover 단계 시간, 체적·수면 부산란체 수)를 더합니다(REQ-049). P2-1 개정(2026-12-18): 같은 백엔드별 별도 프로세스 방식으로 reports/performance/p2_platform.json({장면, backend, 측정 환경, 단계별 시간 s(궤적 생성·자세 보간·장면·합성·결상), 최대 호스트 메모리 B, 최대 GPU 메모리 B})을 ATT0·CRAB0·TURB0A·CURV0에 대해 남깁니다. 구현 반영(2026-12-19): `runner/raytracing_benchmark.run_platform_benchmark`가 장면·백엔드마다 별도 프로세스로 실행해 p2_platform.json의 scenes.<장면>.<backend>에 단계 시간(flight_generation, trajectory, attitude, scene, raw, bp, total)·최대 호스트·GPU 메모리·측정 환경을 씁니다. P2-2 개정(2026-12-21): 같은 별도 프로세스 방식으로 reports/performance/p2_atmosphere.json(장면 ATM0 보상 true·false, ATM1 HH·HV, ATM1S VV 보상 true; backend; 측정 환경; 단계별 시간 s(atmosphere·raw·bp·calibration); 최대 호스트·GPU 메모리 B)을 남깁니다(REQ-061). 구현 반영(2026-12-21): P2-1의 run_platform_benchmark에 stages 인자를 더해 같은 별도 프로세스 기록기를 씁니다(ATMOSPHERE_STAGES = config, atmosphere, raw, bp, calibration). atmosphere 단계는 raw·bp·calibration 안에 들어 있는 시간이라 total에서 뺍니다.
 - Edge Cases:
     - GPU 없음: gpu 항목을 사유와 함께 생략(CPU로 대신하지 않음)
     - 실행 실패: 예외를 그대로 올리고 파일을 쓰지 않음
@@ -5391,7 +5394,7 @@
       - tests/integration/test_raytracing_benchmark_integration.py::test_geo_record_name_and_fields
       - tests/e2e/test_geo_scene_e2e.py::test_georeg0_cpu_gpu_record_and_equivalence
       - tests/integration/test_p21_regression_integration.py::test_performance_record_fields
-      - tests/integration/test_p22_regression_integration.py::test_performance_record_fields (PLANNED P2-2)
+      - tests/integration/test_p22_regression_integration.py::test_performance_record_fields
 - Evidence Pack Fields: scenario_id, run_id, metrics, environment, commit_sha
 
 ## IF-10 — 메시 가시성과 다중 반사 경로 (레이트레이싱, 2026-12-10)

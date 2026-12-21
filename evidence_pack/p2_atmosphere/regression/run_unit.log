@@ -1,0 +1,58 @@
+....................................F................................... [  7%]
+........................................................................ [ 15%]
+........................................................................ [ 23%]
+........................................................................ [ 30%]
+........................................................................ [ 38%]
+........................................................................ [ 46%]
+........................................................................ [ 54%]
+........................................................................ [ 61%]
+........................................................................ [ 69%]
+........................................................................ [ 77%]
+........................................................................ [ 84%]
+........................................................................ [ 92%]
+....................................................................     [100%]
+================================== FAILURES ===================================
+______________ test_excess_path_curvature_within_tolerance[ref1] ______________
+
+ref = {'scale_height_m': 6000.0, 'surface_n': 400.0}
+
+    @pytest.mark.parametrize("ref", [REF, {"surface_n": 400.0, "scale_height_m": 6000.0}])
+    def test_excess_path_curvature_within_tolerance(ref):
+        """REQ-057 acceptance 2: same pairs with earth_curvature (endpoints at their ellipsoid heights): the closed form
+        on the endpoint heights is within max(1 mm, 5e-3 dL) of the integral along the true straight line over the
+        ellipsoid (IF-08 geodesy)."""
+        an, sc = _pairs(10_000, 4)
+        sc = move_points(sc, FRAME)
+        m = at.build_atmosphere_model({"refractivity": ref}, 9.65e9, FRAME, True)
+        ha, _ = at.point_heights(an, m)
+        hx, _ = at.point_heights(sc, m)
+        Rl = np.linalg.norm(an - sc, axis=1)
+        got = at.leg_excess_path(ha, hx, Rl, m.refractivity)
+        num = R.leg_integral(an, sc, FRAME_D, "geodetic", ref)["dL_m"]
+>       assert np.all(np.abs(got - num) <= np.maximum(1e-3, 5e-3 * num)), np.max(np.abs(got - num) / num)
+E       AssertionError: np.float64(0.00543436790019656)
+E       assert np.False_
+E        +  where np.False_ = <function all at 0x00000174B87052B0>(array([0.03946666, 0.01001116, 0.03722261, ..., 0.02355849, 0.02666637,\n       0.00995697], shape=(10000,)) <= array([0.04319629, 0.03514988, 0.03727783, ..., 0.03368408, 0.04232794,\n       0.02608061], shape=(10000,)))
+E        +    where <function all at 0x00000174B87052B0> = np.all
+E        +    and   array([0.03946666, 0.01001116, 0.03722261, ..., 0.02355849, 0.02666637,\n       0.00995697], shape=(10000,)) = <ufunc 'absolute'>((array([8.59979136, 7.0199648 , 7.41834299, ..., 6.71325827, 8.43892113,\n       5.20616497], shape=(10000,)) - array([8.63925802, 7.02997596, 7.45556559, ..., 6.73681675, 8.46558749,\n       5.21612193], shape=(10000,))))
+E        +      where <ufunc 'absolute'> = np.abs
+E        +    and   array([0.04319629, 0.03514988, 0.03727783, ..., 0.03368408, 0.04232794,\n       0.02608061], shape=(10000,)) = <ufunc 'maximum'>(0.001, (0.005 * array([8.63925802, 7.02997596, 7.45556559, ..., 6.73681675, 8.46558749,\n       5.21612193], shape=(10000,))))
+E        +      where <ufunc 'maximum'> = np.maximum
+
+tests\unit\test_atmosphere_path.py:84: AssertionError
+============================== warnings summary ===============================
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:38: RuntimeWarning: invalid value encountered in sqrt
+    w = xp.sqrt(e - xp.sin(th) ** 2 + 0j)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:39: RuntimeWarning: invalid value encountered in divide
+    rh = (c - w) / (c + w)
+
+tests/unit/test_sbr_tracing.py::test_non_finite_field_is_refused
+  K:\01.workspace\AI_workspace\RADAR\src\radarsim\scattering\fresnel.py:40: RuntimeWarning: invalid value encountered in divide
+    rv = (e * c - w) / (e * c + w)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 failed, 931 passed, 3 warnings in 282.22s (0:04:42)
+unit exit 1

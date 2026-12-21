@@ -117,6 +117,11 @@ _SPECS = [
     # P2-1 (2026-12-18, optional): synthetic targets and grid z read as ellipsoid height - h0 (REQ-054)
     _k("scene.earth_curvature", "bool", "1", None, nullable=True, omit_when_absent=True,
        consumers=("IF-01", "IF-03", "IF-05", "IF-06")),
+    # P2-2 (2026-12-21, optional, omitted when absent): troposphere along the legs (REQ-057, REQ-058)
+    _k("scene.atmosphere", "dict", "1", None, nullable=True, omit_when_absent=True,
+       consumers=("IF-01", "IF-04", "IF-05", "IF-06", "IF-07"),
+       doc="{refractivity {surface_n N-unit, scale_height_m m}?, gases {rho0_gm3 g/m3}?, rain {rate_mm_h mm/h, "
+           "height_m m}?} (P22-D7)"),
     # P1-3 (2026-12-05, optional, omitted when absent)
     _k("scene.seed", "int", "1", None, lo=0, hi=2 ** 63 - 1, nullable=True, omit_when_absent=True,
        consumers=("IF-03", "IF-09"), doc="scene stream seed; default run.seed (REQ-017)"),
@@ -160,6 +165,10 @@ _SPECS = [
     # None = min(os.cpu_count(), 8); the raw output is bit-identical for every value (REQ-023, REQ-024)
     _k("processing.workers", "int", "1", None, lo=1, hi=256, nullable=True, consumers=("IF-04",)),
     _k("processing.memory_budget_gb", "float", "GB", 8.0, lo=0.0, lo_open=True, consumers=("IF-04",)),
+    # P2-2 (2026-12-21): BP and calibration undo the atmosphere with the same model (REQ-059); default true with
+    # scene.atmosphere, not allowed without it
+    _k("processing.atmosphere_compensation", "bool", "1", None, nullable=True, omit_when_absent=True,
+       consumers=("IF-05", "IF-06")),
     _k("processing.subaperture", "list", "rad", None, nullable=True, omit_when_absent=True, consumers=("IF-05",),
        doc="[{center_deg, width_deg > 0}] (1..16), stored as {center_rad, width_rad} (REQ-015)"),
     # noise

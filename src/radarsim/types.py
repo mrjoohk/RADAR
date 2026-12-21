@@ -100,6 +100,10 @@ class DerivedQuantities:
     # 3-Gate 2026-12-19: {file-mesh target id: reference point [3] (mean of the loaded ENU vertices)} for the
     # curvature move of file meshes; None without earth_curvature or file meshes
     curvature_mesh_refs: dict | None = None
+    # P2-2 (2026-12-21): the atmosphere model (UF-04-21, None without scene.atmosphere) and the far-end receive
+    # window extension in m (P22-D4, 0 without refractivity)
+    atmosphere: object | None = None
+    atmosphere_window_m: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -863,6 +867,8 @@ class SLCImage:
     # P1-3 (2026-12-05): complex64 [L, Ny, Nx] sub-aperture SLCs (UF-05-11) in subapertures order, else None
     slc_subaperture: np.ndarray | None = None
     subapertures: tuple = ()
+    # P2-2 (2026-12-21): True/False when scene.atmosphere is present (P22-D5), None without it
+    atmosphere_compensated: bool | None = None
 
 
 # --------------------------------------------------------------------- IF-06
@@ -936,6 +942,31 @@ class CoherenceEstimate:
     def as_dict(self) -> dict:
         return {"abs_gamma": float(self.abs_gamma), "mean_phase_rad": float(self.mean_phase_rad),
                 "n_cells": int(self.n_cells), "step_px": [int(s) for s in self.step_px]}
+
+
+@dataclass(frozen=True)
+class AtmosphereModel:
+    """P2-2 (UF-04-21): the atmosphere of one run, a deterministic function of scene.atmosphere and f_c.
+
+    refractivity {surface_n, scale_height_m} | None; gases {rho0_gm3, h_m [M], cum_db [M], gamma_surface_db_per_m}
+    | None (cum_db = integral of gamma_gas dh from 0, dB, on h_m = 0, 10, ..., 100 000 m); rain {rate_mm_h, height_m,
+    k_h, alpha_h, k_v, alpha_v} | None (P.838-3 coefficients at f_c)."""
+    frame: EnuFrame
+    earth_curvature: bool
+    f_c_hz: float
+    refractivity: dict | None = None
+    gases: dict | None = None
+    rain: dict | None = None
+
+
+@dataclass(frozen=True)
+class LegAtmosphere:
+    """P2-2 (UF-04-25): per pair (delta_tau_s, amp_factor) [k, n_c]; diagnostics [2, k, n_c] (tx, rx legs)."""
+    delta_tau_s: Any
+    amp_factor: Any
+    excess_path_m: Any = None
+    attenuation_db: Any = None
+    sin_elev: Any = None
 
 
 @dataclass(frozen=True)

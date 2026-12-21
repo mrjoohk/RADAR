@@ -4,7 +4,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..errors import RunLog, SignalError
-from ..trace import current_trace, traced
+from ..trace import current_trace, set_flag, traced
 from ..types import (BackendHandle, EchoData, EchoStats, PlatformState, RadarParams, ReceiverFilterSpec,
                      Scatterers, SynthesisInfo, TimeAxis, ValidatedConfig)
 from .. import windows as win
@@ -70,8 +70,13 @@ def synthesize_echo(validated_config: ValidatedConfig, platform_state: PlatformS
     if workers < wanted:
         log.warn("WORKERS_CAPPED", f"workers {wanted} -> {workers}: memory_budget_gb "
                  f"{vc['processing.memory_budget_gb']} with {scatterers.n} scatterers")
+    atm = getattr(d, "atmosphere", None)                     # P2-2: troposphere on every pair (UF-04-14)
+    if atm is not None:
+        set_flag("atmosphere", {"refractivity": atm.refractivity is not None, "gases": atm.gases is not None,
+                                "rain": atm.rain is not None})
     src = make_pulse_contributions(platform_state, scatterers, rp, t_axis, tp, gate, vc["processing.pulse_block"],
-                                   resolve_chunk(vc["processing.scatterer_chunk"], workers), workers)
+                                   resolve_chunk(vc["processing.scatterer_chunk"], workers), workers,
+                                   atmosphere=atm, channel=d.polarization)
     if scatterers.n == 0 and not log.has("EMPTY_SCENE"):
         log.warn("EMPTY_SCENE", "scene has no scatterers")
     enable = bool(vc["noise.enable"])

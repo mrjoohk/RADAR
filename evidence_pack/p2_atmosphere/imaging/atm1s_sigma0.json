@@ -1,0 +1,16 @@
+{
+ "HH": {
+  "backend": "gpu",
+  "compensated_db": -10.023459604222971,
+  "predicted_bias_db": -1.7001008810907965,
+  "uncompensated_bias_db": -1.7000589758777291,
+  "vacuum_db": -10.023460209825082
+ },
+ "VV": {
+  "backend": "gpu",
+  "compensated_db": -10.023459742179199,
+  "predicted_bias_db": -1.5662176388787439,
+  "uncompensated_bias_db": -1.5661919279021639,
+  "vacuum_db": -10.023460209825082
+ }
+}

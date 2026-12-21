@@ -273,6 +273,17 @@ def evaluate_products(bundle: ProductBundle, scatterers, platform_state, validat
                 th_c = vc.derived.incidence_center_rad
                 units_c = (ph.C / (2 * B) / math.sin(th_c), lam / (2 * psi_eff))
                 metrics["p21"] = p21_metrics(eval_spec.get("p21"), md, arr, points, vc, units_c, rdir, adir)
+        if "atmosphere" in want:   # P2-2 (2026-12-21, UF-08-12 -> UF-08-55)
+            if "atmosphere" not in md:
+                metrics["skipped"].append({"metric": "atmosphere", "reason": "no atmosphere metadata"})
+            else:
+                from .atmosphere_eval import p22_metrics
+                pb = eval_spec.get("atmosphere_pair")          # ProductBundle of the run without the atmosphere
+                units_g = (vc.derived.ground_res_unit_m, vc.derived.az_res_unit_m)
+                metrics["atmosphere"] = p22_metrics(md, arr, points, pos, vel, units_g, rdir[:2], adir[:2],
+                                                    load_bundle(pb) if pb is not None else None)
+                if pb is None:
+                    metrics["skipped"].append({"metric": "atmosphere.peak_ratio_db", "reason": "pair run required"})
         p15_want = want & {"volume", "water", "volume_shadow", "vegetation_consistency"}
         if p15_want:   # P1-5 (2026-12-17): optional keys volume / water / volume_shadow / vegetation_consistency
             _p15_metrics(p15_want, arr, scatterers, vc, pos, x, y, z, adir, (rw, aw), eval_spec, metrics)

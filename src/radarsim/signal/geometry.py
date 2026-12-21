@@ -82,7 +82,7 @@ def pulse_scatterer_geometry(pos_m: np.ndarray, frame, scat_pos_m: np.ndarray):
 
 # ------------------------------------------------------------------ UF-04-05
 def two_way_delay(pos_m: np.ndarray, vel_mps: np.ndarray, scat_pos_m: np.ndarray,
-                  delay_model: str):
+                  delay_model: str, atmosphere=None, h_x=None, up_x=None, h_k=None, up_k=None):
     """tau0 [k,n] (centre-of-chirp two-way delay) and tau_rate = d tau/d u [k,n].
 
     exact: transmit at p_k, receive at p_k + v_k tau (constant velocity over the echo). The
@@ -90,14 +90,25 @@ def two_way_delay(pos_m: np.ndarray, vel_mps: np.ndarray, scat_pos_m: np.ndarray
     tau = 2 (c r_tx + d_tx·v) / (c^2 - |v|^2) (replaces the earlier fixed-point iteration).
     tau_rate is the derivative w.r.t. the transmit time offset u within the pulse:
     (rdot_tx + rdot_rx)/(c - rdot_rx), rdot = v·(p - x)/|p - x|.
+
+    P2-2 (2026-12-21): with atmosphere (AtmosphereModel with refractivity) tau0 gets (dL_tx + dL_rx)/c of the same
+    delay model's legs (UF-04-25); tau_rate stays the vacuum value. Optional h_x/up_x/h_k/up_k are precomputed
+    heights (UF-04-22). atmosphere None (or no refractivity) returns the vacuum delay unchanged.
     """
     if delay_model not in ("stop_and_go", "exact"):
         raise RadarSimError("invalid_delay_model", None, repr(delay_model))
     vel = np.atleast_2d(np.asarray(vel_mps, dtype=np.float64))
     d_tx, r_tx = _pair_offsets(pos_m, scat_pos_m)
     if delay_model == "stop_and_go":
-        return 2.0 * r_tx / C0, np.zeros_like(r_tx)
-    return _exact_delay_from_offsets(d_tx, r_tx, vel)
+        tau, rate = 2.0 * r_tx / C0, np.zeros_like(r_tx)
+    else:
+        tau, rate = _exact_delay_from_offsets(d_tx, r_tx, vel)
+    if atmosphere is None or atmosphere.refractivity is None:
+        return tau, rate
+    from ..atmosphere import pair_atmosphere
+    legs = pair_atmosphere(pos_m, vel, scat_pos_m, tau, atmosphere, None, delay_model, R_tx_m=r_tx, h_x=h_x,
+                           up_x=up_x, h_k=h_k, up_k=up_k, terms="delay")
+    return tau + legs.delta_tau_s, rate
 
 
 def _exact_delay_from_offsets(d_tx: np.ndarray, r_tx: np.ndarray, vel: np.ndarray):

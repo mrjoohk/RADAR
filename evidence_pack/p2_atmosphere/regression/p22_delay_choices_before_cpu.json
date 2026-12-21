@@ -1,0 +1,258 @@
+{
+ "backend": "cpu",
+ "code_commit": "57797ead5366e829178b7c9fa18fd1668069613a",
+ "code_dirty": false,
+ "kind": "delay_model_choices",
+ "scenes": {
+  "ATT0": {
+   "budget": {
+    "coupling_shift_px": 0.0002097729753836485,
+    "detail": "",
+    "residual_rad": 3.4734346354009515e-09,
+    "shift_px": 0.013480523180012966
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "CRAB0": {
+   "budget": {
+    "coupling_shift_px": 0.0008061552283511773,
+    "detail": "",
+    "residual_rad": 3.898294534399049e-09,
+    "shift_px": 0.01347846069109058
+   },
+   "elapsed_s": 0.1,
+   "model": "stop_and_go"
+  },
+  "CURV0": {
+   "budget": {
+    "coupling_shift_px": 6.312263139865943e-05,
+    "detail": "",
+    "residual_rad": 2.8637393569789366e-09,
+    "shift_px": 0.013482295244710877
+   },
+   "elapsed_s": 0.1,
+   "model": "stop_and_go"
+  },
+  "CURVED": {
+   "budget": {
+    "coupling_shift_px": 4.1765981607059265e-05,
+    "detail": "",
+    "residual_rad": 8.641627959491902e-07,
+    "shift_px": 0.006638953966345871
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "FOREST0": {
+   "budget": {
+    "coupling_shift_px": 0.0001251873661700483,
+    "detail": "",
+    "residual_rad": 5.511961811456578e-10,
+    "shift_px": 0.01342239125689505
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "GEOREG0": {
+   "budget": {
+    "coupling_shift_px": 2.4998677769209788e-05,
+    "detail": "",
+    "residual_rad": 5.212717776956893e-10,
+    "shift_px": 0.013693363646770394
+   },
+   "elapsed_s": 2.4,
+   "model": "stop_and_go"
+  },
+  "P0/C_surface_taylor": {
+   "budget": {
+    "coupling_shift_px": 4.1613153658130934e-05,
+    "detail": "",
+    "residual_rad": 3.0249365382331583e-10,
+    "shift_px": 0.006678613373354642
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P0/L_point_noise": {
+   "budget": {
+    "coupling_shift_px": 2.0856582680117584e-05,
+    "detail": "",
+    "residual_rad": 7.369169250509566e-11,
+    "shift_px": 0.0017820099660462625
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P0/X_point_fast": {
+   "budget": {
+    "coupling_shift_px": 0.0,
+    "detail": "",
+    "residual_rad": 5.151720966056067e-10,
+    "shift_px": 0.01335404156908544
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P0/X_point_truth": {
+   "budget": {
+    "coupling_shift_px": 6.250171722400027e-05,
+    "detail": "",
+    "residual_rad": 5.151720966056067e-10,
+    "shift_px": 0.01335404156908544
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P0/X_surface_noise": {
+   "budget": {
+    "coupling_shift_px": 6.250171722400035e-05,
+    "detail": "",
+    "residual_rad": 5.555862942017292e-10,
+    "shift_px": 0.013356400944027574
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P11/REQ031_box0_building": {
+   "budget": {
+    "coupling_shift_px": 6.250171722400008e-05,
+    "detail": "",
+    "residual_rad": 5.151720973645482e-10,
+    "shift_px": 0.01337292734317135
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P11/REQ032_box0_shadow": {
+   "budget": {
+    "coupling_shift_px": 0.00012518146271732754,
+    "detail": "",
+    "residual_rad": 5.202434906481646e-10,
+    "shift_px": 0.013409001627873845
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P11/REQ033_canonical_HH": {
+   "budget": {
+    "coupling_shift_px": 6.258074717514509e-05,
+    "detail": "",
+    "residual_rad": 5.450545856669486e-10,
+    "shift_px": 0.013390183676625596
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P11/REQ034_box1_HH": {
+   "budget": {
+    "coupling_shift_px": 0.00012514227470947342,
+    "detail": "",
+    "residual_rad": 5.192850559276874e-10,
+    "shift_px": 0.013409001569063538
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P11/REQ035_box1_block_0p8": {
+   "budget": {
+    "coupling_shift_px": 0.0002505262922949992,
+    "detail": "",
+    "residual_rad": 5.804581836889311e-10,
+    "shift_px": 0.013409001605569022
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P12/REQ027_oh_look30_HV": {
+   "budget": {
+    "coupling_shift_px": 0.0001771960484539271,
+    "detail": "",
+    "residual_rad": 5.588802719225239e-10,
+    "shift_px": 0.007734730779551039
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P12/REQ027_spm_look45_VV": {
+   "budget": {
+    "coupling_shift_px": 0.0002504875506756209,
+    "detail": "",
+    "residual_rad": 5.540854320501554e-10,
+    "shift_px": 0.013390183662813934
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P12/REQ028_oh_noise_HV": {
+   "budget": {
+    "coupling_shift_px": 0.00025055936378804203,
+    "detail": "",
+    "residual_rad": 5.533269857929679e-10,
+    "shift_px": 0.01340900161367917
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P12/REQ029_canonical_HV": {
+   "budget": {
+    "coupling_shift_px": 0.00025054883189577814,
+    "detail": "",
+    "residual_rad": 5.626457025981191e-10,
+    "shift_px": 0.013382498305848449
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P12/REQ029_quad_pol_VV": {
+   "budget": {
+    "coupling_shift_px": 0.0002505488318957832,
+    "detail": "",
+    "residual_rad": 5.746800205846947e-10,
+    "shift_px": 0.013453605115830738
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "P12/REQ030_slopes_HV": {
+   "budget": {
+    "coupling_shift_px": 0.00025058577066187736,
+    "detail": "",
+    "residual_rad": 5.67527382727695e-10,
+    "shift_px": 0.01337753471802183
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "SUBAP": {
+   "budget": {
+    "coupling_shift_px": 6.239171998684484e-05,
+    "detail": "",
+    "residual_rad": 5.40517908860158e-10,
+    "shift_px": 0.013365842149243416
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  },
+  "TURB0A": {
+   "budget": {
+    "coupling_shift_px": 0.00026510822681436493,
+    "detail": "",
+    "residual_rad": 0.0015115591065799749,
+    "shift_px": 0.014513148587491852
+   },
+   "elapsed_s": 0.5,
+   "model": "stop_and_go"
+  },
+  "WATER0": {
+   "budget": {
+    "coupling_shift_px": 0.00012523661008240574,
+    "detail": "",
+    "residual_rad": 5.371602477058368e-10,
+    "shift_px": 0.01348965371066693
+   },
+   "elapsed_s": 0.0,
+   "model": "stop_and_go"
+  }
+ }
+}

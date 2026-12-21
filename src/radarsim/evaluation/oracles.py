@@ -237,7 +237,7 @@ def stop_and_go_budget_extremes(extremes: list) -> dict:
         az_px = (lam / (2 * psi)) / 2.0
         rg_px = (ph.C / (2 * B) / math.sin(look)) / 2.0
         shift_m = abs(coef[1]) / (2 * math.pi) * lam * R0 / (2 * v)
-        dr_m = abs(float(np.mean(te[:, 0] - ts[:, 0]))) * ph.C / 2
+        dr_m = abs(float(np.mean(te[:, 0] - ts[:, 0]))) * ph.C / 2 / math.sin(look)   # ground (F-284, P22-D9)
         kappa = B / tp
         coup = float(np.max(np.abs(f_c * rate[:, 0] / kappa))) * ph.C / 2 / math.sin(look) / rg_px
         shift_px = max(shift_m / az_px, dr_m / rg_px)

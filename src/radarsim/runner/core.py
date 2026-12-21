@@ -261,6 +261,8 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
     from ..calibration import calibrate_slc
     from ..products import write_products
     prof = bool(opts.get("profile", False))
+    from ..atmosphere import timer_value as _atm_timer
+    atm_t0 = _atm_timer()                                    # P2-2 (UF-09-04): atmosphere time of this run
     cpu = BackendHandle("cpu", np)
     vc, _ = profile_stage("config", lambda: validate_config(config, backend=backend_req,
                                                             turbulence_rng=make_turbulence_rng), cpu, prof, records)
@@ -372,6 +374,14 @@ def _run_once(config, state_vectors, out: Path, opts: dict, backend_req: str, re
         rec = platform_record(vc, ps, _frame_in(vc, state_vectors), slc.grid if slc is not None else None)
         if rec is not None:                                  # P2-1 (UF-07-02)
             run_info["platform_p21"] = rec
+        if prof and getattr(vc.derived, "atmosphere", None) is not None:   # P2-2 (UF-09-04): summed UF-04-21/25 time
+            from ..atmosphere import timer_value
+            records.append(StageRecord("atmosphere", float(timer_value() - atm_t0), 0, None, used))
+        from ..products.atmosphere_meta import atmosphere_flags, atmosphere_record
+        arec = atmosphere_record(vc, ps, slc.grid if slc is not None else None)
+        if arec is not None:                                 # P2-2 (UF-07-01, UF-07-02)
+            run_info["atmosphere"] = arec
+            set_flag("atmosphere_p22", atmosphere_flags(vc))
         # release memmap views so ArrayStore.finalize can rename (Windows); metadata needs shapes only
         prods = {"echo": _shape_only(echo, "data"), "slc_image": _shape_only(slc, "slc", "slc_subaperture"),
                  "calibrated": _shape_only(cal, "beta0_db", "sigma0_db"), "truth_maps": truth}
